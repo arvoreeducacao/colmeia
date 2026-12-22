@@ -31,8 +31,8 @@ One JSON object. Unknown keys are dropped when it is read, so the file can carry
 | Colmeia | From |
 |---|---|
 | `Team` | each team, parents first; `leadId` is the team leader |
-| `Position` | position name and the latest level; `track` is `leadership` when a holder leads a team |
-| `Person` | one per work e-mail. The active record wins over older ones of the same e-mail. `preferredName` is the social name. `status` is `offboarded` with a resignation, `on_leave` inside a leave, otherwise `active`. A person in `candidate_hired` or `onboarding` keeps that status |
+| `Position` | position name and the latest level; `track` is `leadership` when a holder leads a team. A position that exists keeps the name, level and archived state it has in Colmeia, and a renamed one is found by its former name |
+| `Person` | one per work e-mail. The active record wins over older ones of the same e-mail. `preferredName` is the social name. `status` is `offboarded` with a resignation, `on_leave` inside a leave, otherwise `active`. A person in `candidate_hired` or `onboarding` keeps that status. The seniority set in Colmeia is kept |
 | `PersonField` | `phone`, `birth_date` and `address` for people who did not leave; `exit_type` and `exit_reason` for people who left. All sealed at tier `personal` |
 | `position_changed` | position and level history, one event per date, with the reason |
 | `team_changed` | each move to another team |

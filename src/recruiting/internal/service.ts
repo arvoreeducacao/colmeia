@@ -1,4 +1,5 @@
 import { runAgentStep } from '../../agents/actions.js'
+import { positionWithSeniority } from '../../core/positions.js'
 import type { Person, Viewer } from '../../core/types.js'
 import { isPeopleTeam } from '../../flows/policy.js'
 import type { SlackDirect } from '../../slack/web-api.js'
@@ -165,7 +166,7 @@ export class InternalMatchService {
       candidates.push({
         ref: `p${candidates.length + 1}`,
         person,
-        position: position ? [position.title, position.level].filter(Boolean).join(' ') : null,
+        position: position ? positionWithSeniority(person, position) : null,
         team: person.teamId ? (teamOf.get(person.teamId) ?? null) : null,
         tenureMonths: monthsBetween(person.startDate as string, today),
         review: await this.signals.lastReview(person.id),

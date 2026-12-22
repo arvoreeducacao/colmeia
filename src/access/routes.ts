@@ -29,6 +29,7 @@ const registrationBody = z.object({
   teamId: z.uuid(),
   leaderId: z.uuid().nullable().default(null),
   startDate: z.iso.date(),
+  seniorityId: z.uuid().nullable().default(null),
 })
 const outsideBody = z.object({ email: z.email().max(254), outside: z.boolean() })
 const leftoversBody = z.object({ taskIds: z.array(z.string().min(1)).max(500).optional() })
@@ -40,6 +41,7 @@ const statusByCode: Record<AccessErrorCode, 403 | 404 | 409 | 422 | 502> = {
   unknown_system: 422,
   unknown_person: 422,
   unknown_position: 422,
+  unknown_seniority: 422,
   unknown_team: 422,
   executor_failed: 502,
 }

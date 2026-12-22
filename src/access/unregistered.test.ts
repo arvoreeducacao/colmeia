@@ -15,6 +15,9 @@ import {
 
 const team = { id: '00000000-0000-4000-8000-0000000000b1', name: 'Dados', parentId: null, leadId: null }
 
+const pleno = { id: '00000000-0000-4000-8000-0000000000c1', name: 'Pleno', rank: 2, archived: false }
+const retired = { ...pleno, id: '00000000-0000-4000-8000-0000000000c2', name: 'Trainee', archived: true }
+
 const account = (email: string, extra: Partial<ExternalAccount> = {}): ExternalAccount => ({
   id: email,
   emails: [email],
@@ -65,6 +68,7 @@ async function setup() {
     readings,
     registry: {
       listTeams: async () => [team],
+      listSeniorities: async () => [pleno, retired],
       upsertPerson: async (input) => {
         people.people.push(input)
         return input
@@ -133,6 +137,15 @@ describe('people with Google and Slack and no record', () => {
     })
     expect(timeline.events.map((event) => event.type)).toEqual(['hired'])
     expect((await list()).map((item) => item.email)).toEqual(['nina@example.com'])
+  })
+
+  it('keeps the seniority next to the position, and refuses an archived one', async () => {
+    const { as, send, people } = await setup()
+    const register = async (seniorityId: string) =>
+      (await as().request('/unregistered/register', send('POST', { ...registration, seniorityId }))).status
+    expect(await register(retired.id)).toBe(422)
+    expect(await register(pleno.id)).toBe(201)
+    expect(people.people.at(-1)).toMatchObject({ workEmail: registration.email, seniorityId: pleno.id })
   })
 
   it('refuses an e-mail out of the list and a position, team or leader that does not exist', async () => {

@@ -436,6 +436,16 @@ export class LearningService {
     return (await this.deps.repository.listTracks()).map((track) => ({ id: track.id, title: track.title }))
   }
 
+  async positionTracks(): Promise<Map<string, { id: string; title: string }[]>> {
+    const byPosition = new Map<string, { id: string; title: string }[]>()
+    for (const { id, title, audience } of await this.deps.repository.listTracks()) {
+      if (audience.kind !== 'positions') continue
+      for (const positionId of audience.positionIds)
+        byPosition.set(positionId, [...(byPosition.get(positionId) ?? []), { id, title }])
+    }
+    return byPosition
+  }
+
   async overview(viewer: Viewer): Promise<ManagedTrack[]> {
     this.guard(viewer)
     const people = await this.deps.people.listPeople()

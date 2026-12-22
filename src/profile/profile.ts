@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { isLeaderOf } from '../core/org.js'
 import { canRead } from '../core/policy.js'
+import { seniorityOf } from '../core/positions.js'
 import {
   type Person,
   type Position,
@@ -143,7 +144,7 @@ export function buildPeopleList(input: {
       name: person.name,
       preferredName: person.preferredName,
       positionTitle: position?.title ?? null,
-      level: position?.level ?? null,
+      level: seniorityOf(person, position),
       teamName: person.teamId ? (dir.teams.get(person.teamId)?.name ?? null) : null,
       leader: leaderRef(person, dir),
       status: person.status,
@@ -199,7 +200,7 @@ export async function loadProfile(input: {
       startDate: person.startDate,
       endDate: person.endDate,
       positionTitle: position?.title ?? null,
-      level: position?.level ?? null,
+      level: seniorityOf(person, position),
       teamName: person.teamId ? (dir.teams.get(person.teamId)?.name ?? null) : null,
       arriving: isArriving(person, today),
     },

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { Person, Position, Team } from '../core/types.js'
+import type { Person, Position, Seniority, Team } from '../core/types.js'
 
 const calendarDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
 
@@ -9,6 +9,7 @@ export const placeSchema = z.object({
   positionId: z.uuid().nullable(),
   teamId: z.uuid().nullable(),
   leaderId: z.uuid().nullable(),
+  seniorityId: z.uuid().nullable().optional(),
 })
 export type Place = z.infer<typeof placeSchema>
 
@@ -28,6 +29,7 @@ export const proposalPatchSchema = z
     positionId: z.uuid().nullable(),
     teamId: z.uuid().nullable(),
     leaderId: z.uuid().nullable(),
+    seniorityId: z.uuid().nullable(),
     effectiveDate: calendarDate,
     payChange: z.boolean(),
   })
@@ -47,12 +49,30 @@ export function firstOfNextMonth(today: string): string {
   return next.toISOString().slice(0, 10)
 }
 
-export function placeOf(person: Pick<Person, 'positionId' | 'teamId' | 'leaderId'>): Place {
-  return { positionId: person.positionId, teamId: person.teamId, leaderId: person.leaderId }
+export function placeOf(person: Pick<Person, 'positionId' | 'teamId' | 'leaderId' | 'seniorityId'>): Place {
+  return {
+    positionId: person.positionId,
+    teamId: person.teamId,
+    leaderId: person.leaderId,
+    seniorityId: person.seniorityId ?? null,
+  }
+}
+
+const seniorityMoved = (from: Place, to: Place) =>
+  to.seniorityId !== undefined && (from.seniorityId ?? null) !== to.seniorityId
+
+export function placeAfter(current: Place, { from, to }: Pick<ProposalOutput, 'from' | 'to'>): Place {
+  return {
+    positionId: from.positionId === to.positionId ? current.positionId : to.positionId,
+    teamId: from.teamId === to.teamId ? current.teamId : to.teamId,
+    leaderId: from.leaderId === to.leaderId ? current.leaderId : to.leaderId,
+    seniorityId: seniorityMoved(from, to) ? to.seniorityId : current.seniorityId,
+  }
 }
 
 export type Names = {
   positions: readonly Position[]
+  seniorities: readonly Seniority[]
   teams: readonly Team[]
   people: readonly Pick<Person, 'id' | 'name' | 'preferredName' | 'status'>[]
 }
@@ -62,6 +82,8 @@ const positionName = (names: Names, id: string | null) => {
   if (!position) return 'sem cargo'
   return position.level ? `${position.title} (${position.level})` : position.title
 }
+const seniorityName = (names: Names, id: string | null | undefined) =>
+  names.seniorities.find((item) => item.id === id)?.name ?? 'sem senioridade'
 const teamName = (names: Names, id: string | null) =>
   names.teams.find((item) => item.id === id)?.name ?? 'sem time'
 const personName = (names: Names, id: string | null) => {
@@ -75,6 +97,11 @@ export function changes(from: Place, to: Place, names: Names): { key: keyof Plac
     lines.push({
       key: 'positionId',
       text: `Cargo: ${positionName(names, from.positionId)} para ${positionName(names, to.positionId)}`,
+    })
+  if (seniorityMoved(from, to))
+    lines.push({
+      key: 'seniorityId',
+      text: `Senioridade: ${seniorityName(names, from.seniorityId)} para ${seniorityName(names, to.seniorityId)}`,
     })
   if (from.teamId !== to.teamId)
     lines.push({
@@ -92,6 +119,7 @@ export function changes(from: Place, to: Place, names: Names): { key: keyof Plac
 export function describePlace(place: Place, names: Names): string {
   return [
     `Cargo: ${positionName(names, place.positionId)}`,
+    ...(place.seniorityId ? [`Senioridade: ${seniorityName(names, place.seniorityId)}`] : []),
     `Time: ${teamName(names, place.teamId)}`,
     `Liderança: ${personName(names, place.leaderId)}`,
   ].join('; ')
@@ -101,6 +129,11 @@ export function proposalNote(output: ProposalOutput, names: Names): string {
   const moves = changes(output.from, output.to, names).map((line) => line.text)
   return [
     moves.length ? moves.join(' · ') : 'Cargo, time e liderança continuam',
+    ...(output.from.positionId !== output.to.positionId &&
+    output.to.seniorityId &&
+    !seniorityMoved(output.from, output.to)
+      ? [`a senioridade continua ${seniorityName(names, output.to.seniorityId)}`]
+      : []),
     `a partir de ${shortDate(output.effectiveDate)}`,
     output.payChange ? 'com mudança de salário, que o DP lança no dia' : 'sem mudança de salário',
   ].join(', ')

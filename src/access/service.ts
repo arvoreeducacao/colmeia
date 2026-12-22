@@ -1,3 +1,4 @@
+import { isSelectable, positionLabel } from '../core/positions.js'
 import type { Person, Viewer } from '../core/types.js'
 import {
   type AccessPackage,
@@ -37,6 +38,7 @@ export type AccessErrorCode =
   | 'unknown_system'
   | 'unknown_person'
   | 'unknown_position'
+  | 'unknown_seniority'
   | 'unknown_team'
   | 'executor_failed'
 
@@ -95,6 +97,7 @@ export type Registration = {
   teamId: string
   leaderId: string | null
   startDate: string
+  seniorityId?: string | null
 }
 
 export type BoardReading = Omit<ReadSystem, 'holders' | 'heldAs'>
@@ -103,7 +106,7 @@ export type AccessBoard = {
   systems: AccessSystem[]
   reading: BoardReading[]
   unregistered: UnregisteredPerson[]
-  positions: { id: string; title: string }[]
+  positions: { id: string; title: string; archived: boolean }[]
   packages: AccessPackage[]
   people: AccessBoardRow[]
   leftovers: {
@@ -609,7 +612,11 @@ export class AccessService {
       systems: sortedSystems,
       reading: readings.all.map(({ holders: _holders, heldAs: _heldAs, ...reading }) => reading),
       unregistered: await this.unregisteredAmong(everyone),
-      positions: positions.map((position) => ({ id: position.id, title: position.title })),
+      positions: positions.map((position) => ({
+        id: position.id,
+        title: positionLabel(position),
+        archived: !isSelectable(position),
+      })),
       packages,
       people: rows,
       leftovers: {
@@ -646,8 +653,12 @@ export class AccessService {
     return this.serial(`account:${email}`, async () => {
       const { everyone } = await this.unregisteredAccount(email)
       const [positions, teams] = await Promise.all([people.listPositions(), registry.listTeams()])
-      if (!positions.some((position) => position.id === input.positionId))
+      if (!positions.some((position) => position.id === input.positionId && isSelectable(position)))
         throw new AccessError('unknown_position')
+      if (input.seniorityId) {
+        const chosen = (await registry.listSeniorities()).find((item) => item.id === input.seniorityId)
+        if (!chosen || chosen.archived) throw new AccessError('unknown_seniority')
+      }
       if (!teams.some((team) => team.id === input.teamId)) throw new AccessError('unknown_team')
       if (
         input.leaderId &&
@@ -665,6 +676,7 @@ export class AccessService {
         status: 'active',
         startDate: input.startDate,
         endDate: null,
+        seniorityId: input.seniorityId ?? null,
       })
       await repository.deleteOutsider(email)
       await timeline.appendEvent({
@@ -936,6 +948,16 @@ export class AccessService {
     this.guard(viewer)
     await this.deps.repository.saveSystem(system)
     return system
+  }
+
+  async positionItems(): Promise<Map<string, { systemId: string; name: string; scope: string | null }[]>> {
+    const names = new Map((await this.systemsWithReadings()).map((system) => [system.id, system.name]))
+    return new Map(
+      (await this.deps.repository.listPackages()).map((item) => [
+        item.positionId,
+        item.items.map(({ systemId, scope }) => ({ systemId, name: names.get(systemId) ?? systemId, scope })),
+      ]),
+    )
   }
 
   async savePackage(

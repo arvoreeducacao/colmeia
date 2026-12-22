@@ -8,6 +8,7 @@ import { Dialog } from '../../ui/dialog.js'
 import { FieldLabel, FieldNotes, useFieldIds } from '../../ui/field.js'
 import { Input } from '../../ui/input.js'
 import { Select } from '../../ui/select.js'
+import { pickProblem, SeniorityField, settlePick } from '../positions/pick-fields.js'
 import { type DirectAdmission, startDirectAdmission } from './api.js'
 import { type Directory, loadDirectory } from './directory.js'
 import { messages } from './messages.js'
@@ -25,6 +26,7 @@ type Draft = {
   email: string
   phone: string
   role: string | null
+  seniorityId: string | null
   contract: Contract | null
   startDate: string | null
   leaderId: string | null
@@ -35,6 +37,7 @@ const emptyDraft: Draft = {
   email: '',
   phone: '',
   role: null,
+  seniorityId: null,
   contract: null,
   startDate: null,
   leaderId: null,
@@ -43,7 +46,8 @@ const emptyDraft: Draft = {
 export type DraftProblem = 'name' | 'email' | 'phone' | 'role' | 'contract' | 'leaderId'
 
 export function roleOptions(directory: Directory, role: string | null) {
-  const options = [...directory.positions]
+  const options = directory.positions
+    .filter((position) => !position.archived)
     .sort((a, b) => a.title.localeCompare(b.title, 'pt-BR'))
     .map((position) => ({ value: position.id, label: position.title }))
   return role?.startsWith(NEW_ROLE) ? [...options, newRoleOption(role.slice(NEW_ROLE.length))] : options
@@ -134,7 +138,7 @@ export function NewAdmissionForm({
   const [draft, setDraft] = useState<Draft>(emptyDraft)
   const [checked, setChecked] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [failed, setFailed] = useState(false)
+  const [failed, setFailed] = useState<string | null>(null)
   const problems = checked ? problemsOf(draft) : []
   const errorOf = (field: DraftProblem) => (problems.includes(field) ? text.errors[field] : undefined)
   const set = (patch: Partial<Draft>) => setDraft((current) => ({ ...current, ...patch }))
@@ -148,20 +152,22 @@ export function NewAdmissionForm({
         setChecked(true)
         if (problemsOf(draft).length > 0 || !draft.contract || !draft.leaderId || !draft.role) return
         setBusy(true)
-        setFailed(false)
+        setFailed(null)
         try {
           const { requestId } = await start({
             name: draft.name.trim(),
             email: draft.email.trim(),
             phone: draft.phone.trim() || null,
             ...roleOf(directory, draft.role),
+            positionId: await settlePick('position', draft.role),
+            seniorityId: await settlePick('seniority', draft.seniorityId),
             contract: draft.contract,
             startDate: draft.startDate,
             leaderId: draft.leaderId,
           })
           onStarted(requestId)
-        } catch {
-          setFailed(true)
+        } catch (error) {
+          setFailed(pickProblem(error, text.failed))
           setBusy(false)
         }
       }}
@@ -203,6 +209,11 @@ export function NewAdmissionForm({
         createOption={(query) => newRoleOption(query)}
         onChange={(role) => set({ role })}
       />
+      <SeniorityField
+        seniorities={directory.seniorities}
+        value={draft.seniorityId}
+        onChange={(seniorityId) => set({ seniorityId })}
+      />
       <Select
         label={text.contract}
         placeholder={text.contractPlaceholder}
@@ -230,7 +241,7 @@ export function NewAdmissionForm({
       {failed ? (
         <p className="e-field-error" role="alert">
           <WarningCircle weight="fill" aria-hidden="true" />
-          {text.failed}
+          {failed}
         </p>
       ) : null}
       <div className="adm-new-actions">

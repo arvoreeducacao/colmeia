@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { type AgentActionLog, runAgentStep } from '../agents/actions.js'
 import type { ModelGateway } from '../agents/gateway.js'
 import { FieldReadDenied } from '../core/fields.js'
+import { isSelectable, positionLabel, positionWithSeniority } from '../core/positions.js'
 import type { CoreStore } from '../core/store.js'
 import type { Person, Viewer } from '../core/types.js'
 import {
@@ -26,6 +27,7 @@ import {
   type ProposalOutput,
   type ProposalPatch,
   parseSalary,
+  placeAfter,
   placeOf,
   proposalNote,
   proposalOutputSchema,
@@ -139,12 +141,13 @@ export class PromotionService {
   }
 
   async names(): Promise<Names> {
-    const [positions, teams, people] = await Promise.all([
+    const [positions, seniorities, teams, people] = await Promise.all([
       this.deps.core.listPositions(),
+      this.deps.core.listSeniorities(),
       this.deps.core.listTeams(),
       this.deps.core.listPeople(),
     ])
-    return { positions, teams, people }
+    return { positions, seniorities, teams, people }
   }
 
   private async describe(request: FlowRequest): Promise<string> {
@@ -156,7 +159,7 @@ export class PromotionService {
     const team = names.teams.find((item) => item.id === person.teamId)
     return [
       `status ${person.status}`,
-      position ? `position ${position.title}${position.level ? ` ${position.level}` : ''}` : '',
+      position ? `position ${positionWithSeniority(person, position)}` : '',
       team ? `team ${team.name}` : '',
       person.startDate ? `start date ${person.startDate}` : '',
     ]
@@ -207,6 +210,7 @@ export class PromotionService {
         recordedInput: { feedback: ctx.step.feedback !== null, lessons: ctx.lessons.length },
         recordedOutput: (answer) => ({
           positionId: answer.positionId,
+          seniorityId: answer.seniorityId,
           teamId: answer.teamId,
           leaderId: answer.leaderId,
           effectiveDate: answer.effectiveDate,
@@ -220,9 +224,14 @@ export class PromotionService {
             text: ctx.request.requestText,
             current: describePlace(placeOf(person), names),
             history: history.map((line) => `${line.date}: ${line.text}`),
-            positions: names.positions.map(
-              (item) => `- ${item.id}: ${item.title}${item.level ? ` (${item.level})` : ''}, ${item.track}`,
-            ),
+            positions: names.positions
+              .filter(isSelectable)
+              .map(
+                (item) => `- ${item.id}: ${item.title}${item.level ? ` (${item.level})` : ''}, ${item.track}`,
+              ),
+            seniorities: names.seniorities
+              .filter((item) => !item.archived)
+              .map((item) => `- ${item.id}: ${item.name}`),
             teams: names.teams.map((item) => `- ${item.id}: ${item.name}`),
             people: leaders.map((item) => `- ${item.id}: ${item.name}`),
             feedback: ctx.step.feedback,
@@ -245,6 +254,14 @@ export class PromotionService {
     return !(await this.deps.core.isLeaderOf(person.id, leaderId))
   }
 
+  private canUsePosition(names: Names, id: string, current: string | null): boolean {
+    return id === current || names.positions.some((item) => item.id === id && isSelectable(item))
+  }
+
+  private canUseSeniority(names: Names, id: string, current: string | null | undefined): boolean {
+    return id === current || names.seniorities.some((item) => item.id === id && !item.archived)
+  }
+
   private async draftChange(ctx: ActionContext): Promise<ActionResult> {
     const person = await this.requirePerson(ctx.request)
     const names = await this.names()
@@ -253,11 +270,16 @@ export class PromotionService {
     const from = placeOf(person)
     const warnings: string[] = []
     const positionId = reading?.positionId ?? null
+    const seniorityId = reading?.seniorityId ?? null
     const teamId = reading?.teamId ?? null
     const leaderId = reading?.leaderId ?? null
     const to: Place = {
       positionId:
-        positionId && names.positions.some((item) => item.id === positionId) ? positionId : from.positionId,
+        positionId && this.canUsePosition(names, positionId, from.positionId) ? positionId : from.positionId,
+      seniorityId:
+        seniorityId && this.canUseSeniority(names, seniorityId, from.seniorityId)
+          ? seniorityId
+          : from.seniorityId,
       teamId: teamId && names.teams.some((item) => item.id === teamId) ? teamId : from.teamId,
       leaderId: (await this.validLeader(person, leaderId, names)) ? leaderId : from.leaderId,
     }
@@ -329,28 +351,39 @@ export class PromotionService {
       return { status: 'skipped', note: 'A pessoa saiu da empresa antes do dia: nada foi mudado.' }
     }
     const names = await this.names()
-    const moved = changes(placeOf(person), proposal.to, names)
-    if (moved.length > 0) await core.upsertPerson({ ...person, ...proposal.to })
+    const place = placeAfter(placeOf(person), proposal)
+    const moved = changes(placeOf(person), place, names)
+    if (moved.length > 0) await core.upsertPerson({ ...person, ...place })
     const at = ctx.now.toISOString()
     const ref = requestRef(ctx.request.id)
-    const position = names.positions.find((item) => item.id === proposal.to.positionId)
-    const team = names.teams.find((item) => item.id === proposal.to.teamId)
-    const leader = names.people.find((item) => item.id === proposal.to.leaderId)
+    const position = names.positions.find((item) => item.id === place.positionId)
+    const seniority = names.seniorities.find((item) => item.id === place.seniorityId)?.name
+    const team = names.teams.find((item) => item.id === place.teamId)
+    const leader = names.people.find((item) => item.id === place.leaderId)
+    const positionMoved = moved.some((line) => line.key === 'positionId')
     for (const line of moved) {
+      if (line.key === 'seniorityId' && positionMoved) continue
       const [type, summary] =
         line.key === 'positionId'
           ? ([
               'position_changed',
               position
-                ? `Cargo: ${position.title}${position.level ? ` · Nível: ${position.level}` : ''}`
+                ? [
+                    `Cargo: ${position.title}`,
+                    (seniority ?? position.level) ? `Senioridade: ${seniority ?? position.level}` : null,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')
                 : 'Sem cargo',
             ] as const)
-          : line.key === 'teamId'
-            ? (['team_changed', team ? `Passou para o time ${team.name}` : 'Saiu do time'] as const)
-            : ([
-                'leader_changed',
-                leader ? `Passou para a liderança de ${displayName(leader)}` : 'Sem liderança',
-              ] as const)
+          : line.key === 'seniorityId'
+            ? (['position_changed', seniority ? `Senioridade: ${seniority}` : 'Sem senioridade'] as const)
+            : line.key === 'teamId'
+              ? (['team_changed', team ? `Passou para o time ${team.name}` : 'Saiu do time'] as const)
+              : ([
+                  'leader_changed',
+                  leader ? `Passou para a liderança de ${displayName(leader)}` : 'Sem liderança',
+                ] as const)
       await core.appendEvent({
         id: eventId(`${type}:${ctx.request.id}`),
         personId: person.id,
@@ -381,13 +414,16 @@ export class PromotionService {
     const moved = changes(proposal.from, proposal.to, names)
     const position = names.positions.find((item) => item.id === proposal.to.positionId)
     const team = names.teams.find((item) => item.id === proposal.to.teamId)
+    const seniority = names.seniorities.find((item) => item.id === proposal.to.seniorityId)?.name
     const newLeader = proposal.to.leaderId ? await core.getPerson(proposal.to.leaderId) : undefined
     const oldLeader =
       proposal.from.leaderId && proposal.from.leaderId !== proposal.to.leaderId
         ? await core.getPerson(proposal.from.leaderId)
         : undefined
     const place = [
-      position ? `cargo ${position.title}${position.level ? ` (${position.level})` : ''}` : null,
+      position
+        ? `cargo ${positionLabel({ title: position.title, level: seniority ?? position.level })}`
+        : null,
       team ? `time ${team.name}` : null,
       newLeader ? `liderança de ${displayName(newLeader)}` : null,
     ]
@@ -587,8 +623,10 @@ export class PromotionService {
       throw new PromotionError('invalid_state', 'the proposal can change only while it waits for approval')
     }
     const names = await this.names()
-    if (patch.positionId && !names.positions.some((item) => item.id === patch.positionId))
+    if (patch.positionId && !this.canUsePosition(names, patch.positionId, proposal.output.to.positionId))
       throw new PromotionError('invalid_input', 'unknown position')
+    if (patch.seniorityId && !this.canUseSeniority(names, patch.seniorityId, proposal.output.to.seniorityId))
+      throw new PromotionError('invalid_input', 'unknown seniority')
     if (patch.teamId && !names.teams.some((item) => item.id === patch.teamId))
       throw new PromotionError('invalid_input', 'unknown team')
     if (patch.leaderId && !(await this.validLeader(person, patch.leaderId, names)))
@@ -600,6 +638,7 @@ export class PromotionService {
       ...proposal.output,
       to: {
         positionId: patch.positionId !== undefined ? patch.positionId : proposal.output.to.positionId,
+        seniorityId: patch.seniorityId !== undefined ? patch.seniorityId : proposal.output.to.seniorityId,
         teamId: patch.teamId !== undefined ? patch.teamId : proposal.output.to.teamId,
         leaderId: patch.leaderId !== undefined ? patch.leaderId : proposal.output.to.leaderId,
       },

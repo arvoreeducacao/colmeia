@@ -144,6 +144,7 @@ export const messages = {
       startDateHint: 'Sem data, Gente preenche no cadastro antes de aprovar.',
       leader: 'Liderança',
       position: 'Cargo',
+      seniority: 'Senioridade (opcional)',
       choose: 'Escolha',
       save: 'Salvar',
       saving: 'Salvando',

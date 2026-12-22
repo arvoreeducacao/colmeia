@@ -1,10 +1,11 @@
 import { type FormEvent, useId, useState } from 'react'
 import { interpolate } from '../../i18n/format.js'
-import { Button } from '../../ui/button.js'
 import { AllSaved } from '../../ui/all-saved.js'
+import { Button } from '../../ui/button.js'
 import { DatePicker } from '../../ui/date-picker.js'
 import { Input } from '../../ui/input.js'
 import { Select } from '../../ui/select.js'
+import { PositionField, pickProblem, SeniorityField, settlePick } from '../positions/pick-fields.js'
 import { type AdmissionRecord, type RecordView, saveRecord } from './api.js'
 import type { Directory } from './directory.js'
 import { messages } from './messages.js'
@@ -45,6 +46,7 @@ export function RecordForm({
   const id = useId()
   const [draft, setDraft] = useState<Draft>(record.record)
   const [state, setState] = useState<'idle' | 'saving' | 'saved' | 'failed'>('idle')
+  const [problem, setProblem] = useState<string>(text.failed)
   const patch = changedFields(record.record, draft)
   const dirty = Object.keys(patch).length > 0
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => {
@@ -56,10 +58,15 @@ export function RecordForm({
     if (!dirty) return
     setState('saving')
     try {
-      await saveRecord(requestId, patch)
+      await saveRecord(requestId, {
+        ...patch,
+        ...(patch.positionId ? { positionId: await settlePick('position', patch.positionId) } : {}),
+        ...(patch.seniorityId ? { seniorityId: await settlePick('seniority', patch.seniorityId) } : {}),
+      })
       setState('saved')
       onSaved()
-    } catch {
+    } catch (error) {
+      setProblem(pickProblem(error, text.failed))
       setState('failed')
     }
   }
@@ -110,14 +117,18 @@ export function RecordForm({
           value={draft.leaderId}
           onChange={(value) => set('leaderId', value)}
         />
-        <Select
+        <PositionField
           label={text.position}
           placeholder={text.choose}
-          options={options(
-            directory.positions.map((position) => ({ id: position.id, label: position.title })),
-          )}
+          positions={directory.positions}
           value={draft.positionId}
           onChange={(value) => set('positionId', value)}
+        />
+        <SeniorityField
+          placeholder={text.choose}
+          seniorities={directory.seniorities}
+          value={draft.seniorityId ?? null}
+          onChange={(value) => set('seniorityId', value)}
         />
         <label className="e-field" htmlFor={`${id}-email`}>
           <span className="e-label">{text.workEmail}</span>
@@ -144,7 +155,7 @@ export function RecordForm({
         )}
         {state === 'failed' ? (
           <p className="adm-error" role="alert">
-            {text.failed}
+            {problem}
           </p>
         ) : null}
       </div>

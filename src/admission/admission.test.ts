@@ -875,6 +875,7 @@ describe.skipIf(!testDatabaseUrl)('admission agent', () => {
       title: 'Analista de Dados',
       contract: 'pj',
       positionId,
+      seniorityId: null,
       startDate: '2027-04-05',
       teamId: null,
       teamName: null,

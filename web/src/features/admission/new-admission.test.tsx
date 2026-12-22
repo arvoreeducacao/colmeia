@@ -13,7 +13,9 @@ const directory: Directory = {
   positions: [
     { id: 'r2', title: 'Analista de Dados Pleno' },
     { id: 'r1', title: 'Analista de CS' },
+    { id: 'r0', title: 'Analista de Eventos', archived: true },
   ],
+  seniorities: [{ id: 's1', name: 'Pleno' }],
 }
 
 const filled = {
@@ -21,6 +23,7 @@ const filled = {
   email: 'bianca@example.org',
   phone: '',
   role: 'r2',
+  seniorityId: null,
   contract: 'clt' as const,
   startDate: null,
   leaderId: 'p2',
@@ -68,6 +71,7 @@ describe('the new admission form', () => {
       'E-mail pessoal',
       'Celular (opcional)',
       'Cargo',
+      'Senioridade',
       'Contratação',
       'Liderança',
     ]) {

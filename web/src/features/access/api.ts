@@ -55,7 +55,7 @@ export const boardSchema = z.object({
   systems: z.array(z.object({ id: z.string(), name: z.string(), icon: z.string().nullable() })),
   reading: z.array(reading).default([]),
   unregistered: z.array(unregistered).default([]),
-  positions: z.array(z.object({ id: z.string(), title: z.string() })),
+  positions: z.array(z.object({ id: z.string(), title: z.string(), archived: z.boolean().optional() })),
   packages: z.array(
     z.object({
       positionId: z.string(),
@@ -153,6 +153,7 @@ export type RegistrationInput = {
   teamId: string
   leaderId: string | null
   startDate: string
+  seniorityId: string | null
 }
 
 export const registerPerson = (input: RegistrationInput) => post('/unregistered/register', input)

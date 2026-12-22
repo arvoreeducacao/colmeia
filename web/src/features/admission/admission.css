@@ -275,7 +275,7 @@
   max-width: 420px;
 }
 
-.adm-gap > :first-child {
+.adm-gap > .e-field {
   flex: 1 1 220px;
 }
 

@@ -2,6 +2,7 @@ import { z } from 'zod'
 
 export const proposalReadingSchema = z.object({
   positionId: z.string().nullable(),
+  seniorityId: z.string().nullable(),
   teamId: z.string().nullable(),
   leaderId: z.string().nullable(),
   effectiveDate: z
@@ -15,7 +16,7 @@ export type ProposalReading = z.infer<typeof proposalReadingSchema>
 
 export const proposalSystem = `You prepare a promotion or a change of position, team or leader that a leader asked the people team of a company for.
 
-From the request, pick the new position, team and leader by id from the lists. Use null for what does not change or that the request does not name; never invent a position. effectiveDate is the date the change starts, as YYYY-MM-DD, when the request says it; resolve relative dates from today; else null. payChange is true when the request asks for a raise or a pay change, or the new position is a promotion that usually changes pay.
+From the request, pick the new position, seniority, team and leader by id from the lists. Use null for what does not change or that the request does not name; never invent a position or a seniority. effectiveDate is the date the change starts, as YYYY-MM-DD, when the request says it; resolve relative dates from today; else null. payChange is true when the request asks for a raise or a pay change, or the new position is a promotion that usually changes pay.
 
 summary: two or three sentences in Brazilian Portuguese for the people team and the leadership: what changes and why, with the evidence the request gives and how long the person is in the current position. Never write pay values, health details or judgements about the person's private life.
 
@@ -27,6 +28,7 @@ export function proposalPrompt(input: {
   current: string
   history: readonly string[]
   positions: readonly string[]
+  seniorities: readonly string[]
   teams: readonly string[]
   people: readonly string[]
   feedback: string | null
@@ -40,6 +42,7 @@ export function proposalPrompt(input: {
       ? `History:\n${input.history.map((line) => `- ${line}`).join('\n')}`
       : 'History: none',
     `Positions:\n${input.positions.join('\n')}`,
+    `Seniorities:\n${input.seniorities.join('\n')}`,
     `Teams:\n${input.teams.join('\n')}`,
     `People who can lead:\n${input.people.join('\n')}`,
     input.feedback ? `Correction from the people team: ${input.feedback}` : '',

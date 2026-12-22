@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { type PersonFieldName, personFieldTiers } from '../core/fields.js'
+import { seniorityOf } from '../core/positions.js'
 import { defineTool, encode, fromApi } from './tools.js'
 
 const fieldNames = Object.keys(personFieldTiers).filter(
@@ -57,7 +58,7 @@ export const peopleTools = [
             status: me.status,
             startDate: me.startDate,
             positionTitle: position?.title ?? null,
-            level: position?.level ?? null,
+            level: seniorityOf(me, position),
             teamName: team?.name ?? null,
           },
           roles: viewer.roles,

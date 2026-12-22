@@ -20,7 +20,7 @@ export const messages = {
     columns: {
       person: 'Pessoa',
       position: 'Cargo',
-      level: 'Nível',
+      level: 'Senioridade',
       team: 'Time',
       leader: 'Liderança',
       startDate: 'Começa em',
@@ -35,8 +35,8 @@ export const messages = {
       label: 'Filtros',
       team: 'Time',
       allTeams: 'Todos os times',
-      level: 'Nível',
-      allLevels: 'Todos os níveis',
+      level: 'Senioridade',
+      allLevels: 'Todas as senioridades',
       clear: 'Limpar filtros',
       noMatch: 'Ninguém neste grupo com esses filtros.',
       count: { zero: '0 pessoas', one: '{count} pessoa', other: '{count} pessoas' },
@@ -127,7 +127,7 @@ export const messages = {
     about: 'Sobre',
     facts: {
       position: 'Cargo',
-      level: 'Nível',
+      level: 'Senioridade',
       team: 'Time',
       leader: 'Liderança',
       email: 'E-mail',

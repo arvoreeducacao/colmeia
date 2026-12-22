@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto'
+import { isSelectable, positionLabel } from '../../core/positions.js'
 import type { Person, Viewer } from '../../core/types.js'
 import {
   defaultTrackTypeId,
@@ -52,7 +53,7 @@ export type EmailBoard = {
   sending: { enabled: boolean; provider: SendProvider['id']; testOnly: boolean; plainReady: boolean }
   scenarios: ScenarioView[]
   teams: { id: string; name: string }[]
-  positions: { id: string; title: string }[]
+  positions: { id: string; title: string; archived: boolean }[]
   people: { id: string; name: string }[]
   securityTrained: number
 }
@@ -208,7 +209,11 @@ export class PhishingService {
         .map((team) => ({ id: team.id, name: team.name }))
         .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')),
       positions: (await (this.deps.people.listPositions?.() ?? Promise.resolve([])))
-        .map((position) => ({ id: position.id, title: position.title }))
+        .map((position) => ({
+          id: position.id,
+          title: positionLabel(position),
+          archived: !isSelectable(position),
+        }))
         .sort((a, b) => a.title.localeCompare(b.title, 'pt-BR')),
       people: people
         .filter((person) => person.status !== 'offboarded')

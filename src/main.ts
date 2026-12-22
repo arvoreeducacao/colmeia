@@ -18,6 +18,7 @@ import { loadConfig } from './config.js'
 import { agendaLines } from './conversations/agenda.js'
 import { createMeetingCalendar } from './conversations/calendar.js'
 import { createConversationsModule, loadConversationsToken } from './conversations/index.js'
+import { PositionCatalog } from './core/catalog.js'
 import { CoreStore } from './core/store.js'
 import { BACKGROUND_LOOPS_LOCK, connectLockSession, runAsLeader } from './db/leader.js'
 import { migrate } from './db/migrate.js'
@@ -48,6 +49,7 @@ import { createPastReviewsModule } from './past-reviews/index.js'
 import { createPeopleImportRoutes, localDay } from './people-import/routes.js'
 import { createPeopleRequestsApi, peopleRequestsReaderOf } from './people-requests/index.js'
 import { createPoliciesModule } from './policies/index.js'
+import { createPositionsModule } from './positions/index.js'
 import { createPromotionModule } from './promotion/index.js'
 import { promotionSlack } from './promotion/slack.js'
 import { createPulseModule } from './pulse/index.js'
@@ -851,6 +853,12 @@ const app = createApp(
       store: createPostgresQuickLinkStore(pool),
       contracts: time.contracts,
     }),
+    positions: createPositionsModule({
+      core,
+      catalog: new PositionCatalog(pool),
+      access: access.service,
+      learning: learning.service,
+    }).routes,
     agentWork: createAgentWorkApi({ source: new AgentActionLog(pool) }),
     slackConnections,
     theme: {

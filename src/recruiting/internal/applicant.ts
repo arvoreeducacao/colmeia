@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { runAgentStep } from '../../agents/actions.js'
+import { positionWithSeniority } from '../../core/positions.js'
 import type { Person, Viewer } from '../../core/types.js'
 import type { Pool } from '../../db/pool.js'
 import { isPeopleTeam } from '../../flows/policy.js'
@@ -293,7 +294,7 @@ export class InsiderService {
     const prompt = journeyPrompt({
       draft: opening.draft,
       team: opening.teamName,
-      position: position ? [position.title, position.level].filter(Boolean).join(' ') : null,
+      position: position ? positionWithSeniority(person, position) : null,
       personTeam: person.teamId ? (teams.find((team) => team.id === person.teamId)?.name ?? null) : null,
       tenureMonths: person.startDate ? monthsBetween(person.startDate, this.ctx.now()) : null,
       startDate: person.startDate,

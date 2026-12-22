@@ -154,6 +154,7 @@ describe.skipIf(!testDatabaseUrl)('promotion flow', () => {
     gateway = createFakeGateway({
       promotion_proposal: {
         positionId: positions.senior,
+        seniorityId: null,
         teamId: null,
         leaderId: null,
         effectiveDate: null,
@@ -286,7 +287,7 @@ describe.skipIf(!testDatabaseUrl)('promotion flow', () => {
       expect.arrayContaining(['position_changed', 'team_changed', 'hired']),
     )
     expect(managerSees.find((event) => event.type === 'position_changed')?.summary).toBe(
-      'Cargo: Analista · Nível: Sênior',
+      'Cargo: Analista · Senioridade: Sênior',
     )
     expect(told.map((item) => item.userId)).toEqual(['U-lara@example.com', 'U-marcos@example.com'])
     expect(told[0]?.message.text).toContain('cargo Analista (Sênior), time Dados, liderança de Marcos')
@@ -355,6 +356,7 @@ describe.skipIf(!testDatabaseUrl)('promotion flow', () => {
     await core.writeField(bruno, 'salary', '6800.00')
     gateway.answer('promotion_proposal', {
       positionId: positions.senior,
+      seniorityId: null,
       teamId: null,
       leaderId: people.director,
       effectiveDate: '2027-03-16',
@@ -467,6 +469,7 @@ describe.skipIf(!testDatabaseUrl)('promotion flow', () => {
     )
     gateway.answer('promotion_proposal', {
       positionId: null,
+      seniorityId: null,
       teamId: teams.data,
       leaderId: null,
       effectiveDate: '2027-04-12',

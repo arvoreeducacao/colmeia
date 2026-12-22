@@ -41,6 +41,8 @@ export const personSchema = z.object({
   status: personStatusSchema,
   startDate: calendarDate.nullable(),
   endDate: calendarDate.nullable(),
+  seniorityId: z.uuid().nullable().optional(),
+  seniorityName: z.string().min(1).nullable().optional(),
 })
 export type Person = z.infer<typeof personSchema>
 
@@ -57,8 +59,18 @@ export const positionSchema = z.object({
   title: z.string().min(1),
   level: z.string().min(1).nullable(),
   track: z.enum(['individual', 'leadership']),
+  archived: z.boolean().optional(),
+  formerNames: z.array(z.object({ title: z.string(), level: z.string().nullable() })).optional(),
 })
 export type Position = z.infer<typeof positionSchema>
+
+export const senioritySchema = z.object({
+  id: z.uuid(),
+  name: z.string().min(1),
+  rank: z.number().int(),
+  archived: z.boolean(),
+})
+export type Seniority = z.infer<typeof senioritySchema>
 
 export const timelineEventTypes = [
   'hired',

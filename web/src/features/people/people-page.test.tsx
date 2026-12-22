@@ -105,7 +105,7 @@ describe('people page', () => {
     const plain = render()
     expect(plain).toContain('<legend class="e-visually-hidden">Filtros</legend>')
     expect(plain).toContain('Todos os times')
-    expect(plain).toContain('Todos os níveis')
+    expect(plain).toContain('Todas as senioridades')
     expect(plain).toContain('<span class="e-toolbar-count e-num" role="status">27 pessoas</span>')
     expect(plain).not.toContain('Limpar filtros')
     const filtered = render('active', list, { team: 'Gente e DP', level: null })

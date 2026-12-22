@@ -1,4 +1,4 @@
-import type { Person, Position, Team, TimelineEvent } from '../core/types.js'
+import type { Person, Position, Seniority, Team, TimelineEvent } from '../core/types.js'
 import type { Grant } from './model.js'
 
 export type AccessPeopleSource = {
@@ -8,6 +8,7 @@ export type AccessPeopleSource = {
 
 export type PeopleRegistry = {
   listTeams(): Promise<Team[]>
+  listSeniorities(): Promise<Seniority[]>
   upsertPerson(person: Person): Promise<Person>
 }
 

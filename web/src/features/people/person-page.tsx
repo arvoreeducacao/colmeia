@@ -4,7 +4,7 @@ import { Link, useParams, useSearchParams } from 'react-router'
 import { historyRules } from '../../../../src/profile/history.js'
 import type { PersonRef, Profile } from '../../../../src/profile/profile.js'
 import { ApiError } from '../../api/fetch-json.js'
-import { useResource } from '../../api/use-resource.js'
+import { announceChange, useResource } from '../../api/use-resource.js'
 import { formatCalendarDate, interpolate, plural } from '../../i18n/format.js'
 import type { Session } from '../../session/session.js'
 import { useSession } from '../../session/session-context.js'
@@ -16,6 +16,8 @@ import { ResourceView } from '../../ui/resource-view.js'
 import { type Status, StatusDot } from '../../ui/status-dot.js'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../ui/tabs.js'
 import { PersonMemorySection } from '../memory/memory-page.js'
+import { editsPositions } from '../positions/api.js'
+import { CorrectPlacement } from '../positions/correct-dialog.js'
 import { loadProbationOf } from '../reviews/probation-api.js'
 import { ProbationSection } from '../reviews/probation-panel.js'
 import { readsStandout } from '../standout/api.js'
@@ -157,13 +159,16 @@ function Hero({ profile, mine }: { profile: Profile; mine: boolean }) {
   )
 }
 
-function About({ profile, today }: { profile: Profile; today: string }) {
+function About({ profile, today, correct }: { profile: Profile; today: string; correct?: ReactNode }) {
   const { person } = profile
   return (
     <section className="pp-section" aria-labelledby="pp-about">
-      <h2 className="pp-h" id="pp-about">
-        {text.about}
-      </h2>
+      <div className="pp-h-row">
+        <h2 className="pp-h" id="pp-about">
+          {text.about}
+        </h2>
+        {correct}
+      </div>
       <dl className="pp-facts">
         <Fact label={text.facts.position}>{person.positionTitle ?? <Missing />}</Fact>
         <Fact label={text.facts.level}>{person.level ?? <Missing />}</Fact>
@@ -226,6 +231,7 @@ function EventHistory({ events }: { events: Profile['events'] }) {
 }
 
 export type PersonPanels = {
+  correct?: ReactNode
   standout?: ReactNode
   journey?: ReactNode
   memory?: ReactNode
@@ -256,7 +262,7 @@ export function PersonContent({
   }, [mine, person.name])
   const tabs = tabsOf(profile)
   const current = tab && tabs.includes(tab) ? tab : 'summary'
-  const about = <About profile={profile} today={today} />
+  const about = <About profile={profile} today={today} correct={panels.correct} />
   const content: Record<PersonTab, ReactNode> = {
     summary: (
       <>
@@ -365,7 +371,7 @@ function PersonView({ personId, mine = false }: { personId: string; mine?: boole
     (signal: AbortSignal) => loadPerson(personId, session, signal),
     [personId, session],
   )
-  const profile = useResource(load)
+  const profile = useResource(load, { live: true })
   const loadJourney = useCallback(
     (signal: AbortSignal) => loadProbationOf(personId, session)(signal),
     [personId, session],
@@ -383,6 +389,9 @@ function PersonView({ personId, mine = false }: { personId: string; mine?: boole
         tab={tab}
         onTab={(next) => setParams({ tab: next }, { replace: true })}
         panels={{
+          correct: editsPositions(session) ? (
+            <CorrectPlacement personId={person.id} onSaved={announceChange} />
+          ) : null,
           standout:
             readsStandout(session) && relation !== 'self' ? (
               <StandoutSection personId={person.id} session={session} />
