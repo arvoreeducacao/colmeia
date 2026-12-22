@@ -97,6 +97,7 @@ export type KindAgent = {
   hiddenFromLeaders?(request: FlowRequest, steps: readonly FlowStep[]): boolean
   planApprover?(request: FlowRequest, chosen: FlowApprover | null): FlowApprover | null
   requesterCancels?(request: FlowRequest): boolean
+  suits?(request: FlowRequest): Promise<(definition: FlowDefinition) => boolean>
   outputFor?(viewer: Viewer, step: FlowStep): unknown
   subject?(request: FlowRequest): Promise<string>
   subjectFor?(viewer: Viewer, personId: string | null): Promise<string>
@@ -464,7 +465,10 @@ export class FlowEngine {
   }
 
   private async plan(request: FlowRequest): Promise<FlowRequest> {
-    const published = await this.deps.templates.publishedOfKind(request.kind)
+    const all = await this.deps.templates.publishedOfKind(request.kind)
+    const suits = await this.agents.get(request.kind)?.suits?.(request)
+    const suited = suits ? all.filter(({ version }) => suits(version.definition)) : all
+    const published = suited.length > 0 ? suited : all
     if (published.length === 0) {
       return this.deps.requests.update(request.id, {
         status: 'failed',

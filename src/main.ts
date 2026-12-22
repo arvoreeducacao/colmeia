@@ -391,6 +391,8 @@ const offboarding = createOffboardingModule({
   maxWorkedNoticeDays: Number(process.env.OFFBOARDING_MAX_WORKED_NOTICE_DAYS) || undefined,
   notify: notifyPerson,
   baseUrl: config.baseUrl,
+  contractType: async (personId) =>
+    (await time.contracts.listContractTypes([personId])).get(personId) ?? null,
   asked: () => sendFlowMessages(),
   daysOff,
 })

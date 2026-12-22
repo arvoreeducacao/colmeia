@@ -16,6 +16,7 @@ export type HandoffFacts = {
   date: string | null
   firstWeek: string[]
   documents: string[]
+  contractor: boolean
 }
 
 export type HandoffSpec = {
@@ -227,7 +228,9 @@ export const handoffSpecs: readonly HandoffSpec[] = [
         `Oi, ${f.name.split(/\s+/)[0]}. Depois da sua conversa, seguem os próximos passos até o seu último dia, ${shortDate(f.date)}.`,
         f.firstWeek.length ? `Suas reuniões:\n${f.firstWeek.join('\n')}` : null,
         'O DP e a Adm combinam com você a devolução do equipamento.',
-        'Os documentos da rescisão chegam pelo DP.',
+        f.contractor
+          ? 'O DP combina com você o encerramento do contrato e o último pagamento.'
+          : 'Os documentos da rescisão chegam pelo DP.',
         detail ? detail : null,
         'Qualquer dúvida, fale com Gente.',
       ]
@@ -349,6 +352,7 @@ export function createHandoffActions(deps: HandoffDeps, kind: FlowKind): FlowAct
       position: positions.find((p) => p.id === person?.positionId)?.title ?? null,
       team: teams.find((t) => t.id === person?.teamId)?.name ?? null,
       date: ctx.request.anchorDate,
+      contractor: ctx.definition.contract === 'pj',
       firstWeek: meetings.map(
         (m) =>
           `- ${new Intl.DateTimeFormat('pt-BR', { timeZone: deps.timeZone, day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(m.startsAt))}: ${m.title}`,

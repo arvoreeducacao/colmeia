@@ -204,10 +204,11 @@ describe('phases of the exit', () => {
   })
 
   it('dates each phase, and says when the day is only expected', () => {
-    const dates = exitPhaseDates([talk({ status: 'waiting' })], lastDay)
+    const dates = exitPhaseDates([talk({ status: 'waiting' }), stepOf('prepare_severance')], lastDay)
     expect(dates.talk).toBe('ainda não confirmada')
     expect(dates.last_day).toBe('até 22 de janeiro')
     expect(dates.after).toBe('rescisão até 1 de fevereiro')
+    expect(exitPhaseDates([talk()], lastDay).after).toBe('depois de 22 de janeiro')
     expect(exitPhaseDates([], null, lastDay).last_day).toBe('previsto para 22 de janeiro')
     expect(exitPhaseDates([], null)).toEqual({
       talk: 'pedido em análise',

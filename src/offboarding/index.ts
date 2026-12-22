@@ -36,6 +36,7 @@ export type OffboardingModuleDeps = {
   maxWorkedNoticeDays?: number
   notify?: (personId: string, text: string) => Promise<unknown>
   baseUrl?: string
+  contractType?: (personId: string) => Promise<string | null>
   asked?: () => void
   daysOff?: () => Promise<string[]>
   now?: () => Date

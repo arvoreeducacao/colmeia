@@ -17,9 +17,16 @@ import {
   localDate,
   requestRef,
 } from '../flows/engine.js'
-import { addDays, type FlowRequest, type FlowStep, finishedStep } from '../flows/model.js'
+import {
+  addDays,
+  type FlowDefinition,
+  type FlowRequest,
+  type FlowStep,
+  finishedStep,
+} from '../flows/model.js'
 import { documentsOutsideEmails } from '../flows/step-document.js'
 import type { Calendar } from '../recruiting/ports.js'
+import { isContractor } from '../time/time-off/rules.js'
 import { type ExitAsk, isOwn } from './asks.js'
 import type { CutoffAccess, CutoffRunner } from './cutoff.js'
 import { EXIT_EMAIL, withoutDraft } from './emails.js'
@@ -123,6 +130,7 @@ export type OffboardingDeps = {
   maxWorkedNoticeDays?: number
   notify?: (personId: string, text: string) => Promise<unknown>
   baseUrl?: string
+  contractType?: (personId: string) => Promise<string | null>
 }
 
 export type OffboardingErrorCode = 'not_found' | 'forbidden' | 'invalid_state' | 'invalid_input'
@@ -282,6 +290,7 @@ export class OffboardingService {
         !viewer.roles.some((role) => role === 'people_team' || role === 'payroll')
           ? withoutDraft(step.output)
           : step.output,
+      suits: (request) => this.suits(request),
       subject: (request) => this.describe(request),
       subjectFor: (viewer, personId) => this.subjectFor(viewer, personId),
       cancelled: (request) => this.cancelled(request),
@@ -365,6 +374,12 @@ export class OffboardingService {
       )
     }
     return `${OFFBOARDING_PREFIX}${personId}`
+  }
+
+  private async suits(request: FlowRequest): Promise<(definition: FlowDefinition) => boolean> {
+    const stored = request.personId ? await this.deps.contractType?.(request.personId) : null
+    const contractor = isContractor(stored)
+    return (definition) => (definition.contract === 'pj') === contractor
   }
 
   private async describe(request: FlowRequest): Promise<string> {
@@ -472,10 +487,11 @@ export class OffboardingService {
     const exitType: ExitType =
       reading.exitType ??
       (ctx.request.requestedBy === person.id ? 'Pedido de demissão' : 'Demissão pela empresa')
+    const contractor = ctx.definition.contract === 'pj'
     const notice = defaultNotice(
       exitType,
       reading.notice,
-      noticeDays(exitType, person.startDate, ctx.today),
+      contractor ? 0 : noticeDays(exitType, person.startDate, ctx.today),
       this.maxWorkedNotice,
     )
     const immediate = endsAtApproval(exitType)
@@ -497,21 +513,28 @@ export class OffboardingService {
     const warnings = [
       failed ? 'A IA não conseguiu ler o pedido: confira tipo, motivo e data antes de aprovar.' : null,
       !failed && !reading.exitType ? 'O pedido não diz o tipo de saída: confira antes de aprovar.' : null,
-      !failed && !reading.lastDay ? 'O último dia foi calculado pelo aviso: confira.' : null,
+      !failed && !reading.lastDay
+        ? contractor
+          ? 'O pedido não diz o último dia: confira a data antes de aprovar.'
+          : 'O último dia foi calculado pelo aviso: confira.'
+        : null,
+      this.deps.contractType && !(await this.deps.contractType(person.id))
+        ? 'O cadastro não diz o tipo de contrato, e o plano seguiu as regras da CLT: confira.'
+        : null,
       askedByLeaver(ctx.request) &&
       notice.kind === 'worked' &&
       lastDay < addDays(localDate(new Date(ctx.request.createdAt), this.timeZone), notice.days)
         ? 'O último dia pedido vem antes do fim do aviso: combine com a pessoa e corrija.'
         : null,
     ].filter(Boolean)
-    return { status: 'done', note: [exitNote(output), ...warnings].join(' '), output }
+    return { status: 'done', note: [exitNote(output, contractor), ...warnings].join(' '), output }
   }
 
   private async approveExit(ctx: ActionContext & { approverId: string }): Promise<Partial<ActionResult>> {
     const parsed = exitOutputSchema.safeParse(ctx.step.output)
     if (!parsed.success) throw new FlowError('invalid_state', 'the exit proposal is missing')
     const output: ExitOutput = { ...parsed.data, approvedBy: ctx.approverId }
-    return { output, anchorDate: output.lastDay, note: exitNote(output) }
+    return { output, anchorDate: output.lastDay, note: exitNote(output, ctx.definition.contract === 'pj') }
   }
 
   private async prepareConversation(ctx: ActionContext): Promise<ActionResult> {
@@ -533,6 +556,7 @@ export class OffboardingService {
             lastDay: exit.lastDay,
             notice: exit.notice,
             staysUntilLastDay: worksUntilLastDay(exit),
+            contractor: ctx.definition.contract === 'pj',
             documents: documentsOutsideEmails(ctx.definition),
             feedback: ctx.step.feedback,
             lessons: ctx.lessons,
@@ -543,7 +567,13 @@ export class OffboardingService {
       })
       points = answer.points
     } catch {
-      points = fallbackScript(firstName(person), exit.lastDay, exit.notice, worksUntilLastDay(exit))
+      points = fallbackScript(
+        firstName(person),
+        exit.lastDay,
+        exit.notice,
+        worksUntilLastDay(exit),
+        ctx.definition.contract === 'pj',
+      )
     }
     return {
       status: 'done',
@@ -1008,6 +1038,8 @@ export class OffboardingService {
     const exitType = await this.readExitField(viewer, person.id, 'exit_type')
     const reason = await this.readExitField(viewer, person.id, 'exit_reason')
     const known = exitTypeSchema.safeParse(exitType)
+    const paysSeverance =
+      byAction(await this.deps.engine.stepsOf(requestId), 'prepare_severance') !== undefined
     return {
       requestId: request.id,
       person: { id: person.id, name: person.name },
@@ -1016,8 +1048,8 @@ export class OffboardingService {
       lastDay: exit?.output.lastDay ?? null,
       notice: exit?.output.notice ?? null,
       approved: exit?.step.status === 'done',
-      payBy: exit ? payBy(exit.output.lastDay) : null,
-      severance: known.success && exit ? severanceItems(known.data, exit.output.notice) : [],
+      payBy: exit && paysSeverance ? payBy(exit.output.lastDay) : null,
+      severance: known.success && exit && paysSeverance ? severanceItems(known.data, exit.output.notice) : [],
       maxWorkedNotice: this.maxWorkedNotice,
       adjust:
         severanceOutputSchema.safeParse((await this.adjustAsked(requestId))?.output).data?.adjust?.text ??

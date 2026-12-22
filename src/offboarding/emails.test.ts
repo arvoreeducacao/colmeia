@@ -75,6 +75,7 @@ describe.skipIf(!testDatabaseUrl)('the e-mails of the exit', () => {
   let clock = new Date('2027-01-11T12:00:00Z')
   let connected = true
   let mailFails = false
+  let contract: string | null = 'CLT'
   const cookies = new Map<string, string>()
   const sent: { from: string; to: string; subject: string; body: string }[] = []
 
@@ -173,6 +174,7 @@ describe.skipIf(!testDatabaseUrl)('the e-mails of the exit', () => {
       calendar: createFakeCalendar(),
       timeZone: 'America/Sao_Paulo',
       now: () => clock,
+      contractType: async () => contract,
       personalMail: {
         ready: async () => connected,
         send: async (message) => {
@@ -188,9 +190,11 @@ describe.skipIf(!testDatabaseUrl)('the e-mails of the exit', () => {
   beforeEach(async () => {
     for (const open of await flows.engine.openOfPerson('offboarding', people.analyst))
       await flows.engine.cancel(helena, open.id, 'Fim do teste')
+    await core.upsertPerson(person(people.analyst, 'Lara', people.manager))
     clock = new Date('2027-01-11T12:00:00Z')
     connected = true
     mailFails = false
+    contract = 'CLT'
     sent.length = 0
   })
 
@@ -298,6 +302,63 @@ describe.skipIf(!testDatabaseUrl)('the e-mails of the exit', () => {
       body: `${READY} Até logo.`,
     })
     expect((await stepOf(id, 'questions_email')).status).toBe('done')
+  })
+
+  it('never sends by itself when the dates pass without a reading', async () => {
+    const id = await dismiss()
+    await confirmContact(id)
+    await flows.engine.completeStep(marcos, id, 'conversation', null)
+    expect((await stepOf(id, 'severance_email')).status).toBe('awaiting_approval')
+    for (const day of ['2027-01-18', '2027-01-20', '2027-01-21', '2027-02-01', '2027-02-09']) {
+      clock = new Date(`${day}T12:00:00Z`)
+      await flows.engine.tick()
+    }
+    expect(sent).toEqual([])
+    for (const key of ['severance_email', 'questions_email']) {
+      const step = await stepOf(id, key)
+      expect(step).toMatchObject({ status: 'awaiting_approval', output: { approvedAt: null, sentAt: null } })
+      expect(step.dueDate && step.dueDate < '2027-02-01').toBe(true)
+    }
+    const listed = (await flows.engine.openWithSteps(helena)).find((request) => request.id === id)
+    expect(listed?.steps.find((step) => step.key === 'severance_email')?.canDecide).toBe(true)
+  })
+
+  it('writes to who has a service contract with no word of the CLT', async () => {
+    contract = 'PJ'
+    const id = await dismiss()
+    await flows.engine.completeStep(marcos, id, 'conversation', null)
+    clock = new Date('2027-01-19T12:00:00Z')
+    await flows.engine.tick()
+    const steps = await flows.engine.stepsOf(id)
+    const drafts = await Promise.all(
+      ['severance_email', 'questions_email'].map(async (key) => (await emailOf(id, key)).draft),
+    )
+    expect(drafts[0]).toContain('encerramento do seu contrato')
+    expect(drafts[0]).toContain('20/01/2027')
+    const clt = /rescis|exame|FGTS|seguro-desemprego|holerite|30\/01\/2027|30\/1|\bCLT\b|aviso prévio/i
+    for (const draft of drafts) expect(draft).not.toMatch(clt)
+    expect(JSON.stringify(steps)).not.toMatch(clt)
+    expect(steps.some((step) => step.definition.action === 'prepare_severance')).toBe(false)
+    const details = (await call(people.peopleTeam, 'GET', `/api/offboarding/${id}`)).body
+    expect(details).toMatchObject({ payBy: null, severance: [] })
+    await confirmContact(id)
+    expect((await approve(id, 'severance_email', { text: READY })).status).toBe(200)
+    expect(sent[0]).toMatchObject({ to: HOME, subject: 'Os próximos passos da sua saída' })
+  })
+
+  it('says when the record has no contract, and follows the CLT', async () => {
+    contract = null
+    const started = await call(people.manager, 'POST', '/api/offboarding/requests', {
+      personIds: [people.analyst],
+      text: 'Reestruturação do time',
+      lastDay: '2027-01-20',
+    })
+    const id = started.body.created[0].requestId as string
+    await flows.engine.approvePlan(helena, id)
+    expect((await stepOf(id, 'exit')).note).toContain('O cadastro não diz o tipo de contrato')
+    expect((await stepOf(id, 'severance')).definition.action).toBe('prepare_severance')
+    const page = await call(people.peopleTeam, 'GET', `/api/offboarding/${id}`)
+    expect(page.body.payBy).toBe('2027-01-30')
   })
 
   it('writes again after the people team sends the text back, without sending it', async () => {

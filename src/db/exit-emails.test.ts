@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { type FlowDefinition, flowDefinitionSchema } from '../flows/model.js'
-import { offboardingStarter } from '../offboarding/starters.js'
+import { contractorStarter, offboardingStarter } from '../offboarding/starters.js'
 import { migrate, migrationsDir } from './migrate.js'
 import { createPool, type Pool } from './pool.js'
 import { testDatabaseUrl } from './test-database.js'
@@ -75,6 +75,16 @@ describe.skipIf(!testDatabaseUrl)('publishing the e-mails of the exit', () => {
     const definition = flowDefinitionSchema.parse(added?.definition)
     expect(definition.steps).toEqual(offboardingStarter.steps)
     expect(definition.documents).toEqual([house, ...offboardingStarter.documents])
+    const contractors = await pool.query<{ version: number; definition: unknown }>(
+      `SELECT v.version, v.definition FROM flow_template_versions v
+       JOIN flow_templates t ON t.id = v.template_id WHERE t.name = 'Desligamento PJ'`,
+    )
+    expect(contractors.rows).toHaveLength(1)
+    const contractor = flowDefinitionSchema.parse(contractors.rows[0]?.definition)
+    expect(contractor).toEqual({
+      ...contractorStarter,
+      documents: [house, ...contractorStarter.documents],
+    })
     for (const other of [draftId, readyId, otherId]) expect(await versionsOf(other)).toHaveLength(1)
   })
 })

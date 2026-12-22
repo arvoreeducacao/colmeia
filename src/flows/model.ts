@@ -69,6 +69,7 @@ export const flowDefinitionSchema = z
     anchor: flowAnchorSchema,
     planApprover: flowApproverSchema.nullable(),
     board: z.string().trim().min(1).max(60).nullable(),
+    contract: z.literal('pj').optional(),
     documents: z.array(flowDocumentSchema).max(40),
     steps: z.array(flowStepSchema).min(1).max(40),
   })

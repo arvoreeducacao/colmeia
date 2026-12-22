@@ -419,6 +419,7 @@ export const messages = {
     expected: 'previsto para {date}',
     noDate: 'sem data',
     payBy: 'rescisão até {date}',
+    since: 'depois de {date}',
     steps: 'Passos',
     none: 'Nenhum passo nesta fase.',
   },

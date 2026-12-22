@@ -51,6 +51,14 @@ function talkWhen(steps: readonly StepView[]): string {
   return at ? interpolate(t.doneOn, { date: dayMonth(localDate(at)) }) : t.done
 }
 
+function afterWhen(steps: readonly StepView[], lastDay: string | null): string {
+  const t = messages.journey
+  if (!lastDay) return t.noDate
+  return steps.some((step) => step.definition.action === 'prepare_severance')
+    ? interpolate(t.payBy, { date: dayMonth(payBy(lastDay)) })
+    : interpolate(t.since, { date: dayMonth(lastDay) })
+}
+
 export function exitPhaseDates(
   steps: readonly StepView[],
   lastDay: string | null,
@@ -64,7 +72,7 @@ export function exitPhaseDates(
       : expected
         ? interpolate(t.expected, { date: dayMonth(expected) })
         : t.noDate,
-    after: lastDay ? interpolate(t.payBy, { date: dayMonth(payBy(lastDay)) }) : t.noDate,
+    after: afterWhen(steps, lastDay),
   }
 }
 

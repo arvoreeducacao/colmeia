@@ -1,5 +1,5 @@
 import type { FlowDefinition, FlowStepDefinition } from '../flows/model.js'
-import { exitEmailDocuments, exitEmailNames } from './email-starter.js'
+import { contractorEmailDocuments, exitEmailDocuments, exitEmailNames } from './email-starter.js'
 
 const step = (input: Partial<FlowStepDefinition> & Pick<FlowStepDefinition, 'key' | 'name' | 'day'>) => ({
   detail: null,
@@ -163,4 +163,30 @@ export const offboardingStarter: FlowDefinition = {
   ],
 }
 
-export const offboardingStarters = [{ name: 'Desligamento', definition: offboardingStarter }]
+const contractorSteps: Record<string, Partial<FlowStepDefinition>> = {
+  exit: { detail: 'Aviso conforme o contrato de prestação de serviços' },
+  payroll_conversation: { detail: 'Documentos, último pagamento e devolução do equipamento' },
+  severance_email: {
+    name: exitEmailNames.nextSteps,
+    detail: 'Encerramento do contrato, última nota fiscal e equipamentos',
+  },
+  documents: {
+    name: 'Documentos do encerramento',
+    detail: 'Encerramento do contrato assinado e última nota fiscal',
+  },
+  questions_email: { detail: 'Último pagamento, benefícios e contato' },
+}
+
+export const contractorStarter: FlowDefinition = {
+  ...offboardingStarter,
+  contract: 'pj',
+  documents: contractorEmailDocuments.map((document) => ({ ...document })),
+  steps: offboardingStarter.steps
+    .filter((item) => item.action !== 'prepare_severance')
+    .map((item) => ({ ...item, ...contractorSteps[item.key] })),
+}
+
+export const offboardingStarters = [
+  { name: 'Desligamento', definition: offboardingStarter },
+  { name: 'Desligamento PJ', definition: contractorStarter },
+]

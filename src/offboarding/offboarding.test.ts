@@ -269,7 +269,7 @@ describe.skipIf(!testDatabaseUrl)('offboarding flow', () => {
       ),
     )
     app = createApp({ config, core, sessions, flows, offboarding })
-    expect(await flows.engine.seedStarters()).toBe(1)
+    expect(await flows.engine.seedStarters()).toBe(2)
   })
 
   afterAll(async () => {

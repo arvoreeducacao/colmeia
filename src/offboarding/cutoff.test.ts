@@ -82,4 +82,10 @@ describe('the script without the AI', () => {
     expect(worked).toContain('às 18h de 21/1')
     expect(worked).toContain('até as 19h')
   })
+
+  it('speaks of the contract, not of the CLT, to a service provider', () => {
+    const script = fallbackScript('Nina', '2027-01-21', { kind: 'none', days: 0 }, true, true).join(' ')
+    expect(script).toContain('encerramento do contrato')
+    expect(script).not.toMatch(/rescis|aviso prévio/)
+  })
 })
