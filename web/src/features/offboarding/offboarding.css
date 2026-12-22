@@ -687,3 +687,41 @@
     margin-left: 0;
   }
 }
+
+.of-talk-form {
+  display: grid;
+  gap: var(--cera-space-6);
+}
+
+.of-talk-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--cera-space-6) var(--cera-space-4);
+}
+
+.of-talk-notes {
+  display: grid;
+  gap: var(--cera-space-2);
+  margin-top: var(--cera-space-2);
+}
+
+.of-talk-notes h3 {
+  margin: 0;
+  font-size: var(--cera-text-15);
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.of-talk-notes p {
+  margin: 0;
+  font-size: var(--cera-text-15);
+  line-height: 1.6;
+  color: var(--ink);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.of-talk-asked {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}

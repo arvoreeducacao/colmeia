@@ -11,10 +11,19 @@ import {
   registeredAskSchema,
   registeredContactSchema,
 } from '../../../../src/offboarding/register-model.js'
+import { type TalkInput, type TalkPage, talkPageSchema } from '../../../../src/offboarding/talk-model.js'
 import { ApiError, fetchJsonOr } from '../../api/fetch-json.js'
 import { flowsApi } from '../admission/api.js'
 
-export type { DecidedBy, ExitReason, ExitSettings, RegisteredAsk, RegisteredContact }
+export type {
+  DecidedBy,
+  ExitReason,
+  ExitSettings,
+  RegisteredAsk,
+  RegisteredContact,
+  TalkInput,
+  TalkPage,
+}
 
 export const offboardingApi = '/api/offboarding'
 
@@ -154,6 +163,28 @@ export const approveExitPlan = (requestId: string, fetcher: typeof fetch = fetch
 export const cancelExit = (requestId: string, reason: string, fetcher: typeof fetch = fetch) =>
   send(
     `${requestPath(requestId)}/cancel`,
+    { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ reason }) },
+    fetcher,
+  )
+
+export const loadTalk = (requestId: string, signal: AbortSignal): Promise<TalkPage> =>
+  fetchJsonOr(`${detailsPath(requestId)}/talk`, talkPageSchema, { signal })
+
+export const saveTalk = (requestId: string, input: TalkInput, fetcher: typeof fetch = fetch) =>
+  send(
+    `${detailsPath(requestId)}/talk`,
+    { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(input) },
+    fetcher,
+  )
+
+export const leaveTalkOut = (
+  requestId: string,
+  stepKey: string,
+  reason: string,
+  fetcher: typeof fetch = fetch,
+) =>
+  send(
+    `${requestPath(requestId)}/steps/${encodeURIComponent(stepKey)}/skip`,
     { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ reason }) },
     fetcher,
   )

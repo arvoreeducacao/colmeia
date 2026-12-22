@@ -359,3 +359,24 @@ describe('deciding on the exit page', () => {
     ).toEqual([])
   })
 })
+
+describe('the record of the exit talk in the steps', () => {
+  const record = (patch: Partial<StepView>) =>
+    stepOf('record_exit_talk', { owner: 'people_team', ...patch }, -1)
+  const waiting = record({ status: 'waiting', canAct: true })
+  const done = record({ status: 'done', note: 'A conversa aconteceu em 20/01, com Helena.' })
+
+  it('opens the page of the talk for whoever records or reads it', () => {
+    const html = pageOf(dataOf([waiting]), 'last_day')
+    expect(html).toContain('href="/offboardings/r1/talk"')
+    expect(html).toContain('Registrar a conversa')
+    expect(html).not.toContain('Marcar como feito')
+    expect(pageOf(dataOf([done]), 'last_day')).toContain('Ler a conversa')
+  })
+
+  it('tells the leader only that the talk happened', () => {
+    const html = pageOf(dataOf([done], { details: null }), 'last_day', false)
+    expect(html).toContain('A conversa aconteceu em 20/01, com Helena.')
+    expect(html).not.toContain('/offboardings/r1/talk')
+  })
+})

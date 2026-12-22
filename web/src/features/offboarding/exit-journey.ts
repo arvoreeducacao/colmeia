@@ -1,6 +1,8 @@
 import { filesAreSettled, mailIsRouted, payBy } from '../../../../src/offboarding/model.js'
+import { RECORD_TALK } from '../../../../src/offboarding/talk-model.js'
 import { interpolate } from '../../i18n/format.js'
 import type { StepView } from '../admission/api.js'
+import { isEmail } from '../admission/emails.js'
 import { dayMonth } from '../admission/journeys-view.js'
 import { localDate } from '../admission/view.js'
 import { cutoffOf, filesOf, mailOf } from './cutoff.js'
@@ -82,3 +84,13 @@ export const waitingInExit = (steps: readonly StepView[], phase: ExitPhase): num
 
 export const exitEmailRoute = (requestId: string, stepKey: string) =>
   `/offboardings/${encodeURIComponent(requestId)}/emails/${encodeURIComponent(stepKey)}`
+
+export const talkRoute = (requestId: string) => `/offboardings/${encodeURIComponent(requestId)}/talk`
+
+export const isTalkRecord = (step: Pick<StepView, 'definition'>) => step.definition.action === RECORD_TALK
+
+export function exitStepRoute(requestId: string, step: Pick<StepView, 'key' | 'definition'> | null): string {
+  if (step && isEmail(step)) return exitEmailRoute(requestId, step.key)
+  if (step && isTalkRecord(step)) return talkRoute(requestId)
+  return `/offboardings/${requestId}`
+}
