@@ -9073,8 +9073,11 @@ ol.rc-msg-list {
   gap: 28px;
 }
 
-.rc-board > .rc-coding-nav {
+.rc-board > * {
   flex: none;
+}
+
+.rc-board > .rc-coding-nav {
   margin-top: -12px;
 }
 
