@@ -14,6 +14,7 @@ import type { GitHubReaderConfig } from './github.js'
 import { type GlitchtipReaderConfig, glitchtipConfigOf } from './glitchtip.js'
 import type { GoogleDirectoryConfig } from './google.js'
 import type { GoogleFederationConfig } from './google-federation.js'
+import { googleFederationOf } from './google-federation.js'
 import { type HubSpotReaderConfig, hubspotConfigOf } from './hubspot.js'
 import {
   type InternalUserSystem,
@@ -56,11 +57,18 @@ const pem = (value: string) => value.replace(/\\n/g, '\n')
 
 function googleOf(env: NodeJS.ProcessEnv): GoogleDirectoryConfig | null {
   const { GOOGLE_SERVICE_ACCOUNT_KEY, GOOGLE_DIRECTORY_ADMIN } = env
+  const customer = env.GOOGLE_DIRECTORY_CUSTOMER || 'my_customer'
+  if (env.GOOGLE_DIRECTORY_FEDERATED === 'on') {
+    const federation = googleFederationOf(env)
+    if (!federation || !GOOGLE_DIRECTORY_ADMIN)
+      throw new Error('GOOGLE_DIRECTORY_FEDERATED needs GOOGLE_OFFBOARDING_* and GOOGLE_DIRECTORY_ADMIN')
+    return { federation, admin: GOOGLE_DIRECTORY_ADMIN, customer }
+  }
   if (!GOOGLE_SERVICE_ACCOUNT_KEY || !GOOGLE_DIRECTORY_ADMIN) return null
   const key = JSON.parse(GOOGLE_SERVICE_ACCOUNT_KEY) as ServiceAccountKey
   if (!key.client_email || !key.private_key)
     throw new Error('GOOGLE_SERVICE_ACCOUNT_KEY is not a service account key')
-  return { key, admin: GOOGLE_DIRECTORY_ADMIN, customer: env.GOOGLE_DIRECTORY_CUSTOMER || 'my_customer' }
+  return { key, admin: GOOGLE_DIRECTORY_ADMIN, customer }
 }
 
 function githubOf(env: NodeJS.ProcessEnv): GitHubReaderConfig | null {

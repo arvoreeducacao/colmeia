@@ -1,13 +1,20 @@
 import { createSign, randomUUID } from 'node:crypto'
+import {
+  calendarFederationOf,
+  delegatedGoogleTokens,
+  type GoogleFederationConfig,
+} from '../../accounts/google-federation.js'
 import type { BusyInterval, Calendar, CalendarEventInput, EventTime } from '../ports.js'
 
 export type ServiceAccountKey = { client_email: string; private_key: string }
 
-export type GoogleCalendarConfig = { key: ServiceAccountKey }
+export type GoogleCalendarConfig = { key: ServiceAccountKey } | { federation: GoogleFederationConfig }
 
 export function loadGoogleCalendarConfig(
   env: NodeJS.ProcessEnv = process.env,
 ): GoogleCalendarConfig | undefined {
+  const federation = calendarFederationOf(env)
+  if (federation) return { federation }
   const { GOOGLE_SERVICE_ACCOUNT_KEY } = env
   if (!GOOGLE_SERVICE_ACCOUNT_KEY) return undefined
   const key = JSON.parse(GOOGLE_SERVICE_ACCOUNT_KEY) as ServiceAccountKey
@@ -17,6 +24,8 @@ export function loadGoogleCalendarConfig(
 }
 
 const CALENDAR_SCOPE = 'https://www.googleapis.com/auth/calendar'
+export const OWN_EVENTS_SCOPE = 'https://www.googleapis.com/auth/calendar.events.owned'
+export const FREE_BUSY_SCOPE = 'https://www.googleapis.com/auth/calendar.freebusy'
 const TOKEN_URL = 'https://oauth2.googleapis.com/token'
 const API = 'https://www.googleapis.com/calendar/v3'
 
@@ -73,17 +82,31 @@ export function serviceAccountTokens(
   }
 }
 
+export type CalendarUse = 'events' | 'freeBusy'
+
+export function calendarTokens(
+  config: GoogleCalendarConfig,
+  fetcher: typeof fetch = fetch,
+): (subject: string, use: CalendarUse) => Promise<string> {
+  if ('key' in config) {
+    const tokens = serviceAccountTokens(config.key, fetcher)
+    return (subject) => tokens(subject, CALENDAR_SCOPE)
+  }
+  const tokens = delegatedGoogleTokens(config.federation, fetcher)
+  return (subject, use) => tokens(subject, use === 'freeBusy' ? FREE_BUSY_SCOPE : OWN_EVENTS_SCOPE)
+}
+
 export function createGoogleCalendar(
   config: GoogleCalendarConfig,
   emailOf: (personId: string) => Promise<string | undefined>,
   fetcher: typeof fetch = fetch,
 ): Calendar {
-  const token = serviceAccountTokens(config.key, fetcher)
+  const token = calendarTokens(config, fetcher)
   const call = async <T>(subject: string, path: string, body?: unknown): Promise<T> => {
     const response = await fetcher(`${API}${path}`, {
       method: body === undefined ? 'GET' : 'POST',
       headers: {
-        authorization: `Bearer ${await token(subject, CALENDAR_SCOPE)}`,
+        authorization: `Bearer ${await token(subject, path === '/freeBusy' ? 'freeBusy' : 'events')}`,
         ...(body === undefined ? {} : { 'content-type': 'application/json' }),
       },
       body: body === undefined ? undefined : JSON.stringify(body),
