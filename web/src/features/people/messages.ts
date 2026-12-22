@@ -158,6 +158,17 @@ export const messages = {
       all: 'Mostrar todos os {count}',
       error: 'Não deu para carregar as avaliações e os feedbacks anteriores',
     },
+    feedbacks: {
+      title: 'Feedbacks',
+      of: 'Feedback de {name}',
+      ofTopic: 'Feedback de {name} sobre {topic}',
+      recent: {
+        zero: '',
+        one: '1 feedback recebido nos últimos {days} dias',
+        other: '{count} feedbacks recebidos nos últimos {days} dias',
+      },
+      error: 'Não deu para carregar os feedbacks',
+    },
     historyEmpty: 'Nada registrado ainda.',
     eventTiers: {
       general: '',

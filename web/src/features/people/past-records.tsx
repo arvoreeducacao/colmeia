@@ -35,13 +35,17 @@ export function pastRecordsOf(personId: string, { reviews, feedbacks }: PastOver
   ].sort((a, b) => (b.on ?? '').localeCompare(a.on ?? ''))
 }
 
-export function PastRecordsList({ records }: { records: PastRecord[] }) {
+export const PastRecordsList = ({ records }: { records: PastRecord[] }) => (
+  <RecordsSection id="pp-past" title={text.title} records={records} />
+)
+
+export function RecordsSection({ id, title, records }: { id: string; title: string; records: PastRecord[] }) {
   const [all, setAll] = useState(false)
   if (records.length === 0) return null
   return (
-    <section className="pp-section" aria-labelledby="pp-past">
-      <h2 className="pp-h" id="pp-past">
-        {text.title}
+    <section className="pp-section" aria-labelledby={id}>
+      <h2 className="pp-h" id={id}>
+        {title}
       </h2>
       <ol className="pp-timeline">
         {(all ? records : records.slice(0, SHOWN)).map((record) => (

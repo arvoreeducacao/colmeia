@@ -5,7 +5,7 @@ import { feedbackMessages as t } from './messages.js'
 const timeZone = 'America/Sao_Paulo'
 const DAY = 24 * 60 * 60 * 1000
 
-const dayKey = (at: Date) => new Intl.DateTimeFormat('en-CA', { timeZone }).format(at)
+export const dayKey = (at: Date) => new Intl.DateTimeFormat('en-CA', { timeZone }).format(at)
 
 export function dayText(iso: string, now: Date = new Date()): string {
   const at = new Date(iso)
