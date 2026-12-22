@@ -184,6 +184,9 @@ export const materialSchema = z.union([
 ])
 export type Material = z.infer<typeof materialSchema>
 
+export const uploadedVideoFolder = 'uploads/videos/'
+const uploadedVideo = z.string().regex(/^uploads\/videos\/[0-9a-f-]{36}\.(?:mp4|webm)$/)
+
 export const videoFileName = 'video'
 export const captionsFileName = 'captions'
 
@@ -217,10 +220,16 @@ export const videoSchema = z
     message: 'a video is either a stored file or a link',
     path: ['url'],
   })
-  .refine((video) => video.file === undefined || video.confirmations.length > 0, {
-    message: 'a stored video has at least one confirmation',
-    path: ['confirmations'],
-  })
+  .refine(
+    (video) =>
+      video.file === undefined ||
+      video.file.startsWith(uploadedVideoFolder) ||
+      video.confirmations.length > 0,
+    {
+      message: 'a stored video from outside the builder has at least one confirmation',
+      path: ['confirmations'],
+    },
+  )
 export type LessonVideo = z.infer<typeof videoSchema>
 
 export const readingSchema = z.object({ url: materialUrl })
@@ -331,14 +340,20 @@ const itemBase = {
 }
 
 export const itemSchema = z.discriminatedUnion('kind', [
-  z.object({
-    ...itemBase,
-    kind: z.literal('video'),
-    title: title(120),
-    detail: title(300).optional(),
-    url: webUrl,
-    minutes: z.number().int().min(1).max(600),
-  }),
+  z
+    .object({
+      ...itemBase,
+      kind: z.literal('video'),
+      title: title(120),
+      detail: title(300).optional(),
+      url: webUrl.optional(),
+      file: uploadedVideo.optional(),
+      minutes: z.number().int().min(1).max(600),
+    })
+    .refine((item) => (item.url === undefined) !== (item.file === undefined), {
+      message: 'a video is either an uploaded file or a link',
+      path: ['url'],
+    }),
   z.object({
     ...itemBase,
     kind: z.literal('material'),

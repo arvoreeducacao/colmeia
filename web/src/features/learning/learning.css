@@ -2084,6 +2084,56 @@
   gap: var(--cera-space-1);
 }
 
+.lr-field > .e-seg {
+  justify-self: start;
+}
+
+.lr-upload {
+  display: grid;
+  gap: var(--cera-space-2);
+  padding: var(--cera-space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--cera-radius-small);
+}
+
+.lr-upload-done {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+
+.lr-upload-name {
+  display: flex;
+  gap: var(--cera-space-2);
+  align-items: center;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.lr-upload-name svg {
+  flex: none;
+}
+
+.lr-upload-bar {
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: var(--line);
+}
+
+.lr-upload-bar i {
+  display: block;
+  height: 100%;
+  background: var(--ink);
+}
+
+.lr-upload-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-variant-numeric: tabular-nums;
+}
+
 .lr-form-pair {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));

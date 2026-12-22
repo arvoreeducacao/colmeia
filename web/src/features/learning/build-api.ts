@@ -9,6 +9,7 @@ const buildItem = z.object({
   title: z.string(),
   detail: z.string().nullable(),
   url: z.string().nullable(),
+  file: z.string().nullable().default(null),
   minutes: z.number().nullable(),
   day: z.number().nullable(),
   required: z.boolean(),
@@ -24,6 +25,7 @@ export const trackBuildSchema = z.object({
   required: z.boolean(),
   audience: audienceSchema,
   draft: z.boolean(),
+  uploads: z.boolean().default(false),
   people: z.number(),
   items: z.array(buildItem),
   linkable: z.array(z.object({ id: z.string(), title: z.string() })),
@@ -34,7 +36,14 @@ export type TrackDetails = { title: string; type: string; required: boolean; aud
 
 type ItemBase = { required: boolean; day?: number }
 export type ItemInput =
-  | (ItemBase & { kind: 'video'; title: string; detail?: string; url: string; minutes: number })
+  | (ItemBase & {
+      kind: 'video'
+      title: string
+      detail?: string
+      url?: string
+      file?: string
+      minutes: number
+    })
   | (ItemBase & { kind: 'material'; title: string; detail?: string; url: string })
   | (ItemBase & { kind: 'track'; trackId: string })
   | (ItemBase & {
