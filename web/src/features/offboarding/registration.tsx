@@ -115,7 +115,7 @@ export function ContactForm({
   )
 }
 
-function ContactLine({
+export function ContactLine({
   contact,
   canChange,
   save,
@@ -184,6 +184,34 @@ function ContactLine({
   )
 }
 
+export const contactIsConfirmed = (details: Pick<OffboardingDetails, 'contact'>) =>
+  details.contact?.confirmedAt != null
+
+export function ContactPanel({
+  details,
+  canChange,
+  title = t.email,
+  onChanged,
+}: {
+  details: OffboardingDetails
+  canChange: boolean
+  title?: string
+  onChanged: () => void
+}) {
+  return (
+    <section className="of-contact-panel" aria-label={title}>
+      <ContactLine
+        contact={details.contact}
+        canChange={canChange}
+        save={async (email) => {
+          await confirmContact(details.requestId, email)
+          onChanged()
+        }}
+      />
+    </section>
+  )
+}
+
 export function Registration({
   details,
   peopleTeam,
@@ -197,8 +225,8 @@ export function Registration({
 }) {
   const name = firstName(details.person.name)
   return (
-    <section className="adm-group" aria-labelledby="of-register">
-      <h2 id="of-register" className="adm-phase">
+    <section className="mo-group" aria-labelledby="of-register">
+      <h2 id="of-register" className="mo-group-title jo-title">
         {t.title}
       </h2>
       <div className="of-register">

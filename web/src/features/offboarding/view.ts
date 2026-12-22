@@ -9,6 +9,11 @@ export const daysUntil = (from: string, to: string) =>
 
 type WantedDay = Pick<RegisteredAsk, 'own' | 'lastDay' | 'cancelledAt'>
 
+export function expectedDay(asks: readonly WantedDay[]): WantedDay | null {
+  const wanted = asks.filter((ask) => ask.lastDay && !ask.cancelledAt)
+  return wanted.find((item) => item.own) ?? wanted[0] ?? null
+}
+
 export function leavingTitle(
   name: string,
   lastDay: string | null,
@@ -17,8 +22,7 @@ export function leavingTitle(
 ): string {
   const p = messages.page.leaves
   if (!lastDay) {
-    const wanted = asks.filter((ask) => ask.lastDay && !ask.cancelledAt)
-    const ask = wanted.find((item) => item.own) ?? wanted[0]
+    const ask = expectedDay(asks)
     if (!ask?.lastDay) return interpolate(p.unknown, { name })
     return interpolate(ask.own ? p.wanted : p.expected, { name, date: formatCalendarDate(ask.lastDay) })
   }

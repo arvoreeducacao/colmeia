@@ -82,16 +82,19 @@ export function Editor({
   label,
   value,
   edited,
+  byAi = true,
   onChange,
 }: {
   label: string
   value: string
   edited: boolean
+  byAi?: boolean
   onChange: (value: string) => void
 }) {
   const ref = useAutoGrow(value)
+  const owned = edited || !byAi
   return (
-    <div className={edited ? 'adm-draft e-ai-draft is-owned' : 'adm-draft e-ai-draft'}>
+    <div className={owned ? 'adm-draft e-ai-draft is-owned' : 'adm-draft e-ai-draft'}>
       <div className="adm-message-box e-ai-wash">
         <div className="adm-message-marks" aria-hidden="true">
           {markedParts(value).map((part) =>
@@ -108,7 +111,7 @@ export function Editor({
           onChange={(event) => onChange(event.target.value)}
         />
       </div>
-      {edited ? null : (
+      {owned ? null : (
         <AiTag>
           <span className="adm-ai-tag">
             <AiMark />

@@ -310,6 +310,14 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
       now: deps.now,
       emailFacts: mailboxes ? (externalId) => mailboxes.emailFacts(externalId) : undefined,
     }),
+    personalMail:
+      mailboxes && email
+        ? {
+            ready: (personId: string) => mailboxes.ready(personId),
+            send: ({ from, ...message }: { from: string; to: string; subject: string; body: string }) =>
+              email.send({ channel: 'email', senderId: from, ...message }),
+          }
+        : undefined,
     evidence: createRecruitingEvidence({ store, coding: codingStore }),
     interviewNotes: (viewer: Viewer, applicationId: string) => views.interviewNotes(viewer, applicationId),
     onHired(listener: (applicationId: string, hiredBy: string) => Promise<void>) {

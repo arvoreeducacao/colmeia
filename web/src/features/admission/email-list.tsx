@@ -16,10 +16,21 @@ import '../recruiting/my-openings.css'
 
 const text = messages.emails
 
-function EmailRow({ requestId, step }: { requestId: string; step: StepView }) {
+type EmailLinks = {
+  routeOf?: (requestId: string, stepKey: string) => string
+  detailOf?: (step: StepView) => string | null
+}
+
+function EmailRow({
+  requestId,
+  step,
+  routeOf = emailRoute,
+  detailOf = (item) => item.definition.detail,
+}: { requestId: string; step: StepView } & EmailLinks) {
   const state = emailState(step)
   const { draft } = emailOutput(step)
   const title = emailTitle(step.definition.name)
+  const detail = detailOf(step)
   const waits = step.status === 'awaiting_approval' && step.canDecide
   return (
     <li className="mo-row adm-email">
@@ -27,14 +38,14 @@ function EmailRow({ requestId, step }: { requestId: string; step: StepView }) {
       <span className="mo-text">
         <span className="mo-title">
           {draft ? (
-            <Link className="mo-title-link" to={emailRoute(requestId, step.key)}>
+            <Link className="mo-title-link" to={routeOf(requestId, step.key)}>
               {title}
             </Link>
           ) : (
             title
           )}
         </span>
-        {step.definition.detail ? <span className="mo-muted">{step.definition.detail}</span> : null}
+        {detail ? <span className="mo-muted">{detail}</span> : null}
       </span>
       <span className={state === 'later' || state === 'skipped' ? 'mo-fact' : 'mo-fact is-strong'}>
         <StatusDot status={emailDots[state]} />
@@ -51,11 +62,12 @@ export function EmailList({
   requestId,
   name,
   emails,
+  ...links
 }: {
   requestId: string
   name: string
   emails: readonly StepView[]
-}) {
+} & EmailLinks) {
   return (
     <section className="mo-group" aria-labelledby="adm-emails-title">
       <h2 className="mo-group-title adm-emails-title" id="adm-emails-title">
@@ -63,7 +75,7 @@ export function EmailList({
       </h2>
       <ul className="mo-list">
         {byEmailDate(emails).map((step) => (
-          <EmailRow key={step.key} requestId={requestId} step={step} />
+          <EmailRow key={step.key} requestId={requestId} step={step} {...links} />
         ))}
       </ul>
     </section>

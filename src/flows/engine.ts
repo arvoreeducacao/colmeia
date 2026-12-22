@@ -97,6 +97,8 @@ export type KindAgent = {
   hiddenFromLeaders?(request: FlowRequest, steps: readonly FlowStep[]): boolean
   planApprover?(request: FlowRequest, chosen: FlowApprover | null): FlowApprover | null
   requesterCancels?(request: FlowRequest): boolean
+  suits?(request: FlowRequest): Promise<(definition: FlowDefinition) => boolean>
+  outputFor?(viewer: Viewer, step: FlowStep): unknown
   subject?(request: FlowRequest): Promise<string>
   subjectFor?(viewer: Viewer, personId: string | null): Promise<string>
   cancelled?(request: FlowRequest): Promise<void>
@@ -463,7 +465,10 @@ export class FlowEngine {
   }
 
   private async plan(request: FlowRequest): Promise<FlowRequest> {
-    const published = await this.deps.templates.publishedOfKind(request.kind)
+    const all = await this.deps.templates.publishedOfKind(request.kind)
+    const suits = await this.agents.get(request.kind)?.suits?.(request)
+    const suited = suits ? all.filter(({ version }) => suits(version.definition)) : all
+    const published = suited.length > 0 ? suited : all
     if (published.length === 0) {
       return this.deps.requests.update(request.id, {
         status: 'failed',
@@ -934,6 +939,17 @@ export class FlowEngine {
     return step
   }
 
+  private stepShownTo(viewer: Viewer, kind: FlowKind, subject: RequestSubject, step: FlowStep): StepView {
+    const outputFor = this.agents.get(kind)?.outputFor
+    return {
+      ...step,
+      feedback: readsPeopleNotes(viewer, subject) ? step.feedback : null,
+      output: outputFor ? outputFor(viewer, step) : step.output,
+      canAct: canDoStep(viewer, step.owner, subject, step.assigneeId),
+      canDecide: step.approval ? canDecide(viewer, step.approval, subject) : false,
+    }
+  }
+
   async view(viewer: Viewer, id: string): Promise<RequestView> {
     const { request, subject, steps } = await this.requireRequest(viewer, id)
     const template = request.templateId ? await this.deps.templates.get(request.templateId) : undefined
@@ -944,12 +960,7 @@ export class FlowEngine {
         template && request.templateVersion
           ? { id: template.id, name: template.name, version: request.templateVersion }
           : null,
-      steps: steps.map((step) => ({
-        ...step,
-        feedback: readsPeopleNotes(viewer, subject) ? step.feedback : null,
-        canAct: canDoStep(viewer, step.owner, subject, step.assigneeId),
-        canDecide: step.approval ? canDecide(viewer, step.approval, subject) : false,
-      })),
+      steps: steps.map((step) => this.stepShownTo(viewer, request.kind, subject, step)),
       approvals: (await this.deps.flows.listApprovals(requestRef(id))).map((approval) =>
         readsPeopleNotes(viewer, subject) || approval.decidedBy === viewer.personId
           ? approval
@@ -1008,12 +1019,7 @@ export class FlowEngine {
           request.status === 'awaiting_plan_approval' && request.templateId ? await plannerOf(request) : null
         return {
           ...request,
-          steps: steps.map((step) => ({
-            ...step,
-            feedback: readsPeopleNotes(viewer, subject) ? step.feedback : null,
-            canAct: canDoStep(viewer, step.owner, subject, step.assigneeId),
-            canDecide: step.approval ? canDecide(viewer, step.approval, subject) : false,
-          })),
+          steps: steps.map((step) => this.stepShownTo(viewer, request.kind, subject, step)),
           canDecidePlan: this.canDecidePlan(viewer, request, definition, subject),
         }
       }),

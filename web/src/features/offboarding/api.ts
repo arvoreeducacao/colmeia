@@ -12,6 +12,7 @@ import {
   registeredContactSchema,
 } from '../../../../src/offboarding/register-model.js'
 import { ApiError, fetchJsonOr } from '../../api/fetch-json.js'
+import { flowsApi } from '../admission/api.js'
 
 export type { DecidedBy, ExitReason, ExitSettings, RegisteredAsk, RegisteredContact }
 
@@ -102,6 +103,60 @@ export async function confirmContact(
   if (answer?.error === 'work_email') throw new WorkEmailError()
   throw new ApiError(response.status, path)
 }
+
+export class ExitEmailProblem extends Error {
+  constructor(readonly code: string) {
+    super(`exit e-mail: ${code}`)
+  }
+}
+
+export async function approveExitEmail(
+  requestId: string,
+  stepKey: string,
+  input: { text: string | null; byHand?: boolean },
+  fetcher: typeof fetch = fetch,
+): Promise<void> {
+  const path = `${detailsPath(requestId)}/emails/${encodeURIComponent(stepKey)}/approve`
+  const response = await fetcher(path, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(input),
+  })
+  if (response.ok) return
+  const answer = (await response.json().catch(() => null)) as { error?: string } | null
+  if (answer?.error) throw new ExitEmailProblem(answer.error)
+  throw new ApiError(response.status, path)
+}
+
+export async function loadExpectedDays(signal: AbortSignal): Promise<Record<string, string>> {
+  try {
+    const { days } = await fetchJsonOr(
+      `${offboardingApi}/expected`,
+      z.object({ days: z.record(z.string(), z.string()) }),
+      { signal },
+    )
+    return days
+  } catch {
+    return {}
+  }
+}
+
+const requestPath = (requestId: string) => `${flowsApi}/requests/${encodeURIComponent(requestId)}`
+
+export const approveExitPlan = (requestId: string, fetcher: typeof fetch = fetch) =>
+  send(
+    `${requestPath(requestId)}/plan/approve`,
+    { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' },
+    fetcher,
+  )
+
+export const cancelExit = (requestId: string, reason: string, fetcher: typeof fetch = fetch) =>
+  send(
+    `${requestPath(requestId)}/cancel`,
+    { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ reason }) },
+    fetcher,
+  )
 
 const reasonsPath = `${offboardingApi}/reasons`
 

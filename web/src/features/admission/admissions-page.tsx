@@ -30,7 +30,9 @@ import { localDate, nameInTitle } from './view.js'
 
 const text = messages.list
 
-export type ListCopy = Omit<typeof messages.list, 'create' | 'eyebrow' | 'summary' | 'next' | 'none'>
+export type ListCopy = Omit<typeof messages.list, 'create' | 'eyebrow' | 'summary' | 'next' | 'none'> & {
+  expected?: string
+}
 
 const isOpen = (request: AdmissionRequest) => request.closedAt === null
 
@@ -105,7 +107,30 @@ function Status({ request }: { request: AdmissionRequest }) {
 
 const column = dataColumns<AdmissionRequest>()
 
-export const admissionColumns = (payroll: boolean, copy: ListCopy, basePath: string) =>
+export type ExpectedDay = (request: AdmissionRequest) => string | null
+
+function StartDay({
+  request,
+  copy,
+  expectedDay,
+}: {
+  request: AdmissionRequest
+  copy: ListCopy
+  expectedDay?: ExpectedDay
+}) {
+  if (request.anchorDate) return formatCalendarDate(request.anchorDate)
+  const expected = expectedDay?.(request)
+  return expected && copy.expected
+    ? interpolate(copy.expected, { date: formatCalendarDate(expected) })
+    : copy.noStart
+}
+
+export const admissionColumns = (
+  payroll: boolean,
+  copy: ListCopy,
+  basePath: string,
+  expectedDay?: ExpectedDay,
+) =>
   column.columns([
     column.accessor((request) => nameInTitle(request.title), {
       id: 'who',
@@ -118,14 +143,13 @@ export const admissionColumns = (payroll: boolean, copy: ListCopy, basePath: str
         </Link>
       ),
     }),
-    column.accessor((request) => request.anchorDate ?? undefined, {
+    column.accessor((request) => request.anchorDate ?? expectedDay?.(request) ?? undefined, {
       id: 'start',
       header: copy.columns.start,
       sortFn: byText,
       sortUndefined: 'last',
       meta: { label: copy.columns.start, numeric: true },
-      cell: ({ row }) =>
-        row.original.anchorDate ? formatCalendarDate(row.original.anchorDate) : copy.noStart,
+      cell: ({ row }) => <StartDay request={row.original} copy={copy} expectedDay={expectedDay} />,
     }),
     column.accessor((request) => requestStatuses.indexOf(request.status), {
       id: 'status',
@@ -144,6 +168,7 @@ export function AdmissionsTable({
   copy = text,
   basePath = '/admissions',
   icon = DoorOpen,
+  expectedDay,
 }: {
   requests: readonly AdmissionRequest[]
   payroll?: boolean
@@ -151,13 +176,14 @@ export function AdmissionsTable({
   copy?: ListCopy
   basePath?: string
   icon?: Icon
+  expectedDay?: ExpectedDay
 }) {
   const base = payroll ? payrollFilter : noAdmissionFilter
   const [filter, setFilter] = useState(initialFilter ?? base)
   const shown = useMemo(() => filterAdmissions(requests, filter), [requests, filter])
   const columns = useMemo(
-    () => admissionColumns(filter.state === 'payroll', copy, basePath),
-    [filter.state, copy, basePath],
+    () => admissionColumns(filter.state === 'payroll', copy, basePath, expectedDay),
+    [filter.state, copy, basePath, expectedDay],
   )
   if (requests.length === 0) {
     return <EmptyState icon={icon} title={copy.empty.title} text={copy.empty.text} />

@@ -5,6 +5,9 @@ const calendarDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
 
 export const OFFBOARDING_PREFIX = 'offboarding:'
 
+export const askedByLeaver = (request: { requestedBy?: string | null; personId: string | null }) =>
+  request.personId !== null && request.requestedBy === request.personId
+
 export const exitTypes = [
   'Demissão pela empresa',
   'Pedido de demissão',
@@ -285,8 +288,11 @@ export function noticeText(notice: Notice): string {
   return paid > 0 ? `${base} e indenizado de ${paid} dias` : base
 }
 
-export function exitNote(output: ExitOutput): string {
-  return `Último dia ${shortDate(output.lastDay)}, ${noticeText(output.notice)}. Tipo e motivo ficam na ficha da pessoa, para Gente e DP.`
+export function exitNote(output: ExitOutput, contractor = false): string {
+  const notice = contractor
+    ? '. O aviso segue o contrato de prestação de serviços'
+    : `, ${noticeText(output.notice)}`
+  return `Último dia ${shortDate(output.lastDay)}${notice}. Tipo e motivo ficam na ficha da pessoa, para Gente e DP.`
 }
 
 export function severanceItems(exitType: ExitType, notice: Notice): string[] {

@@ -51,13 +51,16 @@ export function scriptPrompt(input: {
   lastDay: string
   notice: Notice
   staysUntilLastDay: boolean
+  contractor?: boolean
   documents: readonly { title: string; body: string }[]
   feedback: string | null
   lessons: readonly string[]
 }): string {
   return [
     `Person: ${input.firstName}`,
-    `Last day: ${shortDate(input.lastDay)}; ${noticeText(input.notice)}`,
+    input.contractor
+      ? `Last day: ${shortDate(input.lastDay)}. The person is a service provider (PJ): never mention CLT, severance, FGTS, unemployment insurance or a medical exam.`
+      : `Last day: ${shortDate(input.lastDay)}; ${noticeText(input.notice)}`,
     input.staysUntilLastDay
       ? `Access: the work e-mail is suspended at 18:00 on the last day and Slack stays open until 19:00 that day.`
       : 'Access: the work e-mail is suspended right after this conversation, and Slack stays open for one more hour, to say goodbye.',
@@ -76,15 +79,20 @@ export function fallbackScript(
   lastDay: string,
   notice: Notice,
   staysUntilLastDay: boolean,
+  contractor = false,
 ): string[] {
   return [
     `Comece pelo essencial: conte a ${firstName} a decisão com clareza e respeito, sem rodeios.`,
-    `Diga o último dia, ${shortDate(lastDay)}, e como fica o aviso: ${noticeText(notice)}.`,
+    contractor
+      ? `Diga o último dia, ${shortDate(lastDay)}.`
+      : `Diga o último dia, ${shortDate(lastDay)}, e como fica o aviso: ${noticeText(notice)}.`,
     staysUntilLastDay
       ? `Avise que o e-mail é suspenso às 18h de ${shortDate(lastDay)} e que o Slack fica aberto até as 19h, para as despedidas.`
       : 'Avise que o e-mail é suspenso logo depois desta conversa e que o Slack fica aberto por mais uma hora, para as despedidas.',
     'Explique os próximos passos: documentos com Gente e devolução de equipamentos.',
-    'Conte que Gente marca uma entrevista de saída e que o DP fala sobre a rescisão.',
+    contractor
+      ? 'Conte que Gente marca uma entrevista de saída e que o DP fala sobre o encerramento do contrato.'
+      : 'Conte que Gente marca uma entrevista de saída e que o DP fala sobre a rescisão.',
     'Abra espaço para perguntas e combine quem a pessoa procura em Gente.',
   ]
 }

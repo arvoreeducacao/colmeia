@@ -60,7 +60,15 @@ export function needsConnect(mailbox: Mailbox): boolean {
   return mailbox.available && (!mailbox.connected || mailbox.needsReconnect)
 }
 
-export function MailboxNoticeView({ outcome, onClose }: { outcome: MailboxOutcome; onClose: () => void }) {
+export function MailboxNoticeView({
+  outcome,
+  connected = text.results.connected,
+  onClose,
+}: {
+  outcome: MailboxOutcome
+  connected?: string
+  onClose: () => void
+}) {
   const ok = outcome === 'connected'
   return (
     <div className={ok ? 'rc-notice' : 'rc-notice warn'} role={ok ? 'status' : 'alert'}>
@@ -69,7 +77,7 @@ export function MailboxNoticeView({ outcome, onClose }: { outcome: MailboxOutcom
       ) : (
         <WarningCircle className="rc-notice-icon" weight="fill" aria-hidden="true" />
       )}
-      <p>{text.results[outcome]}</p>
+      <p>{ok ? connected : text.results[outcome]}</p>
       <Button size="sm" variant="quiet" aria-label={text.close} onClick={onClose}>
         <X aria-hidden="true" />
       </Button>
@@ -77,7 +85,7 @@ export function MailboxNoticeView({ outcome, onClose }: { outcome: MailboxOutcom
   )
 }
 
-export function MailboxNotice() {
+export function MailboxNotice({ connected }: { connected?: string } = {}) {
   const [params, setParams] = useSearchParams()
   const code = params.get(mailboxParam)
   const [outcome, setOutcome] = useState<MailboxOutcome | null>(null)
@@ -96,7 +104,7 @@ export function MailboxNotice() {
   }, [code, setParams])
 
   if (!outcome) return null
-  return <MailboxNoticeView outcome={outcome} onClose={() => setOutcome(null)} />
+  return <MailboxNoticeView outcome={outcome} connected={connected} onClose={() => setOutcome(null)} />
 }
 
 export function MailboxCardView({

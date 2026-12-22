@@ -142,6 +142,15 @@ export class ExitAsks {
     return rows.map(askFromRow)
   }
 
+  async expectedDays(): Promise<Record<string, string>> {
+    const { rows } = await this.pool.query<{ request_id: string; last_day: string }>(
+      `SELECT DISTINCT ON (request_id) request_id, last_day FROM exit_asks
+       WHERE request_id IS NOT NULL AND cancelled_at IS NULL AND last_day IS NOT NULL
+       ORDER BY request_id, (person_id = asked_by) DESC, asked_at DESC`,
+    )
+    return Object.fromEntries(rows.map((row) => [row.request_id, row.last_day]))
+  }
+
   async openFor(requestId: string, personId: string): Promise<ExitAsk[]> {
     const { rows } = await this.pool.query<AskRow>(
       `SELECT * FROM exit_asks

@@ -388,6 +388,17 @@ describe.skipIf(!testDatabaseUrl)('the exit register', () => {
     ).toBe(403)
   })
 
+  it('takes the exit a leader registers while the request of the person is closed', async () => {
+    await call(people.peopleTeam, 'PUT', '/api/offboarding/settings', { ownAsks: false })
+    const { body } = await call(people.manager, 'POST', '/api/offboarding/requests', {
+      personIds: [people.analyst],
+      text: 'O projeto acabou.',
+      lastDay: '2027-01-29',
+    })
+    expect(body).toMatchObject({ created: [{ personId: people.analyst }], failed: [] })
+    await call(people.peopleTeam, 'PUT', '/api/offboarding/settings', { ownAsks: true })
+  })
+
   it('uses the day the leader expects instead of the one the agent reads', async () => {
     const asked = (lastDay: string | null) =>
       call(people.manager, 'POST', '/api/offboarding/requests', {

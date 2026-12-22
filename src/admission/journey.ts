@@ -14,6 +14,7 @@ import {
 import { leaderOf } from '../flows/handoff.js'
 import { type FlowRequest, type FlowStep, scheduledEmail } from '../flows/model.js'
 import { isPeopleTeam } from '../flows/policy.js'
+import { stepDocument } from '../flows/step-document.js'
 import { salaryText } from '../promotion/model.js'
 import type { RecruitingHires } from '../recruiting/hires.js'
 import type { Calendar } from '../recruiting/ports.js'
@@ -180,14 +181,6 @@ const shortDay = (date: string | null) =>
 
 const firstName = (name: string) => name.trim().split(/\s+/)[0] ?? name
 
-const normalize = (value: string) =>
-  value
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/\s+/g, ' ')
-    .trim()
-
 export type TemplateValues = {
   name: string
   leader: string | null
@@ -328,12 +321,7 @@ export class JourneyService {
   }
 
   private documentFor(ctx: ActionContext, company?: Company) {
-    const name = normalize(ctx.step.definition.name)
-    const variant = company ? normalize(`${ctx.step.definition.name} (${company})`) : null
-    return (
-      (variant && ctx.definition.documents.find((document) => normalize(document.title) === variant)) ||
-      ctx.definition.documents.find((document) => normalize(document.title) === name)
-    )
+    return stepDocument(ctx.definition, ctx.step.definition.name, company)
   }
 
   checkinUrl(): string {

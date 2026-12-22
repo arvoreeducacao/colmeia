@@ -8,6 +8,7 @@ import type { FieldVault } from '../security/vault.js'
 import { createOffboardingApi } from './api.js'
 import { ExitAsks } from './asks.js'
 import { CutoffRunner } from './cutoff.js'
+import { ExitEmails, type PersonalMail } from './emails.js'
 import { ExitDesk, type ExitPowers } from './exit-desk.js'
 import { type FilesUsage, LeaverFilesDesk } from './files.js'
 import { MailRoutes } from './mail-route.js'
@@ -30,10 +31,12 @@ export type OffboardingModuleDeps = {
   techBot?: TechBotAccess
   files?: FilesUsage
   exits?: ExitPowers
+  personalMail?: PersonalMail
   timeZone?: string
   maxWorkedNoticeDays?: number
   notify?: (personId: string, text: string) => Promise<unknown>
   baseUrl?: string
+  contractType?: (personId: string) => Promise<string | null>
   asked?: () => void
   daysOff?: () => Promise<string[]>
   now?: () => Date
@@ -55,10 +58,19 @@ export function createOffboardingModule(deps: OffboardingModuleDeps) {
     confirmedElsewhere: deps.exits !== undefined,
   })
   service.attachMail(mail)
+  const asks = new ExitAsks(deps.pool, deps.vault)
+  const emails = new ExitEmails({
+    engine: deps.engine,
+    core: deps.core,
+    asks,
+    mail: deps.personalMail,
+    timeZone: service.timeZone,
+  })
+  deps.engine.addActions('offboarding', [emails.action()])
   const register = new ExitRegister({
     engine: deps.engine,
     core: deps.core,
-    asks: new ExitAsks(deps.pool, deps.vault),
+    asks,
     reasons: new ExitReasons(deps.pool),
     authorize: (viewer, personId) => service.subjectFor(viewer, personId),
     peopleTeam,
@@ -138,7 +150,7 @@ export function createOffboardingModule(deps: OffboardingModuleDeps) {
     linkTo,
     ownPage: baseUrl ? `${baseUrl}/me/exit` : undefined,
     openBeforeDeletion,
-    routes: createOffboardingApi(service, register, mail, files, exits),
+    routes: createOffboardingApi({ service, register, emails, mail, files, exits }),
   }
 }
 
