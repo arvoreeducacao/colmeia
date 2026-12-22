@@ -20,6 +20,7 @@ import type {
   CodingEvaluation,
   CodingReviews,
 } from './api/schemas.js'
+import { BroughtSetupButton } from './brought-setup.js'
 import {
   attemptTabs,
   type DiffFile,
@@ -495,6 +496,16 @@ export function CodingAttemptsView({
               </p>
             ) : null}
             <Stats attempt={tab.attempt} now={now} />
+            {review ? (
+              <div>
+                <BroughtSetupButton
+                  key={`setup-${tab.attempt.id}`}
+                  installed={tab.attempt.setup}
+                  sessionId={tab.attempt.id}
+                  client={review.client}
+                />
+              </div>
+            ) : null}
             {review && tab.attempt.hasRecording ? (
               <RecordingSection
                 key={`recording-${tab.attempt.id}`}

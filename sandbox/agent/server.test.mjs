@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events'
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from 'node:fs/promises'
 import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
@@ -134,6 +134,7 @@ describe('sandbox agent terminal helpers', () => {
 describe('sandbox agent server', () => {
   let root
   let worktrees
+  let home
   let server
   let base
   let pty
@@ -146,12 +147,14 @@ describe('sandbox agent server', () => {
   beforeEach(async () => {
     root = await mkdtemp(path.join(os.tmpdir(), 'agent-root-'))
     worktrees = await mkdtemp(path.join(os.tmpdir(), 'agent-worktrees-'))
+    home = await mkdtemp(path.join(os.tmpdir(), 'agent-home-'))
     pty = fakePty()
     shots.next = { url: 'http://localhost:3000/', title: 'Loja', image: 'aGk=' }
     server = createAgent({
       token: TOKEN,
       root,
       worktrees,
+      home,
       env: { PATH: process.env.PATH, AGENT_TOKEN: TOKEN },
       loadPty: pty.loadPty,
       screenshot: async () => shots.next,
@@ -166,6 +169,7 @@ describe('sandbox agent server', () => {
     await new Promise((resolve) => server.close(resolve))
     await rm(root, { recursive: true, force: true })
     await rm(worktrees, { recursive: true, force: true })
+    await rm(home, { recursive: true, force: true })
   })
 
   it('takes the screenshot of the open page through the browser debugging port', async () => {
@@ -239,6 +243,21 @@ describe('sandbox agent server', () => {
     expect(outside.status).toBe(400)
     const missing = await call('/file?path=nope.txt')
     expect(missing.status).toBe(404)
+  })
+
+  it('installs skills and CLAUDE.md in the home folder, never outside a skill', async () => {
+    const put = (setup) => call('/setup', { method: 'PUT', body: JSON.stringify(setup) })
+    const skill = (name, ...paths) => ({ name, files: paths.map((file) => ({ path: file, content: file })) })
+    const installed = await put({ skills: [skill('review', 'SKILL.md', 'refs/a.md')], claudeMd: '- plan' })
+    expect(installed.status).toBe(200)
+    const claude = path.join(home, '.claude')
+    expect(await readFile(path.join(claude, 'skills/review/refs/a.md'), 'utf8')).toBe('refs/a.md')
+    expect(await readFile(path.join(claude, 'CLAUDE.md'), 'utf8')).toBe('- plan')
+    expect((await put({ skills: [skill('review', 'SKILL.md')] })).status).toBe(200)
+    await expect(stat(path.join(claude, 'skills/review/refs'))).rejects.toThrow()
+    expect((await put({ skills: [skill('../x', 'SKILL.md')] })).status).toBe(400)
+    expect((await put({ skills: [skill('review', '../../settings.json')] })).status).toBe(400)
+    expect((await put({ skills: 'all' })).status).toBe(400)
   })
 
   it('clears the workspace before a batch when asked', async () => {

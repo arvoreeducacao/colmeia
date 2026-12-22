@@ -1,8 +1,9 @@
 import { Play } from '@phosphor-icons/react'
-import { type ReactNode, useCallback, useEffect, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { type CodingOverview, codingApi, TrialRequestError } from './api.js'
 import { BriefText } from './brief.js'
 import { challengeCount, deadline, failureOf, setPlace } from './copy.js'
+import { BringSetup } from './setup/bring-setup.js'
 import { Workspace } from './workspace/workspace.js'
 
 type Load =
@@ -181,6 +182,8 @@ function Intro({
 export function CodingPage({ token }: { token: string }) {
   const [load, setLoad] = useState<Load>({ state: 'loading' })
 
+  const flushSetup = useRef<(() => Promise<void>) | null>(null)
+
   const refresh = useCallback(async () => {
     try {
       setLoad({ state: 'ready', overview: await codingApi.overview(token) })
@@ -304,14 +307,17 @@ export function CodingPage({ token }: { token: string }) {
             overview={overview}
             token={token}
             onPractice={async () => {
+              await flushSetup.current?.()
               await codingApi.practice(token)
               await refresh()
             }}
           />
+          <BringSetup token={token} practice={overview.prep.practice !== null} flush={flushSetup} />
           <Intro
             overview={overview}
             token={token}
             onStart={async () => {
+              await flushSetup.current?.()
               await codingApi.start(token)
               await refresh()
             }}

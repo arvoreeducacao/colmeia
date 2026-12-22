@@ -1201,6 +1201,25 @@ export const codingDefenseSchema = z.object({
 })
 export type CodingDefense = z.infer<typeof codingDefenseSchema>
 export const codingDefenseResultSchema = z.object({ defense: codingDefenseSchema })
+export const setupInstallSchema = z.object({
+  at: z.iso.datetime({ offset: true }),
+  skills: z.array(z.string()),
+  claudeMd: z.boolean(),
+  failed: z.boolean(),
+})
+export type SetupInstall = z.infer<typeof setupInstallSchema>
+export const broughtSetupSchema = z.object({
+  skills: z.array(
+    z.object({
+      name: z.string(),
+      description: z.string().nullable(),
+      files: z.array(z.object({ path: z.string(), size: count })),
+    }),
+  ),
+  claudeMd: z.string().nullable(),
+})
+export type BroughtSetup = z.infer<typeof broughtSetupSchema>
+export const broughtSetupResultSchema = z.object({ setup: broughtSetupSchema })
 export const codingAttemptSchema = z.object({
   id: z.uuid(),
   status: z.enum(codingAttemptStatuses),
@@ -1222,6 +1241,7 @@ export const codingAttemptSchema = z.object({
   hasRecording: z.boolean().default(false),
   pastes: z.array(codingPasteSchema).default([]),
   remarks: z.array(codingRemarkSchema).default([]),
+  setup: setupInstallSchema.nullable().default(null),
   defense: codingDefenseSchema.nullable().default(null),
   traps: z.array(codingTrapSchema).default([]),
   reviews: z.array(codingReviewSchema).default([]),
@@ -1282,6 +1302,7 @@ export const liveSessionSchema = z.object({
   events: z.array(codingEventSchema),
   aiCalls: z.array(codingAiCallSchema),
   remarks: z.array(codingRemarkSchema).default([]),
+  setup: setupInstallSchema.nullable().default(null),
 })
 export type LiveSession = z.infer<typeof liveSessionSchema>
 export const liveChangesSchema = z.object({ diff: z.string() })
@@ -1323,10 +1344,15 @@ export const prepPracticeSchema = z.object({
   minutes: z.number().default(20),
   budgetUsd: z.number().default(1),
 })
+export const prepBringSchema = z.object({
+  skills: z.boolean().default(true),
+  claudeMd: z.boolean().default(true),
+})
 export const prepKitSchema = z.object({
   howWeWork: z.string().default(''),
   sections: z.array(prepSectionSchema).default([]),
   practice: prepPracticeSchema.default({ enabled: false, challengeId: null, minutes: 20, budgetUsd: 1 }),
+  bring: prepBringSchema.default({ skills: true, claudeMd: true }),
 })
 export type PrepKit = z.infer<typeof prepKitSchema>
 export type PrepSection = z.infer<typeof prepSectionSchema>

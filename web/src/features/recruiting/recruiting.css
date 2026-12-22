@@ -5489,6 +5489,57 @@
   grid-column: 1 / -1;
 }
 
+.rc-prep-bring p {
+  margin: 2px 0 0 26px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.rc-brought {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.rc-brought ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rc-brought li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 0;
+  overflow-wrap: anywhere;
+}
+
+.rc-brought li + li {
+  border-top: 1px solid var(--line-2);
+}
+
+.rc-brought li span {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.rc-brought h3 {
+  margin: 0 0 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.rc-brought pre {
+  margin: 0;
+  padding: 12px;
+  border-radius: var(--r-control);
+  background: var(--canvas);
+  font: 400 12.5px / 1.55 var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .rc-prep-actions {
   position: sticky;
   bottom: -20px;

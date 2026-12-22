@@ -1,4 +1,11 @@
-import type { CodingAiCall, CodingEvent, CodingRemark, LiveAttempt } from './schemas.js'
+import type {
+  BroughtSetup,
+  CodingAiCall,
+  CodingEvent,
+  CodingRemark,
+  LiveAttempt,
+  SetupInstall,
+} from './schemas.js'
 
 const uuid = (n: number) => `00000000-0000-4000-8000-${n.toString(16).padStart(12, '0')}`
 
@@ -11,6 +18,25 @@ export const exampleLiveIds = {
   biancaAttempt: uuid(0x925),
 }
 
+export const exampleBroughtSetup: BroughtSetup = {
+  skills: [
+    {
+      name: 'revisar-mudanca',
+      description: 'Como eu gosto de ler um diff',
+      files: [
+        { path: 'SKILL.md', size: 1_240 },
+        { path: 'exemplos.md', size: 860 },
+      ],
+    },
+    {
+      name: 'testes-primeiro',
+      description: 'Escreve o teste antes do código',
+      files: [{ path: 'SKILL.md', size: 720 }],
+    },
+  ],
+  claudeMd: 'Mostre o plano antes de mudar mais de um arquivo.\nRode os testes depois de cada mudança.',
+}
+
 const minutesAgo = (now: Date, minutes: number) => new Date(now.getTime() - minutes * 60_000).toISOString()
 const minutesAfter = (start: string, minutes: number) =>
   new Date(Date.parse(start) + minutes * 60_000).toISOString()
@@ -20,6 +46,7 @@ export type ExampleLiveSession = {
   events: CodingEvent[]
   aiCalls: CodingAiCall[]
   remarks: CodingRemark[]
+  setup: SetupInstall | null
   diff: string
   terminal: string
   browser: boolean
@@ -176,6 +203,12 @@ export function buildExampleLiveSessions(
           createdAt: minutesAfter(tomasStart, 19),
         },
       ],
+      setup: {
+        at: minutesAgo(now, 24),
+        skills: ['revisar-mudanca', 'testes-primeiro'],
+        claudeMd: true,
+        failed: false,
+      },
       diff: tomasDiff,
       terminal: tomasTerminal,
       browser: true,
@@ -243,6 +276,7 @@ export function buildExampleLiveSessions(
         },
       ],
       remarks: [],
+      setup: null,
       diff: rafaelDiff,
       terminal: rafaelTerminal,
       browser: false,
@@ -270,6 +304,7 @@ export function buildExampleLiveSessions(
       events: [],
       aiCalls: [],
       remarks: [],
+      setup: null,
       diff: '',
       terminal: '\x1b[32m~/sum\x1b[0m $ npm test\r\n\r\n Tests  2 passed (2)\r\n\r\n\x1b[32m~/sum\x1b[0m $ ',
       browser: false,
