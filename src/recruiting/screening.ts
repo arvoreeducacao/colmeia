@@ -277,6 +277,7 @@ export class ScreeningService {
     const at = this.ctx.now().toISOString()
     const score = Math.round(result.assessment.score * 10) / 10
     const screened = { screenedAt: at, score, screening: result }
+    const pendingFeedback = await this.ctx.pendingFeedback(opening)
     const rejected = (stage: string, reason: string) => ({
       ...screened,
       status: 'rejected' as const,
@@ -285,7 +286,7 @@ export class ScreeningService {
       rejectedStage: stage,
       rejectionReason: reason,
       feedback: result.candidateFeedback,
-      feedbackStatus: 'pending' as const,
+      ...pendingFeedback,
     })
     if (!result.profile.passed) {
       const reason = result.profile.reasons.join(' ')

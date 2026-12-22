@@ -110,7 +110,10 @@ describe.skipIf(!testDatabaseUrl)('active sourcing through LinkedIn', () => {
     await h.pool.query('DELETE FROM recruiting_linkedin_accounts')
     h.messenger.sent.length = 0
     opening = await h.openOpening()
-    await h.call(people.manager, 'PUT', `/openings/${opening.id}/setup/outreach-approval`, { required: true })
+    await h.call(people.manager, 'PUT', `/openings/${opening.id}/setup/message-approval`, {
+      kind: 'outreach',
+      required: true,
+    })
   })
 
   afterAll(() => h.close())

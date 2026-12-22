@@ -1,13 +1,13 @@
 import { ArrowLeft, ChatsCircle, SidebarSimple } from '@phosphor-icons/react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { interpolate, plural } from '../../i18n/format.js'
 import { useSession } from '../../session/session-context.js'
 import { PageHeader } from '../../shell/page-header.js'
 import { Avatar } from '../../ui/avatar.js'
 import { Button } from '../../ui/button.js'
-import { HelpTip } from '../../ui/help-tip.js'
 import { EmptyState } from '../../ui/empty-state.js'
+import { HelpTip } from '../../ui/help-tip.js'
 import { SearchField } from '../../ui/search-field.js'
 import { Sheet } from '../../ui/sheet.js'
 import { Bone } from '../../ui/skeleton.js'
@@ -15,8 +15,8 @@ import { type Status, StatusDot } from '../../ui/status-dot.js'
 import { Tabs, TabsList, TabsTrigger } from '../../ui/tabs.js'
 import type { Application, ConversationHold, ConversationRow, Conversations } from './api/schemas.js'
 import { writeFailure } from './application-page.js'
-import { ConversationPanel, conversationChannel, whoTalks } from './conversation-panel.js'
-import { formatClockOrDay } from './format.js'
+import { ConversationPanel, conversationChannel, replyActionsFor, whoTalks } from './conversation-panel.js'
+import { formatClockOrDay, formatWaited } from './format.js'
 import { messages } from './messages.js'
 import { firstName } from './opening-page.js'
 import { AgentMark, LoadError, useRecruiting } from './recruiting-context.js'
@@ -36,9 +36,13 @@ const fold = (value: string) =>
     .replace(/\p{Diacritic}/gu, '')
     .toLowerCase()
 
+export function needsApproval(row: ConversationRow): boolean {
+  return row.hold === null && row.replyWaiting
+}
+
 export function inTab(row: ConversationRow, tab: InboxTab, viewerId: string): boolean {
-  if (tab === 'mine') return row.hold?.by.id === viewerId
-  if (tab === 'agent') return row.hold === null
+  if (tab === 'mine') return row.hold?.by.id === viewerId || needsApproval(row)
+  if (tab === 'agent') return row.hold === null && !row.replyWaiting
   return true
 }
 
@@ -49,33 +53,53 @@ export function filterConversations(
   query: string,
 ): ConversationRow[] {
   const needle = fold(query.trim())
-  return rows.filter(
+  const found = rows.filter(
     (row) =>
       inTab(row, tab, viewerId) &&
       (!needle || fold([row.candidateName, row.openingTitle, row.last.body].join(' ')).includes(needle)),
   )
+  return tab === 'mine' ? found.sort(longestWaitFirst) : found
+}
+
+function longestWaitFirst(a: ConversationRow, b: ConversationRow): number {
+  if (a.waitingSince && b.waitingSince) return a.waitingSince.localeCompare(b.waitingSince)
+  return Number(b.waitingSince !== null) - Number(a.waitingSince !== null)
 }
 
 export function waitingOnViewer(rows: readonly ConversationRow[], viewerId: string): number {
-  return rows.filter((row) => row.hold?.by.id === viewerId && row.unanswered > 0).length
+  return rows.filter((row) => needsApproval(row) || (row.hold?.by.id === viewerId && row.unanswered > 0))
+    .length
 }
 
-export function rowState(row: ConversationRow, viewerId: string): { status: Status; label: string } {
+export function rowState(
+  row: ConversationRow,
+  viewerId: string,
+  now: Date,
+): { status: Status; label: string } {
+  const waiting = (label: string) => ({
+    status: waitedTooLong(row, now) ? ('risk' as const) : ('warn' as const),
+    label: row.waitingSince ? `${label} ${formatWaited(row.waitingSince, now)}`.trim() : label,
+  })
+  if (needsApproval(row)) return waiting(text.state.reply)
   if (!row.hold) return { status: 'agent', label: text.state.agent }
-  const waiting = row.unanswered > 0
+  const unanswered = row.unanswered > 0
   if (row.hold.by.id === viewerId) {
-    return waiting
-      ? { status: 'warn', label: text.state.mineWaiting }
-      : { status: 'person', label: text.state.mine }
+    return unanswered ? waiting(text.state.mineWaiting) : { status: 'person', label: text.state.mine }
   }
   const person = firstName(row.hold.by.name) || messages.application.talk.someone
-  return {
-    status: waiting ? 'warn' : 'person',
-    label: interpolate(waiting ? text.state.otherWaiting : text.state.other, { person }),
-  }
+  return unanswered
+    ? waiting(interpolate(text.state.otherWaiting, { person }))
+    : { status: 'person', label: interpolate(text.state.other, { person }) }
+}
+
+const longWait = 24 * 60 * 60 * 1000
+
+function waitedTooLong(row: ConversationRow, now: Date): boolean {
+  return row.waitingSince !== null && now.getTime() - Date.parse(row.waitingSince) >= longWait
 }
 
 export function preview(row: ConversationRow, viewerId: string): string {
+  if (!row.last.body && needsApproval(row)) return text.firstMessage
   if (row.last.direction === 'inbound') return row.last.body
   if (!row.last.by) return `${text.prefix.agent}${row.last.body}`
   if (row.last.by.id === viewerId) return `${text.prefix.mine}${row.last.body}`
@@ -99,7 +123,7 @@ function ConversationItem({
   selected: boolean
   now: Date
 }) {
-  const state = rowState(row, viewerId)
+  const state = rowState(row, viewerId, now)
   const mine = row.hold?.by.id === viewerId
   return (
     <li>
@@ -275,10 +299,12 @@ function ConversationHead({
   hold: { mine: boolean; busy: boolean; onTakeOver: () => void; onHandBack: () => void } | null
 }) {
   const name = firstName(row.candidateName)
-  const state = rowState(row, viewerId)
-  const help = row.hold
-    ? interpolate(messages.application.talk.heldHint, { name })
-    : interpolate(row.status === 'hired' ? text.admissionHelp : messages.application.talk.agentHint, { name })
+  const state = rowState(row, viewerId, new Date())
+  const agentHelp = row.status === 'hired' ? text.admissionHelp : messages.application.talk.agentHint
+  const help = interpolate(
+    row.hold ? messages.application.talk.heldHint : needsApproval(row) ? text.replyHelp : agentHelp,
+    { name },
+  )
   return (
     <header className="ib-head">
       <Link className="ib-head-back" to={inboxPath} aria-label={text.back}>
@@ -289,7 +315,7 @@ function ConversationHead({
         <h2 className="ib-head-name">{row.candidateName}</h2>
         <p className="ib-head-context">
           <span className="ib-head-state">
-            {row.hold ? null : <AgentMark />}
+            {needsApproval(row) ? <StatusDot status={state.status} /> : row.hold ? null : <AgentMark />}
             {state.label}
             <HelpTip label={interpolate(text.talkHelp, { name })} text={help} side="below" />
           </span>
@@ -425,6 +451,7 @@ function ConversationView({
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
   const [changed, setChanged] = useState(false)
+  const [note, setNote] = useState<string | null>(null)
   const [pending, setPending] = useState<PendingHold | null>(null)
   const kept = keptPending(pending, listSeq)
   useEffect(() => {
@@ -452,6 +479,7 @@ function ConversationView({
     if (busy) return
     setBusy(true)
     setFailed(false)
+    setNote(null)
     holdChange(send, () => client.getApplication(row.applicationId)).then((result) => {
       setBusy(false)
       if (!result.ok) {
@@ -463,6 +491,29 @@ function ConversationView({
       setPending({ hold: result.hold, until: onChanged() ?? listSeq + 1 })
     })
   }
+  const refetch = useCallback(() => {
+    client.getApplication(row.applicationId).then(replace, () => {})
+  }, [client, row.applicationId, replace])
+  const version = `${row.last.at}|${row.replyWaiting}|${row.unanswered}`
+  const seen = useRef(version)
+  useEffect(() => {
+    if (seen.current === version) return
+    seen.current = version
+    refetch()
+  }, [version, refetch])
+  const replyActions = canHold
+    ? replyActionsFor(
+        {
+          approve: (draftId, body) => client.approveReply(row.applicationId, draftId, body),
+          discard: (draftId) => client.discardReply(row.applicationId, draftId),
+        },
+        (next) => {
+          setNote(next)
+          refetch()
+          onChanged()
+        },
+      )
+    : undefined
   const write = async (body: string): Promise<string | null> => {
     if (!application) return null
     try {
@@ -498,7 +549,7 @@ function ConversationView({
           }
         />
         <span className="e-visually-hidden" role="status">
-          {changed ? rowState(live, viewer.id).label : ''}
+          {changed ? rowState(live, viewer.id, new Date()).label : ''}
         </span>
         {failed ? (
           <p className="rc-error ib-hold-error" role="alert">
@@ -524,6 +575,9 @@ function ConversationView({
               onTakeOver={() => changeHold(() => client.takeOverConversation(row.applicationId))}
               onHandBack={() => changeHold(() => client.handBackConversation(row.applicationId))}
               onWrite={write}
+              reply={state.data.waitingReply}
+              replyActions={replyActions}
+              note={note}
             />
           )}
         </div>
@@ -797,6 +851,11 @@ export function InboxPage() {
   }, [client, replace])
 
   useEffect(() => {
+    if (state.status !== 'ready') return
+    waitingBadge.publish(waitingOnViewer(state.data.conversations, state.data.viewerId))
+  }, [state])
+
+  useEffect(() => {
     const timer = window.setInterval(refresh, 30_000)
     return () => window.clearInterval(timer)
   }, [refresh])
@@ -824,12 +883,31 @@ export function InboxPage() {
   )
 }
 
+let latestWaiting: number | null = null
+const waitingListeners = new Set<() => void>()
+
+export const waitingBadge = {
+  publish(count: number) {
+    if (latestWaiting === count) return
+    latestWaiting = count
+    for (const listener of waitingListeners) listener()
+  },
+  subscribe(listener: () => void) {
+    waitingListeners.add(listener)
+    return () => {
+      waitingListeners.delete(listener)
+    }
+  },
+  read: () => latestWaiting,
+}
+
 export function useWaitingConversationsBadge(): number | undefined {
   const { client } = useRecruiting()
   const session = useSession()
   const load = useCallback(() => client.listConversations({ summary: true }), [client])
   const { state } = useLoader(load)
-  if (state.status !== 'ready') return undefined
-  const waiting = waitingOnViewer(state.data.conversations, session.person.id)
+  const latest = useSyncExternalStore(waitingBadge.subscribe, waitingBadge.read, waitingBadge.read)
+  const loaded = state.status === 'ready' ? waitingOnViewer(state.data.conversations, session.person.id) : 0
+  const waiting = latest ?? loaded
   return waiting > 0 ? waiting : undefined
 }

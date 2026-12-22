@@ -281,6 +281,43 @@ export const applicationQuestionSchema = z.object({
 })
 export type ApplicationQuestion = z.infer<typeof applicationQuestionSchema>
 
+export const messageKinds = ['outreach', 'conversation', 'feedback'] as const
+export type MessageKind = (typeof messageKinds)[number]
+export const messageApprovalSchema = z.object({
+  outreach: z.boolean(),
+  conversation: z.boolean(),
+  feedback: z.boolean(),
+})
+export type MessageApproval = z.infer<typeof messageApprovalSchema>
+export const messageApprovalSavedSchema = z.object({ approval: messageApprovalSchema })
+const standardMessageApproval: MessageApproval = { outreach: true, conversation: true, feedback: true }
+
+export const heldFeedbackSchema = z.object({ sendsAt: z.string().nullable() })
+
+export const waitingFeedbackSchema = z.object({
+  approval: z.boolean(),
+  channel: z.enum(feedbackChannels),
+  openingTitle: z.string().min(1),
+  subject: z.string().min(1),
+  items: z.array(
+    z.object({
+      id: z.uuid(),
+      candidateName: z.string().min(1),
+      stage: z.string().nullable(),
+      score: z.number().nullable(),
+      reason: z.string().nullable(),
+      byAgent: z.boolean(),
+      text: z.string().min(1),
+      rejectedAt: z.string().nullable(),
+      sendsAt: z.string().nullable(),
+      approved: z.boolean(),
+      failed: z.boolean(),
+    }),
+  ),
+})
+export type WaitingFeedback = z.infer<typeof waitingFeedbackSchema>
+export type WaitingFeedbackItem = WaitingFeedback['items'][number]
+
 export const openingSetupSchema = z.object({
   openingId: z.uuid(),
   title: z.string().min(1),
@@ -288,7 +325,9 @@ export const openingSetupSchema = z.object({
   draftChanges: count.nullable(),
   feedbackChannel: z.enum(feedbackChannels),
   listed: z.boolean().default(true),
-  outreachApproval: z.boolean().default(true),
+  messageApproval: z
+    .object({ now: messageApprovalSchema, standard: messageApprovalSchema })
+    .default({ now: standardMessageApproval, standard: standardMessageApproval }),
   questions: z.array(applicationQuestionSchema).default([]),
   writingAssessmentId: z.uuid().nullable().default(null),
   stages: z
@@ -546,6 +585,16 @@ export const applicationSchema = z.object({
       feedbackAt: z.iso.datetime().nullable(),
       undoId: z.uuid().nullable(),
       aiWritesOnReopen: z.boolean().default(false),
+    })
+    .nullable()
+    .default(null),
+  waitingReply: z
+    .object({
+      id: z.uuid(),
+      body: z.string().min(1),
+      channel: z.enum(['whatsapp', 'email']),
+      windowClosed: z.boolean(),
+      at: z.string(),
     })
     .nullable()
     .default(null),
@@ -1378,6 +1427,8 @@ export const conversationRowSchema = z.object({
     at: z.iso.datetime(),
   }),
   unanswered: z.number().int().min(0),
+  replyWaiting: z.boolean().default(false),
+  waitingSince: z.iso.datetime().nullable().default(null),
   admission: z
     .object({
       requestId: z.string().min(1),

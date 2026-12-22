@@ -18,11 +18,14 @@ import type {
   HeardFrom,
   Intake,
   Interview,
+  MessageApprovalChoice,
   NewCandidate,
   Opening,
   OpeningDraft,
   OpeningStatus,
   PastDescription,
+  ReplyDecision,
+  ReplyDraft,
   ScreeningResult,
   Trial,
   TrialResult,
@@ -108,6 +111,8 @@ export type ConversationRow = {
     at: string
   }
   unanswered: number
+  replyWaiting: boolean
+  waitingSince: string | null
 }
 
 export type EmailThread = { applicationId: string; externalId: string; hired: boolean }
@@ -179,7 +184,7 @@ type OpeningRow = {
   headcount: number
   feedback_channel: FeedbackChannel
   listed: boolean
-  outreach_approval: boolean
+  message_approval: MessageApprovalChoice
   application_questions: ApplicationQuestion[]
   writing_assessment_id: string | null
   published_at: Date | null
@@ -204,6 +209,9 @@ type ApplicationRow = {
   rejected_by: string | null
   feedback: string | null
   feedback_status: 'pending' | 'sent' | null
+  feedback_due_at: Date | null
+  feedback_approved_by: string | null
+  feedback_claimed_at: Date | null
   taken_over_by: string | null
   taken_over_at: Date | null
   contact_consent_at: Date | null
@@ -233,7 +241,7 @@ const openingFromRow = (row: OpeningRow): Opening => ({
   headcount: row.headcount,
   feedbackChannel: row.feedback_channel,
   listed: row.listed,
-  outreachApproval: row.outreach_approval,
+  messageApproval: row.message_approval ?? {},
   applicationQuestions: row.application_questions ?? [],
   writingAssessmentId: row.writing_assessment_id ?? null,
   publishedAt: iso(row.published_at),
@@ -258,6 +266,9 @@ const applicationFromRow = (row: ApplicationRow): Application => ({
   rejectedBy: row.rejected_by,
   feedback: row.feedback,
   feedbackStatus: row.feedback_status,
+  feedbackDueAt: iso(row.feedback_due_at),
+  feedbackApprovedBy: row.feedback_approved_by,
+  feedbackClaimedAt: iso(row.feedback_claimed_at),
   takenOverBy: row.taken_over_by,
   takenOverAt: iso(row.taken_over_at),
   contactConsentAt: iso(row.contact_consent_at),
@@ -372,6 +383,9 @@ export type ApplicationChanges = Partial<{
   rejectedBy: string | null
   feedback: string | null
   feedbackStatus: 'pending' | 'sent' | null
+  feedbackDueAt: string | null
+  feedbackApprovedBy: string | null
+  feedbackClaimedAt: string | null
   takenOverBy: string | null
   takenOverAt: string | null
 }>
@@ -388,6 +402,9 @@ const applicationColumns: Record<keyof ApplicationChanges, string> = {
   rejectedBy: 'rejected_by',
   feedback: 'feedback',
   feedbackStatus: 'feedback_status',
+  feedbackDueAt: 'feedback_due_at',
+  feedbackApprovedBy: 'feedback_approved_by',
+  feedbackClaimedAt: 'feedback_claimed_at',
   takenOverBy: 'taken_over_by',
   takenOverAt: 'taken_over_at',
 }
@@ -405,9 +422,11 @@ function setClause(changes: Record<string, unknown>, columns: Record<string, str
 
 export type StageCount = { stage: string; status: ApplicationStatus; count: number }
 
+const replyStillWaits = `a.status = 'active' AND a.taken_over_by IS NULL AND a.stage = d.stage`
+
 const applicationColumnsWithoutContent = `id, opening_id, candidate_id, source, stage, status, screened_at, score,
   screening, rejected_at, rejected_stage, rejection_reason, rejected_by, feedback, feedback_status,
-  taken_over_by, taken_over_at, contact_consent_at, created_at, updated_at`
+  feedback_due_at, feedback_approved_by, feedback_claimed_at, taken_over_by, taken_over_at, contact_consent_at, created_at, updated_at`
 
 const prefixed = (alias: string) =>
   applicationColumnsWithoutContent
@@ -810,6 +829,20 @@ export class RecruitingStore {
     return rows[0] ? applicationFromRow(rows[0]) : undefined
   }
 
+  async updateUnlessFeedbackLeft(
+    { id, feedbackStatus }: Pick<Application, 'id' | 'feedbackStatus'>,
+    changes: ApplicationChanges,
+  ): Promise<Application | undefined> {
+    const { sql, values } = setClause(changes, applicationColumns, 3)
+    const { rows } = await this.pool.query<ApplicationRow>(
+      `UPDATE recruiting_applications SET ${sql}, updated_at = now()
+       WHERE id = $1 AND feedback_status IS NOT DISTINCT FROM $2 AND feedback_claimed_at IS NULL
+       RETURNING ${applicationColumnsWithoutContent}`,
+      [id, feedbackStatus, ...values],
+    )
+    return rows[0] ? applicationFromRow(rows[0]) : undefined
+  }
+
   async updateApplication(id: string, changes: ApplicationChanges): Promise<Application> {
     const { sql, values } = setClause(changes, applicationColumns, 2)
     const { rows } = await this.pool.query<ApplicationRow>(
@@ -960,7 +993,9 @@ export class RecruitingStore {
   async pendingFeedbackCounts(openingIds: string[]): Promise<Map<string, number>> {
     const { rows } = await this.pool.query<{ opening_id: string; count: string }>(
       `SELECT opening_id, count(*) FROM recruiting_applications
-       WHERE opening_id = ANY($1::uuid[]) AND feedback_status = 'pending' GROUP BY opening_id`,
+       WHERE opening_id = ANY($1::uuid[]) AND feedback_status = 'pending' AND feedback_due_at IS NULL
+         AND feedback_claimed_at IS NULL
+       GROUP BY opening_id`,
       [openingIds],
     )
     return new Map(rows.map((row) => [row.opening_id, Number(row.count)]))
@@ -1100,6 +1135,107 @@ export class RecruitingStore {
     }))
   }
 
+  async saveReplyDraft(input: Omit<ReplyDraft, 'id' | 'createdAt'>): Promise<void> {
+    const application = await this.getApplication(input.applicationId)
+    if (!application) throw new Error(`application ${input.applicationId} not found`)
+    const id = randomUUID()
+    const body = await this.vault.seal(candidateField(application.candidateId, 'message', id), input.body)
+    await this.pool.query(
+      `INSERT INTO recruiting_reply_drafts (id, application_id, stage, body, decision, reason)
+       VALUES ($1, $2, $3, $4, $5, $6)
+       ON CONFLICT (application_id) DO UPDATE SET id = EXCLUDED.id, stage = EXCLUDED.stage, body = EXCLUDED.body,
+         decision = EXCLUDED.decision, reason = EXCLUDED.reason, claimed_at = NULL, created_at = now()`,
+      [id, input.applicationId, input.stage, body, input.decision, input.reason],
+    )
+  }
+
+  async readReplyDraft(reader: Reader, applicationId: string): Promise<ReplyDraft | null> {
+    const { rows } = await this.pool.query<{
+      id: string
+      candidate_id: string
+      stage: string
+      body: string
+      decision: ReplyDecision
+      reason: string
+      created_at: Date
+    }>(
+      `SELECT d.*, a.candidate_id FROM recruiting_reply_drafts d
+       JOIN recruiting_applications a ON a.id = d.application_id
+       WHERE d.application_id = $1 AND ${replyStillWaits}`,
+      [applicationId],
+    )
+    const row = rows[0]
+    if (!row) return null
+    return {
+      id: row.id,
+      applicationId,
+      stage: row.stage,
+      body: await this.vault.readOne(reader, {
+        ...candidateField(row.candidate_id, 'message', row.id),
+        sealed: row.body,
+      }),
+      decision: row.decision,
+      reason: row.reason,
+      createdAt: row.created_at.toISOString(),
+    }
+  }
+
+  async claimReplyDraft(applicationId: string, id: string): Promise<boolean> {
+    const { rowCount } = await this.pool.query(
+      `UPDATE recruiting_reply_drafts SET claimed_at = now()
+       WHERE application_id = $1 AND id = $2 AND (claimed_at IS NULL OR claimed_at < now() - interval '2 minutes')`,
+      [applicationId, id],
+    )
+    return rowCount === 1
+  }
+
+  async releaseReplyDraft(id: string): Promise<void> {
+    await this.pool.query('UPDATE recruiting_reply_drafts SET claimed_at = NULL WHERE id = $1', [id])
+  }
+
+  async dropReplyDraft(applicationId: string, id?: string): Promise<boolean> {
+    const { rowCount } = await this.pool.query(
+      'DELETE FROM recruiting_reply_drafts WHERE application_id = $1 AND ($2::uuid IS NULL OR id = $2)',
+      [applicationId, id ?? null],
+    )
+    return rowCount === 1
+  }
+
+  async dueFeedback(now: Date): Promise<Application[]> {
+    const { rows } = await this.pool.query<ApplicationRow>(
+      `SELECT ${applicationColumnsWithoutContent} FROM recruiting_applications
+       WHERE feedback_due_at <= $1 AND feedback_status = 'pending' ORDER BY feedback_due_at LIMIT 50`,
+      [now.toISOString()],
+    )
+    return rows.map(applicationFromRow)
+  }
+
+  async claimFeedback(id: string, dueAt: string, now: Date): Promise<boolean> {
+    const { rowCount } = await this.pool.query(
+      `UPDATE recruiting_applications SET feedback_due_at = NULL, feedback_claimed_at = $3
+       WHERE id = $1 AND feedback_status = 'pending' AND feedback_due_at = $2 AND feedback_claimed_at IS NULL`,
+      [id, dueAt, now.toISOString()],
+    )
+    return rowCount === 1
+  }
+
+  async stopFeedbackOnItsOwn(id: string, dueAt: string): Promise<void> {
+    await this.pool.query(
+      `UPDATE recruiting_applications SET feedback_due_at = NULL
+       WHERE id = $1 AND feedback_due_at = $2 AND feedback_approved_by IS NULL`,
+      [id, dueAt],
+    )
+  }
+
+  async releaseStuckFeedback(claimedBefore: Date): Promise<string[]> {
+    const { rows } = await this.pool.query<{ id: string }>(
+      `UPDATE recruiting_applications SET feedback_claimed_at = NULL, feedback_approved_by = NULL
+       WHERE feedback_status = 'pending' AND feedback_claimed_at < $1 RETURNING id`,
+      [claimedBefore.toISOString()],
+    )
+    return rows.map((row) => row.id)
+  }
+
   async conversationRows(
     reader: Reader,
     { bodies = true, limit = 200 }: { bodies?: boolean; limit?: number } = {},
@@ -1114,45 +1250,61 @@ export class RecruitingStore {
       status: Application['status']
       taken_over_by: string | null
       taken_over_at: Date | null
-      last_id: string
-      last_body: string
+      last_id: string | null
+      last_body: string | null
       last_direction: CandidateMessage['direction']
       last_channel: CandidateMessage['channel']
       last_sent_by: string | null
       last_at: Date
       unanswered: number
+      reply_waiting: boolean
+      waiting_since: Date | null
     }>(
       `SELECT a.id AS application_id, a.opening_id, a.candidate_id, c.name AS candidate_name, o.title AS opening_title,
          a.stage, a.status, a.taken_over_by, a.taken_over_at,
-         l.id AS last_id, l.body AS last_body, l.direction AS last_direction, l.channel AS last_channel,
-         l.sent_by AS last_sent_by, l.sent_at AS last_at,
-         (SELECT count(*)::int FROM recruiting_messages i
-          WHERE i.application_id = a.id AND i.direction = 'inbound'
-            AND i.sent_at > COALESCE((SELECT max(o2.sent_at) FROM recruiting_messages o2
-              WHERE o2.application_id = a.id AND o2.direction = 'outbound'), '-infinity'::timestamptz)) AS unanswered
+         l.id AS last_id, l.body AS last_body, COALESCE(l.direction, 'outbound') AS last_direction,
+         COALESCE(l.channel, CASE WHEN c.phone IS NULL THEN 'email' ELSE 'whatsapp' END) AS last_channel,
+         l.sent_by AS last_sent_by, COALESCE(l.sent_at, d.created_at) AS last_at,
+         u.unanswered, d.id IS NOT NULL AS reply_waiting, COALESCE(u.since, d.created_at) AS waiting_since
        FROM recruiting_applications a
        JOIN recruiting_candidates c ON c.id = a.candidate_id
        JOIN recruiting_openings o ON o.id = a.opening_id
-       JOIN LATERAL (
+       LEFT JOIN recruiting_reply_drafts d ON d.application_id = a.id AND ${replyStillWaits}
+       LEFT JOIN LATERAL (
          SELECT m.id, m.body, m.direction, m.channel, m.sent_by, m.sent_at FROM recruiting_messages m
          WHERE m.application_id = a.id ORDER BY m.sent_at DESC, m.id DESC LIMIT 1
        ) l ON true
-       WHERE a.status IN ('active', 'hired')
-       ORDER BY l.sent_at DESC, a.id
+       CROSS JOIN LATERAL (
+         SELECT count(*)::int AS unanswered, min(i.sent_at) AS since FROM recruiting_messages i
+         WHERE i.application_id = a.id AND i.direction = 'inbound'
+           AND i.sent_at > COALESCE((SELECT max(o2.sent_at) FROM recruiting_messages o2
+             WHERE o2.application_id = a.id AND o2.direction = 'outbound'), '-infinity'::timestamptz)
+       ) u
+       WHERE a.status IN ('active', 'hired') AND (l.id IS NOT NULL OR d.id IS NOT NULL)
+       ORDER BY d.id IS NOT NULL DESC, last_at DESC, a.id
        LIMIT $1`,
       [limit],
     )
-    const texts = bodies
-      ? await this.vault.read(
-          reader,
-          rows.map((row) => ({
-            ...candidateField(row.candidate_id, 'message', row.last_id),
-            sealed: row.last_body,
-          })),
-          this.inboxReads,
+    rows.sort((a, b) => b.last_at.getTime() - a.last_at.getTime())
+    const written = bodies
+      ? rows.flatMap(({ application_id, candidate_id, last_id, last_body }) =>
+          last_id && last_body
+            ? [
+                {
+                  application_id,
+                  field: { ...candidateField(candidate_id, 'message', last_id), sealed: last_body },
+                },
+              ]
+            : [],
         )
       : []
-    return rows.map((row, index) => ({
+    const texts = await this.vault.read(
+      reader,
+      written.map(({ field }) => field),
+      this.inboxReads,
+    )
+    const bodyOf = new Map(written.map(({ application_id }, index) => [application_id, texts[index]]))
+    return rows.map((row) => ({
       applicationId: row.application_id,
       openingId: row.opening_id,
       candidateName: row.candidate_name,
@@ -1162,13 +1314,15 @@ export class RecruitingStore {
       takenOverBy: row.taken_over_by,
       takenOverAt: row.taken_over_at?.toISOString() ?? null,
       last: {
-        body: texts[index] ?? '',
+        body: bodyOf.get(row.application_id) ?? '',
         direction: row.last_direction,
         channel: row.last_channel,
         sentBy: row.last_sent_by,
         at: row.last_at.toISOString(),
       },
       unanswered: row.unanswered,
+      replyWaiting: row.reply_waiting,
+      waitingSince: row.waiting_since?.toISOString() ?? null,
     }))
   }
 
@@ -1340,10 +1494,10 @@ export class RecruitingStore {
     )
   }
 
-  async setOutreachApproval(openingId: string, required: boolean): Promise<void> {
+  async setMessageApproval(openingId: string, choice: MessageApprovalChoice): Promise<void> {
     await this.pool.query(
-      'UPDATE recruiting_openings SET outreach_approval = $2, updated_at = now() WHERE id = $1',
-      [openingId, required],
+      'UPDATE recruiting_openings SET message_approval = $2, updated_at = now() WHERE id = $1',
+      [openingId, JSON.stringify(choice)],
     )
   }
 

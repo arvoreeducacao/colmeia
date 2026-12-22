@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { renderSignedIn } from '../../app/test-render.js'
 import { fixtureSession } from '../../session/fixture-session.js'
 import { buildExampleData, exampleIds } from './api/example-data.js'
-import type { OpeningSetup } from './api/schemas.js'
+import type { MessageKind, OpeningSetup } from './api/schemas.js'
 import { feature } from './feature.js'
 import {
   changeValue,
@@ -259,10 +259,34 @@ describe('setup page', () => {
     )
   })
 
+  it('shows who sends each kind of message, and what this opening changed', () => {
+    const standard = { outreach: true, conversation: false, feedback: true }
+    const html = (approvalKinds?: readonly MessageKind[]) =>
+      renderToStaticMarkup(
+        <MemoryRouter>
+          <SetupView
+            setup={{ ...setup, messageApproval: { now: { ...standard, outreach: false }, standard } }}
+            onPassRule={() => {}}
+            onTest={() => {}}
+            onPublish={() => {}}
+            onMessageApproval={() => {}}
+            approvalKinds={approvalKinds}
+          />
+        </MemoryRouter>,
+      )
+    const people = html()
+    expect(people).toContain('Mensagens para candidatos')
+    expect(people).toContain('Só nesta vaga. No padrão da empresa, o time de Gente aprova.')
+    expect(people.match(/Só nesta vaga\. No padrão/g)).toHaveLength(1)
+    expect(people).not.toMatch(/disabled=""[^>]*>A IA manda/)
+    expect(html(['outreach']).match(/disabled=""[^>]*>A IA manda/g)).toHaveLength(2)
+    expect(render()).not.toContain('Mensagens para candidatos')
+  })
+
   it('offers the three ways the devolutiva reaches the person, with e-mail by default', () => {
     const html = render()
     expect(html).toContain('Como a devolutiva chega')
-    expect(html).toContain('Salva na hora, fora do rascunho. O time de Gente aprova antes de sair.')
+    expect(html).toContain('Salva na hora, fora do rascunho.')
     expect(html).toMatch(/role="radiogroup"[^>]*class="e-radios rc-feedback-channels"/)
     expect(html).toContain('>Canal da devolutiva</span>')
     expect(html).toMatch(

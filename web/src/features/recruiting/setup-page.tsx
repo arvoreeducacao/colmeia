@@ -22,8 +22,8 @@ import { ApiError } from '../../api/fetch-json.js'
 import { interpolate, plural } from '../../i18n/format.js'
 import { useSession } from '../../session/session-context.js'
 import { pageTitle } from '../../shell/page-header.js'
-import { Button, ButtonLink } from '../../ui/button.js'
 import { AllSaved } from '../../ui/all-saved.js'
+import { Button, ButtonLink } from '../../ui/button.js'
 import { Checkbox } from '../../ui/checkbox.js'
 import { ChoiceGroup } from '../../ui/choice-group.js'
 import { EmptyState } from '../../ui/empty-state.js'
@@ -35,6 +35,8 @@ import {
   type ApplicationQuestion,
   type FeedbackChannel,
   feedbackChannels,
+  type MessageKind,
+  messageKinds,
   type NewTrial,
   type OpeningSetup,
   type TrialKind,
@@ -44,6 +46,7 @@ import {
 import { CandidateAnswersSection } from './candidate-answers.js'
 import { formatPay } from './format.js'
 import { OpeningGuidance } from './guidance.js'
+import { MessageApprovalRows } from './message-approval.js'
 import { messages } from './messages.js'
 import { Actor } from './opening-page.js'
 import { AgentMark, ExampleDataTag, LoadError, useRecruiting } from './recruiting-context.js'
@@ -550,34 +553,31 @@ function QuestionsEditor({
   )
 }
 
-function OutreachChoice({
-  required,
+function MessageApprovalChoice({
+  approval,
+  editable,
   busy,
   onChange,
 }: {
-  required: boolean
+  approval: OpeningSetup['messageApproval']
+  editable: readonly MessageKind[]
   busy: boolean
-  onChange: (required: boolean) => void
+  onChange: (kind: MessageKind, required: boolean | null) => void
 }) {
   const titleId = useId()
   return (
     <section className="rc-setup-section" aria-labelledby={titleId}>
       <header className="rc-setup-head">
-        <h2 id={titleId}>{text.outreach.title}</h2>
+        <h2 id={titleId}>{messages.messageApproval.title}</h2>
+        <p className="rc-setup-sub">{messages.messageApproval.openingSub}</p>
       </header>
-      <ChoiceGroup
-        label={text.outreach.title}
-        className="rc-listing-choice"
-        choices={[
-          { id: 'on_its_own', label: text.outreach.onItsOwn },
-          { id: 'approval', label: text.outreach.approval },
-        ]}
-        value={required ? 'approval' : 'on_its_own'}
-        onChange={(value) => {
-          if (!busy) onChange(value === 'approval')
-        }}
+      <MessageApprovalRows
+        approval={approval.now}
+        standard={approval.standard}
+        editable={editable}
+        busy={busy}
+        onChange={(kind, required) => onChange(kind, required === approval.standard[kind] ? null : required)}
       />
-      <p className="rc-setup-sub">{required ? text.outreach.approvalHint : text.outreach.onItsOwnHint}</p>
     </section>
   )
 }
@@ -723,8 +723,7 @@ export type SetupOutcome =
   | 'questions'
   | 'listed'
   | 'unlisted'
-  | 'outreachOnItsOwn'
-  | 'outreachApproval'
+  | 'messageApproval'
   | 'writingAssessment'
 
 export function SetupView({
@@ -743,7 +742,8 @@ export function SetupView({
   onRemoveTrial = () => {},
   onFeedbackChannel = () => {},
   onListing,
-  onOutreach,
+  onMessageApproval,
+  approvalKinds = messageKinds,
   onQuestions,
   writing = null,
 }: {
@@ -762,7 +762,8 @@ export function SetupView({
   onRemoveTrial?: (kind: TrialKind) => void
   onFeedbackChannel?: (channel: FeedbackChannel) => void
   onListing?: (listed: boolean) => void
-  onOutreach?: (required: boolean) => void
+  onMessageApproval?: (kind: MessageKind, required: boolean | null) => void
+  approvalKinds?: readonly MessageKind[]
   onQuestions?: (questions: ApplicationQuestion[]) => void
   writing?: ReactNode
 }) {
@@ -845,12 +846,17 @@ export function SetupView({
           />
           {writing}
           <Approvals approvals={setup.approvals} />
+          {onMessageApproval ? (
+            <MessageApprovalChoice
+              approval={setup.messageApproval}
+              editable={approvalKinds}
+              busy={busy}
+              onChange={onMessageApproval}
+            />
+          ) : null}
           <FeedbackChannelChoice channel={setup.feedbackChannel} busy={busy} onChange={onFeedbackChannel} />
           {onQuestions ? (
             <QuestionsEditor questions={setup.questions} busy={busy} onSave={onQuestions} />
-          ) : null}
-          {onOutreach ? (
-            <OutreachChoice required={setup.outreachApproval} busy={busy} onChange={onOutreach} />
           ) : null}
           {onListing ? <ListingChoice listed={setup.listed} busy={busy} onChange={onListing} /> : null}
           {guidance}
@@ -1035,11 +1041,9 @@ export function SetupPage() {
       onFeedbackChannel={(channel) =>
         run(() => client.setFeedbackChannel(openingId, channel), 'feedbackChannel')
       }
-      onOutreach={(required) =>
-        run(
-          () => client.setOutreachApproval(openingId, required),
-          required ? 'outreachApproval' : 'outreachOnItsOwn',
-        )
+      approvalKinds={peopleTeam ? messageKinds : ['outreach']}
+      onMessageApproval={(kind, required) =>
+        run(() => client.setMessageApproval(openingId, kind, required), 'messageApproval')
       }
       onListing={
         peopleTeam

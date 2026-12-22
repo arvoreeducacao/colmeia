@@ -8,6 +8,12 @@ import type { FlowStore } from '../flows/store.js'
 import type { Stage, StepOwner } from '../flows/types.js'
 import type { Reader } from '../security/audit.js'
 import type { OpeningHistory } from './history.js'
+import {
+  approvalOf,
+  defaultMessageApproval,
+  type MessageApproval,
+  type MessageApprovalStore,
+} from './message-approval.js'
 import type { Calendar, CandidateMessenger } from './ports.js'
 import { defaultWorkingHours, type WorkingHours } from './slots.js'
 import type { RecruitingStore } from './store.js'
@@ -43,6 +49,8 @@ export type RecruitingDeps = {
   recording?: { guestEmail: string | null } | null
   policies?: PolicyLookup | null
   openingHistory?: OpeningHistory | null
+  messageApproval?: MessageApprovalStore
+  baseUrl?: string
 }
 
 export type PolicySource = { policyId: string; title: string; section: string }
@@ -60,6 +68,8 @@ export const viewerReader = (viewer: Viewer, purpose: string): Reader => ({
 })
 
 export const SUMMARY_MAX = 280
+
+const FEEDBACK_ON_ITS_OWN_AFTER = 60 * 60 * 1000
 
 export function shorten(text: string, max: number): string {
   if (text.length <= max) return text
@@ -87,6 +97,25 @@ export class RecruitingContext {
   constructor(readonly deps: RecruitingDeps) {
     this.now = deps.now ?? (() => new Date())
     this.hours = deps.workingHours ?? defaultWorkingHours
+  }
+
+  async standardApproval(): Promise<MessageApproval> {
+    return (await this.deps.messageApproval?.get()) ?? defaultMessageApproval
+  }
+
+  async approvalOf(opening: Pick<Opening, 'messageApproval'>): Promise<MessageApproval> {
+    return approvalOf(opening, await this.standardApproval())
+  }
+
+  async pendingFeedback(opening: Opening) {
+    const { feedback } = await this.approvalOf(opening)
+    return {
+      feedbackStatus: 'pending' as const,
+      feedbackApprovedBy: null,
+      feedbackDueAt: feedback
+        ? null
+        : new Date(this.now().getTime() + FEEDBACK_ON_ITS_OWN_AFTER).toISOString(),
+    }
   }
 
   async subjectOf(opening: Opening, viewer: Viewer): Promise<FlowSubject & { requestedBy: string }> {

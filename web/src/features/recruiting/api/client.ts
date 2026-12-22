@@ -43,6 +43,7 @@ import {
   conversationHoldSchema,
   conversationsSchema,
   type FeedbackChannel,
+  heldFeedbackSchema,
   type Insider,
   type InternalMatches,
   insiderResponseSchema,
@@ -64,8 +65,11 @@ import {
   liveChangesSchema,
   liveSessionSchema,
   type Mailbox,
+  type MessageApproval,
+  type MessageKind,
   mailboxDisconnectSchema,
   mailboxSchema,
+  messageApprovalSavedSchema,
   type NewTrial,
   type OpeningDetail,
   type OpeningDraft,
@@ -107,8 +111,10 @@ import {
   type TrialKind,
   talentPoolSchema,
   trialCallsSchema,
+  type WaitingFeedback,
   type WritingAssessment,
   type WritingAssessmentInput,
+  waitingFeedbackSchema,
   writingAssessmentSchema,
   writingAssessmentsListSchema,
 } from './schemas.js'
@@ -178,7 +184,15 @@ export type RecruitingClient = {
   publishOpeningSetup(openingId: string): Promise<OpeningSetup>
   setFeedbackChannel(openingId: string, channel: FeedbackChannel): Promise<OpeningSetup>
   setListing(openingId: string, listed: boolean): Promise<OpeningSetup>
-  setOutreachApproval(openingId: string, required: boolean): Promise<OpeningSetup>
+  setMessageApproval(openingId: string, kind: MessageKind, required: boolean | null): Promise<OpeningSetup>
+  getStandardApproval(): Promise<MessageApproval>
+  setStandardApproval(approval: MessageApproval): Promise<MessageApproval>
+  getWaitingFeedback(openingId: string): Promise<WaitingFeedback>
+  sendFeedback(applicationId: string, text: string): Promise<void>
+  holdFeedback(applicationId: string): Promise<string | null>
+  keepCandidate(applicationId: string): Promise<void>
+  approveReply(applicationId: string, draftId: string, text: string): Promise<void>
+  discardReply(applicationId: string, draftId: string): Promise<void>
   setQuestions(openingId: string, questions: ApplicationQuestion[]): Promise<OpeningSetup>
   listProspects(openingId: string): Promise<Prospect[]>
   sendRoom(openingId: string): Promise<SendRoom>
@@ -396,8 +410,22 @@ export function createHttpRecruitingClient(
     publishOpeningSetup: (openingId) => write(`${setupPath(openingId)}/publish`, openingSetupSchema),
     setFeedbackChannel: (openingId, channel) =>
       write(`${setupPath(openingId)}/feedback-channel`, openingSetupSchema, { channel }, 'PUT'),
-    setOutreachApproval: (openingId, required) =>
-      write(`${setupPath(openingId)}/outreach-approval`, openingSetupSchema, { required }, 'PUT'),
+    setMessageApproval: (openingId, kind, required) =>
+      write(`${setupPath(openingId)}/message-approval`, openingSetupSchema, { kind, required }, 'PUT'),
+    getStandardApproval: async () =>
+      (await read('/settings/message-approval', messageApprovalSavedSchema)).approval,
+    setStandardApproval: async (approval) =>
+      (await write('/settings/message-approval', messageApprovalSavedSchema, approval, 'PUT')).approval,
+    getWaitingFeedback: (openingId) => read(`/openings/${id(openingId)}/feedback`, waitingFeedbackSchema),
+    sendFeedback: (applicationId, text) =>
+      send(`/applications/${id(applicationId)}/feedback/approve`, { text }),
+    holdFeedback: async (applicationId) =>
+      (await write(`/applications/${id(applicationId)}/feedback/hold`, heldFeedbackSchema, {})).sendsAt,
+    keepCandidate: (applicationId) => send(`/applications/${id(applicationId)}/feedback/keep`),
+    approveReply: (applicationId, draftId, text) =>
+      send(`/applications/${id(applicationId)}/reply/approve`, { draftId, text }),
+    discardReply: (applicationId, draftId) =>
+      send(`/applications/${id(applicationId)}/reply/discard`, { draftId }),
     setListing: (openingId, listed) =>
       write(`${setupPath(openingId)}/listing`, openingSetupSchema, { listed }, 'PUT'),
     setQuestions: (openingId, questions) =>

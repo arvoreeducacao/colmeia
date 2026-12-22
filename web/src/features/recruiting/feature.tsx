@@ -6,6 +6,7 @@ import { ApplicationPage } from './application-page.js'
 import { AssessmentsPage } from './assessments-page.js'
 import { ChallengesPage } from './challenges-page.js'
 import { CodingPage } from './coding-page.js'
+import { FeedbackReviewPage } from './feedback-review.js'
 import { SettingsPage } from './guidance.js'
 import { InboxPage, useWaitingConversationsBadge } from './inbox-page.js'
 import { LiveRoomPage } from './live-room-page.js'
@@ -54,6 +55,7 @@ export const feature: Feature = {
     { path: 'openings/:openingId/text', element: <OpeningTextPage /> },
     { path: 'openings/:openingId/setup', element: <SetupPage /> },
     { path: 'openings/:openingId/rejections', element: <RejectionsPage /> },
+    { path: 'openings/:openingId/rejections/review', element: <FeedbackReviewPage /> },
     { path: 'openings/:openingId/applications/:applicationId', element: <ApplicationPage /> },
     {
       path: 'openings/:openingId/applications/:applicationId/calls/:trialId',

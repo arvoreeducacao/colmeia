@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { people } from '../core/fixtures.js'
 import { testDatabaseUrl } from '../db/test-database.js'
-import { candidate, createHarness, type Harness } from './test-harness.js'
+import { candidate, createHarness, type Harness, NOW } from './test-harness.js'
 
 describe.skipIf(!testDatabaseUrl)('the funnel through the API', () => {
   let h: Harness
@@ -142,7 +142,7 @@ describe.skipIf(!testDatabaseUrl)('the funnel through the API', () => {
     })
   })
 
-  it('rejects with a reason, writes the feedback and sends it in a batch the people team approves', async () => {
+  it('rejects with a reason, writes the feedback and sends it after the people team approves', async () => {
     const rejected = await h.call(people.peopleTeam, 'POST', `/applications/${ids.leo}/reject`, {
       reason: 'Prefere vaga só remota',
     })
@@ -156,16 +156,23 @@ describe.skipIf(!testDatabaseUrl)('the funnel through the API', () => {
     expect(pendingIds).toContain(ids.leo)
     expect(
       (
-        await h.call(people.manager, 'POST', `/openings/${opening.id}/feedback/send`, {
-          applicationIds: pendingIds,
+        await h.call(people.manager, 'POST', `/applications/${ids.leo}/feedback/approve`, {
+          text: 'Obrigado.',
         })
       ).status,
     ).toBe(403)
     const before = h.messenger.sent.length
-    const sent = await h.call(people.peopleTeam, 'POST', `/openings/${opening.id}/feedback/send`, {
-      applicationIds: pendingIds,
-    })
-    expect(sent.body).toEqual({ sent: pendingIds.length })
+    const { items } = (await h.call(people.peopleTeam, 'GET', `/openings/${opening.id}/feedback`)).body
+    for (const item of items) {
+      await h.call(people.peopleTeam, 'POST', `/applications/${item.id}/feedback/approve`, {
+        text: item.text,
+      })
+    }
+    await h.pool.query(
+      "UPDATE recruiting_applications SET feedback_due_at = $1 WHERE feedback_status = 'pending'",
+      [NOW],
+    )
+    expect(await h.recruiting.funnel.sendDueFeedback()).toBe(pendingIds.length)
     expect(h.messenger.sent.slice(before).every((m) => m.channel === 'email')).toBe(true)
     expect(h.messenger.sent.slice(before).map((m) => m.body)).toContain(
       'Agradecemos a conversa. Seguimos com outras pessoas nesta vaga.',

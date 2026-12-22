@@ -8,7 +8,6 @@ import {
   changedStages,
   DecisionBrief,
   exitsLine,
-  FeedbackPreview,
   feedOf,
   firstName,
   freshActivity,
@@ -161,7 +160,7 @@ describe('opening page', () => {
     expect(html).toContain(
       'Com você <span class="rc-h-count e-muted e-num"><span class="e-roll"><span>3</span></span></span>',
     )
-    expect(html).toContain('Mandar as 14')
+    expect(html).toContain('Ler as 3')
     expect(html).toContain('e-btn e-btn-primary e-btn-sm')
     expect(html).toContain('Tirou 4 que moram fora do Rio')
     expect(html).toContain('aria-label="Desfazer: Tirou 4 que moram fora do Rio"')
@@ -230,62 +229,17 @@ describe('opening page', () => {
     expect(render().match(/Ler tudo/g)).toBeNull()
   })
 
-  it('shows the feedback text and who gets it before it goes out', () => {
-    const preview = {
-      to: 'Bruno Teixeira',
-      body: 'Oi, Bruno. Desta vez você não segue.',
-      more: 13,
-      channel: 'email' as const,
-      kind: 'feedback' as const,
-    }
-    const html = renderToStaticMarkup(
-      <FeedbackPreview
-        title="Mandar 14"
-        preview={preview}
-        busy={false}
-        onConfirm={() => {}}
-        onBack={() => {}}
-      />,
-    )
-    expect(html).toContain('Vai por e-mail para Bruno e mais 13 pessoas.')
+  it('opens the feedback messages to be read instead of sending them in bulk', () => {
+    const html = render()
+    expect(html).toContain('3 devolutivas de reprovação esperam seu ok')
     expect(html).toMatch(
-      /<figure class="rc-preview"><figcaption class="rc-preview-by"><svg class="e-ai-mark"[\s\S]*?<\/svg>Escrita pela IA<\/figcaption><blockquote aria-label="Texto da devolutiva">Oi, Bruno. Desta vez você não segue.<\/blockquote><\/figure>/,
-    )
-    expect(html).toContain('>Mandar agora</button>')
-    expect(html).toContain('>Voltar</button>')
-    const one = renderToStaticMarkup(
-      <FeedbackPreview
-        title="Mandar 1"
-        preview={{ ...preview, more: 0 }}
-        busy
-        onConfirm={() => {}}
-        onBack={() => {}}
-      />,
-    )
-    expect(one).toContain('Vai por e-mail para Bruno.')
-    expect(one.match(/disabled=""/g)).toHaveLength(2)
-    const whatsapp = (channel: 'whatsapp_and_email' | 'whatsapp_or_email', more: number) =>
-      renderToStaticMarkup(
-        <FeedbackPreview
-          title="Mandar"
-          preview={{ ...preview, channel, more }}
-          busy={false}
-          onConfirm={() => {}}
-          onBack={() => {}}
-        />,
-      )
-    expect(whatsapp('whatsapp_or_email', 0)).toContain(
-      'Vai por WhatsApp para Bruno quando der, senão por e-mail.',
-    )
-    expect(whatsapp('whatsapp_or_email', 13)).toContain(
-      'Vai por WhatsApp para Bruno e mais 13 pessoas quando der, senão por e-mail.',
-    )
-    expect(whatsapp('whatsapp_and_email', 0)).toContain(
-      'Vai por e-mail para Bruno, e também por WhatsApp quando der.',
+      new RegExp(
+        `<a class="e-btn e-btn-primary e-btn-sm"[^>]*href="/openings/${exampleIds.sdrOpening}/rejections/review"[^>]*>Ler as 3</a>`,
+      ),
     )
   })
 
-  it('says how many feedback messages went out after the send', () => {
+  it('says how many first contacts went out after the send', () => {
     const html = renderToStaticMarkup(
       <MemoryRouter>
         <OpeningView
@@ -299,7 +253,7 @@ describe('opening page', () => {
       </MemoryRouter>,
     )
     expect(html).toMatch(
-      /class="rc-outcome rc-sent" role="status"><svg[\s\S]*?<\/svg>14 devolutivas enviadas\.<\/p>/,
+      /class="rc-outcome rc-sent" role="status"><svg[\s\S]*?<\/svg>14 e-mails enviados\. A IA lê as respostas e conta aqui\.<\/p>/,
     )
     expect(render()).not.toContain('rc-sent')
     const holding = renderToStaticMarkup(
@@ -315,7 +269,7 @@ describe('opening page', () => {
       </MemoryRouter>,
     )
     expect(holding).toContain(
-      '14 devolutivas saem em 10 s.<button type="button" class="rc-undo">Desfazer</button>',
+      '14 e-mails saem em 10 s.<button type="button" class="rc-undo">Desfazer</button>',
     )
     expect(holding).not.toContain(opening.decisions[0]?.title ?? '')
   })
@@ -410,7 +364,7 @@ describe('opening page helpers', () => {
 
 describe('opening rejections entry', () => {
   it('shows the rejections review only to the people team', () => {
-    expect(render()).not.toContain('/rejections')
+    expect(render()).not.toContain('/rejections"')
     expect(render(opening, false, true)).toMatch(
       new RegExp(`href="/openings/${exampleIds.sdrOpening}/rejections"[^>]*>.*Reprovações</a>`),
     )

@@ -16,6 +16,7 @@ describe.skipIf(!testDatabaseUrl)('how the devolutiva goes out', () => {
   let opening: { id: string; slug: string }
   let whatsappDown = false
   let applicants = 0
+  let clock = NOW
   const sent: OutboundMessage[] = []
   const messenger: CandidateMessenger = {
     async send(message) {
@@ -60,10 +61,10 @@ describe.skipIf(!testDatabaseUrl)('how the devolutiva goes out', () => {
 
   const send = async (id: string) => {
     const before = sent.length
-    const response = await h.call(people.peopleTeam, 'POST', `/openings/${opening.id}/feedback/send`, {
-      applicationIds: [id],
-    })
-    expect(response.body).toEqual({ sent: 1 })
+    await h.call(people.peopleTeam, 'POST', `/applications/${id}/feedback/approve`, { text: FEEDBACK })
+    clock = new Date(NOW.getTime() + 10_000)
+    expect(await h.recruiting.funnel.sendDueFeedback()).toBe(1)
+    clock = NOW
     const record = (await h.call(people.peopleTeam, 'GET', `/applications/${id}/record`)).body
     const event = record.events.findLast((e: { type: string }) => e.type === 'feedback_sent')
     return {
@@ -77,7 +78,7 @@ describe.skipIf(!testDatabaseUrl)('how the devolutiva goes out', () => {
   }
 
   beforeAll(async () => {
-    h = await createHarness({}, { messenger })
+    h = await createHarness({}, { messenger, now: () => clock })
     store = new RecruitingStore(h.pool, h.vault)
     opening = await h.openOpening()
   }, 30_000)

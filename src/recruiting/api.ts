@@ -15,6 +15,7 @@ import type { CandidateAnswer } from './candidate-answers.js'
 import { inboundMessages, signatureIsValid, type WhatsAppConfig, WhatsAppError } from './channels/whatsapp.js'
 import { RecruitingError, viewerReader } from './context.js'
 import { guidanceInputSchema, type InclusionService } from './inclusion.js'
+import { messageKindSchema } from './message-approval.js'
 import type { DraftListener } from './openings.js'
 import { CalendarUnavailableError, ChannelUnavailableError, TrialUnavailableError } from './ports.js'
 import type { RecruitingServices } from './services.js'
@@ -138,7 +139,8 @@ const teachSchema = z.object({
   step: z.enum(['screening', 'conversation']),
   lesson: z.string().trim().min(3).max(2000),
 })
-const feedbackSchema = z.object({ applicationIds: z.array(z.uuid()).min(1).max(200) })
+const messageApprovalInputSchema = z.object({ kind: messageKindSchema, required: z.boolean().nullable() })
+const approvedTextSchema = z.object({ text: z.string().trim().min(1).max(4000) })
 const contactSchema = z.object({ purpose: z.string().trim().min(3).max(1000).optional() })
 const inboundSchema = z.object({
   channel: z.enum(['whatsapp', 'email']),
@@ -374,9 +376,9 @@ export function createRecruitingApi({
     return c.json(await setup.setQuestions(viewerOf(c), c.req.param('id'), questions))
   })
 
-  api.put('/openings/:id/setup/outreach-approval', async (c) => {
-    const { required } = z.object({ required: z.boolean() }).parse(await c.req.json())
-    return c.json(await setup.setOutreachApproval(viewerOf(c), c.req.param('id'), required))
+  api.put('/openings/:id/setup/message-approval', async (c) => {
+    const { kind, required } = messageApprovalInputSchema.parse(await c.req.json())
+    return c.json(await setup.setMessageApproval(viewerOf(c), c.req.param('id'), kind, required))
   })
 
   api.put('/openings/:id/setup/writing-assessment', async (c) => {
@@ -510,10 +512,26 @@ export function createRecruitingApi({
     return c.json({ applications: applications.map(applicationCard) })
   })
 
-  api.post('/openings/:id/feedback/send', async (c) => {
-    const { applicationIds } = feedbackSchema.parse(await c.req.json())
-    const sent = await services.funnel.sendFeedback(viewerOf(c), c.req.param('id'), applicationIds)
-    return c.json({ sent })
+  api.get('/openings/:id/feedback', async (c) =>
+    c.json(await services.funnel.waitingFeedback(viewerOf(c), c.req.param('id'))),
+  )
+
+  api.post('/applications/:id/feedback/approve', async (c) => {
+    const { text } = approvedTextSchema.parse(await c.req.json())
+    const application = await services.funnel.approveFeedback(viewerOf(c), c.req.param('id'), text)
+    return c.json({ sendsAt: application.feedbackDueAt })
+  })
+
+  api.post('/applications/:id/feedback/hold', async (c) => {
+    const application = await services.funnel.holdFeedback(viewerOf(c), c.req.param('id'))
+    return c.json({ sendsAt: application.feedbackDueAt })
+  })
+
+  api.post('/applications/:id/feedback/keep', async (c) => {
+    const application = await services.funnel.keepCandidate(viewerOf(c), c.req.param('id'))
+    return c.json({
+      application: { id: application.id, stage: application.stage, status: application.status },
+    })
   })
 
   api.get('/conversations', async (c) => {
@@ -550,6 +568,8 @@ export function createRecruitingApi({
           at: row.last.at,
         },
         unanswered: row.unanswered,
+        replyWaiting: row.replyWaiting,
+        waitingSince: row.waitingSince,
         admission: admissions[index] ?? null,
       })),
     })
@@ -715,6 +735,20 @@ export function createRecruitingApi({
     const { text } = personMessageSchema.parse(await c.req.json())
     const message = await services.conversation.writeAsPerson(viewerOf(c), c.req.param('id'), text)
     return c.json({ message: { id: message.id, channel: message.channel, at: message.sentAt } }, 201)
+  })
+
+  api.post('/applications/:id/reply/approve', async (c) => {
+    const input = z
+      .object({ draftId: z.uuid(), text: approvedTextSchema.shape.text })
+      .parse(await c.req.json())
+    const message = await services.conversation.approveReply(viewerOf(c), c.req.param('id'), input)
+    return c.json({ message: { id: message.id, channel: message.channel, at: message.sentAt } }, 201)
+  })
+
+  api.post('/applications/:id/reply/discard', async (c) => {
+    const { draftId } = z.object({ draftId: z.uuid() }).parse(await c.req.json())
+    await services.conversation.discardReply(viewerOf(c), c.req.param('id'), draftId)
+    return c.json({ ok: true })
   })
 
   api.post('/applications/:id/approve-for-offer', async (c) => {

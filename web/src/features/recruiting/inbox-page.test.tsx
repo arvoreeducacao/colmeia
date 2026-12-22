@@ -4,17 +4,17 @@ import { describe, expect, it } from 'vitest'
 import { renderSignedIn } from '../../app/test-render.js'
 import { fixtureSession } from '../../session/fixture-session.js'
 import type { Application, ConversationRow, Conversations } from './api/schemas.js'
-import type { PendingHold } from './inbox-page.js'
 import { feature } from './feature.js'
+import type { PendingHold } from './inbox-page.js'
 import {
   filterConversations,
+  holdChange,
   InboxView,
+  keptPending,
   liveRow,
   panelName,
   preview,
   rowState,
-  holdChange,
-  keptPending,
   shownHold,
   waitingOnViewer,
 } from './inbox-page.js'
@@ -32,6 +32,8 @@ const row = (over: Partial<ConversationRow> & { applicationId: string }): Conver
   hold: null,
   last: { body: 'Oi!', direction: 'inbound', channel: 'whatsapp', by: null, at: '2026-12-18T20:19:00.000Z' },
   unanswered: 0,
+  replyWaiting: false,
+  waitingSince: null,
   admission: null,
   ...over,
 })
@@ -95,11 +97,34 @@ describe('the conversations inbox', () => {
   })
 
   it('says whose turn it is and who wrote the last message', () => {
-    expect(rowState(marina, me).label).toBe('Esperando você')
-    expect(rowState(caio, me).label).toBe('Esperando Paula')
-    expect(rowState(lucas, me).label).toBe('Com a IA')
+    expect(rowState(marina, me, now).label).toBe('Esperando você')
+    expect(rowState(caio, me, now).label).toBe('Esperando Paula')
+    expect(rowState(lucas, me, now).label).toBe('Com a IA')
     expect(preview(lucas, me)).toBe('IA: A dinâmica fica para quinta.')
     expect(preview(marina, me)).toBe('e se eu não quiser mais entrar?')
+  })
+
+  it('puts a reply that waits for the ok with the viewer, even with the AI in the conversation', () => {
+    const hoursAgo = (hours: number) => new Date(now.getTime() - hours * 60 * 60 * 1000).toISOString()
+    const waiting = { ...lucas, replyWaiting: true, waitingSince: hoursAgo(3) }
+    expect(rowState(waiting, me, now)).toEqual({ status: 'warn', label: 'Esperando seu ok há 3 h' })
+    const forgotten = { ...marina, waitingSince: hoursAgo(26) }
+    expect(rowState(forgotten, me, now)).toEqual({ status: 'risk', label: 'Esperando você desde ontem' })
+    expect(filterConversations([waiting, marina, caio, forgotten], 'mine', me, '')).toEqual([
+      forgotten,
+      waiting,
+      marina,
+    ])
+    expect(preview({ ...waiting, last: { ...waiting.last, body: '' } }, me)).toBe(
+      'A primeira mensagem ainda não saiu.',
+    )
+    expect(filterConversations([marina, caio, waiting], 'agent', me, '')).toEqual([])
+    expect(waitingOnViewer([marina, caio, waiting], me)).toBe(2)
+    const held = { ...caio, replyWaiting: true }
+    expect(rowState(held, me, now).label).toBe('Esperando Paula')
+    expect(waitingOnViewer([held], me)).toBe(0)
+    const opened = render(waiting.applicationId, { viewerId: me, conversations: [waiting] })
+    expect(opened).toContain('A IA só responde Lucas depois do seu ok.')
   })
 
   it('opens on the viewer tab and shows the unread badge only on their conversations', () => {
@@ -138,7 +163,7 @@ describe('the hold shown in the head', () => {
   it('follows the thread right after taking over, before the list refreshes', () => {
     const taken = liveRow(marina, { id: marina.applicationId, takenOverBy: me, takenOverAt: null }, viewer)
     expect(taken.hold?.by.id).toBe(me)
-    expect(rowState(taken, me).status).not.toBe('agent')
+    expect(rowState(taken, me, now).status).not.toBe('agent')
   })
   it('goes back to the agent right after handing back', () => {
     expect(
@@ -167,7 +192,7 @@ describe('the hold the open conversation shows', () => {
   const answer = (takenOverBy: string | null) => ({ id: lucas.applicationId, takenOverBy, takenOverAt: null })
   const shown = (row: typeof withAgent, pending: PendingHold | null, listSeq: number) => {
     const hold = shownHold(row, keptPending(pending, listSeq))
-    const head = rowState(liveRow(row, hold, viewer), me).status
+    const head = rowState(liveRow(row, hold, viewer), me, now).status
     return { holder: hold.takenOverBy, head }
   }
 
@@ -218,6 +243,11 @@ describe('a take over the server refuses', () => {
   it('returns the server answer and the fresh conversation when it succeeds', async () => {
     const application = {} as Application
     const hold = { id: lucas.applicationId, takenOverBy: me, takenOverAt: null }
-    expect(await holdChange(async () => hold, async () => application)).toEqual({ ok: true, application, hold })
+    expect(
+      await holdChange(
+        async () => hold,
+        async () => application,
+      ),
+    ).toEqual({ ok: true, application, hold })
   })
 })

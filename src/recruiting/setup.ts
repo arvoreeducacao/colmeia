@@ -2,6 +2,7 @@ import { z } from 'zod'
 import type { Viewer } from '../core/types.js'
 import type { Stage } from '../flows/types.js'
 import { type RecruitingContext, RecruitingError } from './context.js'
+import type { MessageKind } from './message-approval.js'
 import type { RecruitingStore } from './store.js'
 import type { Application, ApplicationQuestion, FeedbackChannel, Opening } from './types.js'
 import type { RecruitingViews } from './views.js'
@@ -144,9 +145,19 @@ export class OpeningSetupService {
     return this.view(viewer, openingId)
   }
 
-  async setOutreachApproval(viewer: Viewer, openingId: string, required: boolean): Promise<SetupView> {
+  async setMessageApproval(
+    viewer: Viewer,
+    openingId: string,
+    kind: MessageKind,
+    required: boolean | null,
+  ): Promise<SetupView> {
     const opening = await this.editable(viewer, openingId)
-    if (opening.outreachApproval !== required) await this.store.setOutreachApproval(openingId, required)
+    if (kind !== 'outreach') this.ctx.requirePeopleTeam(viewer)
+    const { [kind]: _, ...others } = opening.messageApproval
+    await this.store.setMessageApproval(
+      openingId,
+      required === null ? others : { ...others, [kind]: required },
+    )
     return this.view(viewer, openingId)
   }
 
