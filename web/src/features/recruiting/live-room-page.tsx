@@ -70,7 +70,7 @@ import { useLoader } from './use-loader.js'
 const text = messages.live
 
 export type LiveTab = 'requests' | 'events' | 'code' | 'changes' | 'browser'
-type Asking = 'message' | 'extend' | 'cut' | 'end' | null
+type Asking = 'message' | 'extend' | 'cut' | 'release' | 'end' | null
 
 const SESSION_POLL_MS = 10_000
 const AGENTS_POLL_MS = 5_000
@@ -181,6 +181,7 @@ export function LiveControls({
   onMessage,
   onExtend,
   onCut,
+  onRelease,
   onEnd,
 }: {
   attempt: LiveAttempt
@@ -189,6 +190,7 @@ export function LiveControls({
   onMessage: (text: string) => Promise<boolean>
   onExtend: (minutes: number) => Promise<boolean>
   onCut: () => Promise<boolean>
+  onRelease: () => Promise<boolean>
   onEnd: () => Promise<boolean>
 }) {
   const [asking, setAsking] = useState<Asking>(initialAsking)
@@ -241,6 +243,13 @@ export function LiveControls({
           </Button>
           <Button data-action="cut" disabled={busy || attempt.aiCut} onClick={() => ask('cut')}>
             {text.cutAi}
+          </Button>
+          <Button
+            data-action="release"
+            disabled={busy || attempt.browserReleased}
+            onClick={() => ask('release')}
+          >
+            {attempt.browserReleased ? text.released : text.release}
           </Button>
           <Button
             data-action="end"
@@ -317,7 +326,13 @@ export function LiveControls({
             <>
               <p id={askId} className="rc-live-ask-text">
                 {interpolate(
-                  asking === 'cut' ? text.cutAsk : attempt.practice ? text.endPracticeAsk : text.endAsk,
+                  asking === 'cut'
+                    ? text.cutAsk
+                    : asking === 'release'
+                      ? text.releaseAsk
+                      : attempt.practice
+                        ? text.endPracticeAsk
+                        : text.endAsk,
                   { name: attempt.candidateName },
                 )}
               </p>
@@ -325,9 +340,11 @@ export function LiveControls({
                 <Button
                   variant="primary"
                   disabled={busy}
-                  onClick={() => void finish(asking === 'cut' ? onCut : onEnd)}
+                  onClick={() =>
+                    void finish(asking === 'cut' ? onCut : asking === 'release' ? onRelease : onEnd)
+                  }
                 >
-                  {asking === 'cut' ? text.cutYes : text.endYes}
+                  {asking === 'cut' ? text.cutYes : asking === 'release' ? text.releaseYes : text.endYes}
                 </Button>
                 <Button data-focus="first" disabled={busy} onClick={close}>
                   {text.back}
@@ -622,6 +639,7 @@ export function LiveRoomView({
   onNote,
   onExtend,
   onCut,
+  onRelease,
   onEnd,
 }: {
   session: LiveSession
@@ -637,6 +655,7 @@ export function LiveRoomView({
   onNote: (text: string, atSeconds: number) => Promise<boolean>
   onExtend: (minutes: number) => Promise<boolean>
   onCut: () => Promise<boolean>
+  onRelease: () => Promise<boolean>
   onEnd: () => Promise<boolean>
 }) {
   const { attempt, readOnly } = session
@@ -734,6 +753,7 @@ export function LiveRoomView({
               onMessage={onMessage}
               onExtend={onExtend}
               onCut={onCut}
+              onRelease={onRelease}
               onEnd={onEnd}
             />
           )}
@@ -986,6 +1006,7 @@ export function LiveRoomPage() {
         act(() => client.extendAttempt(sessionId, minutes), interpolate(text.done.extend, { minutes }))
       }
       onCut={() => act(() => client.cutAttemptAi(sessionId), text.done.cut)}
+      onRelease={() => act(() => client.releaseAttemptBrowser(sessionId), text.done.release)}
       onEnd={() =>
         act(
           () => client.endAttempt(sessionId),

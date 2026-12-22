@@ -1400,6 +1400,7 @@ export const liveAttemptSchema = z.object({
   aiCutAt: z.iso.datetime({ offset: true }).nullable(),
   extraMinutes: z.number().int().nonnegative(),
   practice: z.boolean().default(false),
+  browserReleased: z.boolean().default(false),
 })
 export type LiveAttempt = z.infer<typeof liveAttemptSchema>
 export const boardStates = ['waiting', 'live', 'review', 'decided', 'failed', 'expired'] as const
@@ -1464,6 +1465,8 @@ export const codingEventSchema = z.object({
     'agent_merge',
     'agent_close',
     'restart',
+    'browser_release',
+    'browser_change',
   ]),
   actorId: z.string().nullable(),
   data: z.record(z.string(), z.unknown()),

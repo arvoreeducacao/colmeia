@@ -66,6 +66,8 @@ export type CodingSession = {
   extraMinutes: number
   position: number
   practice: boolean
+  browserKeyHash: string | null
+  browserReleasedAt: string | null
   decision: CodingDecision | null
   decidedBy: string | null
   decidedAt: string | null
@@ -99,6 +101,8 @@ export type CodingEventKind =
   | 'agent_merge'
   | 'agent_close'
   | 'restart'
+  | 'browser_release'
+  | 'browser_change'
 
 export type CandidateAgent = {
   key: string
@@ -203,6 +207,8 @@ type SessionRow = {
   extra_minutes: number
   position: number
   practice: boolean
+  browser_key_hash: string | null
+  browser_released_at: Date | null
   decision: CodingDecision | null
   decided_by: string | null
   decided_at: Date | null
@@ -263,6 +269,8 @@ function sessionFromRow(row: SessionRow): CodingSession {
     extraMinutes: row.extra_minutes,
     position: row.position,
     practice: row.practice,
+    browserKeyHash: row.browser_key_hash,
+    browserReleasedAt: iso(row.browser_released_at),
     decision: row.decision,
     decidedBy: row.decided_by,
     decidedAt: iso(row.decided_at),
@@ -351,6 +359,7 @@ export type SessionPatch = Partial<{
   error: string | null
   aiCutAt: Date
   extraMinutes: number
+  browserReleasedAt: Date
 }>
 
 const patchColumns: Record<keyof SessionPatch, string> = {
@@ -363,6 +372,7 @@ const patchColumns: Record<keyof SessionPatch, string> = {
   error: 'error',
   aiCutAt: 'ai_cut_at',
   extraMinutes: 'extra_minutes',
+  browserReleasedAt: 'browser_released_at',
 }
 
 export type InviteSource = {
@@ -534,13 +544,14 @@ export class CodingStore {
     position?: number
     extraMinutes?: number
     practice?: boolean
+    browserKeyHash?: string | null
   }): Promise<CodingSession | undefined> {
     const id = randomUUID()
     const { rowCount } = await this.pool.query(
       `INSERT INTO recruiting_coding_sessions
         (id, trial_id, challenge_id, status, gateway_key_hash, budget_usd, started_at, deadline_at, position, extra_minutes,
-         practice)
-       VALUES ($1, $2, $3, 'starting', $4, $5, $6, $7, $8, $9, $10)
+         practice, browser_key_hash)
+       VALUES ($1, $2, $3, 'starting', $4, $5, $6, $7, $8, $9, $10, $11)
        ON CONFLICT DO NOTHING`,
       [
         id,
@@ -553,6 +564,7 @@ export class CodingStore {
         input.position ?? 0,
         input.extraMinutes ?? 0,
         input.practice ?? false,
+        input.browserKeyHash ?? null,
       ],
     )
     if (!rowCount) return undefined
@@ -845,6 +857,17 @@ export class CodingStore {
       [id, from, ...entries.map(([, value]) => value)],
     )
     return (rowCount ?? 0) > 0
+  }
+
+  async claimBrowser(id: string, hash: string): Promise<boolean> {
+    const { rowCount } = await this.pool.query(
+      `UPDATE recruiting_coding_sessions
+       SET browser_key_hash = $2, browser_released_at = NULL, updated_at = now()
+       WHERE id = $1 AND status IN ('starting', 'running')
+         AND (browser_key_hash IS NULL OR (browser_released_at IS NOT NULL AND browser_key_hash <> $2))`,
+      [id, hash],
+    )
+    return Boolean(rowCount)
   }
 
   async finish(

@@ -76,6 +76,7 @@ export function eventLine(
   if (event.kind === 'browse')
     return interpolate(text.timeline.browse, { address: String(event.data.address ?? '') })
   if (event.kind === 'restart') return text.timeline.restart
+  if (event.kind === 'browser_change') return text.timeline.browser_change
   if (event.kind.startsWith('agent_')) {
     const files = Array.isArray(event.data.files) ? event.data.files.length : 0
     const template = text.timeline.agents[event.kind as AgentEventKind]
@@ -91,7 +92,7 @@ export function eventLine(
   if (event.kind === 'extend')
     return interpolate(text.timeline.extend, { who, minutes: Number(event.data.minutes ?? 0) })
   if (event.kind === 'end' && practice) return interpolate(text.timeline.endPractice, { who })
-  return interpolate(text.timeline[event.kind as 'cut_ai' | 'end'], { who })
+  return interpolate(text.timeline[event.kind as 'cut_ai' | 'end' | 'browser_release'], { who })
 }
 
 export const secondsIn = (attempt: Pick<LiveAttempt, 'startedAt'>, now: Date) =>

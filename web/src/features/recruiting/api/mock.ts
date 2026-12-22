@@ -623,7 +623,11 @@ export function createMockRecruitingClient(
     return found
   }
 
-  const logLive = (session: ExampleLiveSession, kind: 'extend' | 'cut_ai' | 'end', extra = {}) => {
+  const logLive = (
+    session: ExampleLiveSession,
+    kind: 'extend' | 'cut_ai' | 'end' | 'browser_release',
+    extra = {},
+  ) => {
     session.events.push({
       id: crypto.randomUUID(),
       kind,
@@ -1946,6 +1950,13 @@ export function createMockRecruitingClient(
       session.attempt.aiCut = true
       session.attempt.aiCutAt = now().toISOString()
       logLive(session, 'cut_ai')
+      return clone(session.attempt)
+    },
+    async releaseAttemptBrowser(sessionId) {
+      const session = openLive(sessionId)
+      if (session.attempt.browserReleased) return clone(session.attempt)
+      session.attempt.browserReleased = true
+      logLive(session, 'browser_release')
       return clone(session.attempt)
     },
     async endAttempt(sessionId) {

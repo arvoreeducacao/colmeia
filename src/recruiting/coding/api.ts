@@ -1,5 +1,6 @@
 import { type Context, Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
+import { setCookie } from 'hono/cookie'
 import type { ContentfulStatusCode } from 'hono/utils/http-status'
 import { z } from 'zod'
 import { ModelGatewayError } from '../../agents/gateway.js'
@@ -9,6 +10,13 @@ import { isPeopleTeam } from '../../flows/policy.js'
 import { RecruitingError, viewerReader } from '../context.js'
 import { type AgentClient, AgentError } from './agent.js'
 import { isAgentKey, MAIN_AGENT, MAX_AGENTS } from './agents.js'
+import {
+  BROWSER_COOKIE,
+  BROWSER_COOKIE_SECONDS,
+  browserCookiePath,
+  browserKeyIn,
+  newBrowserKey,
+} from './browser-lock.js'
 import {
   type ChallengeStatus,
   CODING_FORMATS,
@@ -42,6 +50,7 @@ const errorStatus: Record<RecruitingError['code'], ContentfulStatusCode> = {
   invalid_input: 400,
   duplicate: 409,
   no_slot: 409,
+  in_use: 423,
   unprocessable: 422,
 }
 
@@ -197,7 +206,28 @@ export function createCodingPublicRoutes(coding: CodingService): Hono {
   const zipLimit = bodyLimit({ maxSize: SETUP_LIMITS.zipBytes + 64 * 1024 })
   api.use('*', (c, next) => (c.req.path.endsWith('/setup/zip') ? zipLimit : jsonLimit)(c, next))
   api.onError(onError)
-  api.get('/:token', async (c) => c.json(await coding.overview(c.req.param('token'))))
+  const keyOf = (c: Context) => browserKeyIn(c.req.header('cookie'))
+  api.use('/:token/*', async (c, next) => {
+    const token = c.req.param('token')
+    if (!c.req.path.endsWith(`/${token}`)) await coding.guardBrowser(token, keyOf(c))
+    return next()
+  })
+  api.get('/:token', async (c) => {
+    const token = c.req.param('token')
+    const known = keyOf(c)
+    const key = known ?? newBrowserKey()
+    await coding.enterBrowser(token, key)
+    const overview = await coding.overview(token)
+    if (!known)
+      setCookie(c, BROWSER_COOKIE, key, {
+        httpOnly: true,
+        secure: coding.secure,
+        sameSite: 'Strict',
+        path: browserCookiePath(token),
+        maxAge: BROWSER_COOKIE_SECONDS,
+      })
+    return c.json(overview)
+  })
   api.post('/:token/consent', async (c) => {
     await coding.consent(c.req.param('token'))
     return c.json({ consented: true })
@@ -256,9 +286,11 @@ export function createCodingPublicRoutes(coding: CodingService): Hono {
     const { mark } = prepStepSchema.parse(await c.req.json())
     return c.json({ steps: await coding.markPrepStep(c.req.param('token'), mark) })
   })
-  api.post('/:token/start', async (c) => c.json({ attempt: await coding.start(c.req.param('token')) }, 202))
+  api.post('/:token/start', async (c) =>
+    c.json({ attempt: await coding.start(c.req.param('token'), keyOf(c)) }, 202),
+  )
   api.post('/:token/practice', async (c) =>
-    c.json({ attempt: await coding.startPractice(c.req.param('token')) }, 202),
+    c.json({ attempt: await coding.startPractice(c.req.param('token'), keyOf(c)) }, 202),
   )
   api.post('/:token/practice/end', async (c) =>
     c.json({ attempt: await coding.endPractice(c.req.param('token')) }),
@@ -438,6 +470,10 @@ export function createCodingPeopleRoutes(
   api.post('/sessions/:id/cut-ai', async (c) => {
     const id = z.uuid().parse(c.req.param('id'))
     return c.json({ attempt: await coding.cutAi(id, c.get('viewer').personId) })
+  })
+  api.post('/sessions/:id/release-browser', async (c) => {
+    const id = z.uuid().parse(c.req.param('id'))
+    return c.json({ attempt: await coding.releaseBrowser(id, c.get('viewer').personId) })
   })
   api.post('/sessions/:id/end', async (c) => {
     const id = z.uuid().parse(c.req.param('id'))

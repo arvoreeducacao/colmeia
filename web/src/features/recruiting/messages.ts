@@ -1496,6 +1496,11 @@ export const messages = {
     cutAi: 'Cortar a IA',
     cutAsk: 'Cortar a IA de {name}? A pessoa segue no desafio, mas sem a IA. Não dá para desfazer.',
     cutYes: 'Cortar a IA',
+    release: 'Trocar de navegador',
+    releaseAsk:
+      'Liberar outro navegador para {name}? A prova passa para o próximo navegador que abrir o link, e o atual fecha. O trabalho fica salvo.',
+    releaseYes: 'Liberar a troca',
+    released: 'Troca liberada',
     end: 'Encerrar a prova',
     endAsk:
       'Encerrar a prova de {name} agora? A IA corrige o que está pronto e a pessoa não volta a editar. Não dá para desfazer.',
@@ -1504,6 +1509,7 @@ export const messages = {
     done: {
       extend: 'A pessoa ganhou mais {minutes} min.',
       cut: 'IA cortada. A pessoa segue sem ela.',
+      release: 'Troca liberada. Peça para a pessoa abrir o link no outro navegador.',
       end: 'Prova encerrada. A IA está corrigindo.',
       endPractice: 'Treino encerrado.',
     },
@@ -1603,6 +1609,8 @@ export const messages = {
       askedAgent: 'A pessoa pediu a {name}',
       extend: '{who} deu mais {minutes} min',
       cut_ai: '{who} cortou a IA',
+      browser_release: '{who} liberou a troca de navegador',
+      browser_change: 'A pessoa passou para outro navegador',
       end: '{who} encerrou a prova',
       endPractice: '{who} encerrou o treino',
       paste: {

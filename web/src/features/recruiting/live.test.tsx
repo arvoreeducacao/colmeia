@@ -73,6 +73,7 @@ const room = (session: LiveSession, extra: Partial<Parameters<typeof LiveRoomVie
         onNote={yes}
         onExtend={yes}
         onCut={yes}
+        onRelease={yes}
         onEnd={yes}
         {...extra}
       />
@@ -235,6 +236,7 @@ describe('live room client', () => {
     await client.extendAttempt(id, 60)
     await expect(client.extendAttempt(id, 60)).rejects.toMatchObject({ status: 422 })
     await expect(client.cutAttemptAi(id)).resolves.toMatchObject({ aiCut: true })
+    await expect(client.releaseAttemptBrowser(id)).resolves.toMatchObject({ browserReleased: true })
     await expect(client.endAttempt(id)).resolves.toMatchObject({ status: 'grading' })
     await expect(client.endAttempt(id)).rejects.toMatchObject({ status: 409 })
     await expect(client.extendAttempt(id, 5)).rejects.toMatchObject({ status: 409 })
@@ -245,6 +247,7 @@ describe('live room client', () => {
       'extend',
       'extend',
       'extend',
+      'browser_release',
       'end',
     ])
     expect(client.attemptTerminal(exampleLiveIds.tomasAttempt, '', 'main')).toMatchObject({ kind: 'replay' })
@@ -326,7 +329,7 @@ describe('live room screen', () => {
   })
 
   it('asks before it ends the attempt or cuts the AI', () => {
-    const controls = (asking: 'message' | 'end' | 'cut' | 'extend', attempt = tomas.attempt) =>
+    const controls = (asking: 'message' | 'end' | 'cut' | 'release' | 'extend', attempt = tomas.attempt) =>
       renderToStaticMarkup(
         <LiveControls
           attempt={attempt}
@@ -335,12 +338,15 @@ describe('live room screen', () => {
           onMessage={yes}
           onExtend={yes}
           onCut={yes}
+          onRelease={yes}
           onEnd={yes}
         />,
       )
     expect(controls('end')).toContain('Encerrar a prova de Tomás Vieira agora?')
     expect(controls('end')).toContain('Encerrar agora')
     expect(controls('cut')).toContain('Cortar a IA de Tomás Vieira?')
+    expect(controls('release')).toContain('Liberar outro navegador para Tomás Vieira?')
+    expect(controls('release')).toContain('Liberar a troca')
     expect(controls('message')).toContain('Mensagem para Tomás Vieira')
     expect(controls('message')).toContain('Aparece na prova com o seu nome.')
     const extend = controls('extend', { ...tomas.attempt, extraMinutes: 220 })

@@ -26,7 +26,9 @@ describe('the terminal relay', () => {
 
   async function setup(
     running: CodingService['running'],
-    more: Partial<Pick<CodingService, 'watch' | 'deadlineOf' | 'canWatch'>> = {},
+    more: Partial<
+      Pick<CodingService, 'watch' | 'deadlineOf' | 'canWatch' | 'guardBrowser' | 'holdsBrowser'>
+    > = {},
     viewerOf?: ViewerOf,
     refused?: RefusalLog,
   ) {
@@ -44,10 +46,17 @@ describe('the terminal relay', () => {
     })
     const agentPort = await listen(agentServer)
     const relay = createTerminalRelay(
-      { running, deadlineOf: async () => null, ...more } as CodingService,
+      {
+        running,
+        deadlineOf: async () => null,
+        guardBrowser: async () => undefined,
+        holdsBrowser: async () => true,
+        ...more,
+      } as CodingService,
       'https://people.example.com',
       viewerOf,
       refused,
+      20,
     )
     const app = http.createServer()
     app.on('upgrade', (req, socket, head) => {
@@ -196,6 +205,36 @@ describe('the terminal relay', () => {
     expect((await connect(ctx.appPort, path)).status).toBe(502)
     expect(refused).toEqual([{ kind: 'redirect', step: '/terminal', scope: 's1' }])
     expect(elsewhere).toBe(0)
+  })
+
+  it('opens only in the browser that holds the interview, and closes when another one takes it', async () => {
+    let agentPort = 0
+    const mine = 'k'.repeat(43)
+    let holder = mine
+    const ctx = await setup(
+      async () =>
+        ({
+          session: { id: 's1', deadlineAt: new Date(Date.now() + 60_000).toISOString() },
+          agent: { terminalUrl: () => `ws://127.0.0.1:${agentPort}/terminal`, token: 'task-token' },
+        }) as never,
+      {
+        guardBrowser: async (_token, key) => {
+          if (key !== holder) throw new RecruitingError('in_use', 'open in another browser')
+        },
+        holdsBrowser: async (_id, key) => key === holder,
+      },
+    )
+    agentPort = ctx.agentPort
+    const at = '/public/recruiting/coding/c_token1234567/terminal'
+    const site = 'https://people.example.com'
+    expect((await connect(ctx.appPort, at)).status).toBe(404)
+    expect((await connect(ctx.appPort, at, site, `colmeia_coding=${'x'.repeat(43)}`)).status).toBe(404)
+    const { ws } = await connect(ctx.appPort, at, site, `colmeia_coding=${mine}`)
+    const closed = new Promise((resolve) => ws?.once('close', resolve))
+    await new Promise((resolve) => setTimeout(resolve, 60))
+    expect(ws?.readyState).toBe(WebSocket.OPEN)
+    holder = 'n'.repeat(43)
+    await closed
   })
 
   it('refuses another origin, an unknown attempt and other paths', async () => {

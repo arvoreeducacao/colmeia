@@ -46,6 +46,19 @@ const evaluation = {
   score: 7,
 }
 
+function browserTab(app: { request: Harness['app']['request'] }) {
+  let cookie = ''
+  return async (path: string, init: RequestInit = {}) => {
+    const response = await app.request(path, {
+      ...init,
+      headers: { ...(init.headers as Record<string, string>), ...(cookie ? { cookie } : {}) },
+    })
+    const set = response.headers.get('set-cookie')
+    if (set) cookie = set.split(';')[0] ?? ''
+    return response
+  }
+}
+
 type FakeTask = { role: string; env: Record<string, string>; state: TaskState; stopped?: string }
 
 function fakeSandbox() {
@@ -359,8 +372,9 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
   const upstream = fakeUpstream()
   const secret = 'a'.repeat(32)
 
+  let tab: ReturnType<typeof browserTab>
   const open = (path: string, method = 'GET', body?: unknown) =>
-    h.app.request(`/public/recruiting/coding/${token}${path}`, {
+    tab(`/public/recruiting/coding/${token}${path}`, {
       method,
       headers: { 'content-type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
@@ -394,6 +408,7 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
         fetch: upstream.fetcher,
       },
     )
+    tab = browserTab(h.app)
     h.gateway.answer('recruiting.coding_grade', evaluation)
   }, 30_000)
 
@@ -507,6 +522,47 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
     expect(rows[0]?.total).toBe(1)
   })
 
+  it('keeps the interview in the browser that started it until the people team allows another one', async () => {
+    const id = (await sessionId()) ?? ''
+    const other = browserTab(h.app)
+    const at = `/public/recruiting/coding/${token}`
+    const blocked = await other(at)
+    expect(blocked.status).toBe(423)
+    expect(await blocked.json()).toEqual({ error: 'in_use' })
+    expect(blocked.headers.get('set-cookie')).toBeNull()
+    for (const [path, method] of [
+      ['/files', 'GET'],
+      ['/file?path=orders.py', 'GET'],
+      ['/submit', 'POST'],
+      ['/tests', 'POST'],
+    ])
+      expect((await other(`${at}${path}`, { method })).status).toBe(423)
+    const release = (who: string) => h.call(who, 'POST', `/coding/sessions/${id}/release-browser`)
+    expect((await release(people.manager)).status).toBe(403)
+    expect((await release(people.peopleTeam)).body.attempt.browserReleased).toBe(true)
+    expect((await open('/files')).status).toBe(200)
+    expect((await open('')).status).toBe(200)
+    expect((await other(`${at}/files`)).status).toBe(423)
+
+    const moved = await other(at)
+    expect(moved.status).toBe(200)
+    expect(moved.headers.get('set-cookie')).toMatch(
+      new RegExp(`^colmeia_coding=[\\w-]{43}; .*Path=${at}; HttpOnly; Secure; SameSite=Strict`),
+    )
+    expect((await other(`${at}/files`)).status).toBe(200)
+    expect((await open('')).status).toBe(423)
+    expect((await open('/files')).status).toBe(423)
+    const { rows } = await h.pool.query<{ kind: string; actor_id: string | null }>(
+      "SELECT kind, actor_id FROM recruiting_coding_events WHERE kind LIKE 'browser_%' ORDER BY created_at",
+    )
+    expect(rows).toEqual([
+      { kind: 'browser_release', actor_id: people.peopleTeam },
+      { kind: 'browser_change', actor_id: null },
+    ])
+    expect((await release(people.peopleTeam)).status).toBe(200)
+    expect((await open('')).status).toBe(200)
+  })
+
   it('logs the long pastes by size and place, never the text', async () => {
     const overview = await (await open('')).json()
     expect(overview.workspace).toMatchObject({ model: 'claude-sonnet-5.5', testCommand: 'visible-tests' })
@@ -526,7 +582,7 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
     expect((await open('/events', 'POST', { kind: 'browse', address: 'localhost:5173' })).status).toBe(200)
     expect((await open('/events', 'POST', { kind: 'cut_ai' })).status).toBe(400)
     const { rows: work } = await h.pool.query<{ kind: string; data: unknown }>(
-      "SELECT kind, data FROM recruiting_coding_events WHERE kind <> 'file_save' ORDER BY created_at, id",
+      "SELECT kind, data FROM recruiting_coding_events WHERE kind <> 'file_save' AND kind NOT LIKE 'browser_%' ORDER BY created_at, id",
     )
     expect(work).toEqual([
       { kind: 'test_run', data: { passed: 2, total: 3, exitCode: 1 } },
@@ -1122,8 +1178,9 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
       [setApplication],
     )
     const setTrial = trials[0]?.id as string
+    const setTab = browserTab(h.app)
     const candidateCall = (path: string, method = 'GET') =>
-      h.app.request(`/public/recruiting/coding/${setToken}${path}`, { method })
+      setTab(`/public/recruiting/coding/${setToken}${path}`, { method })
     const { challenges } = (await h.call(people.peopleTeam, 'GET', '/coding/challenges?status=all')).body as {
       challenges: { id: string; title: string; status: string }[]
     }
@@ -1423,8 +1480,9 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
     await h.recruiting.screening.screenPending()
     await h.call(people.peopleTeam, 'POST', `/applications/${application}/move`, { stage: 'coding' })
     const practiceToken = h.messenger.sent.at(-1)?.body.match(/\/public\/trial\/(c_[\w-]+)/)?.[1] ?? ''
+    const practiceTab = browserTab(h.app)
     const call = (path: string, method = 'GET') =>
-      h.app.request(`/public/recruiting/coding/${practiceToken}${path}`, { method })
+      practiceTab(`/public/recruiting/coding/${practiceToken}${path}`, { method })
     const before = await (await call('')).json()
     expect(before.prep).toEqual({
       howWeWork: 'Como trabalhamos.',
@@ -1531,8 +1589,9 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
       await h.recruiting.screening.screenPending()
       await h.call(people.peopleTeam, 'POST', `/applications/${application}/move`, { stage: 'coding' })
       const link = h.messenger.sent.at(-1)?.body.match(/\/public\/trial\/(c_[\w-]+)/)?.[1]
+      const pageTab = browserTab(h.app)
       const page = (path: string, method = 'GET', body?: unknown) =>
-        h.app.request(`/public/recruiting/coding/${link}${path}`, {
+        pageTab(`/public/recruiting/coding/${link}${path}`, {
           method,
           headers: { 'content-type': 'application/json' },
           body: body === undefined ? undefined : JSON.stringify(body),
@@ -1655,8 +1714,9 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
     await h.recruiting.screening.screenPending()
     await h.call(people.peopleTeam, 'POST', `/applications/${application}/move`, { stage: 'coding' })
     const token = h.messenger.sent.at(-1)?.body.match(/\/public\/trial\/(c_[\w-]+)/)?.[1] ?? ''
+    const freeTab = browserTab(h.app)
     const call = (path: string, method = 'GET') =>
-      h.app.request(`/public/recruiting/coding/${token}${path}`, { method })
+      freeTab(`/public/recruiting/coding/${token}${path}`, { method })
     await call('/consent', 'POST')
     expect((await (await call('')).json()).prep.practice).toMatchObject({
       free: true,

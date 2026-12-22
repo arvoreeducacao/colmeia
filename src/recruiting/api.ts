@@ -64,6 +64,7 @@ const errorStatus: Record<RecruitingError['code'], ContentfulStatusCode> = {
   invalid_input: 400,
   duplicate: 409,
   no_slot: 409,
+  in_use: 423,
   unprocessable: 422,
 }
 

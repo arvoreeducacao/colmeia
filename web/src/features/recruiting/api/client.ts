@@ -306,6 +306,7 @@ export type RecruitingClient = {
   getBroughtSetup(sessionId: string): Promise<BroughtSetup>
   extendAttempt(sessionId: string, minutes: number): Promise<LiveAttempt>
   cutAttemptAi(sessionId: string): Promise<LiveAttempt>
+  releaseAttemptBrowser(sessionId: string): Promise<LiveAttempt>
   endAttempt(sessionId: string): Promise<LiveAttempt>
   sendAttemptMessage(sessionId: string, text: string): Promise<void>
   addAttemptNote(sessionId: string, text: string, atSeconds: number): Promise<void>
@@ -659,6 +660,8 @@ export function createHttpRecruitingClient(
       (await write(`/coding/sessions/${id(sessionId)}/extend`, liveAttemptResultSchema, { minutes })).attempt,
     cutAttemptAi: async (sessionId) =>
       (await write(`/coding/sessions/${id(sessionId)}/cut-ai`, liveAttemptResultSchema)).attempt,
+    releaseAttemptBrowser: async (sessionId) =>
+      (await write(`/coding/sessions/${id(sessionId)}/release-browser`, liveAttemptResultSchema)).attempt,
     endAttempt: async (sessionId) =>
       (await write(`/coding/sessions/${id(sessionId)}/end`, liveAttemptResultSchema)).attempt,
     sendAttemptMessage: async (sessionId, text) => {
