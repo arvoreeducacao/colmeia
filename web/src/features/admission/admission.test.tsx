@@ -22,6 +22,8 @@ import {
   saveRecord,
 } from './api.js'
 import type { Directory } from './directory.js'
+import { EmailView } from './email-page.js'
+import { emailState } from './emails.js'
 import {
   admissionListExample,
   admissionViewExample,
@@ -499,7 +501,7 @@ describe('integration journey screen', () => {
     expect(html.match(/Ver mensagem/g)).toHaveLength(1)
     expect(html).toContain('Esconder mensagem')
     expect(html).toContain('class="adm-draft e-ai-draft"')
-    expect(html).toContain('Escrita pela IA')
+    expect(html).toContain('Texto da IA')
     expect(html).toContain('<mark>[cole aqui o link dos vídeos]</mark>')
     expect(html).toContain('Aprovar e mandar')
     expect(html).toContain('Completar o modelo')
@@ -588,5 +590,70 @@ describe('integration journey screen', () => {
     const html = renderJourney(journeyExample())
     expect(html).toContain('Sua liderança não vê as respostas')
     expect(html).toContain('role="radiogroup"')
+  })
+})
+
+describe('e-mails before joining', () => {
+  const arriving = () => dataOf(exampleRequestIds.arriving)
+  const email = (key: string) => {
+    const step = arriving().view.steps.find((candidate) => candidate.key === key)
+    if (!step) throw new Error(`no ${key} in the example`)
+    return step
+  }
+  const page = (step: StepView, runs = true) =>
+    renderToStaticMarkup(
+      <MemoryRouter>
+        <EmailView data={arriving()} step={step} today="2026-01-05" onChanged={() => {}} runs={runs} />
+      </MemoryRouter>,
+    )
+
+  it('lists each e-mail with its date and state, out of the steps of the plan', () => {
+    const html = render(arriving(), '2026-01-05')
+    expect(html).toContain('E-mails para Aurora')
+    for (const state of [
+      'Enviado',
+      'Espera a sua leitura',
+      'Falta completar o texto',
+      'Agendado',
+      'Sem texto ainda',
+    ])
+      expect(html).toContain(state)
+    expect(html).toContain(`href="/admissions/${exampleRequestIds.arriving}/emails/first_day_email"`)
+    expect(html).not.toContain('Escrever o e-mail')
+    expect(html.match(/Como será o primeiro dia/g)).toHaveLength(1)
+  })
+
+  it('reads the state from the step', () => {
+    const base = email('first_day_email')
+    expect(emailState({ ...base, canDecide: false })).toBe('peopleTeam')
+    expect(emailState({ ...base, approval: 'payroll', canDecide: false })).toBe('payroll')
+    expect(emailState({ ...base, status: 'waiting', output: { draft: 'Oi', sentAt: null } })).toBe('failed')
+    expect(emailState({ ...base, status: 'waiting', output: null })).toBe('later')
+    expect(emailState({ ...base, status: 'done', output: { draft: 'Oi', sentAt: null } })).toBe('byHand')
+  })
+
+  it('says when the e-mail goes out and only offers the approval to who decides', () => {
+    const step = { ...email('first_day_email'), dueDate: '2027-01-08' }
+    const html = page(step)
+    expect(html).toMatch(
+      /Sai para Aurora em sexta-feira, 8 de jan( de 2027)?, às 9h, depois da sua aprovação\./,
+    )
+    expect(html).toContain('Assunto: Como será o seu primeiro dia')
+    expect(html).toContain('De onde vem a agenda')
+    expect(html).toContain('Aprovar o envio')
+    const reader = page({ ...step, canDecide: false }, false)
+    expect(reader).not.toContain('Aprovar o envio')
+    expect(reader).not.toContain('Ajustar o texto')
+  })
+
+  it('opens the editor when a part is missing and lets the team adjust a scheduled e-mail', () => {
+    expect(page(email('equipment_email'))).toContain('Troque o trecho entre colchetes antes de aprovar.')
+    const scheduled = page({ ...email('work_email_email'), approval: null, canDecide: false })
+    expect(scheduled).toContain('Ajustar o texto')
+    expect(scheduled).not.toContain('Aprovar o envio')
+    const proposal = page(email('proposal_email'))
+    expect(proposal).not.toContain('Ajustar o texto')
+    expect(proposal).toContain('Salário: o valor do cadastro')
+    expect(proposal).not.toContain('{remuneracao}')
   })
 })

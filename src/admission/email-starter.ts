@@ -41,6 +41,7 @@ export const emailNames = {
   medicalExam: 'E-mail do exame admissional',
   bankAccount: 'E-mail da conta no Itaú',
   equipment: 'E-mail do envio do computador',
+  firstDay: 'Como será o primeiro dia',
   workEmail: 'E-mail do acesso à conta da Árvore',
   essentials: 'Essenciais da chegada',
   howWeWork: 'Como a Árvore funciona',
@@ -59,6 +60,7 @@ const subjects: Record<string, string> = {
   [emailNames.medicalExam]: 'O seu exame admissional',
   [emailNames.bankAccount]: 'A sua conta no Itaú',
   [emailNames.equipment]: 'O envio do seu computador',
+  [emailNames.firstDay]: 'Como será o seu primeiro dia',
   [emailNames.workEmail]: 'A sua conta de e-mail',
 }
 
@@ -78,6 +80,24 @@ const proposal: Record<Contract, string> = {
     'A ajuda de custo de quem é PJ está explicada aqui: [cole aqui o link da ajuda de custo PJ].',
     'Para a gente preparar a sua chegada, preencha o formulário de boas-vindas em até 3 dias: [cole aqui o link do formulário de boas-vindas].',
     'Qualquer dúvida, é só responder este e-mail.',
+  ].join('\n\n'),
+}
+
+const firstDay: Record<Contract, string> = {
+  clt: [
+    'Oi, {nome}! Falta pouco para você chegar. O seu primeiro dia é {dia_inicio}, e a agenda está assim:',
+    '{agenda_primeiro_dia}',
+    'O convite de cada conversa chega na sua agenda do Google.',
+    'Responda este e-mail com uma foto sua, de rosto e com fundo claro. Ela vai para a sua assinatura de e-mail e para o Slack.',
+    'Se quiser incluir dependentes no plano de saúde, conte também quantos são. O DP pede os dados depois.',
+    'Qualquer dúvida, é só responder este e-mail. Até lá!',
+  ].join('\n\n'),
+  pj: [
+    'Oi, {nome}! Falta pouco para você chegar. O seu primeiro dia é {dia_inicio}, e a agenda está assim:',
+    '{agenda_primeiro_dia}',
+    'O convite de cada conversa chega na sua agenda do Google.',
+    'Responda este e-mail com uma foto sua, de rosto e com fundo claro. Ela vai para a sua assinatura de e-mail e para o Slack.',
+    'Qualquer dúvida, é só responder este e-mail. Até lá!',
   ].join('\n\n'),
 }
 
@@ -128,6 +148,7 @@ export function emailDocuments(contract: Contract) {
         'A senha do computador chega em separado, pelo time de TI.',
       ].join('\n\n'),
     },
+    { title: emailNames.firstDay, body: firstDay[contract] },
     {
       title: emailNames.workEmail,
       body: [
@@ -233,6 +254,15 @@ export function admissionEmailSteps(contract: Contract): FlowStepDefinition[] {
       until: true,
       action: JOURNEY_EMAIL,
       prepares: 'O e-mail do envio, para completar com o rastreio e a data',
+    }),
+    outward({
+      key: 'first_day_email',
+      name: emailNames.firstDay,
+      detail: 'Com a agenda do primeiro dia, tirada dos convites já criados',
+      day: -2,
+      until: false,
+      action: JOURNEY_EMAIL,
+      prepares: 'O e-mail com a data, a agenda do primeiro dia e o pedido da foto',
     }),
     outward({
       key: 'work_email_email',

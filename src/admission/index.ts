@@ -9,6 +9,7 @@ import { AdmissionConversation } from './conversation.js'
 import { JourneyService } from './journey.js'
 
 export { slackSignupUrlOf } from './journey.js'
+
 import { type AccessState, AdmissionService, type DirectHire } from './service.js'
 import type { ContractKind, Signatree } from './signatree.js'
 
@@ -44,6 +45,8 @@ export function createAdmissionModule(deps: AdmissionModuleDeps) {
     actions: deps.actions,
     baseUrl: deps.baseUrl,
     slackSignupUrl: deps.slackSignupUrl,
+    calendar: deps.calendar,
+    timeZone: deps.timeZone,
   })
   deps.engine.addActions('admission', journey.actions())
   const conversation = new AdmissionConversation({

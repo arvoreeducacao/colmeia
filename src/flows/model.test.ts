@@ -97,6 +97,15 @@ describe('flow template definition', () => {
     expect(stepDates({ day: 1, until: false, collects: [] }, null)).toEqual({ dueDate: null, runsOn: null })
   })
 
+  it('writes a scheduled e-mail days before it goes out, always on a working day', () => {
+    const email = { day: -2, until: false, collects: [], action: 'draft_email' }
+    expect(stepDates(email, '2027-01-11')).toEqual({ dueDate: '2027-01-08', runsOn: '2027-01-03' })
+    expect(stepDates({ ...email, until: true }, '2027-01-11')).toEqual({
+      dueDate: '2027-01-09',
+      runsOn: null,
+    })
+  })
+
   it('moves a document deadline that falls on a weekend or a holiday to the working day before', () => {
     const collects = [{ key: 'id', name: 'RG', required: true }] as never
     expect(stepDates({ day: -10, until: true, collects }, '2027-01-04').dueDate).toBe('2026-12-24')

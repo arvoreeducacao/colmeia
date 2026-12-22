@@ -14,6 +14,7 @@ import {
   Thermometer,
 } from '@phosphor-icons/react'
 import { interpolate, plural } from '../../i18n/format.js'
+import { emailRoute, isEmail } from '../admission/emails.js'
 import { findingTitle, findingWhy } from '../indicators/view.js'
 import { policiesMessages } from '../policies/messages.js'
 import { noticeWhy, suggestionTitle } from '../policies/view.js'
@@ -110,7 +111,10 @@ export function present(decision: Decision): DecisionView {
     case 'enter_and_leave': {
       const { request, step } = decision
       const leaving = request.kind === 'offboarding'
-      const to = `${leaving ? '/offboardings' : '/admissions'}/${request.id}`
+      const to =
+        step && !leaving && isEmail(step)
+          ? emailRoute(request.id, step.key)
+          : `${leaving ? '/offboardings' : '/admissions'}/${request.id}`
       const facts: DecisionFact[] = request.anchorDate
         ? [
             {

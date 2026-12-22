@@ -28,6 +28,8 @@ import {
 } from './api.js'
 import { type Directory, loadDirectory, nameOf, titleOf } from './directory.js'
 import { DocumentsPanel } from './documents-panel.js'
+import { EmailList } from './email-list.js'
+import { isEmail } from './emails.js'
 import { GapFill } from './gap-fill.js'
 import { HandoffText } from './handoff-text.js'
 import { JourneyApproval, journeyDraft, sentLine, unfinished } from './journey-step.js'
@@ -73,7 +75,7 @@ export async function loadAdmissionData(requestId: string, signal: AbortSignal):
   return { view, record, documents, directory }
 }
 
-function Crumb({ name }: { name?: string }) {
+export function Crumb({ name, to, page }: { name?: string; to?: string; page?: string }) {
   return (
     <header className="e-top">
       <nav aria-label={messages.list.title} className="adm-crumb">
@@ -83,7 +85,19 @@ function Crumb({ name }: { name?: string }) {
         {name ? (
           <>
             <CaretRight aria-hidden="true" />
-            <span aria-current="page">{name}</span>
+            {to ? (
+              <Link className="adm-crumb-link" to={to}>
+                {name}
+              </Link>
+            ) : (
+              <span aria-current="page">{name}</span>
+            )}
+          </>
+        ) : null}
+        {page ? (
+          <>
+            <CaretRight aria-hidden="true" />
+            <span aria-current="page">{page}</span>
           </>
         ) : null}
       </nav>
@@ -91,7 +105,7 @@ function Crumb({ name }: { name?: string }) {
   )
 }
 
-const firstOf = (name: string) => name.trim().split(/\s+/)[0] ?? name
+export const firstOf = (name: string) => name.trim().split(/\s+/)[0] ?? name
 
 const toneIcons = {
   done: Check,
@@ -255,8 +269,10 @@ export function AdmissionView({
     leader ? interpolate(messages.record.summary.leader, { name: leader }) : null,
   ].filter(Boolean)
   const open = request.status === 'running' || request.status === 'planning'
+  const emails = view.steps.filter(isEmail)
+  const steps = view.steps.filter((step) => !isEmail(step))
   const leadKey =
-    phases(view.steps)
+    phases(steps)
       .flatMap((group) => group.steps)
       .find((step) => leadsDecision(step) || (step.canDecide && recordGap(step) !== null))?.key ?? null
   return (
@@ -310,7 +326,10 @@ export function AdmissionView({
             />
           ) : null}
           {followsOnly ? <p className="adm-follows">{text.followsOnly}</p> : null}
-          {phases(view.steps).map((group) => (
+          {emails.length > 0 ? (
+            <EmailList requestId={request.id} name={firstOf(name)} emails={emails} />
+          ) : null}
+          {phases(steps).map((group) => (
             <section key={group.phase} className="adm-group" aria-labelledby={`adm-phase-${group.phase}`}>
               <h2 id={`adm-phase-${group.phase}`} className="adm-phase">
                 {messages.phases[group.phase]}
