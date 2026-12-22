@@ -29,16 +29,19 @@ export function FreeTrack({
   track,
   eyebrow,
   actions,
+  note,
   hrefOf,
 }: {
   track: TrackPath
   eyebrow?: string
   actions?: ReactNode
+  note?: string
   hrefOf: (lesson: PathLesson) => string
 }) {
   return (
     <>
       <ModelHead eyebrow={eyebrow} title={track.title} summary={freeSummary(track)} actions={actions} />
+      {note ? <p className="lr-time-note">{note}</p> : null}
       <div className="lr-types">
         <ContentList
           type={track.type}
