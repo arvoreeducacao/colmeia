@@ -9,6 +9,7 @@ import { createFeedbackModule, type FeedbackModule } from '../feedback/index.js'
 import { LaunchStore } from '../launches/store.js'
 import { createTestVault } from '../security/testing.js'
 import { createFakeSlackDirect, type FakeSlackDirect } from '../slack/testing.js'
+import { noticeAudienceOf } from './feedbacks.js'
 import { type ConversationsModule, createConversationsModule } from './index.js'
 
 const person = (id: string, name: string, leaderId: string | null): Person => ({
@@ -40,6 +41,17 @@ const said = (from: string, to: string, quote: string) => ({
   suggestion: `Diga de um jeito mais claro: ${quote}`,
 })
 
+describe('who gets the feedback notice', () => {
+  it('is nobody until someone is named', () => {
+    expect(noticeAudienceOf(undefined)).toEqual(new Set())
+    expect(noticeAudienceOf(' , ')).toEqual(new Set())
+    expect(noticeAudienceOf('Ana@Example.com, caio@example.com')).toEqual(
+      new Set(['ana@example.com', 'caio@example.com']),
+    )
+    expect(noticeAudienceOf('*')).toBe('everyone')
+  })
+})
+
 describe.skipIf(!testDatabaseUrl)('feedback heard in a conversation', () => {
   let pool: Pool
   let close: () => Promise<void>
@@ -49,6 +61,7 @@ describe.skipIf(!testDatabaseUrl)('feedback heard in a conversation', () => {
   let conversations: ConversationsModule
   let feedback: FeedbackModule
   let clock = new Date('2027-03-01T15:00:00Z')
+  const noticesTo = new Set<string>()
 
   const hear = (externalId: string, participants: string[], feedbacks: ReturnType<typeof said>[]) =>
     conversations.service.ingest({
@@ -101,6 +114,7 @@ describe.skipIf(!testDatabaseUrl)('feedback heard in a conversation', () => {
     conversations = createConversationsModule({
       ...base,
       slack: { direct: slack },
+      feedbackNoticesTo: noticesTo,
       timeZone: 'America/Sao_Paulo',
     })
     feedback = createFeedbackModule({ ...base, heard: conversations.heard, slack: null })
@@ -219,6 +233,11 @@ describe.skipIf(!testDatabaseUrl)('feedback heard in a conversation', () => {
     clock = new Date('2027-03-02T15:00:00Z')
     expect(await conversations.heard.tellGivers()).toBe(0)
     clock = new Date('2027-03-02T20:10:00Z')
+    expect(await conversations.heard.tellGivers()).toBe(0)
+    noticesTo.add('caio@example.com')
+    expect(await conversations.heard.tellGivers()).toBe(0)
+    expect(slack.sent).toHaveLength(0)
+    noticesTo.add('marcos@example.com')
     expect(await conversations.heard.tellGivers()).toBe(1)
     expect(slack.sent).toHaveLength(1)
     expect(slack.sent[0]).toMatchObject({

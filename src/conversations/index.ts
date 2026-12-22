@@ -8,7 +8,7 @@ import type { SlackDirect } from '../slack/web-api.js'
 import type { AgendaSource } from './agenda.js'
 import { createConversationHooks, createConversationsApi } from './api.js'
 import { CalendarMeetingStore, type MeetingCalendar } from './calendar.js'
-import { HeardFeedbacks } from './feedbacks.js'
+import { HeardFeedbacks, type NoticeAudience } from './feedbacks.js'
 import { ConversationNotices } from './notices.js'
 import { CALENDAR_CACHE_MS, ConversationsService } from './service.js'
 import { ConversationStore } from './store.js'
@@ -32,6 +32,7 @@ export type ConversationsModuleDeps = {
   inboundToken?: string | null
   slack?: { direct: SlackDirect } | null
   baseUrl?: string
+  feedbackNoticesTo?: NoticeAudience
   launches?: Launches
   calendar?: MeetingCalendar | null
   agenda?: AgendaSource
@@ -59,6 +60,7 @@ export function createConversationsModule(deps: ConversationsModuleDeps) {
     launches: deps.launches,
     direct: deps.slack?.direct,
     baseUrl: deps.baseUrl,
+    noticesTo: deps.feedbackNoticesTo,
     timeZone: service.timeZone,
     now: deps.now,
   })
