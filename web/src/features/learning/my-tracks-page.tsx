@@ -1,12 +1,15 @@
-import { Check, LockSimple, Path, Play, SealCheck, Trophy } from '@phosphor-icons/react'
+import { ArrowLeft, Check, LockSimple, Path, Play, SealCheck, Trophy } from '@phosphor-icons/react'
 import { type CSSProperties, useEffect } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { useResource } from '../../api/use-resource.js'
+import { type Resource, useResource } from '../../api/use-resource.js'
 import { interpolate, plural } from '../../i18n/format.js'
-import { pageTitle } from '../../shell/page-header.js'
+import { PageHeader, pageTitle } from '../../shell/page-header.js'
+import { ButtonLink } from '../../ui/button.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { HelpTip } from '../../ui/help-tip.js'
+import { ModelHead } from '../../ui/model-head.js'
 import { ResourceView } from '../../ui/resource-view.js'
+import { StatusDot } from '../../ui/status-dot.js'
 import {
   loadMine,
   loadTeam,
@@ -17,10 +20,27 @@ import {
 } from './api.js'
 import { UnitIcon } from './icons.js'
 import { messages } from './messages.js'
-import { focusUnit, type PathStep, pathSteps, pickTrack, progressPercent } from './track-view.js'
+import { focusUnit, groupByType, type PathStep, pathSteps, pickTrack, progressPercent } from './track-view.js'
 import { teamRoute } from './training-page.js'
+import '../recruiting/my-openings.css'
 
 export const myTracksRoute = '/me/tracks'
+
+type RowState = 'completed' | 'going' | 'fresh'
+
+const rowDots = { completed: 'ok', going: 'warn', fresh: 'idle' } as const
+
+const rowState = (track: TrackPath): RowState =>
+  track.completed ? 'completed' : track.done > 0 ? 'going' : 'fresh'
+
+const longDay = new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'long', timeZone: 'UTC' })
+
+function stateText(track: TrackPath, state: RowState): string {
+  if (state !== 'completed' || !track.completedOn) return messages.mine.states[state]
+  return interpolate(messages.mine.states.completedOn, {
+    date: longDay.format(new Date(`${track.completedOn}T00:00:00Z`)),
+  })
+}
 
 export const trackRoute = (trackId: string) => `${myTracksRoute}?track=${encodeURIComponent(trackId)}`
 
@@ -150,6 +170,99 @@ export function TeamBox({ team }: { team: readonly TeamTrack[] }) {
   )
 }
 
+function Resume({ mine }: { mine: MyLearning }) {
+  const { current } = mine
+  const track = mine.tracks.find((item) => item.id === current?.trackId)
+  const lesson = track?.units.flatMap((unit) => unit.lessons).find((item) => item.id === current?.lessonId)
+  if (!track || !lesson) return null
+  return (
+    <section className="lr-resume" aria-labelledby="lr-resume-title">
+      <div className="mo-text">
+        <p className="mo-muted">
+          {interpolate(messages.mine.resume, { track: track.title, done: track.done, total: track.total })}
+        </p>
+        <h3 className="mo-hero-title" id="lr-resume-title">
+          {lesson.title}
+        </h3>
+      </div>
+      <ButtonLink variant="primary" to={lessonRoute(track.id, lesson.id)}>
+        {track.done > 0 ? messages.mine.keep : messages.mine.start}
+      </ButtonLink>
+    </section>
+  )
+}
+
+function MyTrackRow({ track }: { track: TrackPath }) {
+  const state = rowState(track)
+  const lessons = plural(track.total, messages.lessons)
+  return (
+    <li className="mo-row lr-my-row">
+      <div className="mo-text">
+        <h4 className="mo-title">
+          <Link className="mo-title-link" to={trackRoute(track.id)}>
+            {track.title}
+          </Link>
+        </h4>
+        <p className="mo-muted">{track.required ? `${messages.requiredTrack} · ${lessons}` : lessons}</p>
+      </div>
+      <span className="mo-fact is-strong">
+        <StatusDot status={rowDots[state]} />
+        {stateText(track, state)}
+      </span>
+      <span className="lr-my-action" aria-hidden="true">
+        {messages.mine.actions[state]}
+      </span>
+    </li>
+  )
+}
+
+export function MyTracksHome({ mine, team = [] }: { mine: MyLearning; team?: readonly TeamTrack[] }) {
+  return (
+    <>
+      <ModelHead
+        title={messages.mine.title}
+        summary={mine.tracks.length > 0 ? plural(mine.waiting, messages.mine.waiting) : undefined}
+      />
+      <div className="lr-types">
+        <Resume mine={mine} />
+        {mine.tracks.length === 0 ? (
+          <EmptyState icon={Path} title={messages.mine.empty.title} text={messages.mine.empty.text} />
+        ) : null}
+        {groupByType(mine.tracks, mine.types).map((group) => (
+          <section key={group.type.id} className="mo-group" aria-labelledby={`lr-mine-${group.type.id}`}>
+            <h3 className="mo-group-title lr-type-title" id={`lr-mine-${group.type.id}`}>
+              {group.type.name}
+            </h3>
+            <ul className="mo-list">
+              {group.tracks.map((track) => (
+                <MyTrackRow key={track.id} track={track} />
+              ))}
+            </ul>
+          </section>
+        ))}
+        {mine.tracks.length > 0 || team.length > 0 ? (
+          <div className="lr-home-boxes">
+            {mine.tracks.length > 0 ? <StreakBox days={mine.streakDays} /> : null}
+            <TeamBox team={team} />
+          </div>
+        ) : null}
+      </div>
+    </>
+  )
+}
+
+function StreakBox({ days }: { days: number }) {
+  return (
+    <div className="lr-box">
+      <h2 className="lr-box-title">
+        {messages.mine.streak}
+        <HelpTip label={messages.mine.streakHelpLabel} text={messages.mine.streakHelp} />
+      </h2>
+      <p className="lr-big">{plural(days, messages.mine.days)}</p>
+    </div>
+  )
+}
+
 export function MyTracksView({
   mine,
   requestedId,
@@ -174,6 +287,10 @@ export function MyTracksView({
         className="lr-path-area"
         aria-label={interpolate(messages.mine.pathLabel, { title: track.title })}
       >
+        <Link className="lr-proof-back lr-path-back" to={myTracksRoute}>
+          <ArrowLeft aria-hidden="true" />
+          {messages.mine.all}
+        </Link>
         <Band track={track} />
         <ol className="lr-path">
           {pathSteps(track).map((step) => (
@@ -193,13 +310,7 @@ export function MyTracksView({
       </section>
       <aside className="lr-side">
         <div className="lr-side-sticky">
-          <div className="lr-box">
-            <h2 className="lr-box-title">
-              {messages.mine.streak}
-              <HelpTip label={messages.mine.streakHelpLabel} text={messages.mine.streakHelp} />
-            </h2>
-            <p className="lr-big">{plural(mine.streakDays, messages.mine.days)}</p>
-          </div>
+          <StreakBox days={mine.streakDays} />
           <div className="lr-box">
             <h2 className="lr-box-title">{messages.mine.yours}</h2>
             <ul className="lr-yours">
@@ -279,6 +390,37 @@ export function MyTracksPage() {
   const resource = useResource(loadMine)
   const team = useResource(loadTeam)
   const [params] = useSearchParams()
+  const requestedId = params.get('track')
+  const teamTracks = team.status === 'ready' ? team.data : []
+  if (!requestedId) {
+    return (
+      <>
+        <PageHeader title={messages.mine.title} />
+        <div className="e-body">
+          <ResourceView
+            resource={resource}
+            loading={messages.loading}
+            shape="groups"
+            error={{ title: messages.mine.loadError, ...messages.failure }}
+          >
+            {(mine) => <MyTracksHome mine={mine} team={teamTracks} />}
+          </ResourceView>
+        </div>
+      </>
+    )
+  }
+  return <MyTrackPath resource={resource} requestedId={requestedId} team={teamTracks} />
+}
+
+function MyTrackPath({
+  resource,
+  requestedId,
+  team,
+}: {
+  resource: Resource<MyLearning>
+  requestedId: string
+  team: readonly TeamTrack[]
+}) {
   useEffect(() => {
     document.title = pageTitle(messages.mine.title)
   }, [])
@@ -293,13 +435,7 @@ export function MyTracksPage() {
           shape="cards"
           error={{ title: messages.mine.loadError, ...messages.failure }}
         >
-          {(mine) => (
-            <MyTracksView
-              mine={mine}
-              requestedId={params.get('track')}
-              team={team.status === 'ready' ? team.data : []}
-            />
-          )}
+          {(mine) => <MyTracksView mine={mine} requestedId={requestedId} team={team} />}
         </ResourceView>
       )}
     </div>

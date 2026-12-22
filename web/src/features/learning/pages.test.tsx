@@ -5,12 +5,20 @@ import { renderSignedIn } from '../../app/test-render.js'
 import { fixtureSession } from '../../session/fixture-session.js'
 import type { Session } from '../../session/session.js'
 import { type Answer, emptyAnswer, type LessonView } from './api.js'
-import { checkExample, doneExample, lessonExample, mineExample, overviewExample } from './example-data.js'
+import {
+  checkExample,
+  doneExample,
+  lessonExample,
+  mineExample,
+  overviewExample,
+  teamExample,
+  trackTypesExample,
+} from './example-data.js'
 import { feature } from './feature.js'
 import { advance, judge, type LessonFlow, select, startFlow } from './lesson-flow.js'
 import { LessonRunner } from './lesson-page.js'
-import { MyTracksView } from './my-tracks-page.js'
-import { TracksOverview } from './tracks-page.js'
+import { MyTracksHome, MyTracksView } from './my-tracks-page.js'
+import { overviewSummary, TracksOverview, TrackView } from './tracks-page.js'
 
 const inRouter = (node: React.ReactNode) => renderToStaticMarkup(<MemoryRouter>{node}</MemoryRouter>)
 const peopleTeam: Session = { ...fixtureSession, roles: ['employee', 'people_team'] }
@@ -32,21 +40,81 @@ describe('learning pages', () => {
     expect(mine).toContain('href="/me/tracks"')
   })
 
-  it('lists the tracks with audience and progress, and the units of the chosen one', () => {
-    const html = inRouter(<TracksOverview tracks={overviewExample} />)
-    expect(html).toContain('<span class="lr-track-meta">142 pessoas · obrigatória</span>')
-    expect(html).toContain('<span class="lr-track-meta">12 lideranças</span>')
-    expect(html).toContain('aria-label="64% concluído"')
-    expect(html).toContain('aria-pressed="true"><span class="lr-track-title">Segurança</span>')
-    expect(html).toContain('<h2 class="lr-unit-title">1 · E-mail que morde</h2>')
-    expect(html).toContain('<h2 class="lr-unit-title">5 · Quando pedem, quando vaza</h2>')
+  it('groups the tracks by type, with who takes them and how many finished', () => {
+    const html = inRouter(<TracksOverview tracks={overviewExample} types={trackTypesExample} />)
+    expect(html.indexOf('id="lr-type-onboarding"')).toBeLessThan(html.indexOf('id="lr-type-development"'))
+    expect(html).not.toContain('id="lr-type-r3_meetings"')
+    expect(html).toContain('Reuniões de R3<b class="e-num">0</b>')
+    expect(html).toContain('Desenvolvimento<b class="e-num">3</b>')
+    expect(html).toContain('href="/tracks/security"')
+    expect(html).toContain('Obrigatória · 28 lições')
+    expect(html).toContain('38 de 142 concluíram')
+    expect(html).toContain('Todo mundo')
+    expect(html).toContain('Envios rodando')
+    expect(overviewSummary(overviewExample)).toBe('4 trilhas, 1 obrigatória.')
+    expect(inRouter(<TracksOverview tracks={[]} types={trackTypesExample} />)).toContain(
+      'Nenhuma trilha ainda',
+    )
+  })
+
+  it('filters by type and by name, from the address', () => {
+    const at = (path: string) =>
+      renderToStaticMarkup(
+        <MemoryRouter initialEntries={[path]}>
+          <TracksOverview tracks={overviewExample} types={trackTypesExample} />
+        </MemoryRouter>,
+      )
+    expect(at('/tracks?type=onboarding')).toContain('Boas-vindas')
+    expect(at('/tracks?type=onboarding')).not.toContain('href="/tracks/security"')
+    expect(at('/tracks?type=r3_meetings')).toContain('Nenhuma trilha deste tipo ainda.')
+    expect(at('/tracks?q=seguranca')).toContain('href="/tracks/security"')
+    expect(at('/tracks?q=seguranca')).not.toContain('Boas-vindas')
+    expect(at('/tracks?q=nada')).toContain('Nenhuma trilha encontrada para &quot;nada&quot;.')
+  })
+
+  it('opens one track with its units and its type', () => {
+    const [security, , welcome] = overviewExample
+    if (!security || !welcome) throw new Error('missing examples')
+    const html = inRouter(<TrackView track={security} typeName="Desenvolvimento" />)
+    expect(html).toContain('<p class="e-model-eyebrow">Desenvolvimento</p>')
+    expect(html).toContain('142 pessoas · obrigatória · 64% concluído')
+    expect(html).toContain('<h3 class="lr-unit-title">1 · E-mail que morde</h3>')
+    expect(html).toContain('<h3 class="lr-unit-title">5 · Quando pedem, quando vaza</h3>')
     expect(html).toContain('<span class="lr-kind">apontar</span><span class="lr-cases">4 casos</span>')
     expect(html).toContain('<span class="lr-kind">troféu</span>')
     expect(html).toContain('<span class="lr-cases">1 caso</span>')
-    expect(inRouter(<TracksOverview tracks={overviewExample.slice(2, 3)} />)).toContain(
-      'Esta trilha ainda não tem lições.',
+    expect(inRouter(<TrackView track={welcome} />)).toContain('Esta trilha ainda não tem lições.')
+  })
+
+  it('shows my tracks by type, with the lesson to go on with', () => {
+    const html = inRouter(<MyTracksHome mine={mineExample} team={teamExample} />)
+    expect(html).toContain('Você tem 1 trilha obrigatória para concluir.')
+    expect(html).toContain('Segurança, 2 de 28 lições feitas')
+    expect(html).toContain('href="/me/tracks/security/lessons/email-link"')
+    expect(html).toContain('>Continuar</a>')
+    expect(html).toContain('id="lr-mine-development"')
+    expect(html).not.toContain('id="lr-mine-onboarding"')
+    expect(html).toContain('Em andamento')
+    expect(html).toContain('6 dias')
+    expect(html).toContain('Seu time')
+    const [track] = mineExample.tracks
+    if (!track) throw new Error('missing example')
+    const done = inRouter(
+      <MyTracksHome
+        mine={{
+          ...mineExample,
+          waiting: 0,
+          current: null,
+          tracks: [{ ...track, completed: true, completedOn: '2027-01-12' }],
+        }}
+      />,
     )
-    expect(inRouter(<TracksOverview tracks={[]} />)).toContain('Nenhuma trilha ainda')
+    expect(done).toContain('Concluída em 12 de janeiro')
+    expect(done).toContain('Você está em dia com as trilhas obrigatórias.')
+    expect(done).not.toContain('Continuar')
+    expect(inRouter(<MyTracksHome mine={{ ...mineExample, current: null, tracks: [] }} />)).toContain(
+      'Nenhuma trilha para você agora',
+    )
   })
 
   it('draws my path with done, now and locked lessons, the streak and my other tracks', () => {

@@ -354,6 +354,10 @@
   font-size: 13px;
 }
 
+.pe-type {
+  max-width: 320px;
+}
+
 .pe-hours .pe-select {
   min-width: 96px;
 }

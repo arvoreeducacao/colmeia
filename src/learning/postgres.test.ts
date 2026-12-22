@@ -64,6 +64,13 @@ describe.skipIf(!testDatabaseUrl)('postgres learning repository', () => {
     expect(await repository.listLessonCompletions('not-a-person')).toEqual([])
   })
 
+  it('keeps one track type per name, whatever the case', async () => {
+    const first = { id: 'march', name: 'Ação de março' }
+    expect(await repository.addTrackType(first, ids.ana)).toEqual(first)
+    expect(await repository.addTrackType({ id: 'other', name: 'AÇÃO de março' }, ids.ana)).toEqual(first)
+    expect(await repository.listTrackTypes()).toEqual([first])
+  })
+
   it('records a track completion once per person and filters by track', async () => {
     const first = {
       id: '00000000-0000-4000-9500-000000000001',

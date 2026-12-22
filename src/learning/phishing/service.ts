@@ -1,6 +1,13 @@
 import { randomBytes } from 'node:crypto'
 import type { Person, Viewer } from '../../core/types.js'
-import { type EmailStep, emailStepsOf, isLesson, stepsOf, type Track } from '../content.js'
+import {
+  defaultTrackTypeId,
+  type EmailStep,
+  emailStepsOf,
+  isLesson,
+  stepsOf,
+  type Track,
+} from '../content.js'
 import { type AudienceContext, hasLessons, leaderIds, matchesAudience } from '../model.js'
 import type { LearningPeopleSource, TrackEmailStatus, TrackEmailSummary } from '../ports.js'
 import type { LearningRepository } from '../repository.js'
@@ -78,6 +85,7 @@ export function campaignTrack(campaign: Campaign, id: string): Track {
   return {
     id,
     title: campaign.name,
+    type: defaultTrackTypeId,
     required: false,
     audience: campaign.audience,
     emailPlan: plan,

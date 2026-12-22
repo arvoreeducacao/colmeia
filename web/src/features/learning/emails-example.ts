@@ -58,6 +58,7 @@ export const emailBoardExample: EmailBoard = {
 export const settingsExample: TrackSettings = {
   id: 'piloto-de-janeiro',
   title: 'Piloto de janeiro',
+  type: 'development',
   required: false,
   audience: { kind: 'teams', teamIds: ['team-sales', 'team-support'] },
   emailPlan: { ...defaultEmailPlan, gapDays: 14 },
@@ -95,6 +96,7 @@ export const settingsExample: TrackSettings = {
 export const lessonSettingsExample: TrackSettings = {
   id: 'security',
   title: 'Segurança',
+  type: 'development',
   required: true,
   audience: { kind: 'everyone' },
   emailPlan: defaultEmailPlan,

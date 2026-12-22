@@ -10,6 +10,7 @@ import type {
   TrackOverview,
   TrackPath,
   TrackPeople,
+  TrackType,
   Verdict,
 } from './api.js'
 
@@ -24,13 +25,22 @@ const lessons = (items: Row[], states: PathLesson['state'][]): PathLesson[] =>
     state: states[index] ?? 'locked',
   }))
 
+export const trackTypesExample: TrackType[] = [
+  { id: 'onboarding', name: 'Onboarding' },
+  { id: 'development', name: 'Desenvolvimento' },
+  { id: 'year_opening', name: 'Abertura do ano' },
+  { id: 'r3_meetings', name: 'Reuniões de R3' },
+]
+
 const security: TrackPath = {
   id: 'security',
   title: 'Segurança',
+  type: 'development',
   required: true,
   done: 2,
   total: 28,
   completed: false,
+  completedOn: null,
   units: [
     {
       id: 'email',
@@ -116,10 +126,12 @@ const security: TrackPath = {
 const leading: TrackPath = {
   id: 'leading-conversations',
   title: 'Liderar conversas',
+  type: 'development',
   required: false,
   done: 1,
   total: 2,
   completed: false,
+  completedOn: null,
   units: [
     {
       id: 'feedback',
@@ -140,6 +152,7 @@ export const mineExample: MyLearning = {
   streakDays: 6,
   waiting: 1,
   current: { trackId: security.id, unitId: 'email', lessonId: 'email-link' },
+  types: trackTypesExample,
   tracks: [security, leading],
 }
 
@@ -167,6 +180,7 @@ export const overviewExample: TrackOverview[] = [
   {
     id: security.id,
     title: security.title,
+    type: security.type,
     required: true,
     audience: 'everyone',
     people: 142,
@@ -179,6 +193,7 @@ export const overviewExample: TrackOverview[] = [
   {
     id: leading.id,
     title: leading.title,
+    type: leading.type,
     required: false,
     audience: 'leaders',
     people: 12,
@@ -191,6 +206,7 @@ export const overviewExample: TrackOverview[] = [
   {
     id: 'welcome',
     title: 'Boas-vindas',
+    type: 'onboarding',
     required: false,
     audience: 'everyone',
     people: 142,
@@ -203,6 +219,7 @@ export const overviewExample: TrackOverview[] = [
   {
     id: 'piloto-de-janeiro',
     title: 'Piloto de janeiro',
+    type: 'development',
     required: false,
     audience: 'security_trained',
     people: 38,

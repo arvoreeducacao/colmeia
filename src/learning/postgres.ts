@@ -1,5 +1,5 @@
 import type { Pool } from '../db/pool.js'
-import { type Track, trackSchema } from './content.js'
+import { type Track, type TrackType, trackSchema } from './content.js'
 import type { LessonCompletion } from './model.js'
 import type { LearningRepository, TrackCompletion } from './repository.js'
 
@@ -37,6 +37,28 @@ export function createPostgresLearningRepository(
       const known = new Set(defaults.map((track) => track.id))
       for (const [id, track] of stored) if (!known.has(id)) tracks.push(track)
       return tracks
+    },
+
+    async listTrackTypes() {
+      const { rows } = await pool.query<TrackType>(
+        'SELECT id, name FROM learning_track_types ORDER BY created_at, id',
+      )
+      return rows.map(({ id, name }) => ({ id, name }))
+    },
+
+    async addTrackType(type, createdBy) {
+      await pool.query(
+        `INSERT INTO learning_track_types (id, name, created_by) VALUES ($1, $2, $3)
+         ON CONFLICT (lower(name)) DO NOTHING`,
+        [type.id, type.name, createdBy],
+      )
+      const { rows } = await pool.query<TrackType>(
+        'SELECT id, name FROM learning_track_types WHERE lower(name) = lower($1)',
+        [type.name],
+      )
+      const row = rows[0]
+      if (!row) throw new Error('track type was not stored')
+      return { id: row.id, name: row.name }
     },
 
     async saveTrack(track) {

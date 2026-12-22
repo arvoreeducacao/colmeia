@@ -21,6 +21,7 @@ export type PathLesson = { id: string; title: string; kind: LessonKind; cases: n
 export type TrackPath = {
   id: string
   title: string
+  type: string
   required: boolean
   done: number
   total: number
@@ -95,6 +96,7 @@ export function trackPath(track: Track, doneLessonIds: ReadonlySet<string>): Tra
   return {
     id: track.id,
     title: track.title,
+    type: track.type,
     required: track.required,
     done,
     total: all.length,
@@ -256,6 +258,7 @@ export function stepSummary(step: Unit['steps'][number]): StepSummary {
 export type TrackOverview = {
   id: string
   title: string
+  type: string
   required: boolean
   audience: Audience['kind']
   people: number
@@ -293,6 +296,7 @@ export function trackOverview(
   return {
     id: track.id,
     title: track.title,
+    type: track.type,
     required: track.required,
     audience: track.audience.kind,
     people: audienceIds.length,

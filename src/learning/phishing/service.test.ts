@@ -111,6 +111,7 @@ function emailTrack(
   return {
     id: 'pilot',
     title: 'Piloto',
+    type: 'development',
     required: false,
     audience: { kind: 'everyone' },
     units: [{ id: 'emails', title: 'E-mails', icon: null, framing: 'scam', steps }],

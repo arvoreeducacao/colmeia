@@ -2,6 +2,7 @@ export const emailMessages = {
   newTrack: 'Nova trilha',
   editTrack: 'Editar trilha',
   backToTracks: 'Voltar às trilhas',
+  backToTrack: 'Voltar à trilha',
   loading: 'Carregando',
   loadError: 'Não conseguimos carregar a trilha.',
   failure: { text: 'Confira a conexão e tente de novo.', retry: 'Tentar de novo' },
@@ -73,8 +74,13 @@ export const emailMessages = {
     columns: { rule: 'Regra', value: 'Como fica' },
     locked:
       'Os envios desta trilha estão rodando. Encerre os envios para mudar os e-mails, as regras ou o público.',
+    newType: 'Criar o tipo "{name}"',
     rows: {
       name: { label: 'Nome', hint: 'Quem faz a trilha vê este nome.' },
+      type: {
+        label: 'Tipo',
+        hint: 'A trilha aparece junto das outras do mesmo tipo. Para criar um tipo, escreva o nome dele na busca.',
+      },
       audience: { label: 'Quem faz', hint: 'Os e-mails vão só para pessoas ativas e com e-mail.' },
       required: { label: 'Obrigatória', hint: 'A trilha aparece primeiro para quem precisa fazer.' },
       steps: {
