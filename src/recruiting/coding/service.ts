@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import type { ModelGateway } from '../../agents/gateway.js'
 import type { Viewer } from '../../core/types.js'
+import { isPeopleTeam } from '../../flows/policy.js'
 import type { TrialKind } from '../../flows/types.js'
 import type { Reader } from '../../security/audit.js'
 import { agentReader, logFailure, RecruitingError } from '../context.js'
@@ -969,6 +970,25 @@ export class CodingService {
       this.watchers.current(sessionId).map((personId) => this.deps.funnel?.nameOf(personId)),
     )
     return names.flatMap((name) => name?.trim().split(/\s+/)[0] || [])
+  }
+
+  async canWatch(viewer: Viewer, sessionId: string): Promise<boolean> {
+    return isPeopleTeam(viewer) || (await this.deps.store.interviews(sessionId, viewer.personId))
+  }
+
+  async liveFor(viewer: Viewer, sessionId: string, reader: Reader) {
+    const live = await this.live(sessionId, reader, viewer.personId)
+    if (!isPeopleTeam(viewer))
+      return {
+        ...live,
+        readOnly: true,
+        interviewers: [],
+        traps: [],
+        remarks: live.remarks.filter((remark) => remark.kind === 'message'),
+      }
+    const ids = live.attempt.practice ? [] : await this.deps.store.interviewersOf(live.attempt.trialId)
+    const names = await Promise.all(ids.map((id) => this.deps.funnel?.nameOf(id)))
+    return { ...live, readOnly: false, interviewers: names.flatMap((name) => name || []).sort() }
   }
 
   async live(sessionId: string, reader: Reader, viewerId?: string) {

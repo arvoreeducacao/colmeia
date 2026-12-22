@@ -4560,6 +4560,15 @@
   font-size: 13px;
 }
 
+.rc-live-guests {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
 .rc-live-status {
   display: inline-flex;
   align-items: center;

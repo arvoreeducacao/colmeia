@@ -262,7 +262,7 @@ export function CallPage({ token }: { token: string }) {
         <section className="c-card">
           <h2>Pronto, você terminou esta etapa</h2>
           <p className="c-muted">
-            O time vai avaliar as ligações e te avisa do próximo passo pela mesma conversa.
+            O time vai avaliar as ligações e avisa você do próximo passo pela mesma conversa.
           </p>
         </section>
       ) : !overview.consented ? (

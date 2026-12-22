@@ -1375,6 +1375,8 @@ export const liveSessionSchema = z.object({
   aiCalls: z.array(codingAiCallSchema),
   remarks: z.array(codingRemarkSchema).default([]),
   setup: setupInstallSchema.nullable().default(null),
+  readOnly: z.boolean().default(false),
+  interviewers: z.array(z.string()).default([]),
 })
 export type LiveSession = z.infer<typeof liveSessionSchema>
 export const liveChangesSchema = z.object({ diff: z.string() })
