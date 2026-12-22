@@ -12,7 +12,6 @@ import {
   FlowError,
 } from '../flows/engine.js'
 import { type FlowRequest, type FlowStep, scheduledEmail } from '../flows/model.js'
-import { isPeopleTeam } from '../flows/policy.js'
 import { stepDocument } from '../flows/step-document.js'
 import type { ExitAsks } from './asks.js'
 import { exitEmailSubject, LAST_DAY, PAY_BY } from './email-starter.js'
@@ -224,7 +223,8 @@ export class ExitEmails {
 
   async approve(viewer: Viewer, requestId: string, key: string, input: EmailApproval): Promise<void> {
     const { engine } = this.deps
-    if (!isPeopleTeam(viewer)) throw new FlowError('forbidden', 'only the people team approves the e-mails')
+    if (!viewer.roles.includes('people_team'))
+      throw new FlowError('forbidden', 'only the people team approves the e-mails')
     const request = await engine.requestOf(requestId)
     const step = (await engine.stepsOf(requestId)).find((candidate) => candidate.key === key)
     if (request?.kind !== 'offboarding' || step?.definition.action !== EXIT_EMAIL)

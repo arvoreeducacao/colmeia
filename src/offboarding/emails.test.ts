@@ -141,7 +141,8 @@ describe.skipIf(!testDatabaseUrl)('the e-mails of the exit', () => {
     await core.upsertPerson(person(people.payroll, 'Paula', people.ceo))
     await sessions.grantRole(people.peopleTeam, 'people_team')
     await sessions.grantRole(people.payroll, 'payroll')
-    for (const id of [people.manager, people.analyst, people.peopleTeam, people.payroll])
+    await sessions.grantRole(people.ceo, 'admin')
+    for (const id of [people.ceo, people.manager, people.analyst, people.peopleTeam, people.payroll])
       cookies.set(id, `colmeia_session=${(await sessions.create(id)).token}`)
     const gateway = createFakeGateway({
       offboarding_exit: {
@@ -232,6 +233,7 @@ describe.skipIf(!testDatabaseUrl)('the e-mails of the exit', () => {
     })
     expect((await approve(id, 'severance_email', { text: READY }, people.manager)).status).toBe(403)
     expect((await approve(id, 'severance_email', { text: READY }, people.payroll)).status).toBe(403)
+    expect((await approve(id, 'severance_email', { text: READY }, people.ceo)).status).toBe(403)
     expect(await approve(id, 'severance_email')).toEqual({ status: 422, body: { error: 'unfinished' } })
     expect(await approve(id, 'severance_email', { text: READY })).toEqual({
       status: 409,
