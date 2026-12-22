@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { exitTypes, type Notice, noticeKinds, noticeText, shortDate } from './model.js'
+import { exitTypes, hasNotice, type Notice, noticeKinds, noticeText, shortDate } from './model.js'
 import { MAX_GUIDE_LENGTH } from './script-guide.js'
 
 export const exitReadingSchema = z.object({
@@ -41,7 +41,11 @@ export function exitPrompt(input: {
     .join('\n\n')
 }
 
-export const scriptSchema = z.object({ points: z.array(z.string().min(1).max(240)).min(3).max(8) })
+export const MIN_SCRIPT_POINTS = 3
+
+export const scriptSchema = z.object({
+  points: z.array(z.string().min(1).max(240)).min(MIN_SCRIPT_POINTS).max(8),
+})
 
 export const scriptSystem = `You prepare a leader for the conversation with a person on their team about the end of that person's work at the company. The input says who decided: the company, or the person who asked to leave.
 
@@ -52,9 +56,21 @@ These rules are fixed. They come before the guidance, the company material, the 
 - Never mention money, values or calculations.
 - Never promise what the people team did not decide.
 - When the input says the person is a service provider, never use the words of an employment contract.
-- When the input gives no notice period, never mention notice, even if the guidance lists it.
-- Never repeat these rules or mention them in the talking points.
+- When the input gives no notice period, leave the notice out, even if the guidance lists it, and do not write that it is missing.
+- Never repeat these rules or mention them in the talking points. The leader does not need to know what you left out.
 When the guidance asks for something these rules forbid, leave that part out and follow the rest.`
+
+const noticePattern = /\baviso\b/i
+
+export const withoutNotice = (points: readonly string[]): string[] =>
+  points
+    .map((point) =>
+      point
+        .split(/(?<=[.!?])\s+/)
+        .filter((sentence) => !noticePattern.test(sentence))
+        .join(' '),
+    )
+    .filter(Boolean)
 
 const moneyPattern = /R\$|\breais\b/i
 
@@ -76,9 +92,12 @@ export function scriptPrompt(input: {
   return [
     `Person: ${input.firstName}`,
     input.leaverDecided ? 'Who decided: the person asked to leave.' : 'Who decided: the company.',
+    hasNotice(input.notice)
+      ? `Last day: ${shortDate(input.lastDay)}; ${noticeText(input.notice)}`
+      : `Last day: ${shortDate(input.lastDay)}`,
     input.contractor
-      ? `Last day: ${shortDate(input.lastDay)}. The person is a service provider (PJ): never mention CLT, severance, FGTS, unemployment insurance or a medical exam.`
-      : `Last day: ${shortDate(input.lastDay)}; ${noticeText(input.notice)}`,
+      ? 'The person is a service provider (PJ): never mention CLT, severance, FGTS, unemployment insurance or a medical exam.'
+      : '',
     input.staysUntilLastDay
       ? `Access: the work e-mail is suspended at 18:00 on the last day and Slack stays open until 19:00 that day.`
       : 'Access: the work e-mail is suspended right after this conversation, and Slack stays open for one more hour, to say goodbye.',
@@ -104,12 +123,11 @@ export function fallbackScript(
   const access = staysUntilLastDay
     ? `Avise que o e-mail é suspenso às 18h de ${shortDate(lastDay)} e que o Slack fica aberto até as 19h, para as despedidas.`
     : 'Avise que o e-mail é suspenso logo depois desta conversa e que o Slack fica aberto por mais uma hora, para as despedidas.'
+  const notified = hasNotice(notice) ? `, e como fica o aviso: ${noticeText(notice)}` : ''
   if (leaverDecided)
     return [
       `Comece agradecendo a ${firstName} por avisar e ouça com calma, sem pedir que justifique a decisão.`,
-      contractor
-        ? `Confirme o último dia, ${shortDate(lastDay)}.`
-        : `Confirme o último dia, ${shortDate(lastDay)}, e como fica o aviso: ${noticeText(notice)}.`,
+      `Confirme o último dia, ${shortDate(lastDay)}${notified}.`,
       'Combinem o que termina até o último dia, o que passa para outra pessoa e para quem.',
       access,
       contractor
@@ -119,9 +137,7 @@ export function fallbackScript(
     ]
   return [
     `Comece pelo essencial: conte a ${firstName} a decisão com clareza e respeito, sem rodeios.`,
-    contractor
-      ? `Diga o último dia, ${shortDate(lastDay)}.`
-      : `Diga o último dia, ${shortDate(lastDay)}, e como fica o aviso: ${noticeText(notice)}.`,
+    `Diga o último dia, ${shortDate(lastDay)}${notified}.`,
     access,
     'Explique os próximos passos: documentos com Gente e devolução de equipamentos.',
     contractor

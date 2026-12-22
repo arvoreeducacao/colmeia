@@ -309,6 +309,8 @@ export function proposedLastDay(notice: Notice, today: string): string {
 
 export const payBy = (lastDay: string) => addDays(lastDay, PAYMENT_DAYS)
 
+export const hasNotice = (notice: Notice): boolean => notice.kind !== 'none' && notice.days > 0
+
 export function noticeText(notice: Notice): string {
   if (notice.kind === 'none') return 'sem aviso prévio'
   const paid = notice.kind === 'worked' ? (notice.paidDays ?? 0) : 0

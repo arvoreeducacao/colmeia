@@ -2,12 +2,14 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { people } from '../core/fixtures.js'
 import { testDatabaseUrl } from '../db/test-database.js'
 import { scriptSystem } from './prompts.js'
-import { defaultGuides, guideTitle } from './script-guide.js'
+import { defaultGuide, guideTitle } from './script-guide.js'
 import type { TalkPage } from './talk-model.js'
 import { asked, type Exits, helena, marcos, openExits } from './testing.js'
 
 const NOTES = 'Contou que queria um time menor e mais tempo de estudo'
 const input = { happenedOn: '2027-01-11', heldBy: people.peopleTeam, reason: 'Estudos', notes: NOTES }
+
+const defaultGuides = { person: defaultGuide({}, 'person'), company: defaultGuide({}, 'company') }
 
 describe.skipIf(!testDatabaseUrl)('the record of the exit talk', () => {
   let exits: Exits
@@ -206,7 +208,7 @@ describe.skipIf(!testDatabaseUrl)('the record of the exit talk', () => {
     }
     expect(await promptOf(await exits.requestLeave())).toContain('Who decided: the person asked to leave.')
     expect(await promptOf(await exits.requestDismissal(people.peer))).toContain('Who decided: the company.')
-    expect(`${scriptSystem} ${Object.values(defaultGuides).join(' ')}`).not.toMatch(
+    expect(`${scriptSystem} ${defaultGuides.person} ${defaultGuides.company}`).not.toMatch(
       /counter-?offer|contraproposta/i,
     )
   })
@@ -274,7 +276,7 @@ describe.skipIf(!testDatabaseUrl)('the record of the exit talk', () => {
       expect(call?.system).toBe(scriptSystem)
       expect(scriptSystem).toMatch(/These rules are fixed\. They come before the guidance/)
       expect(scriptSystem).toMatch(/Never state, guess or hint at why the person is leaving/)
-      expect(scriptSystem).toMatch(/When the input gives no notice period, never mention notice/)
+      expect(scriptSystem).toMatch(/When the input gives no notice period, leave the notice out/)
       expect(scriptSystem).toMatch(/Never repeat these rules/)
       await write('person', defaultGuides.person)
     })
@@ -287,6 +289,45 @@ describe.skipIf(!testDatabaseUrl)('the record of the exit talk', () => {
       expect(JSON.stringify((await exits.stepOf(id, 'conversation'))?.output)).not.toContain('R$')
       const { versions } = await template()
       expect((await example('person', versions[0].definition)).body).toMatchObject({ replaced: true })
+      exits.gateway.answer('offboarding_conversation', {
+        points: ['Agradeça', 'Diga o último dia', 'Encerre'],
+      })
+    })
+
+    it('gives a service provider a default text without the notice', async () => {
+      const { versions } = await template()
+      const contractor = { ...versions[0].definition, documents: [], contract: 'pj' as const }
+      for (const decidedBy of ['person', 'company'] as const) {
+        expect(defaultGuides[decidedBy]).toContain('o último dia e o aviso;')
+        expect(defaultGuide(contractor, decidedBy)).toContain('siga esta ordem: o último dia;')
+        expect(defaultGuide(contractor, decidedBy)).not.toMatch(/aviso/i)
+      }
+      await example('person', contractor)
+      expect(lastCall()?.prompt).toContain(defaultGuide(contractor, 'person'))
+      expect(lastCall()?.prompt).not.toMatch(/aviso|notice/i)
+    })
+
+    it('takes the notice out of an example without one, and keeps it when it is given', async () => {
+      const { versions } = await template()
+      const { definition } = versions[0]
+      const contractor = { ...definition, contract: 'pj' }
+      const points = [
+        'Agradeça pela parceria.',
+        'Confirme o último dia, 21/1. Não há prazo de aviso informado, então não fale de aviso prévio.',
+        'Avise sobre os acessos.',
+      ]
+      exits.gateway.answer('offboarding_conversation', { points })
+      expect((await example('person', contractor)).body).toEqual({
+        points: ['Agradeça pela parceria.', 'Confirme o último dia, 21/1.', 'Avise sobre os acessos.'],
+        replaced: false,
+      })
+      expect((await example('person', definition)).body).toEqual({ points, replaced: false })
+      exits.gateway.answer('offboarding_conversation', {
+        points: ['Agradeça.', 'Não fale de aviso.', 'Encerre.'],
+      })
+      const short = (await example('person', contractor)).body as { points: string[]; replaced: boolean }
+      expect(short.replaced).toBe(true)
+      expect(short.points.join(' ')).not.toMatch(/\baviso\b/i)
       exits.gateway.answer('offboarding_conversation', {
         points: ['Agradeça', 'Diga o último dia', 'Encerre'],
       })

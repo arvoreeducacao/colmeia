@@ -55,6 +55,7 @@ import {
   exitOutputSchema,
   exitTypeSchema,
   filesAreSettled,
+  hasNotice,
   isVoluntaryType,
   leaverDecided,
   MAX_WORKED_NOTICE_DAYS,
@@ -78,9 +79,11 @@ import {
   exitReadingSchema,
   exitSystem,
   fallbackScript,
+  MIN_SCRIPT_POINTS,
   scriptPrompt,
   scriptSchema,
   scriptSystem,
+  withoutNotice,
 } from './prompts.js'
 import { type ExitRegister, type OpenedExit, planIsWaiting, RegisterError } from './register.js'
 import type { ExitRegistration, OwnDoor } from './register-model.js'
@@ -579,9 +582,10 @@ export class OffboardingService {
         effort: 'low',
       },
     })
-    return breaksScriptRules(points)
+    const kept = hasNotice(input.notice) ? points : withoutNotice(points)
+    return breaksScriptRules(points) || kept.length < MIN_SCRIPT_POINTS
       ? { points: safeScript(input), replaced: true }
-      : { points, replaced: false }
+      : { points: kept, replaced: false }
   }
 
   private async prepareConversation(ctx: ActionContext): Promise<ActionResult> {

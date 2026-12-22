@@ -24,18 +24,26 @@ const variants: Record<ScriptDecider, string> = {
 
 export const guideTitle = (decidedBy: ScriptDecider) => `${guideName} (${variants[decidedBy]})`
 
-const order =
-  'Depois, siga esta ordem: o último dia e o aviso; os próximos passos, com os documentos, a devolução de equipamentos e a entrevista de saída com o time de Gente; quando o e-mail e o Slack fecham; quem a pessoa procura se tiver dúvida; e como encerrar a conversa.'
+const orderAfter = (lastDay: string) =>
+  `Depois, siga esta ordem: ${lastDay}; os próximos passos, com os documentos, a devolução de equipamentos e a entrevista de saída com o time de Gente; quando o e-mail e o Slack fecham; quem a pessoa procura se tiver dúvida; e como encerrar a conversa.`
 
-export const defaultGuides: Record<ScriptDecider, string> = {
-  person: `A pessoa já contou que quer sair. A liderança ouve, agradece e combina a passagem do trabalho, sem pedir que a pessoa justifique a decisão.\n\nComece com respeito e clareza. ${order}`,
-  company: `A pessoa ouve a decisão pela primeira vez nesta conversa. A liderança conta a decisão logo no começo, sem rodeios, e abre espaço para perguntas.\n\nComece com respeito e clareza. ${order}`,
-}
+const guidesWith = (lastDay: string): Record<ScriptDecider, string> => ({
+  person: `A pessoa já contou que quer sair. A liderança ouve, agradece e combina a passagem do trabalho, sem pedir que a pessoa justifique a decisão.\n\nComece com respeito e clareza. ${orderAfter(lastDay)}`,
+  company: `A pessoa ouve a decisão pela primeira vez nesta conversa. A liderança conta a decisão logo no começo, sem rodeios, e abre espaço para perguntas.\n\nComece com respeito e clareza. ${orderAfter(lastDay)}`,
+})
+
+const guides = { employee: guidesWith('o último dia e o aviso'), contractor: guidesWith('o último dia') }
+
+export const defaultGuide = (
+  definition: Pick<FlowDefinition, 'contract'>,
+  decidedBy: ScriptDecider,
+): string => guides[definition.contract === 'pj' ? 'contractor' : 'employee'][decidedBy]
 
 export const isScriptGuide = (title: string) =>
   scriptDeciders.some((decidedBy) => guideTitle(decidedBy) === title)
 
 export const scriptGuide = (
-  definition: Pick<FlowDefinition, 'documents'>,
+  definition: Pick<FlowDefinition, 'documents' | 'contract'>,
   decidedBy: ScriptDecider,
-): string => stepDocument(definition, guideName, variants[decidedBy])?.body ?? defaultGuides[decidedBy]
+): string =>
+  stepDocument(definition, guideName, variants[decidedBy])?.body ?? defaultGuide(definition, decidedBy)

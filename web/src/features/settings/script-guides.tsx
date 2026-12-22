@@ -1,7 +1,7 @@
 import { ArrowCounterClockwise, ClockCounterClockwise, Sparkle } from '@phosphor-icons/react'
 import { useEffect, useId, useRef, useState } from 'react'
 import {
-  defaultGuides,
+  defaultGuide,
   guideTitle,
   MAX_GUIDE_LENGTH,
   type ScriptDecider,
@@ -29,15 +29,17 @@ const written = (definition: FlowDefinition, title: string) =>
   definition.documents.find((document) => document.title === title)
 
 export function withGuide(
-  documents: Documents,
+  definition: Pick<FlowDefinition, 'documents' | 'contract'>,
   saved: Documents,
   decidedBy: ScriptDecider,
   body: string,
 ): Documents {
+  const { documents } = definition
   const title = guideTitle(decidedBy)
   const others = documents.filter((document) => document.title !== title)
   const place = documents.findIndex((document) => document.title === title)
-  const untouched = body === defaultGuides[decidedBy] && !saved.some((document) => document.title === title)
+  const untouched =
+    body === defaultGuide(definition, decidedBy) && !saved.some((document) => document.title === title)
   if (untouched) return others
   if (place < 0) return [...documents, { title, body }]
   return documents.map((document) => (document.title === title ? { ...document, body } : document))
@@ -60,7 +62,7 @@ export function guideHistory(
   const texts: PastGuide[] = []
   for (const { version, definition } of [...versions].sort((a, b) => a.version - b.version)) {
     const document = written(definition, guideTitle(decidedBy))
-    const body = document?.body ?? defaultGuides[decidedBy]
+    const body = document?.body ?? defaultGuide(definition, decidedBy)
     if (texts.at(-1)?.body !== body) texts.push({ version, body, changed: document?.changed })
   }
   return texts.slice(0, -1).reverse()
@@ -74,11 +76,11 @@ export function guideState(
 ): string {
   const title = guideTitle(decidedBy)
   const before = written(saved, title)
-  const body = written(definition, title)?.body ?? defaultGuides[decidedBy]
-  if (body !== (before?.body ?? defaultGuides[decidedBy])) return t.unsaved
+  const body = written(definition, title)?.body ?? defaultGuide(definition, decidedBy)
+  if (body !== (before?.body ?? defaultGuide(definition, decidedBy))) return t.unsaved
   const change = before?.changed
   const signature = change ? signatureOf(change, editors) : null
-  if (body !== defaultGuides[decidedBy]) return signature ?? ''
+  if (body !== defaultGuide(definition, decidedBy)) return signature ?? ''
   return [t.original, signature].filter(Boolean).join('. ')
 }
 
@@ -149,7 +151,7 @@ function Guide({
 }) {
   const id = useId()
   const title = guideTitle(decidedBy)
-  const body = written(definition, title)?.body ?? defaultGuides[decidedBy]
+  const body = written(definition, title)?.body ?? defaultGuide(definition, decidedBy)
   const [example, setExample] = useState<{ body: string; script: ScriptExample } | null>(null)
   const [state, setState] = useState<'idle' | 'busy' | 'failed'>('idle')
   const [showPast, setShowPast] = useState(false)
@@ -163,7 +165,7 @@ function Guide({
   }, [id, focused])
   const change = (next: string) => {
     setState('idle')
-    onChange(withGuide(definition.documents, saved.documents, decidedBy, next))
+    onChange(withGuide(definition, saved.documents, decidedBy, next))
   }
   const show = async () => {
     if (state === 'busy') return
@@ -202,8 +204,8 @@ function Guide({
           <Sparkle aria-hidden="true" />
           {state === 'busy' ? t.writing : t.example}
         </Button>
-        {body === defaultGuides[decidedBy] ? null : (
-          <Button size="sm" variant="quiet" onClick={() => change(defaultGuides[decidedBy])}>
+        {body === defaultGuide(definition, decidedBy) ? null : (
+          <Button size="sm" variant="quiet" onClick={() => change(defaultGuide(definition, decidedBy))}>
             <ArrowCounterClockwise aria-hidden="true" />
             {t.restore}
           </Button>
