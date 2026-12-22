@@ -4,6 +4,7 @@ import type { EvidenceSourcesService } from '../evidence/service.js'
 import type { PastReviewService } from '../past-reviews/service.js'
 import type { PerformanceService } from '../reviews/performance/service.js'
 import type { ProbationService } from '../reviews/probation/service.js'
+import { withoutForbidden } from './guard.js'
 import type { StandoutSource } from './service.js'
 
 const systemReader: Viewer = {
@@ -46,8 +47,13 @@ export function reviewSource(
 export function pastReviewSource(past: Pick<PastReviewService, 'stampOf' | 'evidenceOf'>): StandoutSource {
   return {
     stampOf: ({ id }) => past.stampOf(id),
-    async itemsOf(reader, { id }) {
+    async itemsOf(reader, { id, leaderId }) {
       const { reviews, feedbacks } = await past.evidenceOf(reader, id)
+      const colleagues = [
+        ...new Set(feedbacks.map(({ giver }) => giver).filter((giver) => giver !== leaderId)),
+      ]
+      const writer = (giver: string) =>
+        giver === leaderId ? 'Written by the leader' : `Written by colleague ${colleagues.indexOf(giver) + 1}`
       return [
         ...reviews.map((review) => ({
           source: 'past_review' as const,
@@ -70,7 +76,7 @@ export function pastReviewSource(past: Pick<PastReviewService, 'stampOf' | 'evid
           name: null,
           at: feedback.givenOn,
           to: `/reviews/history/feedbacks/${feedback.id}`,
-          text: feedback.text,
+          text: withoutForbidden(feedback.text) && lines(writer(feedback.giver), feedback.text),
         })),
       ]
     },

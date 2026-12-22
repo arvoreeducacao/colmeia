@@ -6,7 +6,7 @@ import type { Person, Viewer } from '../core/types.js'
 import type { Reader } from '../security/audit.js'
 import type { FieldVault, SealedRef } from '../security/vault.js'
 import { answerInputSchema, type EvidenceItem, type StandoutAnswer, type StandoutContent } from './model.js'
-import { AGENT, readStandout, recordOf } from './reader.js'
+import { AGENT, hasEnoughRecords, readStandout, recordOf } from './reader.js'
 import { settingsInputSchema } from './settings.js'
 import type { StandoutStore } from './store.js'
 
@@ -53,6 +53,7 @@ const isPeopleTeam = (viewer: Viewer) => viewer.roles.includes('people_team')
 
 export type StandoutView = {
   enabled: boolean
+  tooFewRecords: boolean
   signal:
     | (StandoutContent & {
         readAt: string
@@ -111,14 +112,17 @@ export class StandoutService {
     const person = await this.requirePerson(viewer, personId)
     const { enabled } = await this.deps.store.settings()
     const reading = enabled ? await this.deps.store.reading(personId) : undefined
-    if (!reading?.standing || !readStatuses.has(person.status)) return { enabled, signal: null, answer: null }
+    const none = { enabled, tooFewRecords: false, signal: null, answer: null }
+    if (!reading || !readStatuses.has(person.status)) return none
+    if (!reading.standing) return { ...none, tooFewRecords: !reading.enoughRecords }
     const content = await this.deps.vault.readOne(
       { personId: viewer.personId, purpose: PURPOSE },
       { ...signalRef(personId), sealed: reading.content },
     )
-    if (!content) return { enabled, signal: null, answer: null }
+    if (!content) return none
     return {
       enabled,
+      tooFewRecords: false,
       signal: {
         ...(JSON.parse(content) as StandoutContent),
         readAt: reading.readAt,
@@ -240,26 +244,27 @@ export class StandoutService {
       await this.deps.store.touch(person.id, stamp, now.toISOString())
       return false
     }
-    const content =
-      record.length === 0
-        ? null
-        : await readStandout(this.deps.gateway, this.deps.actions, {
-            personId: person.id,
-            role,
-            record,
-            settings,
-          })
+    const enoughRecords = hasEnoughRecords(record)
+    const content = enoughRecords
+      ? await readStandout(this.deps.gateway, this.deps.actions, {
+          personId: person.id,
+          role,
+          record,
+          settings,
+        })
+      : null
     await this.deps.store.save({
       personId: person.id,
       stamp,
       evidenceHash,
+      enoughRecords,
       content: await this.deps.vault.sealNullable(
         signalRef(person.id),
         content ? JSON.stringify(content) : null,
       ),
       readAt: now.toISOString(),
     })
-    return record.length > 0
+    return enoughRecords
   }
 
   start(intervalMs = 60 * 60 * 1000): void {

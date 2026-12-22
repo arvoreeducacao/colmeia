@@ -12,6 +12,7 @@ export type ReadingRow = {
   stamp: string
   evidenceHash: string
   standing: boolean
+  enoughRecords: boolean
   content: string | null
   readAt: string
   answer: StandoutAnswer | null
@@ -24,6 +25,7 @@ type ReadingDb = {
   stamp: string
   evidence_hash: string
   standing: boolean
+  enough_records: boolean
   content: string | null
   read_at: Date
   answer: StandoutAnswer | null
@@ -36,6 +38,7 @@ const readingFromRow = (row: ReadingDb): ReadingRow => ({
   stamp: row.stamp,
   evidenceHash: row.evidence_hash,
   standing: row.standing,
+  enoughRecords: row.enough_records,
   content: row.content,
   readAt: row.read_at.toISOString(),
   answer: row.answer,
@@ -100,13 +103,14 @@ export class StandoutStore {
   }
 
   async save(
-    reading: Pick<ReadingRow, 'personId' | 'stamp' | 'evidenceHash' | 'content' | 'readAt'>,
+    reading: Pick<ReadingRow, 'personId' | 'stamp' | 'evidenceHash' | 'enoughRecords' | 'content' | 'readAt'>,
   ): Promise<void> {
     await this.pool.query(
-      `INSERT INTO standout_readings (person_id, stamp, evidence_hash, standing, content, read_at)
-       VALUES ($1, $2, $3, $4, $5, $6)
+      `INSERT INTO standout_readings (person_id, stamp, evidence_hash, standing, content, read_at, enough_records)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
        ON CONFLICT (person_id) DO UPDATE SET stamp = EXCLUDED.stamp, evidence_hash = EXCLUDED.evidence_hash,
          standing = EXCLUDED.standing, content = EXCLUDED.content, read_at = EXCLUDED.read_at,
+         enough_records = EXCLUDED.enough_records,
          answer = NULL, answered_by = NULL, answered_at = NULL`,
       [
         reading.personId,
@@ -115,6 +119,7 @@ export class StandoutStore {
         reading.content !== null,
         reading.content,
         reading.readAt,
+        reading.enoughRecords,
       ],
     )
   }

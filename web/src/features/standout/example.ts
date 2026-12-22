@@ -8,6 +8,7 @@ export const exampleSettings: StandoutSettings = { ...defaultSettings, changedBy
 
 export const exampleStandout: Standout = {
   enabled: true,
+  tooFewRecords: false,
   signal: {
     summary: 'Entrega acima do cargo e ensina quem chega.',
     total: 4,
@@ -66,7 +67,7 @@ export const exampleStandout: Standout = {
 }
 
 export const exampleOf = (personId: string): Standout =>
-  personId === lara ? exampleStandout : { enabled: true, signal: null, answer: null }
+  personId === lara ? exampleStandout : { enabled: true, tooFewRecords: false, signal: null, answer: null }
 
 export const exampleWaiting = {
   people: [
