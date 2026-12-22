@@ -374,6 +374,53 @@ export class TrialStore {
     return rows[0] ? callFromRow(rows[0]) : undefined
   }
 
+  async hasTrialData(trialId: string): Promise<boolean> {
+    const { rows } = await this.pool.query<{ stored: boolean }>(
+      `SELECT consent_at IS NOT NULL OR result IS NOT NULL
+         OR EXISTS (SELECT 1 FROM recruiting_trial_calls WHERE trial_id = $1)
+         OR EXISTS (SELECT 1 FROM recruiting_trial_exercise_tests WHERE trial_id = $1) AS stored
+       FROM recruiting_trials WHERE id = $1`,
+      [trialId],
+    )
+    return rows[0]?.stored ?? false
+  }
+
+  async eraseTrial(session: TrialSession, at: Date): Promise<boolean> {
+    const client = await this.pool.connect()
+    try {
+      await client.query('BEGIN')
+      await client.query('SELECT id FROM recruiting_trials WHERE id = $1 FOR UPDATE', [session.id])
+      const { rowCount: live } = await client.query(
+        `SELECT 1 FROM recruiting_trial_calls WHERE trial_id = $1 AND status = 'running'`,
+        [session.id],
+      )
+      if ((live ?? 0) > 0) {
+        await client.query('ROLLBACK')
+        return false
+      }
+      await client.query('DELETE FROM recruiting_trial_exercise_tests WHERE trial_id = $1', [session.id])
+      await client.query('DELETE FROM recruiting_trial_calls WHERE trial_id = $1', [session.id])
+      await client.query(
+        `UPDATE recruiting_trials SET status = 'failed', score = NULL, result = NULL, consent_at = NULL,
+           completed_at = COALESCE(completed_at, $2), updated_at = $2 WHERE id = $1`,
+        [session.id, at],
+      )
+      await client.query(
+        `UPDATE recruiting_application_events
+         SET summary = 'A nota foi apagada a pedido da pessoa candidata', data = data - 'score'
+         WHERE application_id = $1 AND type = 'trial_done' AND data->>'stage' = $2`,
+        [session.applicationId, session.stage],
+      )
+      await client.query('COMMIT')
+      return true
+    } catch (error) {
+      await client.query('ROLLBACK')
+      throw error
+    } finally {
+      client.release()
+    }
+  }
+
   async startCall(input: {
     trialId: string
     step: number

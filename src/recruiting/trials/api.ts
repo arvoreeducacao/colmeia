@@ -11,6 +11,7 @@ import { RecruitingError, viewerReader } from '../context.js'
 import { scenarioInputSchema } from './call-prompts.js'
 import type { CallsService } from './calls.js'
 import { exerciseInputSchema } from './exercise-rules.js'
+import { trialRateLimit } from './rate-limit.js'
 import type { TrialStore } from './store.js'
 import { PERSONA_MODEL_ID, VoiceRequestError, VoiceUnavailableError } from './voice.js'
 
@@ -49,7 +50,13 @@ export function createTrialPublicRoutes(calls: CallsService): Hono {
   const api = new Hono()
   api.use('*', bodyLimit({ maxSize: 16 * 1024 }))
   api.onError(onError)
+  api.use('/:token/*', trialRateLimit())
   api.get('/:token', async (c) => c.json(await calls.overview(c.req.param('token'))))
+  api.get('/:token/data', async (c) => c.json(await calls.storedData(c.req.param('token'))))
+  api.delete('/:token/data', async (c) => {
+    await calls.erase(c.req.param('token'))
+    return c.json({ erased: true })
+  })
   api.post('/:token/consent', async (c) => {
     await calls.consent(c.req.param('token'))
     return c.json({ consented: true })

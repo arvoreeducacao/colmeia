@@ -205,6 +205,7 @@ export type CallsDeps = {
   gateway: ModelGateway
   voice: { client: VoiceClient; config: VoiceConfig } | null
   now: () => Date
+  onErased?: (session: TrialSession) => Promise<void>
 }
 
 export class CallsService {
@@ -298,6 +299,36 @@ export class CallsService {
   async consent(token: string): Promise<void> {
     const session = await this.open(token)
     await this.deps.store.setConsent(session.id, this.deps.now())
+  }
+
+  private async known(token: string): Promise<TrialSession> {
+    const session = await this.deps.store.sessionByExternalId(tokenHash(token))
+    if (session?.kind !== 'sales_call' || Date.parse(session.expiresAt) <= this.deps.now().getTime()) {
+      throw new RecruitingError('not_found', 'trial not found')
+    }
+    return session
+  }
+
+  async storedData(token: string): Promise<{ stored: boolean }> {
+    const session = await this.known(token)
+    return { stored: await this.deps.store.hasTrialData(session.id) }
+  }
+
+  async erase(token: string): Promise<void> {
+    const session = await this.known(token)
+    const calls = await this.deps.store.calls(session.id)
+    if (calls.some((call) => call.status === 'running')) {
+      throw new RecruitingError('invalid_state', 'a call is running')
+    }
+    const conversations = calls.flatMap((call) => call.conversationId ?? [])
+    if (conversations.length > 0) {
+      const voice = this.deps.voice
+      if (!voice) throw new VoiceUnavailableError()
+      await Promise.all(conversations.map((id) => voice.client.deleteConversation(id)))
+    }
+    const erased = await this.deps.store.eraseTrial(session, this.deps.now())
+    if (!erased) throw new RecruitingError('invalid_state', 'the trial changed while it was erased')
+    await this.deps.onErased?.(session)
   }
 
   private ensureAgent(voice: NonNullable<CallsDeps['voice']>): Promise<string> {

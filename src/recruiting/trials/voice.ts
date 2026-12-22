@@ -73,11 +73,12 @@ export type VoiceClient = {
   signedUrl(agentId: string): Promise<string>
   conversation(conversationId: string): Promise<ProviderConversation | null>
   audio(conversationId: string): Promise<Response | null>
+  deleteConversation(conversationId: string): Promise<void>
 }
 
 export function createVoiceClient(apiKey: string, fetcher: typeof fetch = fetch): VoiceClient {
   let secretId: string | null = null
-  const request = async <T>(method: 'GET' | 'POST' | 'PATCH', path: string, body?: unknown): Promise<T> => {
+  const request = async <T>(method: 'GET' | 'POST' | 'PATCH' | 'DELETE', path: string, body?: unknown): Promise<T> => {
     const response = await fetcher(`${BASE_URL}${path}`, {
       method,
       headers: {
@@ -153,6 +154,13 @@ export function createVoiceClient(apiKey: string, fetcher: typeof fetch = fetch)
         },
       )
       return response.ok ? response : null
+    },
+    async deleteConversation(conversationId) {
+      try {
+        await request('DELETE', `/v1/convai/conversations/${encodeURIComponent(conversationId)}`)
+      } catch (error) {
+        if (!missing(error)) throw error
+      }
     },
   }
 }
