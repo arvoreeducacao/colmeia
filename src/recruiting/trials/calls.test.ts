@@ -441,6 +441,10 @@ describe.skipIf(!testDatabaseUrl)('the simulated sales call inside Colmeia', () 
         ? 'Pode me passar o contato da Ana?'
         : 'Oi',
     }))
+    expect((await (await open('')).json()).exercise.tests[0]).toMatchObject({
+      status: 'queued',
+      casesDone: 0,
+    })
     h.gateway.answer('recruiting.exercise_judge', { passed: true, reason: 'Pediu quem decide.' })
     expect(await h.recruiting.calls.runTests()).toBe(1)
     const tested = (await (await open('')).json()).exercise
@@ -450,6 +454,7 @@ describe.skipIf(!testDatabaseUrl)('the simulated sales call inside Colmeia', () 
       score: 10,
       linesAdded: 1,
       linesRemoved: 1,
+      casesDone: 2,
     })
     expect(tested.tests[0].result.cases.map((c: { outcome: string }) => c.outcome)).toEqual(['done', 'kept'])
     expect(tested.testsLeft).toBe(4)

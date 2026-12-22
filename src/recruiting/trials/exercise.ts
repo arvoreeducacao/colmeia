@@ -1,5 +1,5 @@
 import type { ModelGateway } from '../../agents/gateway.js'
-import { agentReader, RecruitingError } from '../context.js'
+import { agentReader, logFailure, RecruitingError } from '../context.js'
 import {
   agentSystem,
   type CaseOutcome,
@@ -77,6 +77,7 @@ export class ExerciseRunner {
         score: test.score,
         linesAdded: test.linesAdded,
         linesRemoved: test.linesRemoved,
+        casesDone: test.casesDone,
         delivered: test.deliveredAt !== null,
         result: test.result
           ? {
@@ -167,7 +168,13 @@ export class ExerciseRunner {
       return true
     }
     const script = scriptWith(exercise, content)
-    const cases = await Promise.all(exercise.cases.map((item) => this.runCase(exercise, script, item)))
+    const cases = await Promise.all(
+      exercise.cases.map(async (item) => {
+        const result = await this.runCase(exercise, script, item)
+        await this.store.countCase(test.id).catch(logFailure('exercise progress', test.id))
+        return result
+      }),
+    )
     if (cases.some((item) => item.outcome === 'failed')) {
       await fail('incomplete')
       return true

@@ -19,7 +19,7 @@ import { type MicrophoneCheckState, useMicrophone } from './use-microphone.js'
 type Load =
   { state: 'loading' } | { state: 'gone' } | { state: 'error' } | { state: 'ready'; overview: Overview }
 
-const REFRESH_MS = 8000
+const REFRESH_MS = 4000
 
 function Shell({ children, wide = false }: { children: ReactNode; wide?: boolean }) {
   return (
