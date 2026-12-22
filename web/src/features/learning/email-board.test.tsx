@@ -18,7 +18,7 @@ const board: TrackEmailBoard = {
     startedAt: null,
     nextSendAt: null,
     nextRoundAt: null,
-    funnel: { planned: 0, sent: 0, clicked: null, submitted: null, reported: null },
+    funnel: { planned: 0, sent: 0 },
     steps: 1,
     plan: defaultEmailPlan,
   },

@@ -301,7 +301,7 @@ export const overviewExample: TrackOverview[] = [
       startedAt: '2026-12-15T12:00:00.000Z',
       nextSendAt: '2026-12-16T13:20:00.000Z',
       nextRoundAt: '2027-03-15T12:00:00.000Z',
-      funnel: { planned: 114, sent: 40, clicked: 14, submitted: 6, reported: 9 },
+      funnel: { planned: 114, sent: 40 },
       steps: 3,
       plan: examplePlan,
     },

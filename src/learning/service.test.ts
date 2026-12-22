@@ -40,7 +40,7 @@ function setup(tracks: Track[] = [sampleTrack()]) {
         startedAt: null,
         nextSendAt: null,
         nextRoundAt: null,
-        funnel: { planned: 0, sent: 0, clicked: 0, submitted: 0, reported: 0 },
+        funnel: { planned: 0, sent: 0 },
       }),
       locked: async () => locked,
       ownBaits: async (personId) => (personId === ids.ana ? baits : []),

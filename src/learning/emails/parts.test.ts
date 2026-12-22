@@ -119,20 +119,12 @@ describe('e-mail funnel and config', () => {
       sentAt: null,
       test: false,
     })
-    const funnel = funnelOf(
-      [
-        ...['a', 'b', 'e', 'f', 'g'].map((id) => send(id, 'sent')),
-        send('c', 'canceled'),
-        send('d', 'scheduled'),
-      ],
-      [
-        { sendId: 'a', kind: 'clicked', at: '' },
-        { sendId: 'a', kind: 'clicked', at: '' },
-        { sendId: 'b', kind: 'reported', at: '' },
-        { sendId: 'z', kind: 'clicked', at: '' },
-      ],
-    )
-    expect(funnel).toEqual({ planned: 6, sent: 5, clicked: 1, submitted: 0, reported: 1 })
+    const funnel = funnelOf([
+      ...['a', 'b', 'e', 'f', 'g'].map((id) => send(id, 'sent')),
+      send('c', 'canceled'),
+      send('d', 'scheduled'),
+    ])
+    expect(funnel).toEqual({ planned: 6, sent: 5 })
   })
 
   it('keeps sending off and logs by default, and reads the lists in lower case', () => {

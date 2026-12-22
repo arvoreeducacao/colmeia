@@ -161,6 +161,7 @@ export function createLearningModule(deps: LearningModuleDeps): LearningModule {
     orgDomain: org.domain,
     reportEmail: org.reportEmail || null,
     reportBait: (personId, token) => trackEmails.reportOwn(personId, token),
+    askerOf: async (personId) => (await deps.people.listPeople()).find((person) => person.id === personId),
     gateway: deps.gateway,
     actions: deps.actions,
     now: deps.now,

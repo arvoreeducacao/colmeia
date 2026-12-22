@@ -22,9 +22,6 @@ export type TrackEmailStatus = 'idle' | 'running' | 'paused' | 'finished'
 export type EmailFunnel = {
   planned: number
   sent: number
-  clicked: number | null
-  submitted: number | null
-  reported: number | null
 }
 
 export type TrackEmailSummary = {
