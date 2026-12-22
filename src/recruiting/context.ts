@@ -138,6 +138,12 @@ export class RecruitingContext {
     return opening
   }
 
+  async requireInTeam(viewer: Viewer, opening: Opening): Promise<void> {
+    if (!(await this.canSee({ ...viewer, roles: [] }, opening))) {
+      throw new RecruitingError('not_found', 'not found in the team')
+    }
+  }
+
   async visibleOpenings(viewer: Viewer, status?: Opening['status']): Promise<Opening[]> {
     const openings = await this.deps.store.listOpenings({ status })
     if (isPeopleTeam(viewer)) return openings

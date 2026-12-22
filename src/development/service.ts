@@ -262,8 +262,10 @@ export class DevelopmentService {
     return { plan, lines }
   }
 
-  async plan(viewer: Viewer, id: string) {
+  async plan(viewer: Viewer, id: string, scope: PlanScope = 'all') {
     const { plan, lines } = await this.requirePlan(viewer, id, 'development_plan')
+    if (scope === 'team' && !this.isLeader(viewer, plan, lines))
+      throw new DevelopmentError('not_found', 'plan not found in the team')
     const ctx = await this.context()
     const reader: Reader = { personId: viewer.personId, purpose: 'development_plan' }
     const self = plan.personId === viewer.personId

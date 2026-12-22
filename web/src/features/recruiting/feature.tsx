@@ -1,7 +1,7 @@
 import './recruiting.css'
 import { useCallback } from 'react'
 import type { Feature } from '../../app/feature.js'
-import { leadsSomeone, type Session } from '../../session/session.js'
+import { followsHiring, leadsSomeone } from '../../session/session.js'
 import { ApplicationPage } from './application-page.js'
 import { AssessmentsPage } from './assessments-page.js'
 import { ChallengesPage } from './challenges-page.js'
@@ -26,9 +26,6 @@ import { SharePage } from './share-page.js'
 import { TalentPoolPage } from './talent-pool-page.js'
 import { useLoader } from './use-loader.js'
 import { WritingLibraryPage } from './writing-library-page.js'
-
-const canHoldConversations = (session: Session) =>
-  session.roles.includes('people_team') || session.roles.includes('admin')
 
 function useNewReadingsBadge(): number | undefined {
   const { client } = useRecruiting()
@@ -82,7 +79,7 @@ export const feature: Feature = {
     {
       slot: 'conversations',
       to: '/conversations',
-      visible: canHoldConversations,
+      visible: followsHiring,
       useBadge: useWaitingConversationsBadge,
     },
     { slot: 'openings', to: '/openings', useBadge: useOpenOpeningsBadge },

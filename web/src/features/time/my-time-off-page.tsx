@@ -1,7 +1,8 @@
 import { Plus } from '@phosphor-icons/react'
 import { useState } from 'react'
+import { Navigate } from 'react-router'
 import { interpolate, plural } from '../../i18n/format.js'
-import { leadsSomeone } from '../../session/session.js'
+import { leadsSomeone, type Session } from '../../session/session.js'
 import { useSession } from '../../session/session-context.js'
 import { messages as shellMessages } from '../../shell/messages.js'
 import { PageHeader } from '../../shell/page-header.js'
@@ -13,6 +14,7 @@ import { ResourceView } from '../../ui/resource-view.js'
 import { type Board, cancelTimeOff, loadBoard, loadMine, type MyTimeOff } from './api.js'
 import { dayMonth, numericDate, rangeLabel, todayIn } from './format.js'
 import { messages } from './messages.js'
+import { canSeeCompanyBoard } from './people-time-off-page.js'
 import {
   BalancesDue,
   BoardPanel,
@@ -234,7 +236,16 @@ export function MyTimeOffPage() {
   )
 }
 
+export const timeOffOutsideTeam = (session: Session) =>
+  canSeeCompanyBoard(session) ? '/time-off' : '/me/time-off'
+
 export function TeamTimeOffPage() {
+  const session = useSession()
+  if (!leadsSomeone(session)) return <Navigate to={timeOffOutsideTeam(session)} replace />
+  return <LedTimeOff />
+}
+
+function LedTimeOff() {
   const board = useReloadable(() => loadBoard({ scope: 'mine' }))
   const today = todayIn()
   return (

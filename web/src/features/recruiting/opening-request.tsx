@@ -1,7 +1,7 @@
 import './opening-request.css'
 import { CaretRight, Check, CheckCircle, PencilSimple, UsersThree } from '@phosphor-icons/react'
 import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { Link, Navigate, useSearchParams } from 'react-router'
 import { ApiError } from '../../api/fetch-json.js'
 import { interpolate, plural } from '../../i18n/format.js'
 import { useMaybeSession } from '../../session/session-context.js'
@@ -578,22 +578,26 @@ export function OpeningRequestPage({ back = '/openings' }: { back?: string }) {
   const [resumed, setResumed] = useState(false)
   const [search] = useSearchParams()
   const resumeId = search.get('opening')
+  const inTeam = back === '/me/openings'
+  const [outside, setOutside] = useState(false)
   useEffect(() => {
     if (!resumeId) return
     let live = true
-    client.getRequestedOpening(resumeId).then(
+    client.getRequestedOpening(resumeId, inTeam ? 'team' : 'all').then(
       (found) => {
         if (!live || found.status !== 'intake') return
         setResumed(true)
         setOpening(found)
         setPhase('asking')
       },
-      () => undefined,
+      (error: unknown) => {
+        if (live && inTeam && error instanceof ApiError && error.status === 404) setOutside(true)
+      },
     )
     return () => {
       live = false
     }
-  }, [client, resumeId])
+  }, [client, resumeId, inTeam])
 
   useEffect(() => {
     if (phase !== 'revealing' || !aboutDone || !opening?.draft) return
@@ -682,6 +686,8 @@ export function OpeningRequestPage({ back = '/openings' }: { back?: string }) {
   }
 
   const sent = phase !== 'compose'
+  if (outside && approves)
+    return <Navigate to={`/openings/new?opening=${encodeURIComponent(resumeId ?? '')}`} replace />
   return (
     <>
       <header className="e-top">

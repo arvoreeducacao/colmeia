@@ -1,8 +1,8 @@
-import { CaretRight, Check, X } from '@phosphor-icons/react'
+import { CaretRight, Check, MagnifyingGlass, X } from '@phosphor-icons/react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link, useParams, useSearchParams } from 'react-router'
+import { Link, Navigate, useParams, useSearchParams } from 'react-router'
 import { useResource } from '../../api/use-resource.js'
-import { useViewScope } from '../../app/team-scope.js'
+import { isMissing, OutsideTeam, useCompanySession, useViewScope } from '../../app/team-scope.js'
 import { formatCalendarDate, interpolate, plural } from '../../i18n/format.js'
 import { useSession } from '../../session/session-context.js'
 import { pageTitle } from '../../shell/page-header.js'
@@ -10,6 +10,7 @@ import { AiMark } from '../../ui/ai.js'
 import { useArrival } from '../../ui/ai-building.js'
 import { Avatar } from '../../ui/avatar.js'
 import { Button, ButtonLink } from '../../ui/button.js'
+import { EmptyState } from '../../ui/empty-state.js'
 import { matches } from '../../ui/listbox.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { SearchField } from '../../ui/search-field.js'
@@ -490,6 +491,9 @@ export function CycleView({
   )
 }
 
+export const asksOutside = (rows: readonly Pick<ReviewRow, 'id'>[], asked: string | null) =>
+  asked !== null && rows.every((row) => row.id !== asked)
+
 export function CyclePage() {
   const { cycleId = '' } = useParams()
   const session = useSession()
@@ -499,9 +503,18 @@ export function CyclePage() {
     [cycleId, session, scope],
   )
   const resource = useResource(load)
+  const [params] = useSearchParams()
+  const company = useCompanySession()
   const [local, setLocal] = useState<CycleDetail | null>(null)
   const crumb = followsAllCycles(session) ? text.crumb : text.leaderCrumb
+  const companyPath = `${cyclesBase('all')}/${encodeURIComponent(cycleId)}`
   if (resource.status === 'ready') {
+    if (
+      scope === 'team' &&
+      followsAllCycles(company) &&
+      asksOutside(resource.data.reviews, params.get('review'))
+    )
+      return <Navigate to={`${companyPath}?${params}`} replace />
     return <CycleView cycle={local ?? resource.data} today={localToday()} onChanged={setLocal} />
   }
   return (
@@ -514,14 +527,24 @@ export function CyclePage() {
         </nav>
       </header>
       <div className="e-body">
-        <ResourceView
-          resource={resource}
-          loading={text.loading}
-          shape="detail"
-          error={performanceMessages.failure}
-        >
-          {() => null}
-        </ResourceView>
+        {isMissing(resource) ? (
+          <OutsideTeam follows={(viewer) => scope === 'team' && followsAllCycles(viewer)} to={companyPath}>
+            <EmptyState
+              icon={MagnifyingGlass}
+              {...text.missing}
+              action={<ButtonLink to={cyclesBase(scope)}>{text.backToCycles}</ButtonLink>}
+            />
+          </OutsideTeam>
+        ) : (
+          <ResourceView
+            resource={resource}
+            loading={text.loading}
+            shape="detail"
+            error={performanceMessages.failure}
+          >
+            {() => null}
+          </ResourceView>
+        )}
       </div>
     </>
   )
