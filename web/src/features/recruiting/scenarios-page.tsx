@@ -1,10 +1,9 @@
-import { CaretRight, LockKey, Phone, Plus } from '@phosphor-icons/react'
+import { LockKey, Phone, Plus } from '@phosphor-icons/react'
 import { type FormEvent, useCallback, useEffect, useId, useState } from 'react'
-import { Link } from 'react-router'
 import { ApiError } from '../../api/fetch-json.js'
 import { interpolate, plural } from '../../i18n/format.js'
 import { pageTitle } from '../../shell/page-header.js'
-import { Button, ButtonLink } from '../../ui/button.js'
+import { Button } from '../../ui/button.js'
 import { Chip } from '../../ui/chip.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { FieldLabel, FieldNotes, useFieldIds } from '../../ui/field.js'
@@ -19,8 +18,9 @@ import {
   scenarioKinds,
   scenarioLimits,
 } from './api/schemas.js'
+import { CallHeader, CallNav } from './call-nav.js'
 import { messages } from './messages.js'
-import { CardListBones, ExampleDataTag, LoadError, useRecruiting } from './recruiting-context.js'
+import { CardListBones, LoadError, useRecruiting } from './recruiting-context.js'
 import {
   emptyScenarioForm,
   lineLimits,
@@ -34,8 +34,6 @@ import { useLoader } from './use-loader.js'
 
 const text = messages.scenarios
 const form = text.form
-
-export const scenariosPath = '/assessments/sales-call'
 
 function TextField({
   field,
@@ -345,6 +343,7 @@ export function ScenariosView({
           )
         }
       />
+      <CallNav place="scenarios" />
       <p className="e-visually-hidden" role="status">
         {notice}
       </p>
@@ -377,30 +376,6 @@ export function ScenariosView({
         </ul>
       )}
     </div>
-  )
-}
-
-function ScenariosHeader() {
-  return (
-    <header className="e-top">
-      <nav aria-label={messages.opening.breadcrumb} className="rc-crumb">
-        <Link className="rc-crumb-link" to="/assessments">
-          {messages.assessments.title}
-        </Link>
-        <CaretRight aria-hidden="true" />
-        <span aria-current="page">{text.title}</span>
-      </nav>
-      <ExampleDataTag />
-    </header>
-  )
-}
-
-export function ScenariosLink() {
-  return (
-    <ButtonLink to={scenariosPath} size="sm" variant="tertiary">
-      <Phone aria-hidden="true" />
-      {text.action}
-    </ButtonLink>
   )
 }
 
@@ -444,7 +419,7 @@ export function ScenariosPage() {
 
   return (
     <>
-      <ScenariosHeader />
+      <CallHeader place="scenarios" />
       <h1 className="e-visually-hidden">{text.title}</h1>
       {body()}
     </>

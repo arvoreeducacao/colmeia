@@ -1041,6 +1041,71 @@ export const trialCallsSchema = z.object({
   ),
 })
 export type TrialCalls = z.infer<typeof trialCallsSchema>
+
+export const trialExerciseSchema = z.object({
+  exercise: z
+    .object({
+      title: z.string(),
+      objective: z.string(),
+      base: z.string(),
+      tests: z.array(
+        z.object({
+          id: z.string(),
+          testNo: count,
+          linesAdded: count,
+          linesRemoved: count,
+          status: z.enum(['queued', 'running', 'done', 'failed']),
+          score: score.nullable(),
+          deliveredAt: z.iso.datetime({ offset: true }).nullable(),
+          content: z.string().nullable(),
+          result: z
+            .object({
+              targetsDone: count,
+              targets: count,
+              controlsKept: count,
+              controls: count,
+              cases: z.array(
+                z.object({
+                  caseId: z.string(),
+                  kind: z.enum(['target', 'control']),
+                  label: z.string(),
+                  outcome: z.string(),
+                  replies: z.array(z.string()),
+                  reasons: z.array(z.string()),
+                }),
+              ),
+            })
+            .nullable(),
+        }),
+      ),
+    })
+    .nullable(),
+})
+export type TrialExercise = NonNullable<z.infer<typeof trialExerciseSchema>['exercise']>
+
+export const callBoardRowSchema = z.object({
+  trialId: z.uuid(),
+  applicationId: z.uuid(),
+  openingId: z.uuid(),
+  openingTitle: z.string(),
+  minScore: score.nullable(),
+  candidateName: z.string(),
+  source: z.string().nullable(),
+  state: z.enum(['invited', 'in_progress', 'done', 'expired', 'failed']),
+  invitedAt: z.iso.datetime({ offset: true }),
+  expiresAt: z.iso.datetime({ offset: true }),
+  completedAt: z.iso.datetime({ offset: true }).nullable(),
+  calls: z.array(z.object({ title: z.string(), score: score.nullable(), durationSeconds: count.nullable() })),
+  exercise: z.object({ score: score.nullable(), delivered: z.boolean() }).nullable(),
+  stepsDone: count,
+  steps: count,
+  score: score.nullable(),
+  rank: count.nullable(),
+  ranked: count,
+  decision: z.enum(['open', 'advanced', 'rejected', 'withdrawn']),
+})
+export type CallBoardRow = z.infer<typeof callBoardRowSchema>
+export const callBoardSchema = z.object({ rows: z.array(callBoardRowSchema) })
 export type TrialCallStep = TrialCalls['steps'][number]
 
 export const mailboxResults = [

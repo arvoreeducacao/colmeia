@@ -2824,6 +2824,94 @@
   gap: 24px;
 }
 
+.rc-call-head {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px 24px 0;
+}
+
+.rc-call-decide {
+  margin-left: auto;
+}
+
+@media (max-width: 640px) {
+  .rc-call-head {
+    padding: 16px 16px 0;
+  }
+}
+
+.rc-call-change .rc-diff-body {
+  margin-top: 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  font-family: inherit;
+  font-size: 13.5px;
+}
+
+.rc-call-change .rc-diff-line {
+  min-width: 0;
+  white-space: pre-wrap;
+}
+
+.rc-call-replies ul {
+  display: flex;
+  flex-direction: column;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rc-call-replies li {
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+  font-size: 13.5px;
+}
+
+.rc-call-replies p {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+}
+
+.rc-call-replies blockquote {
+  margin: 4px 0;
+}
+
+.rc-call-replies small,
+.rc-call-tests small {
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.rc-call-resolved {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.rc-call-tests {
+  margin: 0;
+}
+
+.rc-call-tests > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 0;
+}
+
+.rc-call-tests dt {
+  display: flex;
+  flex-direction: column;
+}
+
+.rc-call-tests dd {
+  margin: 0;
+  font-weight: 600;
+}
+
 .rc-call-main {
   display: flex;
   flex-direction: column;

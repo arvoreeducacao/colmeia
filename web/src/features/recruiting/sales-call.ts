@@ -39,6 +39,20 @@ export function activeTurn(turns: readonly Turn[], seconds: number | null): numb
   return found
 }
 
+const wordsIn = (value: string) => value.split(/\s+/).filter(Boolean).length
+
+export function talkShare(review: TrialCalls): number | null {
+  const turns = review.steps
+    .flatMap((step) => step.calls.filter((call) => call.status === 'done'))
+    .flatMap((call) => parseTranscript(call.transcript))
+  const total = turns.reduce((sum, turn) => sum + wordsIn(turn.text), 0)
+  if (total === 0) return null
+  const mine = turns
+    .filter((turn) => turn.speaker === 'candidate')
+    .reduce((sum, turn) => sum + wordsIn(turn.text), 0)
+  return Math.round((mine / total) * 100)
+}
+
 export type CallTab = { id: string; label: string; title: string; call: TrialCall; step: number }
 
 export function callTabs(review: TrialCalls): CallTab[] {
