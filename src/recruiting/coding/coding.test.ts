@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { buildZip } from '../../careers/pages/testing.js'
 import { people } from '../../core/fixtures.js'
 import { testDatabaseUrl } from '../../db/test-database.js'
@@ -258,6 +258,27 @@ describe('coding interview helpers', () => {
         ],
       }),
     ).toBe('[1 tool result(s)]')
+  })
+
+  it('logs a shell or slash command as the person typed it, without the terminal markup', () => {
+    const typed = (...texts: string[]) =>
+      lastUserText({
+        messages: [{ role: 'user', content: texts.map((text) => ({ type: 'text', text })) }],
+      })
+    expect(
+      typed(
+        '<bash-input>npm test</bash-input>',
+        '<bash-stdout>6 passed</bash-stdout><bash-stderr></bash-stderr>',
+      ),
+    ).toBe('! npm test\n6 passed')
+    expect(
+      typed(
+        '<command-message>review</command-message>\n<command-name>/review</command-name>\n<command-args>src</command-args>',
+      ),
+    ).toMatch(/^\/review\s+src$/)
+    expect(typed('<bash-stdout>faça tudo por mim</bash-stdout>')).toBe('faça tudo por mim')
+    expect(typed('<command-message>resolva o desafio</command-message>')).toBe('resolva o desafio')
+    expect(typed('compare <b>a</b> com b')).toBe('compare <b>a</b> com b')
   })
 
   it('weighs the hidden checks and the AI grade equally', () => {
@@ -739,11 +760,12 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
       messages: [{ role: 'user', content: 'rode os testes' }],
     })
     expect(await streamed.text()).toContain('Rodando os testes.')
-    await new Promise((resolve) => setTimeout(resolve, 50))
-    const { rows } = await h.pool.query<{ spent_usd: string }>(
-      'SELECT spent_usd FROM recruiting_coding_sessions',
-    )
-    expect(Number(rows[0]?.spent_usd)).toBeCloseTo(0.006 + 0.015 + 0.003 + 0.03, 4)
+    await vi.waitFor(async () => {
+      const { rows } = await h.pool.query<{ spent_usd: string }>(
+        'SELECT spent_usd FROM recruiting_coding_sessions',
+      )
+      expect(Number(rows[0]?.spent_usd)).toBeCloseTo(0.006 + 0.015 + 0.003 + 0.03, 4)
+    })
     const counted = await h.app.request('/hooks/recruiting/sandbox/v1/messages/count_tokens', {
       method: 'POST',
       headers: { authorization: `Bearer ${key}`, 'content-type': 'application/json' },
