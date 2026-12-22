@@ -74,6 +74,7 @@ export function eventLine(
     return interpolate(text.timeline.file_open, { path: String(event.data.path ?? '') })
   if (event.kind === 'browse')
     return interpolate(text.timeline.browse, { address: String(event.data.address ?? '') })
+  if (event.kind === 'restart') return text.timeline.restart
   if (event.kind.startsWith('agent_')) {
     const files = Array.isArray(event.data.files) ? event.data.files.length : 0
     const template = text.timeline.agents[event.kind as AgentEventKind]

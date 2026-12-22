@@ -76,6 +76,7 @@ type FakeAgent = {
   commands: string[]
   tokens: Set<string>
   setup?: CandidateSetup
+  restored?: boolean
 }
 
 function fakeAgents() {
@@ -139,6 +140,14 @@ function fakeAgents() {
       async importWorkspace(tarball) {
         const entries = JSON.parse(await new Response(tarball).text()) as [string, string][]
         agent.files = new Map(entries)
+      },
+      async snapshot() {
+        if (host === 'no-snapshot') throw new Error('gone')
+        return new TextEncoder().encode(JSON.stringify([...agent.files.entries()]))
+      },
+      async restore(snapshot) {
+        agent.files = new Map(JSON.parse(new TextDecoder().decode(snapshot)) as [string, string][])
+        agent.restored = true
       },
       browser: async () => ({ url: 'http://localhost:5173/', title: 'Pedidos', image: 'anBn' }),
       terminals: async () => [{ agent: 'main', lastOutputAt: null }],
@@ -1134,6 +1143,133 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
       [application],
     )
     expect(rows).toEqual([{ practice: true, status: 'done', score: null }])
+  })
+
+  describe('when the environment stops', () => {
+    const newest = () => {
+      const [, task] = sandbox.byRole('main') ?? []
+      if (!task) throw new Error('no task')
+      return task
+    }
+    const invited = async (name: string, email: string) => {
+      const opening = await h.openOpening()
+      await h.call(people.manager, 'POST', `/openings/${opening.id}/trials`, {
+        kind: 'coding',
+        minScore: null,
+      })
+      await h.apply(opening.slug, candidate(name, email, { phone: null }))
+      const application = await h.applicationIdOf(email)
+      await h.recruiting.screening.screenPending()
+      await h.call(people.peopleTeam, 'POST', `/applications/${application}/move`, { stage: 'coding' })
+      const link = h.messenger.sent.at(-1)?.body.match(/\/public\/trial\/(c_[\w-]+)/)?.[1]
+      const page = (path: string, method = 'GET', body?: unknown) =>
+        h.app.request(`/public/recruiting/coding/${link}${path}`, {
+          method,
+          headers: { 'content-type': 'application/json' },
+          body: body === undefined ? undefined : JSON.stringify(body),
+        })
+      await page('/consent', 'POST')
+      await page('/start', 'POST')
+      const { rows } = await h.pool.query<{ id: string }>(
+        `SELECT s.id FROM recruiting_coding_sessions s JOIN recruiting_trials t ON t.id = s.trial_id
+         WHERE t.application_id = $1`,
+        [application],
+      )
+      return { page, id: rows[0]?.id as string }
+    }
+    const runningAt = async (host: string) => {
+      newest().state = { status: 'running', host }
+      await h.recruiting.coding.poll()
+    }
+    const stopIt = () => {
+      newest().state = { status: 'stopped', reason: 'host retired' }
+    }
+    const kinds = async (id: string) =>
+      (
+        await h.pool.query<{ kind: string }>(
+          'SELECT kind FROM recruiting_coding_events WHERE session_id = $1 ORDER BY created_at',
+          [id],
+        )
+      ).rows.map((row) => row.kind)
+
+    it('starts another one with the saved files, a new key and the time that was left', async () => {
+      const { page, id } = await invited('Elis Prado', 'elis@example.com')
+      await runningAt('10.0.4.1')
+      const oldKey = newest().env.ANTHROPIC_AUTH_TOKEN ?? ''
+      agents.agentAt('10.0.4.1').files.set('orders.py', 'my work')
+      await h.recruiting.coding.poll()
+      const { rows: kept } = await h.pool.query<{ snapshot: string }>(
+        'SELECT snapshot FROM recruiting_coding_snapshots WHERE session_id = $1',
+        [id],
+      )
+      expect(kept[0]?.snapshot).toMatch(/^enx1\./)
+      const before = (await (await page('')).json()).attempt
+      expect(before.restartedAt).toBeNull()
+
+      stopIt()
+      await h.recruiting.coding.poll()
+      const restarting = (await (await page('')).json()).attempt
+      expect(restarting.status).toBe('starting')
+      expect(restarting.restartedAt).not.toBeNull()
+      expect((await page('/files')).status).toBe(409)
+      const newKey = newest().env.ANTHROPIC_AUTH_TOKEN ?? ''
+      expect(newKey).not.toBe(oldKey)
+      expect((await ai({ messages: [] }, oldKey)).status).toBe(401)
+
+      await h.pool.query(
+        "UPDATE recruiting_coding_sessions SET restarted_at = restarted_at - interval '90 seconds' WHERE id = $1",
+        [id],
+      )
+      await runningAt('10.0.4.2')
+      const back = (await (await page('')).json()).attempt
+      expect(back.status).toBe('running')
+      expect(back.budgetUsd).toBe(before.budgetUsd)
+      expect(Date.parse(back.deadlineAt) - Date.parse(before.deadlineAt)).toBe(90_000)
+      const agent = agents.agentAt('10.0.4.2')
+      expect(agent.restored).toBe(true)
+      expect(agent.files.get('orders.py')).toBe('my work')
+      expect(agent.commands.join()).not.toContain('git tag colmeia-start')
+      expect(await kinds(id)).toEqual(['restart'])
+    })
+
+    it('brings the environment back to grade what was already submitted', async () => {
+      const { page, id } = await invited('Caio Reis', 'caio@example.com')
+      await runningAt('10.0.5.1')
+      agents.agentAt('10.0.5.1').files.set('orders.py', 'submitted work')
+      await h.recruiting.coding.poll()
+      expect((await page('/submit', 'POST')).status).toBe(200)
+      stopIt()
+      await h.recruiting.coding.poll()
+      expect((await (await page('')).json()).attempt.status).toBe('grading')
+      await runningAt('10.0.5.2')
+      await h.recruiting.coding.poll()
+      const sealed = sandbox.byRole('sealed')
+      if (sealed) sealed[1].state = { status: 'running', host: '10.0.5.3' }
+      await h.recruiting.coding.poll()
+      expect(agents.agentAt('10.0.5.3').files.get('orders.py')).toBe('submitted work')
+      const { rows } = await h.pool.query<{ status: string; kept: number }>(
+        `SELECT status, (SELECT count(*)::int FROM recruiting_coding_snapshots k WHERE k.session_id = s.id) AS kept
+         FROM recruiting_coding_sessions s WHERE id = $1`,
+        [id],
+      )
+      expect(rows[0]).toEqual({ status: 'done', kept: 0 })
+    })
+
+    it('starts from the beginning when nothing was saved, and gives up after three restarts', async () => {
+      const { page, id } = await invited('Davi Melo', 'davi@example.com')
+      await runningAt('no-snapshot')
+      for (const round of [1, 2, 3]) {
+        stopIt()
+        await h.recruiting.coding.poll()
+        await runningAt('no-snapshot')
+        expect(await kinds(id)).toHaveLength(round)
+        expect((await (await page('')).json()).attempt.status).toBe('running')
+      }
+      expect(agents.agentAt('no-snapshot').commands.filter((c) => c.includes('git tag'))).toHaveLength(4)
+      stopIt()
+      await h.recruiting.coding.poll()
+      expect((await (await page('')).json()).attempt.status).toBe('failed')
+    })
   })
 
   it('runs a free practice without a challenge and stops the AI at the monthly limit', async () => {

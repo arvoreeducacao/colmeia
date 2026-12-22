@@ -53,6 +53,7 @@ export type CodingSession = {
   score: number | null
   error: string | null
   startedAt: string
+  restartedAt: string | null
   deadlineAt: string
   submittedAt: string | null
   finishedAt: string | null
@@ -91,6 +92,7 @@ export type CodingEventKind =
   | 'agent_rename'
   | 'agent_merge'
   | 'agent_close'
+  | 'restart'
 
 export type CandidateAgent = {
   key: string
@@ -177,6 +179,7 @@ type SessionRow = {
   score: string | null
   error: string | null
   started_at: Date
+  restarted_at: Date | null
   deadline_at: Date
   submitted_at: Date | null
   finished_at: Date | null
@@ -232,6 +235,7 @@ function sessionFromRow(row: SessionRow): CodingSession {
     score: row.score === null ? null : Number(row.score),
     error: row.error,
     startedAt: row.started_at.toISOString(),
+    restartedAt: iso(row.restarted_at),
     deadlineAt: row.deadline_at.toISOString(),
     submittedAt: iso(row.submitted_at),
     finishedAt: iso(row.finished_at),
@@ -264,6 +268,13 @@ const recordingRef = (candidateId: string, sessionId: string, agent = 'main'): S
   field: 'coding_recording',
   tier: 'personal',
   scope: agent === 'main' ? sessionId : `${sessionId}:${agent}`,
+})
+
+const snapshotRef = (candidateId: string, sessionId: string): SealedRef => ({
+  subject: { kind: 'candidate', id: candidateId },
+  field: 'coding_snapshot',
+  tier: 'personal',
+  scope: sessionId,
 })
 
 const defenseRef = (candidateId: string, sessionId: string): SealedRef => ({
@@ -656,7 +667,46 @@ export class CodingStore {
         result.error,
       ],
     )
+    await this.pool.query('DELETE FROM recruiting_coding_snapshots WHERE session_id = $1', [session.id])
     return (rowCount ?? 0) > 0
+  }
+
+  async claimRestart(session: CodingSession, input: { keyHash: string; at: Date }): Promise<boolean> {
+    const { rowCount } = await this.pool.query(
+      `UPDATE recruiting_coding_sessions
+       SET status = CASE status WHEN 'running' THEN 'starting' ELSE status END,
+           task_arn = NULL, agent_host = NULL, gateway_key_hash = $3, restarted_at = $4, updated_at = now()
+       WHERE id = $1 AND task_arn = $2 AND status IN ('running', 'grading')`,
+      [session.id, session.taskArn, input.keyHash, input.at],
+    )
+    return (rowCount ?? 0) > 0
+  }
+
+  async saveSnapshot(session: CodingSession, snapshot: Uint8Array, at: Date): Promise<void> {
+    const sealed = await this.vault.seal(
+      snapshotRef(session.candidateId, session.id),
+      Buffer.from(snapshot).toString('base64'),
+    )
+    await this.pool.query(
+      `INSERT INTO recruiting_coding_snapshots (session_id, snapshot, taken_at)
+       SELECT id, $3, $4 FROM recruiting_coding_sessions
+       WHERE id = $1 AND task_arn = $2 AND status IN ('running', 'grading')
+       ON CONFLICT (session_id) DO UPDATE SET snapshot = EXCLUDED.snapshot, taken_at = EXCLUDED.taken_at`,
+      [session.id, session.taskArn, sealed, at],
+    )
+  }
+
+  async readSnapshot(reader: Reader, session: CodingSession): Promise<Uint8Array | null> {
+    const { rows } = await this.pool.query<{ snapshot: string }>(
+      'SELECT snapshot FROM recruiting_coding_snapshots WHERE session_id = $1',
+      [session.id],
+    )
+    if (!rows[0]) return null
+    const opened = await this.vault.readOne(reader, {
+      ...snapshotRef(session.candidateId, session.id),
+      sealed: rows[0].snapshot,
+    })
+    return opened ? Buffer.from(opened, 'base64') : null
   }
 
   async saveChecks(

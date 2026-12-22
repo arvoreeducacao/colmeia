@@ -71,6 +71,16 @@ export class Recording {
     this.add('o', data)
   }
 
+  resume(text) {
+    const [header, ...lines] = String(text).split('\n').filter(Boolean)
+    const timestamp = Number(header && JSON.parse(header).timestamp)
+    if (!Number.isFinite(timestamp)) return
+    this.started = timestamp * 1000
+    this.header = header
+    this.lines = lines
+    this.size = lines.reduce((total, line) => total + line.length + 1, 0)
+  }
+
   resize(cols, rows) {
     this.add('r', `${cols}x${rows}`)
   }

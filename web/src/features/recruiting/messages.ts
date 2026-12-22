@@ -1419,6 +1419,7 @@ export const messages = {
       test_run: 'A pessoa rodou os testes: {passed} de {total} passaram',
       file_open: 'A pessoa abriu {path}',
       browse: 'A pessoa abriu {address} no navegador',
+      restart: 'O ambiente reiniciou, e os arquivos da pessoa foram mantidos',
       agents: {
         agent_open: 'A pessoa abriu o agente {name}',
         agent_rename: 'A pessoa mudou o nome de um agente para {name}',

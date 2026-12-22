@@ -58,6 +58,8 @@ export const LONG_PASTE_CHARS = 40
 const MAX_PASTES = 500
 const MAX_WORK_EVENTS = 2_000
 const TEST_TIMEOUT_MS = 80_000
+const SNAPSHOT_EVERY_MS = 60_000
+export const MAX_RESTARTS = 3
 const MAX_TEST_OUTPUT = 30_000
 const BINARY_PROBE = 8_000
 const LIVE_STATUSES: CodingSession['status'][] = ['starting', 'running']
@@ -86,6 +88,10 @@ const baselineCommand = [
   'git commit -qm "Ponto de partida" --allow-empty',
   'git tag colmeia-start',
 ].join(' && ')
+
+const CLEAR_GIT_LOCKS = "find .git -name '*.lock' -type f -delete"
+
+const newKey = () => `sk-colmeia-${randomBytes(24).toString('base64url')}`
 
 const DIFF_COMMAND =
   'git add -A >/dev/null 2>&1; git diff --cached --stat colmeia-start; echo; git diff --cached colmeia-start'
@@ -120,6 +126,7 @@ export type CodingDeps = {
 export type AttemptView = {
   status: CodingSession['status']
   startedAt: string
+  restartedAt: string | null
   deadlineAt: string
   submittedAt: string | null
   budgetUsd: number
@@ -147,12 +154,16 @@ export type CodingTrialView = {
   plan: { challengeIds: string[]; minutes: number; locale: CodingLocale } | null
 }
 
+type Readiness = { host: string } | { waiting: true } | { failed: string; error: Error }
+
 export type RemarkView = CodingRemark & { authorName: string | null }
 
 export class CodingService {
   private readonly busy = new Set<string>()
 
   private readonly testing = new Set<string>()
+
+  private readonly savedAt = new Map<string, number>()
 
   readonly checker: ChallengeChecker
 
@@ -412,9 +423,8 @@ export class CodingService {
     slot: { position: number; deadlineAt: Date; extraMinutes: number },
     options: { practice?: boolean; budgetUsd?: number } = {},
   ): Promise<CodingSession> {
-    const { sandbox, network } = this.deps
-    if (!sandbox || !network) throw new SandboxUnavailableError()
-    const key = `sk-colmeia-${randomBytes(24).toString('base64url')}`
+    if (!this.enabled) throw new SandboxUnavailableError()
+    const key = newKey()
     const session = await this.deps.store.openSession({
       trialId,
       challengeId: isFreePractice(challenge) ? null : challenge.id,
@@ -425,31 +435,38 @@ export class CodingService {
       ...slot,
     })
     if (!session) throw new RecruitingError('invalid_state', 'an attempt is already open')
-    const gatewayHost = new URL(network.gatewayUrl).hostname
     try {
-      const taskArn = await sandbox.start({
-        sessionId: session.id,
-        role: 'main',
-        env: {
-          AGENT_TOKEN: agentToken(this.deps.agentSecret, session.id, 'main'),
-          ANTHROPIC_BASE_URL: gatewayBaseUrl(network.gatewayUrl),
-          ANTHROPIC_AUTH_TOKEN: key,
-          ANTHROPIC_MODEL: agentModel(challenge.model),
-          ANTHROPIC_SMALL_FAST_MODEL: agentModel(challenge.model),
-          HTTP_PROXY: network.proxyUrl,
-          HTTPS_PROXY: network.proxyUrl,
-          http_proxy: network.proxyUrl,
-          https_proxy: network.proxyUrl,
-          NO_PROXY: `localhost,127.0.0.1,${gatewayHost}`,
-          no_proxy: `localhost,127.0.0.1,${gatewayHost}`,
-        },
-      })
-      await this.deps.store.update(session.id, ['starting'], { taskArn })
+      await this.startMain(session, challenge, key)
     } catch (error) {
       await this.fail(session, 'o ambiente não conseguiu subir', error)
       throw new SandboxUnavailableError('the sandbox did not start')
     }
     return { ...session, status: 'starting' }
+  }
+
+  private async startMain(session: CodingSession, challenge: Challenge, key: string): Promise<void> {
+    const { network } = this.deps
+    if (!network) throw new SandboxUnavailableError()
+    const gatewayHost = new URL(network.gatewayUrl).hostname
+    const taskArn = await this.sandboxOf().start({
+      sessionId: session.id,
+      role: 'main',
+      env: {
+        AGENT_TOKEN: agentToken(this.deps.agentSecret, session.id, 'main'),
+        ANTHROPIC_BASE_URL: gatewayBaseUrl(network.gatewayUrl),
+        ANTHROPIC_AUTH_TOKEN: key,
+        ANTHROPIC_MODEL: agentModel(challenge.model),
+        ANTHROPIC_SMALL_FAST_MODEL: agentModel(challenge.model),
+        HTTP_PROXY: network.proxyUrl,
+        HTTPS_PROXY: network.proxyUrl,
+        http_proxy: network.proxyUrl,
+        https_proxy: network.proxyUrl,
+        NO_PROXY: `localhost,127.0.0.1,${gatewayHost}`,
+        no_proxy: `localhost,127.0.0.1,${gatewayHost}`,
+      },
+    })
+    if (await this.deps.store.update(session.id, ['starting', 'grading'], { taskArn })) return
+    await this.stopTasks({ ...session, taskArn }, ['main'])
   }
 
   private async practiceChallenge(
@@ -572,16 +589,9 @@ export class CodingService {
   private async advance(session: CodingSession): Promise<boolean> {
     const now = this.deps.now().getTime()
     if (session.status === 'starting') return this.boot(session, now)
-    if (session.practice) {
-      if (session.status !== 'running' || Date.parse(session.deadlineAt) > now) return false
-      return this.finishPractice(session)
-    }
     if (session.status === 'running') {
-      if (Date.parse(session.deadlineAt) > now) {
-        const state = await this.sandboxOf().state(session.taskArn ?? '')
-        if (state.status !== 'stopped') return false
-        return this.fail(session, 'o ambiente parou antes do fim', new Error(state.reason))
-      }
+      if (Date.parse(session.deadlineAt) > now) return this.keepAlive(session, now)
+      if (session.practice) return this.finishPractice(session)
       return this.deps.store.update(session.id, ['running'], {
         status: 'grading',
         submittedAt: new Date(now),
@@ -590,39 +600,86 @@ export class CodingService {
     return this.grade(session, now)
   }
 
+  private async keepAlive(session: CodingSession, now: number): Promise<boolean> {
+    const state = await this.sandboxOf().state(session.taskArn ?? '')
+    if (state.status === 'stopped') return this.restart(session, new Error(state.reason))
+    if (now - (this.savedAt.get(session.id) ?? 0) >= SNAPSHOT_EVERY_MS) await this.snapshot(session, now)
+    return false
+  }
+
+  private async snapshot(session: CodingSession, now: number): Promise<void> {
+    this.savedAt.set(session.id, now)
+    try {
+      const snapshot = await this.agentOf(session, 'main').snapshot()
+      if (snapshot) await this.deps.store.saveSnapshot(session, snapshot, new Date(now))
+    } catch (error) {
+      logFailure('coding snapshot', session.id)(error)
+    }
+  }
+
+  private async restart(session: CodingSession, cause: Error): Promise<boolean> {
+    const challenge = await this.deps.store.challengeOf(session)
+    if (!challenge || (await this.deps.store.countEvents(session.id, 'restart')) >= MAX_RESTARTS)
+      return this.fail(session, 'o ambiente parou antes do fim', cause)
+    const key = newKey()
+    if (!(await this.deps.store.claimRestart(session, { keyHash: keyHash(key), at: this.deps.now() })))
+      return false
+    logFailure('coding environment stopped', session.id)(cause)
+    this.savedAt.delete(session.id)
+    await this.deps.store.addEvent(session.id, 'restart', null)
+    try {
+      await this.startMain(session, challenge, key)
+    } catch (error) {
+      return this.fail(session, 'o ambiente não conseguiu subir', error)
+    }
+    return true
+  }
+
   private sandboxOf(): SandboxDriver {
     if (!this.deps.sandbox) throw new SandboxUnavailableError()
     return this.deps.sandbox
   }
 
   private async boot(session: CodingSession, now: number): Promise<boolean> {
+    const ready = await this.prepare(session, now)
+    if ('waiting' in ready) return false
+    if ('failed' in ready) return this.fail(session, ready.failed, ready.error)
+    return this.deps.store.update(session.id, ['starting'], {
+      status: 'running',
+      agentHost: ready.host,
+      deadlineAt: new Date(
+        this.deps.now().getTime() + Date.parse(session.deadlineAt) - Date.parse(openedAt(session)),
+      ),
+    })
+  }
+
+  private async prepare(session: CodingSession, now: number): Promise<Readiness> {
+    const waited = now - Date.parse(openedAt(session))
     if (!session.taskArn) {
-      if (now - Date.parse(session.startedAt) < 60_000) return false
-      return this.fail(session, 'o ambiente não conseguiu subir', new Error('no task'))
+      if (waited < 60_000) return { waiting: true }
+      return { failed: 'o ambiente não conseguiu subir', error: new Error('no task') }
     }
     const state = await this.sandboxOf().state(session.taskArn)
     if (state.status === 'stopped')
-      return this.fail(session, 'o ambiente não conseguiu subir', new Error(state.reason))
+      return { failed: 'o ambiente não conseguiu subir', error: new Error(state.reason) }
     if (state.status === 'pending' || !(await this.agentOf(session, 'main', state.host).health())) {
-      if (now - Date.parse(session.startedAt) < START_TIMEOUT_MS) return false
-      return this.fail(session, 'o ambiente demorou demais para subir', new Error('start timeout'))
+      if (waited < START_TIMEOUT_MS) return { waiting: true }
+      return { failed: 'o ambiente demorou demais para subir', error: new Error('start timeout') }
     }
     const challenge = await this.deps.store.challengeOf(session)
-    if (!challenge) return this.fail(session, 'o desafio não existe mais', new Error('challenge missing'))
+    if (!challenge) return { failed: 'o desafio não existe mais', error: new Error('challenge missing') }
     const agent = this.agentOf(session, 'main', state.host)
-    await agent.writeFiles(challenge.starterFiles, true)
+    const snapshot = session.restartedAt
+      ? await this.deps.store.readSnapshot(agentReader('coding_restart'), session)
+      : null
+    if (snapshot) await agent.restore(snapshot)
+    else await agent.writeFiles(challenge.starterFiles, true)
     await this.installSetup(session, agent)
     if (challenge.setupCommand) await agent.exec(challenge.setupCommand, SETUP_TIMEOUT_MS)
-    const baseline = await agent.exec(baselineCommand, 60_000)
-    if (baseline.exitCode !== 0)
-      return this.fail(session, 'o ambiente não ficou pronto', new Error(baseline.output))
-    return this.deps.store.update(session.id, ['starting'], {
-      status: 'running',
-      agentHost: state.host,
-      deadlineAt: new Date(
-        this.deps.now().getTime() + Date.parse(session.deadlineAt) - Date.parse(session.startedAt),
-      ),
-    })
+    const repository = await agent.exec(snapshot ? CLEAR_GIT_LOCKS : baselineCommand, 60_000)
+    if (repository.exitCode !== 0)
+      return { failed: 'o ambiente não ficou pronto', error: new Error(repository.output) }
+    return { host: state.host }
   }
 
   private async installSetup(session: CodingSession, agent: AgentClient): Promise<void> {
@@ -653,6 +710,11 @@ export class CodingService {
     const gradingSince = Date.parse(session.submittedAt ?? session.deadlineAt)
     if (now - gradingSince > GRADING_TIMEOUT_MS) {
       return this.fail(session, 'os testes escondidos não rodaram a tempo', new Error('grading timeout'))
+    }
+    if (!session.checksResult) {
+      const main = await this.mainForGrading(session, now)
+      if (main === 'failed') return true
+      if (main === 'waiting') return false
     }
     const graded = session.checksResult ? null : await this.runChecks(session, sandbox)
     if (!session.checksResult && !graded) return false
@@ -685,6 +747,26 @@ export class CodingService {
       score: finalScore(evaluation.aiScore, checks),
       error: null,
     })
+  }
+
+  private async mainForGrading(session: CodingSession, now: number): Promise<'ready' | 'waiting' | 'failed'> {
+    if (session.agentHost) {
+      const state = await this.sandboxOf().state(session.taskArn ?? '')
+      if (state.status === 'stopped') {
+        await this.restart(session, new Error(state.reason))
+        return 'waiting'
+      }
+      if (!session.sealedTaskArn) await this.snapshot(session, now)
+      return 'ready'
+    }
+    const ready = await this.prepare(session, now)
+    if ('waiting' in ready) return 'waiting'
+    if ('failed' in ready) {
+      await this.fail(session, ready.failed, ready.error)
+      return 'failed'
+    }
+    await this.deps.store.update(session.id, ['grading'], { agentHost: ready.host })
+    return 'waiting'
   }
 
   private async runChecks(
@@ -750,6 +832,7 @@ export class CodingService {
   private async stopTasks(session: CodingSession, roles: TaskRole[]): Promise<void> {
     const sandbox = this.deps.sandbox
     if (!sandbox) return
+    this.savedAt.delete(session.id)
     const arns = roles.flatMap((role) => {
       const arn = role === 'main' ? session.taskArn : session.sealedTaskArn
       return arn ? [arn] : []
@@ -1119,10 +1202,13 @@ export class CodingService {
   }
 }
 
+const openedAt = (session: CodingSession) => session.restartedAt ?? session.startedAt
+
 export function attemptView(session: CodingSession): AttemptView {
   return {
     status: session.status,
     startedAt: session.startedAt,
+    restartedAt: session.restartedAt,
     deadlineAt: session.deadlineAt,
     submittedAt: session.submittedAt,
     budgetUsd: session.budgetUsd,

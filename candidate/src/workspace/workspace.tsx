@@ -482,6 +482,7 @@ export function Workspace({
           token={token}
           model={overview.workspace?.model ?? null}
           aiCut={attempt.aiCut}
+          restartedAt={attempt.restartedAt}
           agents={agents}
           active={active}
           onSelect={setActiveAgent}
