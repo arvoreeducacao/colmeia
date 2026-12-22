@@ -85,7 +85,7 @@ const manifestSchema = z.object({
   level: z.enum(CHALLENGE_LEVELS).optional(),
   kind: z.enum(CHALLENGE_KINDS).optional(),
   model: z.string().trim().min(1).max(100).optional(),
-  budgetUsd: z.number().min(0.5).max(50).optional(),
+  budgetUsd: z.number().min(0.5).max(100).optional(),
   setup: z.string().trim().min(1).max(2_000).optional(),
   test: z.string().trim().min(1).max(2_000).optional(),
   runtime: z.enum(['node', 'python']).optional(),

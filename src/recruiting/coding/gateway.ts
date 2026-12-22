@@ -25,6 +25,10 @@ const FALLBACK_PRICE: Price = { input: 5, output: 25 }
 const MAX_OUTPUT_TOKENS = 32_000
 const MIN_OUTPUT_TOKENS = 1_024
 const MAX_INFLIGHT = 8
+const MAX_THINKING_TOKENS = 16_000
+const MIN_THINKING_TOKENS = 1_024
+const EFFORTS = ['low', 'medium', 'high']
+const MAX_EFFORT = 'high'
 const PREMIUM_BETAS = /context-1m|fast-mode/i
 const DEADLINE_GRACE_MS = 60_000
 const KEPT_USAGES = 500
@@ -67,6 +71,30 @@ type Body = Record<string, unknown> & {
   max_tokens?: unknown
   stream?: unknown
   messages?: { role?: string; content?: unknown }[]
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+export function boundReasoning(body: Body, maxTokens: number): Body {
+  const next = { ...body }
+  if (isRecord(next.output_config) && 'effort' in next.output_config) {
+    const { effort } = next.output_config
+    const kept = typeof effort === 'string' && EFFORTS.includes(effort) ? effort : MAX_EFFORT
+    next.output_config = { ...next.output_config, effort: kept }
+  }
+  if (isRecord(next.thinking) && typeof next.thinking.budget_tokens === 'number') {
+    const room = Math.min(MAX_THINKING_TOKENS, maxTokens - 1)
+    if (room < MIN_THINKING_TOKENS) delete next.thinking
+    else {
+      const asked = Math.floor(next.thinking.budget_tokens)
+      next.thinking = {
+        ...next.thinking,
+        budget_tokens: Math.max(MIN_THINKING_TOKENS, Math.min(asked, room)),
+      }
+    }
+  }
+  return next
 }
 
 const TOOL_LOADED = 'Tool loaded.'
@@ -323,11 +351,8 @@ export function createSandboxGatewayRoutes(deps: SandboxGatewayDeps): Hono {
       )
     }
     const { service_tier: _tier, speed: _speed, ...rest } = body
-    const forwarded = {
-      ...rest,
-      model,
-      max_tokens: Math.max(1, Math.min(requested, MAX_OUTPUT_TOKENS, allowance)),
-    }
+    const maxTokens = Math.max(1, Math.min(requested, MAX_OUTPUT_TOKENS, allowance))
+    const forwarded = { ...boundReasoning(rest, maxTokens), model, max_tokens: maxTokens }
     inflight.set(session.id, running + 1)
     let released = false
     const release = () => {
