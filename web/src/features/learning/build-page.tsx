@@ -1,4 +1,13 @@
-import { ArrowDown, ArrowUp, CaretRight, FileText, MonitorPlay, Path, Plus } from '@phosphor-icons/react'
+import {
+  ArrowDown,
+  ArrowUp,
+  CaretRight,
+  ClipboardText,
+  FileText,
+  MonitorPlay,
+  Path,
+  Plus,
+} from '@phosphor-icons/react'
 import { useCallback, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { useResource } from '../../api/use-resource.js'
@@ -36,8 +45,8 @@ const t = buildMessages.page
 export const buildRoute = (trackId: string) => `/tracks/${encodeURIComponent(trackId)}/build`
 export const previewRoute = (trackId: string) => `/tracks/${encodeURIComponent(trackId)}/preview`
 
-const addKinds: ItemKind[] = ['video', 'material', 'track']
-const addIcons = { video: MonitorPlay, material: FileText, track: Path }
+const addKinds: ItemKind[] = ['video', 'material', 'survey', 'track']
+const addIcons = { video: MonitorPlay, material: FileText, survey: ClipboardText, track: Path }
 
 export function TrackCrumb({ items }: { items: { label: string; to?: string }[] }) {
   return (

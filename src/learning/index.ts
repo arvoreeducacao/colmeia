@@ -1,7 +1,10 @@
 import { S3Client } from '@aws-sdk/client-s3'
 import type { Hono } from 'hono'
+import type { AgentActionLog } from '../agents/actions.js'
+import type { ModelGateway } from '../agents/gateway.js'
 import type { AuthEnv } from '../auth/middleware.js'
 import type { Pool } from '../db/pool.js'
+import type { FieldVault } from '../security/vault.js'
 import type { LearningConfig } from './config.js'
 import { orgFrom, securityTrackId } from './curriculum/index.js'
 import { createS3LessonFiles } from './files.js'
@@ -17,6 +20,8 @@ import { InMemoryLearningRepository, type LearningRepository } from './repositor
 import { createLearningRoutes } from './routes.js'
 import { LearningService } from './service.js'
 import { starterTracks } from './starter-tracks.js'
+import { SurveyService } from './survey/service.js'
+import { createPostgresSurveyStore, InMemorySurveyStore, type SurveyStore } from './survey/store.js'
 
 export type LearningModuleDeps = {
   people: LearningPeopleSource
@@ -28,6 +33,12 @@ export type LearningModuleDeps = {
   phishingRepository?: PhishingRepository
   sendProvider?: SendProvider
   files?: LessonFiles
+  vault?: FieldVault
+  surveyStore?: SurveyStore
+  gateway?: ModelGateway
+  actions?: AgentActionLog
+  notify?: (personId: string, text: string) => Promise<boolean>
+  baseUrl?: string
   now?: () => Date
 }
 
@@ -78,6 +89,9 @@ export function createLearningModule(deps: LearningModuleDeps): LearningModule {
     (config.filesBucket && config.region
       ? createS3LessonFiles(config.filesBucket, new S3Client({ region: config.region }))
       : undefined)
+  const surveyStore =
+    deps.surveyStore ??
+    (deps.pool && deps.vault ? createPostgresSurveyStore(deps.pool, deps.vault) : new InMemorySurveyStore())
   const service = new LearningService({
     repository,
     people: deps.people,
@@ -87,13 +101,24 @@ export function createLearningModule(deps: LearningModuleDeps): LearningModule {
     organization: org.name,
     securityTrackId,
     files,
+    surveys: surveyStore,
     emails: {
       summary: (trackId) => phishing.summary(trackId),
       locked: (trackId) => phishing.locked(trackId),
     },
     now: deps.now,
   })
-  const routes = createLearningRoutes(service)
+  const surveys = new SurveyService({
+    learning: service,
+    store: surveyStore,
+    gateway: deps.gateway,
+    actions: deps.actions,
+    notify: deps.notify,
+    baseUrl: deps.baseUrl ?? '',
+    timeZone: config.timeZone ?? 'America/Sao_Paulo',
+    now: deps.now,
+  })
+  const routes = createLearningRoutes(service, surveys)
   routes.route('/', createTrackEmailRoutes(phishing))
   let dispatching = false
   const startDispatch = () => {

@@ -25,7 +25,7 @@ export function byStage<T extends Dated>(type: string, items: readonly T[]): { s
 }
 
 export function kindName(kind: LessonKind): string {
-  return kind === 'video' || kind === 'material' || kind === 'track'
+  return kind === 'video' || kind === 'material' || kind === 'track' || kind === 'survey'
     ? buildMessages.kinds[kind]
     : buildMessages.kinds.lesson
 }
@@ -34,7 +34,11 @@ export function itemFacts(item: { kind: LessonKind; minutes: number | null; requ
   return [
     kindName(item.kind),
     item.minutes === null ? null : plural(item.minutes, messages.minutes),
-    item.required ? (item.kind === 'track' ? buildMessages.requiredTrack : buildMessages.required) : null,
+    item.required
+      ? item.kind === 'track' || item.kind === 'survey'
+        ? buildMessages.requiredTrack
+        : buildMessages.required
+      : null,
   ]
     .filter(Boolean)
     .join(' · ')

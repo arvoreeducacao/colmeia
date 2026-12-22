@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { fetchJsonOr } from '../../api/fetch-json.js'
-import { learningApi, lessonKind, lessonSchema, trackPath } from './api.js'
+import { learningApi, lessonKind, lessonSchema, surveyQuestionSchema, trackPath } from './api.js'
 import { audienceSchema, type TrackAudience } from './emails-api.js'
 
 const buildItem = z.object({
@@ -13,6 +13,7 @@ const buildItem = z.object({
   day: z.number().nullable(),
   required: z.boolean(),
   linkedTrackId: z.string().nullable(),
+  questions: z.array(surveyQuestionSchema).default([]),
 })
 export type BuildItem = z.infer<typeof buildItem>
 
@@ -36,10 +37,17 @@ export type ItemInput =
   | (ItemBase & { kind: 'video'; title: string; detail?: string; url: string; minutes: number })
   | (ItemBase & { kind: 'material'; title: string; detail?: string; url: string })
   | (ItemBase & { kind: 'track'; trackId: string })
+  | (ItemBase & {
+      kind: 'survey'
+      title: string
+      detail?: string
+      questions: { id?: string; text: string; kind: 'score' | 'text' }[]
+    })
 export type ItemKind = ItemInput['kind']
 
 export const onboardingType = 'onboarding'
 export const lastDay = 120
+export const maxSurveyQuestions = 15
 
 export class BuildError extends Error {
   constructor(readonly code: string) {

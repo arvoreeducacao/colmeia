@@ -13,6 +13,7 @@ import { FilterTabs } from '../../ui/filter-tabs.js'
 import { HelpTip } from '../../ui/help-tip.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { StatusDot } from '../../ui/status-dot.js'
+import { ExtraQuestionsPanel } from './extra-questions.js'
 import {
   type ListFilter,
   loadProbationCandidates,
@@ -305,6 +306,7 @@ export function ProbationPage() {
             onStarted={(period) => setStarted((current) => [period, ...current])}
           />
         ) : null}
+        {peopleTeam ? <ExtraQuestionsPanel /> : null}
       </div>
     </>
   )

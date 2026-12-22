@@ -158,6 +158,7 @@ export const lessonKinds = [
   'video',
   'material',
   'track',
+  'survey',
 ] as const
 export type LessonKind = (typeof lessonKinds)[number]
 
@@ -224,7 +225,27 @@ export type LessonVideo = z.infer<typeof videoSchema>
 
 export const readingSchema = z.object({ url: materialUrl })
 
-const payloadKinds = ['video', 'material', 'track'] as const
+export const surveyQuestionSchema = z.object({
+  id,
+  text: title(200),
+  kind: z.enum(['score', 'text']),
+})
+export type SurveyQuestion = z.infer<typeof surveyQuestionSchema>
+
+export const maxSurveyQuestions = 15
+
+export const surveySchema = z.object({
+  questions: z
+    .array(surveyQuestionSchema)
+    .min(1)
+    .max(maxSurveyQuestions)
+    .refine((questions) => new Set(questions.map((question) => question.id)).size === questions.length, {
+      message: 'repeated question id',
+    }),
+})
+export type Survey = z.infer<typeof surveySchema>
+
+const payloadKinds = ['video', 'material', 'track', 'survey'] as const
 const hasPayload = (kind: LessonKind) => (payloadKinds as readonly string[]).includes(kind)
 
 export const lastDay = 120
@@ -239,6 +260,7 @@ export const lessonSchema = z
     video: videoSchema.optional(),
     material: readingSchema.optional(),
     linkedTrackId: id.optional(),
+    survey: surveySchema.optional(),
     day: z.number().int().min(1).max(lastDay).optional(),
     required: z.boolean().optional(),
   })
@@ -254,8 +276,13 @@ export const lessonSchema = z
     message: 'only a track lesson points to a track',
     path: ['linkedTrackId'],
   })
+  .refine((lesson) => (lesson.kind === 'survey') === (lesson.survey !== undefined), {
+    message: 'only a survey lesson has a survey',
+    path: ['survey'],
+  })
   .refine((lesson) => hasPayload(lesson.kind) === (lesson.questions.length === 0), {
-    message: 'a video, a material and a track have no questions and every other lesson has at least one',
+    message:
+      'a video, a material, a track and a survey have no quiz questions and every other lesson has at least one',
     path: ['questions'],
   })
   .refine(
@@ -320,6 +347,16 @@ export const itemSchema = z.discriminatedUnion('kind', [
     url: webUrl,
   }),
   z.object({ ...itemBase, kind: z.literal('track'), trackId: id }),
+  z.object({
+    ...itemBase,
+    kind: z.literal('survey'),
+    title: title(120),
+    detail: title(300).optional(),
+    questions: z
+      .array(surveyQuestionSchema.extend({ id: id.optional() }))
+      .min(1)
+      .max(maxSurveyQuestions),
+  }),
 ])
 export type ItemInput = z.infer<typeof itemSchema>
 
