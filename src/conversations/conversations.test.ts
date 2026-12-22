@@ -13,7 +13,7 @@ import { createTestVault } from '../security/testing.js'
 import { createApp } from '../server/app.js'
 import type { CalendarOneOnOne } from './calendar.js'
 import { type ConversationsModule, createConversationsModule } from './index.js'
-import { feedbackContext } from './reader.js'
+import { feedbackContext, presenceOf } from './reader.js'
 import { meetingRubric } from './service.js'
 import type { RubricVersion } from './store.js'
 
@@ -70,6 +70,29 @@ describe('context of a feedback', () => {
     const context = feedbackContext(transcript, 'outra coisa', 20 * 60)
     expect(context).toContain('fala 20')
     expect(context).not.toContain('fala 36')
+  })
+})
+
+describe('presence of the receiver', () => {
+  const transcript = [
+    '[00:10] Ana <ana@example.com>: Vamos alinhar o que dizer para a Bia.',
+    '[04:00] Rafa <rafa@example.com>: Ela entra às dez.',
+    '[12:30] Bia <bia@example.com>: Oi, cheguei. <risos>: tudo bem?',
+    '[13:05] Bia <bia@example.com>: Vamos lá.',
+  ].join('\n')
+
+  it('says when the receiver starts to speak', () => {
+    expect(presenceOf(transcript, 'Bia@example.com')).toBe(
+      'the receiver speaks 2 times, first at 12:30 and last at 13:05',
+    )
+  })
+
+  it('says when the receiver never speaks', () => {
+    expect(presenceOf(transcript, 'caio@example.com')).toBe('the receiver never speaks in this conversation')
+  })
+
+  it('says nothing when the lines carry no verified identity', () => {
+    expect(presenceOf('Ana: oi\nBia: oi', 'bia@example.com')).toBeNull()
   })
 })
 
@@ -156,7 +179,7 @@ describe.skipIf(!testDatabaseUrl)('conversation signals', () => {
       people.peopleTeam,
       people.admin,
     )
-    gateway = createFakeGateway()
+    gateway = createFakeGateway({ conversations_check_feedback: { act: 'given' } })
     conversations = createConversationsModule({
       pool,
       core,
@@ -750,5 +773,101 @@ describe.skipIf(!testDatabaseUrl)('conversation signals', () => {
       '2027-03-08',
     )
     expect(manager.feedbacks).toEqual([])
+  })
+
+  it('keeps only what was said to the person, not what people planned, retold or gave as an example', async () => {
+    const said = (quote: string, to = 'bruna@example.com') => ({
+      from: 'marcos@example.com',
+      to,
+      at: 60,
+      quote,
+      criteria: [{ key: 'example', met: false }],
+      suggestion: null,
+    })
+    gateway.answer('conversations_read_meeting', {
+      resultsMeeting: false,
+      criteria: [],
+      feedbacks: [
+        said('Bruna, na reunião de ontem você trouxe o risco cedo.'),
+        said('Quero dizer para a Bruna que ela precisa avisar antes.'),
+        said('Por exemplo, eu falaria: você demorou para responder.', 'caio@example.com'),
+      ],
+      agreements: [],
+    })
+    gateway.answer('conversations_check_feedback', (item: { prompt: string }) => {
+      const quote = /<quote[^>]*>(.*)<\/quote>/.exec(item.prompt)?.[1] ?? ''
+      if (quote.startsWith('Quero dizer')) return { act: 'planned' }
+      return { act: quote.startsWith('Por exemplo') ? 'example' : 'given' }
+    })
+    const before = gateway.calls.length
+    const stored = await hook('POST', '', {
+      source: 'recorder',
+      externalId: 'meeting-acts',
+      startedAt: '2027-03-09T13:00:00Z',
+      participants: ['marcos@example.com', 'bruna@example.com', 'caio@example.com'],
+      lines: [
+        {
+          speaker: 'Marcos',
+          email: 'marcos@example.com',
+          at: 30,
+          text: 'Quero dizer para a Bruna que ela precisa avisar antes.',
+        },
+        { speaker: 'Bruna', email: 'bruna@example.com', at: 50, text: 'Oi, cheguei.' },
+        {
+          speaker: 'Marcos',
+          email: 'marcos@example.com',
+          at: 60,
+          text: 'Bruna, na reunião de ontem você trouxe o risco cedo.',
+        },
+      ],
+    })
+    expect(stored.body.status).toBe('stored')
+    const calls = gateway.calls.slice(before)
+    const checks = calls.filter((item) => item.feature === 'conversations_check_feedback')
+    expect(checks).toHaveLength(3)
+    expect(checks[0]?.prompt).toContain('<presence>the receiver speaks 1 times, first at 00:50')
+    expect(checks[2]?.prompt).toContain('<presence>the receiver never speaks in this conversation</presence>')
+    expect(calls.filter((item) => item.feature === 'conversations_suggest_feedback')).toHaveLength(1)
+    const rows = await pool.query(
+      'SELECT receiver_id FROM conversation_feedbacks WHERE conversation_id = $1',
+      [stored.body.id],
+    )
+    expect(rows.rows).toEqual([{ receiver_id: people.analyst }])
+    const events = await pool.query(
+      "SELECT person_id FROM timeline_events WHERE type = 'feedback_given' AND ref = $1",
+      [`conversation:${stored.body.id}`],
+    )
+    expect(events.rows).toEqual([{ person_id: people.analyst }])
+  })
+
+  it('keeps a direct message as contact, without the feedback, when the check fails', async () => {
+    gateway.answer('conversations_read_chat_feedback', {
+      feedbacks: [
+        {
+          from: 'marcos@example.com',
+          to: 'caio@example.com',
+          at: null,
+          quote: 'Boa revisão.',
+          criteria: [],
+          suggestion: null,
+        },
+      ],
+    })
+    gateway.answer('conversations_check_feedback', () => {
+      throw new Error('offline')
+    })
+    const stored = await hook('POST', '', {
+      source: 'slack_dm',
+      externalId: 'D9:2027-03-10',
+      channel: 'chat',
+      startedAt: '2027-03-10T18:00:00Z',
+      participants: ['marcos@example.com', 'caio@example.com'],
+      transcript: '14:58 marcos@example.com: Boa revisão.',
+    })
+    expect(stored.body).toMatchObject({ status: 'stored', kind: 'other' })
+    const rows = await pool.query('SELECT 1 FROM conversation_feedbacks WHERE conversation_id = $1', [
+      stored.body.id,
+    ])
+    expect(rows.rowCount).toBe(0)
   })
 })

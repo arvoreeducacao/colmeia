@@ -23,9 +23,11 @@ import { conversationTeam, readMeetingClimate } from './climate.js'
 import { MAX_LINES, MAX_TRANSCRIPT_CHARS, renderLines, transcriptLineSchema } from './lines.js'
 import {
   AGENT,
+  checkFeedback,
   draftRubric,
   feedbackContext,
   type MeetingReading,
+  presenceOf,
   readChatFeedbacks,
   readMeeting,
   suggestFeedback,
@@ -541,6 +543,7 @@ export class ConversationsService {
     if (findings && transcript) {
       findings = await this.withContext(findings, transcript, definition ?? starterRubric, byEmail, {
         subjectRef: `conversation:${input.source}:${input.externalId}`,
+        meeting,
       })
     }
     let kind: ConversationKind = 'other'
@@ -737,14 +740,34 @@ export class ConversationsService {
     transcript: string,
     definition: RubricDefinition,
     byEmail: ReadonlyMap<string, Person>,
-    input: { subjectRef: string },
+    input: { subjectRef: string; meeting: boolean },
   ): Promise<Findings> {
     const who = (email: string) => {
       const person = byEmail.get(email.toLowerCase())
       return person ? `${person.name} <${email.toLowerCase()}>` : email.toLowerCase()
     }
-    const feedbacks = await Promise.all(
+    const acts = await Promise.all(
       findings.feedbacks.map(async (feedback) => {
+        try {
+          return await checkFeedback(this.deps.gateway, this.deps.actions, {
+            subjectRef: input.subjectRef,
+            giver: who(feedback.from),
+            receiver: who(feedback.to),
+            quote: feedback.quote,
+            atSecond: feedback.at ?? null,
+            presence: presenceOf(transcript, feedback.to),
+            context: feedbackContext(transcript, feedback.quote, feedback.at ?? null),
+          })
+        } catch (error) {
+          if (input.meeting) throw error
+          console.error('chat feedback not checked', error instanceof Error ? error.message : error)
+          return null
+        }
+      }),
+    )
+    const given = findings.feedbacks.filter((_, index) => acts[index] === 'given')
+    const feedbacks = await Promise.all(
+      given.map(async (feedback) => {
         const missed = feedback.criteria
           .filter((criterion) => !criterion.met)
           .map((criterion) => criterion.key)
