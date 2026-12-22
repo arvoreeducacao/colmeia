@@ -394,6 +394,7 @@ export function TemplateEditorView({
                 definition={definition}
                 saved={saved}
                 editors={template.editors}
+                versions={template.versions}
                 focus={focusDocument}
                 onChange={(documents) => edit({ ...definition, documents })}
               />

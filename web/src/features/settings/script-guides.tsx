@@ -1,4 +1,4 @@
-import { ArrowCounterClockwise, Sparkle } from '@phosphor-icons/react'
+import { ArrowCounterClockwise, ClockCounterClockwise, Sparkle } from '@phosphor-icons/react'
 import { useEffect, useId, useRef, useState } from 'react'
 import {
   defaultGuides,
@@ -11,7 +11,7 @@ import {
 import { interpolate } from '../../i18n/format.js'
 import { Button } from '../../ui/button.js'
 import { Textarea } from '../../ui/input.js'
-import { type FlowDefinition, loadScriptExample } from './api.js'
+import { type FlowDefinition, loadScriptExample, type TemplateVersion } from './api.js'
 import { messages } from './messages.js'
 
 const t = messages.guide
@@ -43,6 +43,29 @@ export function withGuide(
   return documents.map((document) => (document.title === title ? { ...document, body } : document))
 }
 
+type Change = NonNullable<Documents[number]['changed']>
+
+const signatureOf = (change: Change, editors: Record<string, string>) =>
+  interpolate(t.changed, {
+    name: editors[change.by] ?? t.someone,
+    when: when.format(new Date(change.at)).replace(', ', ' às '),
+  })
+
+export type PastGuide = { version: number; body: string; changed: Change | undefined }
+
+export function guideHistory(
+  versions: readonly Pick<TemplateVersion, 'version' | 'definition'>[],
+  decidedBy: ScriptDecider,
+): PastGuide[] {
+  const texts: PastGuide[] = []
+  for (const { version, definition } of [...versions].sort((a, b) => a.version - b.version)) {
+    const document = written(definition, guideTitle(decidedBy))
+    const body = document?.body ?? defaultGuides[decidedBy]
+    if (texts.at(-1)?.body !== body) texts.push({ version, body, changed: document?.changed })
+  }
+  return texts.slice(0, -1).reverse()
+}
+
 export function guideState(
   definition: FlowDefinition,
   saved: FlowDefinition,
@@ -54,12 +77,7 @@ export function guideState(
   const body = written(definition, title)?.body ?? defaultGuides[decidedBy]
   if (body !== (before?.body ?? defaultGuides[decidedBy])) return t.unsaved
   const change = before?.changed
-  const signature = change
-    ? interpolate(t.changed, {
-        name: editors[change.by] ?? t.someone,
-        when: when.format(new Date(change.at)).replace(', ', ' às '),
-      })
-    : null
+  const signature = change ? signatureOf(change, editors) : null
   if (body !== defaultGuides[decidedBy]) return signature ?? ''
   return [t.original, signature].filter(Boolean).join('. ')
 }
@@ -83,11 +101,41 @@ export function ScriptExampleView({ example, onClose }: { example: ScriptExample
   )
 }
 
+export function GuideHistory({
+  past,
+  editors,
+  onUse,
+}: {
+  past: readonly PastGuide[]
+  editors: Record<string, string>
+  onUse: (body: string) => void
+}) {
+  return (
+    <section className="tp-guide-example" aria-label={t.historyTitle}>
+      <h4 className="tp-panel-title">{t.historyTitle}</h4>
+      <ul className="tp-guide-past">
+        {past.map((item) => (
+          <li key={item.version}>
+            <span className="tp-guide-state">
+              {item.changed ? signatureOf(item.changed, editors) : t.original}
+            </span>
+            <p>{item.body}</p>
+            <Button size="sm" onClick={() => onUse(item.body)}>
+              {t.use}
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
 function Guide({
   decidedBy,
   definition,
   saved,
   editors,
+  past,
   focused,
   onChange,
 }: {
@@ -95,6 +143,7 @@ function Guide({
   definition: FlowDefinition
   saved: FlowDefinition
   editors: Record<string, string>
+  past: readonly PastGuide[]
   focused: boolean
   onChange: (documents: Documents) => void
 }) {
@@ -103,6 +152,7 @@ function Guide({
   const body = written(definition, title)?.body ?? defaultGuides[decidedBy]
   const [example, setExample] = useState<{ body: string; script: ScriptExample } | null>(null)
   const [state, setState] = useState<'idle' | 'busy' | 'failed'>('idle')
+  const [showPast, setShowPast] = useState(false)
   const latest = useRef(body)
   latest.current = body
   useEffect(() => {
@@ -158,6 +208,17 @@ function Guide({
             {t.restore}
           </Button>
         )}
+        {past.length > 0 ? (
+          <Button
+            size="sm"
+            variant="quiet"
+            aria-expanded={showPast}
+            onClick={() => setShowPast((value) => !value)}
+          >
+            <ClockCounterClockwise aria-hidden="true" />
+            {t.history}
+          </Button>
+        ) : null}
       </div>
       {state === 'failed' ? (
         <p className="tp-error" role="alert">
@@ -167,6 +228,16 @@ function Guide({
       {example && example.body === body ? (
         <ScriptExampleView example={example.script} onClose={() => setExample(null)} />
       ) : null}
+      {showPast && past.length > 0 ? (
+        <GuideHistory
+          past={past}
+          editors={editors}
+          onUse={(next) => {
+            change(next)
+            setShowPast(false)
+          }}
+        />
+      ) : null}
     </li>
   )
 }
@@ -175,12 +246,14 @@ export function ScriptGuides({
   definition,
   saved,
   editors,
+  versions,
   focus,
   onChange,
 }: {
   definition: FlowDefinition
   saved: FlowDefinition
   editors: Record<string, string>
+  versions: readonly TemplateVersion[]
   focus: string | null
   onChange: (documents: Documents) => void
 }) {
@@ -194,6 +267,7 @@ export function ScriptGuides({
           definition={definition}
           saved={saved}
           editors={editors}
+          past={guideHistory(versions, decidedBy)}
           focused={focus === guideTitle(decidedBy)}
           onChange={onChange}
         />

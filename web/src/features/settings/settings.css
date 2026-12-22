@@ -274,6 +274,19 @@
   font-size: 13px;
 }
 
+.tp-guide-past {
+  display: grid;
+  gap: 16px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tp-guide-past p {
+  margin: 4px 0 8px;
+  white-space: pre-line;
+}
+
 .tp-guide-example ol {
   display: grid;
   gap: 6px;

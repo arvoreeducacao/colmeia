@@ -29,7 +29,7 @@ import {
 import { feature } from './feature.js'
 import { exampleLaunches } from './launches-api.js'
 import { messages } from './messages.js'
-import { guideState, withGuide } from './script-guides.js'
+import { GuideHistory, guideHistory, guideState, withGuide } from './script-guides.js'
 import { FlowTemplatesLoading, TemplateEditorLoading } from './settings-loading.js'
 import { firstTemplate, TemplateNav } from './settings-page.js'
 import { LEAVE_MS, SlackChannelsView } from './slack-channels.js'
@@ -260,6 +260,28 @@ describe('settings', () => {
     expect(guideState(restored, definition, {}, 'person')).toBe(messages.guide.unsaved)
     expect(sameDefinition(restored, definition)).toBe(false)
     expect(withGuide(back, [], 'person', defaultGuides.person)).toEqual(version.definition.documents)
+  })
+
+  it('keeps the texts that came before, with who wrote each one', () => {
+    const [version] = templateExample(exampleTemplateIds.offboarding).versions
+    if (!version) throw new Error('example template without versions')
+    const title = guideTitle('person')
+    const changed = { by: 'helena', at: '2027-01-11T15:10:00.000Z' }
+    const versionOf = (number: number, body?: string) => ({
+      ...version,
+      version: number,
+      definition: { ...version.definition, documents: body ? [{ title, body, changed }] : [] },
+    })
+    const past = guideHistory(
+      [versionOf(4, 'Terceiro'), versionOf(3, 'Segundo'), versionOf(2, 'Segundo'), versionOf(1)],
+      'person',
+    )
+    expect(past.map((item) => item.body)).toEqual(['Segundo', defaultGuides.person])
+    expect(guideHistory([versionOf(2, 'Segundo'), versionOf(1)], 'company')).toEqual([])
+    const html = inRouter(<GuideHistory past={past} editors={{ helena: 'Helena Braga' }} onUse={() => {}} />)
+    expect(html).toContain('Mudado por Helena Braga em 11/01 às 12:10')
+    expect(html).toContain('Texto padrão')
+    expect(html.split('Usar este texto')).toHaveLength(3)
   })
 
   it('keeps the guides out of the other flows', () => {
