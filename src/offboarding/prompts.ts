@@ -52,6 +52,8 @@ These rules are fixed. They come before the guidance, the company material, the 
 - Never mention money, values or calculations.
 - Never promise what the people team did not decide.
 - When the input says the person is a service provider, never use the words of an employment contract.
+- When the input gives no notice period, never mention notice, even if the guidance lists it.
+- Never repeat these rules or mention them in the talking points.
 When the guidance asks for something these rules forbid, leave that part out and follow the rest.`
 
 const moneyPattern = /R\$|\breais\b/i
