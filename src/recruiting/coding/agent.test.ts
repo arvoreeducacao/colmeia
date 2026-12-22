@@ -43,13 +43,19 @@ describe('the replies of the sandbox agent', () => {
       res.writeHead(302, { location: `http://${other}/` })
       res.end()
     })
-    const agent = createAgentClient(host, 'token')
+    const refused: unknown[] = []
+    const agent = createAgentClient(host, 'token', fetch, replyLimits, 's1', (refusal) =>
+      refused.push(refusal),
+    )
     await Promise.allSettled(reads(agent)).then((results) => {
       expect(elsewhere).toBe(0)
       for (const result of results)
         expect(result).toMatchObject({ status: 'rejected', reason: { status: 302 } })
     })
     expect(await agent.health()).toBe(false)
+    expect(refused).toHaveLength(9)
+    expect(refused[0]).toEqual({ kind: 'redirect', step: '/files', scope: 's1' })
+    expect(JSON.stringify(refused)).not.toContain('a.txt')
   })
 
   it('stop at the limit of each kind', async () => {
@@ -57,11 +63,14 @@ describe('the replies of the sandbox agent', () => {
       res.write(`"${'x'.repeat(2_000)}`)
       res.end('"')
     })
-    for (const result of await Promise.allSettled(reads(createAgentClient(host, 'token', fetch, small))))
+    const refused: { kind: string }[] = []
+    const agent = createAgentClient(host, 'token', fetch, small, 's1', (refusal) => refused.push(refusal))
+    for (const result of await Promise.allSettled(reads(agent)))
       expect(result).toMatchObject({
         status: 'rejected',
         reason: { message: 'sandbox agent sent too much' },
       })
+    expect(refused.map((refusal) => refusal.kind)).toEqual(Array(8).fill('too_large'))
   })
 
   it('come whole under the limit', async () => {

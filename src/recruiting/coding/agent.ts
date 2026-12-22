@@ -1,3 +1,4 @@
+import { isRedirect, logRefusal, type RefusalLog } from './refusals.js'
 import { AGENT_PORT } from './sandbox.js'
 import type { CandidateSetup } from './setup.js'
 
@@ -52,29 +53,33 @@ export type AgentClient = {
   token: string
 }
 
-export function capped(body: ReadableStream<Uint8Array>, limit: number): ReadableStream<Uint8Array> {
+export function capped(
+  body: ReadableStream<Uint8Array>,
+  limit: number,
+  onExceeded?: () => void,
+): ReadableStream<Uint8Array> {
   let size = 0
   return body.pipeThrough(
     new TransformStream<Uint8Array, Uint8Array>({
       transform(chunk, controller) {
         size += chunk.byteLength
-        if (size > limit) controller.error(new AgentError(502, 'sandbox agent sent too much'))
-        else controller.enqueue(chunk)
+        if (size <= limit) return controller.enqueue(chunk)
+        onExceeded?.()
+        controller.error(new AgentError(502, 'sandbox agent sent too much'))
       },
     }),
   )
 }
 
-const cappedReply = (response: Response, limit: number) =>
-  new Response(response.body ? capped(response.body, limit) : null)
-
-export type AgentFactory = (host: string, token: string) => AgentClient
+export type AgentFactory = (host: string, token: string, scope?: string) => AgentClient
 
 export function createAgentClient(
   host: string,
   token: string,
   fetcher: typeof fetch = fetch,
   limits: typeof replyLimits = replyLimits,
+  scope = 'unknown',
+  refused: RefusalLog = logRefusal,
 ): AgentClient {
   const address = host.includes(':') ? host : `${host}:${AGENT_PORT}`
   const base = `http://${address}`
@@ -86,8 +91,13 @@ export function createAgentClient(
       headers: { authorization: `Bearer ${token}`, ...(rest.headers ?? {}) },
       signal: AbortSignal.timeout(timeoutMs),
     })
+    if (isRedirect(response.status)) refused({ kind: 'redirect', step: path.replace(/\?.*$/, ''), scope })
     return response
   }
+  const limited = (body: ReadableStream<Uint8Array>, kind: keyof typeof replyLimits) =>
+    capped(body, limits[kind], () => refused({ kind: 'too_large', step: kind, scope }))
+  const cappedReply = (response: Response, kind: keyof typeof replyLimits) =>
+    new Response(response.body ? limited(response.body, kind) : null)
   const ok = async (response: Response, what: string) => {
     if (!response.ok)
       throw new AgentError(response.status, `sandbox agent ${what} failed with ${response.status}`)
@@ -123,11 +133,11 @@ export function createAgentClient(
         }),
         'exec',
       )
-      return (await cappedReply(response, limits.exec).json()) as ExecResult
+      return (await cappedReply(response, 'exec').json()) as ExecResult
     },
     async files() {
       const response = await ok(await call('/files'), 'list files')
-      return ((await cappedReply(response, limits.files).json()) as { files: WorkspaceEntry[] }).files
+      return ((await cappedReply(response, 'files').json()) as { files: WorkspaceEntry[] }).files
     },
     async readFile(path, raw = false) {
       const response = await call(`/file?path=${encodeURIComponent(path)}${raw ? '&raw=1' : ''}`)
@@ -138,7 +148,7 @@ export function createAgentClient(
       }
       if (response.status === 413) return { ...meta, bytes: null }
       await ok(response, 'read file')
-      const reply = cappedReply(response, raw ? limits.rawFile : limits.file)
+      const reply = cappedReply(response, raw ? 'rawFile' : 'file')
       return { ...meta, bytes: new Uint8Array(await reply.arrayBuffer()) }
     },
     async writeFile(path, content) {
@@ -150,7 +160,7 @@ export function createAgentClient(
     async exportWorkspace() {
       const response = await ok(await call('/workspace', { timeoutMs: 10 * 60_000 }), 'export workspace')
       if (!response.body) throw new AgentError(502, 'sandbox agent sent no workspace')
-      return capped(response.body, limits.workspace)
+      return limited(response.body, 'workspace')
     },
     async importWorkspace(tarball) {
       await ok(
@@ -167,7 +177,7 @@ export function createAgentClient(
       const response = await call('/snapshot', { timeoutMs: 20_000 })
       if (response.status === 404) return null
       await ok(response, 'snapshot')
-      return new Uint8Array(await cappedReply(response, limits.snapshot).arrayBuffer())
+      return new Uint8Array(await cappedReply(response, 'snapshot').arrayBuffer())
     },
     async restore(snapshot) {
       await ok(
@@ -179,14 +189,14 @@ export function createAgentClient(
       const response = await call('/browser', { timeoutMs: 10_000 })
       if (response.status === 404) return null
       await ok(response, 'browser')
-      const shot = (await cappedReply(response, limits.browser).json()) as BrowserShot
+      const shot = (await cappedReply(response, 'browser').json()) as BrowserShot
       return { url: String(shot.url), title: String(shot.title), image: String(shot.image) }
     },
     async terminals() {
       const response = await call('/terminals', { timeoutMs: 10_000 })
       if (response.status === 404) return []
       await ok(response, 'terminals')
-      return ((await cappedReply(response, limits.terminals).json()) as { terminals: TerminalActivity[] })
+      return ((await cappedReply(response, 'terminals').json()) as { terminals: TerminalActivity[] })
         .terminals
     },
     async endTerminal(agent) {
@@ -199,7 +209,7 @@ export function createAgentClient(
       const response = await call(`/recording?agent=${agent}`, { timeoutMs: 60_000 })
       if (response.status === 404) return null
       await ok(response, 'recording')
-      return (await cappedReply(response, limits.recording).text()) || null
+      return (await cappedReply(response, 'recording').text()) || null
     },
     terminalUrl(mode, agent = 'main') {
       const query = new URLSearchParams({ ...(mode ? { mode } : {}), ...(agent === 'main' ? {} : { agent }) })

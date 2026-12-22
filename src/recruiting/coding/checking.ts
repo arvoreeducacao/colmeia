@@ -123,7 +123,11 @@ export class ChallengeChecker {
     const state = await sandbox.state(challenge.checkTaskArn)
     const agent =
       state.status === 'running'
-        ? this.deps.agents(state.host, agentToken(this.deps.agentSecret, checkScope(challenge.id), 'main'))
+        ? this.deps.agents(
+            state.host,
+            agentToken(this.deps.agentSecret, checkScope(challenge.id), 'main'),
+            checkScope(challenge.id),
+          )
         : null
     if (state.status === 'stopped' || (waited > CHECK_START_TIMEOUT_MS && !(await agent?.health()))) {
       await this.stop(challenge)

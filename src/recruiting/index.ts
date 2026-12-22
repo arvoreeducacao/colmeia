@@ -14,7 +14,7 @@ import type { AdmissionLookup } from './api.js'
 import { createApprovalDeliveryRoutes, createApprovalDeliveryStore } from './approval-delivery.js'
 import { AssessmentsService } from './assessments.js'
 import type { WhatsAppConfig } from './channels/whatsapp.js'
-import { type AgentFactory, createAgentClient } from './coding/agent.js'
+import { type AgentFactory, createAgentClient, replyLimits } from './coding/agent.js'
 import { createCodingPeopleRoutes, createCodingPublicRoutes } from './coding/api.js'
 import { codingFunnel } from './coding/decisions.js'
 import { createSandboxGatewayRoutes } from './coding/gateway.js'
@@ -193,7 +193,9 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
     sandbox: deps.coding?.sandbox ?? null,
     network: deps.coding?.network ?? null,
     agentSecret: deps.coding?.agentSecret ?? '',
-    agents: deps.coding?.agents ?? ((host, token) => createAgentClient(host, token)),
+    agents:
+      deps.coding?.agents ??
+      ((host, token, scope) => createAgentClient(host, token, fetch, replyLimits, scope)),
     baseUrl: deps.coding?.baseUrl ?? '',
     now: context.now,
     funnel: codingFunnel(context, funnel),

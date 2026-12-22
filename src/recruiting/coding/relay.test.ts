@@ -5,6 +5,7 @@ import WebSocket, { WebSocketServer } from 'ws'
 import { people } from '../../core/fixtures.js'
 import type { Viewer } from '../../core/types.js'
 import { RecruitingError } from '../context.js'
+import type { RefusalLog } from './refusals.js'
 import { createTerminalRelay, type ViewerOf } from './relay.js'
 import type { CodingService } from './service.js'
 
@@ -27,6 +28,7 @@ describe('the terminal relay', () => {
     running: CodingService['running'],
     more: Partial<Pick<CodingService, 'watch' | 'deadlineOf'>> = {},
     viewerOf?: ViewerOf,
+    refused?: RefusalLog,
   ) {
     const agentServer = http.createServer()
     const agentSockets = new WebSocketServer({ server: agentServer })
@@ -45,6 +47,7 @@ describe('the terminal relay', () => {
       { running, deadlineOf: async () => null, ...more } as CodingService,
       'https://people.example.com',
       viewerOf,
+      refused,
     )
     const app = http.createServer()
     app.on('upgrade', (req, socket, head) => {
@@ -157,6 +160,36 @@ describe('the terminal relay', () => {
     await new Promise((resolve) => setTimeout(resolve, 150))
     expect(ws?.readyState).toBe(WebSocket.OPEN)
     expect(await closed).toBe(4000)
+  })
+
+  it('records an agent that answers with a redirect, and goes nowhere', async () => {
+    let elsewhere = 0
+    const other = http.createServer((_req, res) => {
+      elsewhere++
+      res.end()
+    })
+    const otherPort = await listen(other)
+    const redirecting = http.createServer()
+    redirecting.on('upgrade', (_req, socket) =>
+      socket.end(`HTTP/1.1 302 Found\r\nlocation: http://127.0.0.1:${otherPort}/\r\n\r\n`),
+    )
+    const port = await listen(redirecting)
+    servers.push(other, redirecting)
+    const refused: unknown[] = []
+    const ctx = await setup(
+      async () =>
+        ({
+          session: { id: 's1', deadlineAt: new Date(Date.now() + 60_000).toISOString() },
+          agent: { terminalUrl: () => `ws://127.0.0.1:${port}/terminal?mode=launch`, token: 'task-token' },
+        }) as never,
+      {},
+      undefined,
+      (refusal) => refused.push(refusal),
+    )
+    const path = '/public/recruiting/coding/c_token1234567/terminal'
+    expect((await connect(ctx.appPort, path)).status).toBe(502)
+    expect(refused).toEqual([{ kind: 'redirect', step: '/terminal', scope: 's1' }])
+    expect(elsewhere).toBe(0)
   })
 
   it('refuses another origin, an unknown attempt and other paths', async () => {
