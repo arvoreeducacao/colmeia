@@ -249,6 +249,7 @@
   opacity: 0.35;
 }
 .org-branch-tools {
+  margin-left: auto;
   display: flex;
   align-items: center;
   gap: 2px;
@@ -380,7 +381,6 @@
   .org-search {
     flex: 1 1 100%;
     width: auto;
-    order: 3;
   }
 
   .org-canvas {

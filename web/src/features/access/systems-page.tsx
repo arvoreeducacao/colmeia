@@ -148,7 +148,7 @@ export function SystemsView({ board, readState }: { board: AccessBoard; readStat
       </div>
       <ReadNote state={readState} />
       <DataTable
-        className="ac-sys-table"
+        className="ac-sys-table e-stack"
         columns={columns}
         rows={shown}
         rowId={(row) => row.id}

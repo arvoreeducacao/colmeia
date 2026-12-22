@@ -209,7 +209,7 @@ describe('openings loading', () => {
         <OpeningsLoading status="open" onStatusChange={() => {}} />
       </MemoryRouter>,
     )
-    expect(html).toContain('<p class="rc-head-eyebrow">Contratar</p><h2 class="rc-head-title">Vagas</h2>')
+    expect(html).toContain('<p class="rc-head-eyebrow">Contratação</p><h2 class="rc-head-title">Vagas</h2>')
     expect(html).toContain('<i class="sk-bone rc-head-summary-bone" aria-hidden="true"></i>')
     expect(html.match(/<td data-label="Gestor">/g)).toHaveLength(4)
     expect(html.match(/<td data-label="Agora">/g)).toHaveLength(4)

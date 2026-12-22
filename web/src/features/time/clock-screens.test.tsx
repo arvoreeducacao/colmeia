@@ -411,7 +411,7 @@ describe('time clock settings', () => {
 describe('time clock routes and menu', () => {
   it('puts the company clock in the Gente e DP menu and no adjustments item under the team', () => {
     const html = renderSignedIn('/time-clock', peopleTeam, [feature])
-    expect(html).toContain('<h1>Ponto</h1>')
+    expect(html).toContain('<h1 class="e-visually-hidden">Ponto</h1>')
     expect(html).toContain('href="/time-clock"')
     const leader = renderSignedIn('/me/time-clock', { ...employee, leads: true }, [feature])
     expect(leader).not.toContain('href="/time-clock/adjustments"')

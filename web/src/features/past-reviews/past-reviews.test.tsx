@@ -96,7 +96,7 @@ describe('past reviews lists', () => {
     expect(header('team')).toContain('href="/me/team/reviews/history"')
     expect(header('team')).toMatch(/href="\/me\/team\/reviews"[^>]*>Avaliações</)
     expect(header('all')).toContain('href="/reviews/history"')
-    expect(header('all')).toMatch(/href="\/reviews\/cycles"[^>]*>Desempenho</)
+    expect(header('all')).toMatch(/href="\/reviews\/cycles"[^>]*>Avaliações</)
   })
 
   it('asks the server only for what the area shows', async () => {

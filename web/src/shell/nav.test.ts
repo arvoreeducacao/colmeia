@@ -38,7 +38,7 @@ const features: Feature[] = [
 describe('buildNav', () => {
   it('orders groups and items as the approved menu, whatever the feature order', () => {
     const nav = buildNav(features, peopleTeam)
-    expect(nav.people_ops.map((group) => group.id)).toEqual(['hire', 'base', 'footer'])
+    expect(nav.people_ops.map((group) => group.id)).toEqual(['journey', 'base', 'footer'])
     expect(navItems(nav, 'people_ops').map((item) => item.label)).toEqual([
       'Vagas',
       'Pessoas',
@@ -50,7 +50,7 @@ describe('buildNav', () => {
 
   it('labels groups and leaves the me group without a label', () => {
     const nav = buildNav(features, peopleTeam)
-    expect(nav.people_ops[0]?.label).toBe('Contratar')
+    expect(nav.people_ops[0]?.label).toBe('Jornada')
     expect(nav.me[0]?.label).toBeNull()
   })
 

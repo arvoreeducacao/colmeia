@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { interpolate, normalize, plural } from '../../i18n/format.js'
 import { useSession } from '../../session/session-context.js'
+import { messages as shellMessages } from '../../shell/messages.js'
 import { PageHeader } from '../../shell/page-header.js'
 import { Button, ButtonLink } from '../../ui/button.js'
 import { ConfirmPopover } from '../../ui/confirm-popover.js'
@@ -11,6 +12,7 @@ import { Dialog } from '../../ui/dialog.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { FilterTabs } from '../../ui/filter-tabs.js'
 import { ListLink, useUrlChoice, useUrlValue } from '../../ui/list-link.js'
+import { ModelHead } from '../../ui/model-head.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { SearchField } from '../../ui/search-field.js'
 import { StatusDot } from '../../ui/status-dot.js'
@@ -351,6 +353,7 @@ export function CompanyView({
     <div className="ck-company">
       <div className="ck-company-head">
         <div>
+          <ModelHead eyebrow={shellMessages.nav.bundles.time} title={t.title} summary={lead} />
           {data.source === 'external' ? null : (
             <p className="ck-state">
               <StatusDot status={closed ? 'ok' : 'idle'} />
@@ -359,7 +362,6 @@ export function CompanyView({
                 : interpolate(t.open, { date: dayAndMonth(lastDayOfMonth(data.month)) })}
             </p>
           )}
-          <p className="ck-lead">{lead}</p>
           {data.source === 'external' ? <p className="ck-muted">{t.externalNote}</p> : null}
         </div>
         <div className="ck-company-actions">
@@ -388,7 +390,7 @@ export function CompanyView({
         <SearchField label={t.search} value={query} onChange={setQuery} />
       </fieldset>
       <DataTable
-        className="ck-people"
+        className="ck-people e-stack"
         columns={columns}
         rows={shown}
         rowId={(row) => row.personId}
@@ -412,14 +414,23 @@ export function CompanyView({
 function CompanyBody({ month, canConfigure }: { month: string; canConfigure: boolean }) {
   const { resource, reload } = useReloadable(() => loadCompanyMonth(month))
   return (
-    <ResourceView
-      resource={resource}
-      loading={clockText.loading}
-      shape="table"
-      error={{ ...clockText.failure, title: t.loadError }}
-    >
-      {(data) => <CompanyView data={data} canConfigure={canConfigure} onChanged={reload} />}
-    </ResourceView>
+    <>
+      {resource.status === 'ready' ? null : (
+        <ModelHead
+          eyebrow={shellMessages.nav.bundles.time}
+          title={t.title}
+          pending={resource.status === 'loading'}
+        />
+      )}
+      <ResourceView
+        resource={resource}
+        loading={clockText.loading}
+        shape="table"
+        error={{ ...clockText.failure, title: t.loadError }}
+      >
+        {(data) => <CompanyView data={data} canConfigure={canConfigure} onChanged={reload} />}
+      </ResourceView>
+    </>
   )
 }
 

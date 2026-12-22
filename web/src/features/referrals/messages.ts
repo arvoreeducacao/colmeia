@@ -77,7 +77,7 @@ export const referralMessages = {
     },
   },
   funnel: {
-    eyebrow: 'Contratar · vagas abertas',
+    eyebrow: 'Contratação · vagas abertas',
     title: 'Indicações',
     help: 'Conta as pessoas que alguém da casa indicou pela Colmeia, em vagas abertas. Quem chegou a uma etapa conta também nas anteriores.',
     lead: 'Quantas pessoas da casa indicaram e até onde as indicações chegaram.',

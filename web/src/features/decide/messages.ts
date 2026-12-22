@@ -33,9 +33,9 @@ export const decideMessages = {
   loading: 'Carregando o que espera você',
   areas: {
     openings: 'Vagas',
-    enter_and_leave: 'Entrar e sair',
+    enter_and_leave: 'Entradas e saídas',
     probation: 'Experiência',
-    performance: 'Desempenho',
+    performance: 'Avaliações',
     leadership: 'Lideranças',
     climate: 'Clima',
     time_off: 'Férias',

@@ -9,12 +9,6 @@
   flex: none;
 }
 
-.ld-title {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
 .ld-crumb {
   display: flex;
   align-items: center;

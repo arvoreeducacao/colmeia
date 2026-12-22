@@ -78,12 +78,10 @@ export function TopBar({
         </nav>
       ) : (
         <PageTitle title={title}>
-          <div className="ld-title">
-            <h1>{title}</h1>
-            {help}
-          </div>
+          <h1>{title}</h1>
         </PageTitle>
       )}
+      {help ? <div className="e-top-meta">{help}</div> : null}
       {meta ? <p className="e-top-meta">{meta}</p> : null}
       {actions ? <div className="e-top-actions">{actions}</div> : null}
     </header>

@@ -199,7 +199,7 @@ const assessmentBoneRows = ['first', 'second', 'third', 'fourth'] as const
 export function AssessmentsTableBones() {
   return (
     <div className="e-body">
-      <ModelHead eyebrow={messages.writingLibrary.eyebrow} title={text.title} pending />
+      <ModelHead eyebrow={messages.openings.eyebrow} title={text.title} pending />
       <SearchFieldBone />
       <div className="rc-assessments-loading" role="status" aria-busy="true">
         <span className="e-visually-hidden">{messages.loading}</span>
@@ -290,7 +290,7 @@ export function AssessmentsView({
       />
       <div className="e-body">
         <ModelHead
-          eyebrow={messages.writingLibrary.eyebrow}
+          eyebrow={messages.openings.eyebrow}
           title={text.title}
           summary={interpolate(text.summary.line, {
             total: plural(rows.length, text.summary.total),

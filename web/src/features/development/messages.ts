@@ -17,9 +17,9 @@ export const developmentMessages = {
     retry: 'Tentar de novo',
   },
   list: {
-    eyebrow: 'Jornada',
+    eyebrow: 'Desenvolvimento',
     leaderEyebrow: 'Meu time',
-    title: 'Desenvolvimento',
+    title: 'PDIs',
     summary: {
       total: { zero: 'Nenhum PDI', one: '1 PDI', other: '{count} PDIs' },
       stalled: { zero: '', one: '1 parado', other: '{count} parados' },

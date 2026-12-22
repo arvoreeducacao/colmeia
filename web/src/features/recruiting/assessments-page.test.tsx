@@ -144,7 +144,7 @@ describe('assessments list', () => {
   it('opens from the menu while loading the list', () => {
     const html = renderSignedIn('/assessments', fixtureSession, [feature])
     expect(html).toContain('href="/assessments"')
-    expect(html).toContain('<h1>Provas</h1>')
+    expect(html).toContain('<h1 class="e-visually-hidden">Provas</h1>')
     expect(html).toContain('Carregando')
   })
 
