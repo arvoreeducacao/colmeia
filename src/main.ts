@@ -2,6 +2,7 @@ import { ECSClient } from '@aws-sdk/client-ecs'
 import { S3Client } from '@aws-sdk/client-s3'
 import { serve } from '@hono/node-server'
 import { createAccessModule } from './access/index.js'
+import { writeOwnPackages, writePackageItems } from './access/postgres.js'
 import { createAccountsModule, loadAccountsConfig, SIGN_UP_SYSTEMS } from './accounts/index.js'
 import { createAdmissionModule, slackSignupUrlOf } from './admission/index.js'
 import { createSignatree, loadSignatreeConfig } from './admission/signatree.js'
@@ -19,6 +20,7 @@ import { agendaLines } from './conversations/agenda.js'
 import { createMeetingCalendar } from './conversations/calendar.js'
 import { createConversationsModule, loadConversationsToken } from './conversations/index.js'
 import { PositionCatalog } from './core/catalog.js'
+import { PositionMerges } from './core/position-merges.js'
 import { CoreStore } from './core/store.js'
 import { BACKGROUND_LOOPS_LOCK, connectLockSession, runAsLeader } from './db/leader.js'
 import { migrate } from './db/migrate.js'
@@ -31,6 +33,7 @@ import { createFeedbackModule } from './feedback/index.js'
 import { createMcpRequestBoard, loadRequestBoardConfig } from './flows/board.js'
 import { createHandoffActions, handoffSpecs, pendingReadyNote } from './flows/handoff.js'
 import { createFlowsModule } from './flows/index.js'
+import { FlowRequestStore } from './flows/request-store.js'
 import { FlowSlack } from './flows/slack.js'
 import { createGupyModule } from './gupy/index.js'
 import { createInsightsModule } from './insights/index.js'
@@ -38,6 +41,7 @@ import { createJourneyModule } from './journey/index.js'
 import { createLaunchesModule } from './launches/index.js'
 import { loadLearningConfig } from './learning/config.js'
 import { createLearningModule } from './learning/index.js'
+import { writeTrackPositions } from './learning/postgres.js'
 import { createListeningModule } from './listening/index.js'
 import { ListeningStore } from './listening/store.js'
 import { createPostgresOAuthStore } from './mcp/index.js'
@@ -879,6 +883,12 @@ const app = createApp(
       catalog: new PositionCatalog(pool),
       access: access.service,
       learning: learning.service,
+      merges: new PositionMerges(pool),
+      openRequests: (ids) =>
+        new FlowRequestStore(pool).countOpenMentions(['admission', 'position_change'], ids),
+      writePackage: writePackageItems,
+      writeOwnPackages,
+      writeTrackPositions,
     }).routes,
     agentWork: createAgentWorkApi({ source: new AgentActionLog(pool) }),
     slackConnections,

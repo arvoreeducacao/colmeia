@@ -5,6 +5,7 @@ import { CoreEventBus } from './events.js'
 import { FieldReadDenied, personFieldTier, UnknownField } from './fields.js'
 import { chainAbove, directReports, isLeaderOf, type ReportingLines } from './org.js'
 import { canAgentRead, canRead } from './policy.js'
+import { showMerges } from './positions.js'
 import { visibleEvents } from './timeline.js'
 import {
   type Person,
@@ -107,8 +108,8 @@ export class CoreStore {
   }
 
   async upsertPerson(input: Person): Promise<Person> {
-    const change = personSchema.parse(input)
-    const previous = await this.getPerson(change.id)
+    const previous = await this.getPerson(input.id)
+    const change = await this.followMerge(personSchema.parse(input), previous)
     await this.pool.query(
       `INSERT INTO people (id, name, preferred_name, work_email, position_id, team_id, leader_id, status, start_date,
          end_date, seniority_id)
@@ -138,6 +139,34 @@ export class CoreStore {
       this.events.emit('person.offboarded', person)
     }
     return person
+  }
+
+  async announce(personIds: readonly string[]): Promise<void> {
+    for (const id of personIds) {
+      const person = await this.getPerson(id)
+      if (person) this.events.emit('person.updated', person)
+    }
+  }
+
+  private async followMerge(change: Person, previous: Person | undefined): Promise<Person> {
+    if (!change.positionId) return change
+    const { rows } = await this.pool.query<{ id: string; seniority_id: string | null }>(
+      `WITH RECURSIVE chain AS (
+         SELECT id, merged_into, merged_seniority_id AS seniority_id, 0 AS depth FROM positions WHERE id = $1
+         UNION ALL
+         SELECT p.id, p.merged_into, coalesce(chain.seniority_id, p.merged_seniority_id), chain.depth + 1
+         FROM positions p JOIN chain ON p.id = chain.merged_into WHERE chain.depth < 50
+       )
+       SELECT id, seniority_id FROM chain WHERE merged_into IS NULL AND depth > 0`,
+      [change.positionId],
+    )
+    const kept = rows[0]
+    if (!kept) return change
+    return {
+      ...change,
+      positionId: kept.id,
+      seniorityId: change.seniorityId ?? previous?.seniorityId ?? kept.seniority_id,
+    }
   }
 
   async getPerson(id: string): Promise<Person | undefined> {
@@ -172,12 +201,19 @@ export class CoreStore {
       level: string | null
       track: Position['track']
       archived: boolean
+      merged_into: string | null
       former_names: NonNullable<Position['formerNames']>
     }>(
-      `SELECT id, title, level, track, archived_at IS NOT NULL AS archived, former_names
+      `SELECT id, title, level, track, archived_at IS NOT NULL AS archived, merged_into, former_names
        FROM positions ORDER BY title, id`,
     )
-    return rows.map(({ former_names, ...row }) => ({ ...row, formerNames: former_names }))
+    return showMerges(
+      rows.map(({ former_names, merged_into, ...row }) => ({
+        ...row,
+        mergedInto: merged_into,
+        formerNames: former_names,
+      })),
+    )
   }
 
   async listSeniorities(): Promise<Seniority[]> {

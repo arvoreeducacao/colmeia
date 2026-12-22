@@ -28,7 +28,7 @@ export function EffectsList({ effects }: { effects: Effects }) {
     { label: t.review.tracksRemoved, items: effects.tracks.removed.map((track) => track.title) },
   ].filter((group) => group.items.length > 0)
   return (
-    <dl className="po-effects">
+    <dl className="pos-effects">
       {groups.map((group) => (
         <div key={group.label}>
           <dt>{group.label}</dt>
@@ -76,8 +76,8 @@ export function CorrectForm({
     }
   }
   return (
-    <form className="po-form" noValidate onSubmit={(event) => void submit(event)}>
-      <div className="po-pair">
+    <form className="pos-form" noValidate onSubmit={(event) => void submit(event)}>
+      <div className="pos-pair">
         <PositionField
           positions={options.positions}
           value={draft.positionId}
@@ -89,11 +89,14 @@ export function CorrectForm({
           onChange={(seniorityId) => change({ seniorityId })}
         />
       </div>
-      <p className="e-muted po-note">{t.note}</p>
+      <p className="e-muted pos-note">{t.note}</p>
       {review ? (
-        <section className="po-review" role="alert">
+        <section className="pos-review" role="alert">
           <h3 className="e-label">{t.review.title}</h3>
           <EffectsList effects={review.effects} />
+          {review.effects.access.added.length + review.effects.access.removed.length > 0 ? (
+            <p className="e-muted pos-note">{t.review.note}</p>
+          ) : null}
         </section>
       ) : null}
       {problem ? (
@@ -102,7 +105,7 @@ export function CorrectForm({
           {problem}
         </p>
       ) : null}
-      <div className="po-form-actions">
+      <div className="pos-form-actions">
         <Button variant="quiet" disabled={busy} onClick={onClose}>
           {t.cancel}
         </Button>
@@ -151,7 +154,7 @@ export function CorrectPlacement({ personId, onSaved }: { personId: string; onSa
       <Button size="sm" variant="tertiary" onClick={() => setOpen(true)}>
         {t.open}
       </Button>
-      <Dialog open={open} onClose={() => setOpen(false)} title={t.title} className="po-dialog">
+      <Dialog open={open} onClose={() => setOpen(false)} title={t.title} className="pos-dialog">
         {open ? <CorrectBody personId={personId} onSaved={onSaved} onClose={() => setOpen(false)} /> : null}
       </Dialog>
     </>

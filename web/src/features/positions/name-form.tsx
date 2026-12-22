@@ -11,7 +11,8 @@ const t = positionsMessages.dialog
 
 export function nameProblem(error: unknown): string | null {
   if (!(error instanceof DuplicateName)) return null
-  const { name, archived } = error.existing
+  const { name, archived, mergedInto } = error.existing
+  if (mergedInto) return interpolate(t.duplicateMerged, { name, into: mergedInto })
   return interpolate(archived ? t.duplicateArchived : t.duplicate, { name })
 }
 
@@ -56,8 +57,8 @@ export function NameForm({
     }
   }
   return (
-    <form className="po-form" noValidate onSubmit={(event) => void submit(event)}>
-      <div className="po-field">
+    <form className="pos-form" noValidate onSubmit={(event) => void submit(event)}>
+      <div className="pos-field">
         <FieldLabel ids={ids} label={t[kind].label} />
         <Input
           id={ids.controlId}
@@ -79,7 +80,7 @@ export function NameForm({
           {t.failed}
         </p>
       ) : null}
-      <div className="po-form-actions">
+      <div className="pos-form-actions">
         <Button variant="quiet" disabled={busy} onClick={onClose}>
           {t.cancel}
         </Button>
