@@ -16,6 +16,7 @@ import {
   type FeedbackErrorCode,
   FeedbackService,
   type FeedbackSlack,
+  type HeardSource,
 } from './service.js'
 import { PeerFeedbackStore } from './store.js'
 
@@ -24,6 +25,7 @@ const errorStatus: Record<FeedbackErrorCode, ContentfulStatusCode> = {
   forbidden: 403,
   invalid_input: 400,
   not_launched: 409,
+  too_late: 409,
 }
 
 export function createFeedbackApi(service: FeedbackService): Hono<AuthEnv> {
@@ -35,15 +37,19 @@ export function createFeedbackApi(service: FeedbackService): Hono<AuthEnv> {
     throw error
   })
   api.get('/mine', async (c) => c.json(await service.mine(c.get('viewer'))))
+  api.get('/people/:id', async (c) =>
+    c.json(await service.receivedBy(c.get('viewer'), z.uuid().parse(c.req.param('id')))),
+  )
+  api.get('/waiting', async (c) => c.json({ count: await service.waitingCount(c.get('viewer')) }))
   api.post('/ask', async (c) => c.json(await service.ask(c.get('viewer'), await c.req.json()), 201))
   api.post('/offer', async (c) => c.json(await service.offer(c.get('viewer'), await c.req.json()), 201))
   api.post('/:id/decide', async (c) => {
     const id = z.uuid().parse(c.req.param('id'))
     return c.json(await service.decide(c.get('viewer'), id, await c.req.json()))
   })
-  api.put('/:id/share', async (c) => {
+  api.post('/heard/:id/decide', async (c) => {
     const id = z.uuid().parse(c.req.param('id'))
-    return c.json(await service.share(c.get('viewer'), id, await c.req.json()))
+    return c.json(await service.decideHeard(c.get('viewer'), id, await c.req.json()))
   })
   return api
 }
@@ -64,6 +70,7 @@ export function createFeedbackSlackHandler(service: FeedbackService): SlackReque
 }
 
 export type FeedbackModuleDeps = {
+  heard: HeardSource
   pool: Pool
   core: CoreStore
   vault: FieldVault
@@ -76,6 +83,7 @@ export type FeedbackModuleDeps = {
 
 export function createFeedbackModule(deps: FeedbackModuleDeps) {
   const service = new FeedbackService({
+    heard: deps.heard,
     store: new PeerFeedbackStore(deps.pool),
     core: deps.core,
     vault: deps.vault,

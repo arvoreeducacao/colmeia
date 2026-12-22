@@ -57,6 +57,7 @@ describe.skipIf(!testDatabaseUrl)('agent launches in Configurações', () => {
       ]),
     ).toEqual([
       ['one_on_one_nudges', false],
+      ['feedback_confirmation', true],
       ['peer_feedback', false],
       ['weekly_checkin', false],
       ['climate_signals', false],

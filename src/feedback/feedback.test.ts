@@ -53,6 +53,12 @@ describe.skipIf(!testDatabaseUrl)('feedback between people', () => {
     gateway = createFakeGateway()
     slack = createFakeSlackDirect()
     feedback = createFeedbackModule({
+      heard: {
+        mine: async () => ({ waiting: [], received: [], given: [], team: [] }),
+        decide: async () => 'not_found',
+        recentCount: async () => 0,
+        waitingCount: async () => 0,
+      },
       pool,
       core,
       vault,
@@ -91,7 +97,7 @@ describe.skipIf(!testDatabaseUrl)('feedback between people', () => {
   it('asks the giver in Slack, shapes the notes into SBI and delivers only after the ok', async () => {
     await launches.set('peer_feedback', true, people.peopleTeam)
     const mine = await feedback.service.ask(bruna, { giverId: people.peer, topic: 'o lançamento do app' })
-    expect(mine.requested).toMatchObject([{ giver: { name: 'Caio' }, status: 'asked' }])
+    expect(mine.open).toMatchObject([{ giver: { name: 'Caio' }, status: 'asked' }])
     expect(slack.sent).toEqual([
       expect.objectContaining({
         email: 'caio@example.com',
@@ -129,10 +135,16 @@ describe.skipIf(!testDatabaseUrl)('feedback between people', () => {
     const prompt = gateway.calls.at(-1)?.prompt ?? ''
     expect(prompt).toContain('Ela conduziu a revisão\nFoi na terça')
     expect((await feedback.service.mine(bruna)).received).toEqual([])
-    expect((await feedback.service.mine(caio)).given).toMatchObject([
-      { status: 'confirming', sbi: { behavior: 'Bruna trouxe os riscos antes de todo mundo.' } },
+    expect((await feedback.service.mine(bruna)).open).toMatchObject([{ id, status: 'asked' }])
+    expect((await feedback.service.mine(marcos)).team).toEqual([])
+    expect(await feedback.service.waitingCount(caio)).toBe(1)
+    expect((await feedback.service.mine(caio)).waiting).toMatchObject([
+      {
+        source: 'written',
+        leader: { name: 'Marcos' },
+        sbi: { behavior: 'Bruna trouxe os riscos antes de todo mundo.' },
+      },
     ])
-    expect((await feedback.service.mine(bruna)).leader).toEqual({ id: people.manager, name: 'Marcos' })
 
     slack.sent.length = 0
     expect(await feedback.service.choose(caio, id, 'send')).toMatchObject({
@@ -150,23 +162,21 @@ describe.skipIf(!testDatabaseUrl)('feedback between people', () => {
     expect(received).toMatchObject([
       {
         giver: { name: 'Caio' },
-        sharedWithLeader: false,
         sbi: { situation: 'Na revisão do lançamento, na terça.' },
       },
     ])
   })
 
-  it('shows the leader only what the person chose to share', async () => {
-    expect((await feedback.service.mine(marcos)).team).toEqual([])
-    const [item] = (await feedback.service.mine(bruna)).received
-    await expect(feedback.service.share(caio, item?.id ?? '', { shared: true })).rejects.toMatchObject({
-      code: 'not_found',
-    })
-    await feedback.service.share(bruna, item?.id ?? '', { shared: true })
+  it('shows a delivered feedback to who gave it and to the direct leader, and to nobody else', async () => {
     expect((await feedback.service.mine(marcos)).team).toMatchObject([
-      { receiver: { name: 'Bruna' }, giver: { name: 'Caio' } },
+      { receiver: { name: 'Bruna' }, giver: { name: 'Caio' }, sbi: expect.any(Object) },
     ])
-    expect(await feedback.service.sharedCount(people.analyst)).toBe(1)
+    expect((await feedback.service.mine(caio)).given).toMatchObject([{ receiver: { name: 'Bruna' } }])
+    for (const other of [people.ceo, people.peopleTeam]) {
+      const seen = await feedback.service.mine(viewer(other))
+      expect([seen.received, seen.given, seen.team]).toEqual([[], [], []])
+    }
+    expect(await feedback.service.recentCount(people.analyst)).toBe(1)
   })
 
   it('opens a conversation in Slack to give feedback, lets the giver discard, undo, edit and deliver it', async () => {
@@ -190,10 +200,10 @@ describe.skipIf(!testDatabaseUrl)('feedback between people', () => {
       code: 'not_found',
     })
     const mine = await feedback.service.decide(caio, id, { choice: 'discard' })
-    expect(mine.given.find((item) => item.id === id)).toMatchObject({ status: 'discarded', sbi: null })
+    expect(mine.waiting).toEqual([])
     expect(await feedback.service.awaitingReply(id)).toBe(false)
     const back = await feedback.service.decide(caio, id, { choice: 'restore' })
-    expect(back.given.find((item) => item.id === id)).toMatchObject({ status: 'confirming' })
+    expect(back.waiting).toMatchObject([{ id }])
     slack.sent.length = 0
     await feedback.service.decide(caio, id, {
       choice: 'send',
@@ -214,14 +224,14 @@ describe.skipIf(!testDatabaseUrl)('feedback between people', () => {
 
   it('starts nothing when the message only talks about a feedback', async () => {
     gateway.answer('feedback.intent', { intent: 'none', person: 'bruna', topic: null })
-    const before = (await feedback.service.mine(caio)).given.length
+    const before = (await feedback.service.mine(caio)).open.length
     const started = await feedback.service.start(caio, 'alinhei com o Marcos o feedback da Bruna')
     expect(started).toMatchObject({
       subjectRef: '',
       forget: true,
       messages: [{ text: expect.stringContaining('Não comecei nenhum feedback') }],
     })
-    expect((await feedback.service.mine(caio)).given).toHaveLength(before)
+    expect((await feedback.service.mine(caio)).open).toHaveLength(before)
   })
 
   it('erases a discarded text once the hour to undo has passed, and keeps only who, when and the state', async () => {
@@ -246,12 +256,7 @@ describe.skipIf(!testDatabaseUrl)('feedback between people', () => {
     await expect(feedback.service.decide(marcos, id, { choice: 'restore' })).rejects.toMatchObject({
       code: 'invalid_input',
     })
-    expect((await feedback.service.mine(marcos)).given.find((item) => item.id === id)).toMatchObject({
-      receiver: { name: 'Bruna' },
-      topic: 'a revisão',
-      status: 'discarded',
-      sbi: null,
-    })
+    expect((await feedback.service.mine(marcos)).waiting).toEqual([])
     expect(await feedback.service.eraseDiscarded()).toBe(0)
   })
 

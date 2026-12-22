@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import type { AgentActionLog } from '../agents/actions.js'
 import type { ModelGateway } from '../agents/gateway.js'
@@ -10,6 +10,7 @@ import type { CoreStore } from '../core/store.js'
 import type { Person, Viewer } from '../core/types.js'
 import type { WorkItem } from '../evidence/model.js'
 import { localDate } from '../flows/engine.js'
+import type { Launches } from '../launches/store.js'
 import type { Reader } from '../security/audit.js'
 import type { FieldVault, SealedRef } from '../security/vault.js'
 import {
@@ -20,6 +21,14 @@ import {
   withRecordings,
 } from './calendar.js'
 import { conversationTeam, readMeetingClimate } from './climate.js'
+import {
+  confirmationOn,
+  type FeedbackContent,
+  feedbackEvent,
+  feedbackRef,
+  openFeedbacks,
+} from './feedbacks.js'
+import { stableUuid } from './ids.js'
 import { MAX_LINES, MAX_TRANSCRIPT_CHARS, renderLines, transcriptLineSchema } from './lines.js'
 import {
   AGENT,
@@ -34,7 +43,6 @@ import {
 } from './reader.js'
 import {
   AGENDA_CRITERION,
-  type CriterionResult,
   criterionLabel,
   criterionName,
   DEFAULT_NO_CONVERSATION_DAYS,
@@ -52,6 +60,7 @@ import {
   type ConversationRow,
   type ConversationStore,
   type FeedbackRow,
+  type FeedbackState,
   type NoteRow,
   noteKinds,
   type RubricVersion,
@@ -77,7 +86,6 @@ const DAY = 24 * 60 * 60 * 1000
 const WEEK = 7 * DAY
 export const CADENCE_WEEKS = 12
 const SIGNALS_FIELD = 'conversation_signals'
-const FEEDBACK_FIELD = 'conversation_feedback'
 const NOTE_FIELD = 'conversation_note'
 const calendarDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
 
@@ -145,14 +153,6 @@ type Signals = {
   score: number | null
   criteria: { key: string; met: boolean; at: number | null; note: string | null }[]
   agreements: string[]
-}
-
-type FeedbackContent = {
-  atSecond: number | null
-  quote: string
-  criteria: CriterionResult[]
-  suggestion: string | null
-  context?: boolean
 }
 
 export type PersonBrief = { id: string; name: string; preferredName: string | null }
@@ -247,6 +247,7 @@ export type ConversationsDeps = {
   cases?: Pick<ComplianceStore, 'has'> | null
   keepAudio?: boolean
   calendar?: MeetingCalendar | null
+  launches?: Launches
   now?: () => Date
   timeZone?: string
 }
@@ -260,11 +261,6 @@ export type CalendarItemView = {
 
 export const CALENDAR_CACHE_MS = 10 * 60 * 1000
 const CALENDAR_BATCH = 10
-
-export function stableUuid(seed: string): string {
-  const hex = createHash('sha256').update(seed).digest('hex')
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-5${hex.slice(13, 16)}-8${hex.slice(17, 20)}-${hex.slice(20, 32)}`
-}
 
 const round1 = (value: number) => Math.round(value * 10) / 10
 const average = (values: readonly number[]) =>
@@ -422,15 +418,6 @@ export class ConversationsService {
     }
   }
 
-  private feedbackRef(conversationId: string, position: number, receiverId: string): SealedRef {
-    return {
-      subject: { kind: 'person', id: receiverId },
-      field: FEEDBACK_FIELD,
-      tier: 'development',
-      scope: `${conversationId}:${position}`,
-    }
-  }
-
   private async openSignals(reader: Reader, rows: readonly ConversationRow[]): Promise<Map<string, Signals>> {
     const sealed = rows.filter((row) => row.signals)
     const values = await this.deps.vault.read(
@@ -445,23 +432,8 @@ export class ConversationsService {
     return opened
   }
 
-  private async openFeedbacks(
-    reader: Reader,
-    rows: readonly FeedbackRow[],
-  ): Promise<Map<string, FeedbackContent>> {
-    const values = await this.deps.vault.read(
-      reader,
-      rows.map((row) => ({
-        ...this.feedbackRef(row.conversationId, row.position, row.receiverId),
-        sealed: row.content,
-      })),
-    )
-    const opened = new Map<string, FeedbackContent>()
-    rows.forEach((row, index) => {
-      const value = values[index]
-      if (value) opened.set(row.id, JSON.parse(value) as FeedbackContent)
-    })
-    return opened
+  private openFeedbacks(reader: Reader, rows: readonly FeedbackRow[]): Promise<Map<string, FeedbackContent>> {
+    return openFeedbacks(this.deps.vault, reader, rows)
   }
 
   async ingest(raw: unknown): Promise<IngestResult> {
@@ -607,6 +579,7 @@ export class ConversationsService {
       }
       return [{ giver, receiver, content }]
     })
+    const feedbackState: FeedbackState = (await confirmationOn(this.deps.launches)) ? 'waiting' : 'confirmed'
     const saved = await this.deps.store.saveConversation(
       {
         source: input.source,
@@ -633,11 +606,12 @@ export class ConversationsService {
         Promise.all(
           feedbacks.map(async (feedback, position) => ({
             position,
+            state: feedbackState,
             giverId: feedback.giver.id,
             receiverId: feedback.receiver.id,
             givenAt: heldAt,
             content: await this.deps.vault.seal(
-              this.feedbackRef(id, position, feedback.receiver.id),
+              feedbackRef(id, position, feedback.receiver.id),
               JSON.stringify(feedback.content),
             ),
           })),
@@ -675,17 +649,10 @@ export class ConversationsService {
         ref: `conversation:${conversation.id}`,
       })
     }
-    for (const [position, feedback] of feedbacks.entries()) {
-      await this.deps.core.appendEvent({
-        id: stableUuid(`feedback_given:${conversation.id}:${position}`),
-        personId: feedback.receiver.id,
-        type: 'feedback_given',
-        occurredAt: heldAt,
-        source: 'conversations',
-        tier: 'development',
-        summary: `Feedback de ${firstName(feedback.giver)}`,
-        ref: `conversation:${conversation.id}`,
-      })
+    const peopleById = new Map(people.map((person) => [person.id, person]))
+    for (const row of saved.feedbacks) {
+      const giver = peopleById.get(row.giverId)
+      if (giver && row.state === 'earlier') await this.deps.core.appendEvent(feedbackEvent(row, giver))
     }
     const keepAudio = await this.keepsAudio(input.source, input.externalId)
     return { status: 'stored', id: conversation.id, kind, ...(keepAudio ? { keepAudio: true } : {}) }
@@ -1318,7 +1285,12 @@ export class ConversationsService {
     }
     const ctx = await this.context()
     const signals = (await this.openSignals(reader, [row])).get(row.id) ?? null
-    const feedbackRows = await this.deps.store.feedbacksOfConversations([row.id])
+    const feedbackRows = (await this.deps.store.feedbacksOfConversations([row.id])).filter(
+      (feedback) =>
+        feedback.state === 'earlier' ||
+        feedback.state === 'confirmed' ||
+        (feedback.state === 'waiting' && feedback.giverId === viewer.personId),
+    )
     const contents = await this.openFeedbacks(reader, feedbackRows)
     const definition = this.definitionOf(ctx, row.rubricVersion) ?? ctx.current?.definition ?? null
     const person = (personId: string | null) => {
@@ -1365,12 +1337,18 @@ export class ConversationsService {
             receiver,
             at: content.atSecond,
             quote: content.quote,
-            criteria: content.criteria.map((criterion) => ({
-              key: criterion.key,
-              ...criterionLabel(definition, 'feedback', criterion.key),
-              met: criterion.met,
-            })),
-            suggestion: content.suggestion,
+            criteria:
+              feedback.state === 'earlier' || feedback.giverId === viewer.personId
+                ? content.criteria.map((criterion) => ({
+                    key: criterion.key,
+                    ...criterionLabel(definition, 'feedback', criterion.key),
+                    met: criterion.met,
+                  }))
+                : [],
+            suggestion:
+              feedback.state === 'earlier' || feedback.giverId === viewer.personId
+                ? content.suggestion
+                : null,
           },
         ]
       }),
@@ -1499,7 +1477,7 @@ export class ConversationsService {
             givenAt: row.givenAt,
             fromLeader: row.giverId === leaderId,
             quote: content.quote,
-            suggestion: content.suggestion,
+            suggestion: row.state === 'earlier' ? content.suggestion : null,
             channel: row.channel ?? 'meeting',
           },
         ]
