@@ -16,7 +16,7 @@ const pageOf = (patch: Partial<TalkPage> = {}): TalkPage => ({
   voluntary: true,
   canRecord: true,
   canLeaveOut: true,
-  leadersRead: [],
+  leadersReadReason: false,
   planned: { date: '2027-01-20', heldBy: bruna },
   hosts: [
     { id: helena, name: 'Helena Prado' },
@@ -132,9 +132,8 @@ describe('the page of the talk', () => {
   })
 
   it('tells what leaders read from the setting', () => {
-    expect(readersText([])).toContain('só que a conversa aconteceu')
-    expect(readersText(['reason'])).toContain('o motivo')
-    expect(readersText(['reason', 'notes'])).toContain('o que foi dito')
+    expect(readersText(false)).toContain('só que a conversa aconteceu.')
+    expect(readersText(true)).toContain('o motivo principal')
   })
 })
 

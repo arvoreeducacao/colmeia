@@ -3,6 +3,7 @@ import {
   type DecidedBy,
   type ExitReason,
   type ExitSettings,
+  type ExitSettingsPatch,
   exitReasonSchema,
   exitSettingsViewSchema,
   type ReasonPatch,
@@ -198,15 +199,20 @@ const settingsPath = `${offboardingApi}/settings`
 export const loadExitSettings = (signal: AbortSignal): Promise<ExitSettings> =>
   fetchJsonOr(settingsPath, exitSettingsViewSchema, {
     signal,
-    fallback: import.meta.env.DEV ? async () => ({ ownAsks: false, canChange: true }) : undefined,
+    fallback: import.meta.env.DEV
+      ? async () => ({ ownAsks: false, leadersReadReason: false, canChange: true })
+      : undefined,
   })
 
-export async function openOwnAsks(ownAsks: boolean, fetcher: typeof fetch = fetch): Promise<void> {
+export async function changeExitSettings(
+  patch: ExitSettingsPatch,
+  fetcher: typeof fetch = fetch,
+): Promise<void> {
   const response = await fetcher(settingsPath, {
     method: 'PUT',
     credentials: 'same-origin',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ ownAsks }),
+    body: JSON.stringify(patch),
   })
   if (!response.ok) throw new ApiError(response.status, settingsPath)
 }

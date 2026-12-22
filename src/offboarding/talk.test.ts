@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { people } from '../core/fixtures.js'
 import { testDatabaseUrl } from '../db/test-database.js'
+import { scriptSystem } from './prompts.js'
 import type { TalkPage } from './talk-model.js'
 import { asked, type Exits, helena, marcos, openExits } from './testing.js'
 
@@ -66,7 +67,7 @@ describe.skipIf(!testDatabaseUrl)('the record of the exit talk', () => {
       today: '2027-01-11',
       canRecord: true,
       canLeaveOut: true,
-      leadersRead: [],
+      leadersReadReason: false,
       planned: { heldBy: people.peopleTeam },
       hosts: [{ id: people.peopleTeam, name: 'Helena' }],
       asked,
@@ -111,6 +112,40 @@ describe.skipIf(!testDatabaseUrl)('the record of the exit talk', () => {
     const seen = (await exits.call(people.manager, 'GET', `/api/flows/requests/${id}`)).body
     expect(JSON.stringify(seen)).not.toContain(NOTES)
     expect(JSON.stringify(seen)).not.toContain('Estudos')
+  })
+
+  it('shares the main reason with leaders only in talks recorded after the people team chooses it', async () => {
+    const choose = (leadersReadReason: boolean, as: string = people.peopleTeam) =>
+      exits.call(as, 'PUT', '/api/offboarding/settings', { leadersReadReason })
+    const seen = async (id: string) => (await read(id, people.manager)).body
+    const before = await exits.accept(await exits.requestLeave())
+    await record(before)
+    for (const as of [people.payroll, people.manager, people.ceo])
+      expect((await choose(true, as)).status).toBe(403)
+    expect((await choose(true)).body).toMatchObject({ ownAsks: true, leadersReadReason: true })
+
+    expect(await seen(before)).toMatchObject({
+      leadersReadReason: false,
+      talk: { reason: null, notes: null },
+    })
+    await record(before, { notes: 'Texto corrigido' })
+    expect(await seen(before)).toMatchObject({
+      leadersReadReason: false,
+      talk: { reason: null, notes: null },
+    })
+
+    const after = await exits.accept(await exits.requestLeave(people.peer))
+    expect((await read(after)).body.leadersReadReason).toBe(true)
+    await record(after)
+    expect(await seen(after)).toMatchObject({
+      leadersReadReason: true,
+      asked: null,
+      talk: { reason: 'Estudos', notes: null },
+    })
+    await choose(false)
+    expect((await seen(after)).talk).toMatchObject({ reason: 'Estudos', notes: null })
+    const flow = (await exits.call(people.manager, 'GET', `/api/flows/requests/${after}`)).body
+    expect(JSON.stringify(flow)).not.toContain(NOTES)
   })
 
   it('stores the words sealed and records who read them', async () => {
@@ -170,5 +205,6 @@ describe.skipIf(!testDatabaseUrl)('the record of the exit talk', () => {
     }
     expect(await promptOf(await exits.requestLeave())).toContain('Who decided: the person asked to leave.')
     expect(await promptOf(await exits.requestDismissal(people.peer))).toContain('Who decided: the company.')
+    expect(scriptSystem).not.toMatch(/counter-?offer/i)
   })
 })

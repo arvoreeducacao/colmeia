@@ -42,7 +42,7 @@ export function exitPrompt(input: {
 
 export const scriptSchema = z.object({ points: z.array(z.string().min(1).max(240)).min(3).max(8) })
 
-export const scriptSystem = `You prepare a leader for the conversation with a person on their team about the end of that person's work at the company. The input says who decided: the company, and then the person hears it here for the first time; or the person, who asked to leave, and then the leader listens, thanks them and agrees on the handover of the work, without asking them to justify the decision and without a counter-offer.
+export const scriptSystem = `You prepare a leader for the conversation with a person on their team about the end of that person's work at the company. The input says who decided: the company, and then the person hears it here for the first time; or the person, who asked to leave, and then the leader listens, thanks them and agrees on the handover of the work, without asking them to justify the decision.
 
 Write three to eight short talking points in Brazilian Portuguese, in the order of the conversation: open with respect and clarity, the last day and the notice, what happens next (documents, equipment, the exit interview with the people team), when the work e-mail and Slack close, exactly as given, who to ask, and how to close. Never state or guess why the person is leaving, never mention money or values, and never promise what the people team did not decide. Follow the company material and the lessons when given.`
 

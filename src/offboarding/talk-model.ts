@@ -9,7 +9,6 @@ export const talkFieldSchema = z.enum(['reason', 'notes'])
 export type TalkField = z.infer<typeof talkFieldSchema>
 
 export const talkReaders: readonly Role[] = ['people_team', 'payroll']
-export const sharedWithLeaders: readonly TalkField[] = []
 
 export const readsTalks = (roles: readonly Role[]) => roles.some((role) => talkReaders.includes(role))
 
@@ -32,7 +31,7 @@ export const talkPageSchema = z.object({
   voluntary: z.boolean(),
   canRecord: z.boolean(),
   canLeaveOut: z.boolean(),
-  leadersRead: z.array(talkFieldSchema),
+  leadersReadReason: z.boolean(),
   planned: z.object({ date: z.string(), heldBy: z.string() }).nullable(),
   hosts: z.array(nameSchema),
   reasons: z.array(z.string()),

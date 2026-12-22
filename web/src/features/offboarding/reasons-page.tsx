@@ -13,6 +13,7 @@ import { ResourceView } from '../../ui/resource-view.js'
 import { StatusDot } from '../../ui/status-dot.js'
 import { useReloadable } from '../time/use-reloadable.js'
 import {
+  changeExitSettings,
   changeReason,
   createReason,
   type DecidedBy,
@@ -21,7 +22,6 @@ import {
   type ExitSettings,
   loadExitSettings,
   loadReasons,
-  openOwnAsks,
 } from './api.js'
 import { messages } from './messages.js'
 import { Crumb } from './offboarding-page.js'
@@ -188,15 +188,24 @@ function RestoreReason({ reason, archive }: { reason: ExitReason; archive: Reaso
   )
 }
 
-export function OwnAsksSwitch({
-  settings,
+type SwitchText = Record<
+  'title' | 'on' | 'off' | 'turnOn' | 'turnOff' | 'onTitle' | 'onText' | 'offTitle' | 'offText' | 'saving',
+  string
+>
+
+function SettingSwitch({
+  id,
+  text: o,
+  on,
+  canChange,
   change,
 }: {
-  settings: ExitSettings
-  change: (open: boolean) => Promise<void>
+  id: string
+  text: SwitchText
+  on: boolean
+  canChange: boolean
+  change: (on: boolean) => Promise<void>
 }) {
-  const o = t.own
-  const on = settings.ownAsks
   const [asking, setAsking] = useState(false)
   const [state, setState] = useState<'idle' | 'busy' | 'failed'>('idle')
   const run = async () => {
@@ -210,17 +219,15 @@ export function OwnAsksSwitch({
     }
   }
   return (
-    <section aria-labelledby="of-own-asks">
-      <h3 className="of-reasons-title" id="of-own-asks">
+    <section aria-labelledby={id}>
+      <h3 className="of-reasons-title" id={id}>
         {o.title}
       </h3>
       <div className="of-reason of-own-asks">
         <span className="of-reason-name">
           <StatusDot status={on ? 'ok' : 'idle'} /> {on ? o.on : o.off}
         </span>
-        {settings.canChange ? (
-          <Button onClick={() => setAsking(true)}>{on ? o.turnOff : o.turnOn}</Button>
-        ) : null}
+        {canChange ? <Button onClick={() => setAsking(true)}>{on ? o.turnOff : o.turnOn}</Button> : null}
       </div>
       <AlertDialog
         open={asking}
@@ -239,6 +246,28 @@ export function OwnAsksSwitch({
     </section>
   )
 }
+
+type SettingProps = { settings: ExitSettings; change: (on: boolean) => Promise<void> }
+
+export const OwnAsksSwitch = ({ settings, change }: SettingProps) => (
+  <SettingSwitch
+    id="of-own-asks"
+    text={t.own}
+    on={settings.ownAsks}
+    canChange={settings.canChange}
+    change={change}
+  />
+)
+
+export const LeadersReadSwitch = ({ settings, change }: SettingProps) => (
+  <SettingSwitch
+    id="of-leaders-read"
+    text={t.leaders}
+    on={settings.leadersReadReason}
+    canChange={settings.canChange}
+    change={change}
+  />
+)
 
 export function ReasonsView({
   reasons,
@@ -321,13 +350,22 @@ export function ExitReasonsPage() {
           {({ reasons, settings }) => (
             <ReasonsView
               own={
-                <OwnAsksSwitch
-                  settings={settings}
-                  change={async (open) => {
-                    await openOwnAsks(open)
-                    reload()
-                  }}
-                />
+                <>
+                  <OwnAsksSwitch
+                    settings={settings}
+                    change={async (ownAsks) => {
+                      await changeExitSettings({ ownAsks })
+                      reload()
+                    }}
+                  />
+                  <LeadersReadSwitch
+                    settings={settings}
+                    change={async (leadersReadReason) => {
+                      await changeExitSettings({ leadersReadReason })
+                      reload()
+                    }}
+                  />
+                </>
               }
               reasons={reasons}
               actions={{

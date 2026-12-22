@@ -62,10 +62,8 @@ export function talkSummary({ talk, planned, today, canRecord }: TalkPage): stri
   return canRecord ? t.summary.open : t.summary.waits
 }
 
-export function readersText(leadersRead: TalkPage['leadersRead']): string {
-  if (leadersRead.includes('notes')) return t.readers.notes
-  return leadersRead.includes('reason') ? t.readers.reason : t.readers.nothing
-}
+export const readersText = (leadersReadReason: boolean): string =>
+  leadersReadReason ? t.readers.reason : t.readers.fact
 
 export function TalkForm({
   page,
@@ -267,7 +265,7 @@ export function ExitTalkView({
             </SideSection>
           ) : null}
           <SideSection title={t.readers.title}>
-            <p>{readersText(page.leadersRead)}</p>
+            <p>{readersText(page.leadersReadReason)}</p>
           </SideSection>
         </aside>
       </div>

@@ -65,7 +65,7 @@ export const messages = {
   reasons: {
     open: 'Configurar saídas',
     title: 'Configurar saídas',
-    summary: 'O pedido feito pela própria pessoa e os motivos de saída.',
+    summary: 'O pedido feito pela própria pessoa, o que a liderança vê e os motivos de saída.',
     own: {
       title: 'Pedido feito pela pessoa',
       on: 'Ligado para todas as pessoas',
@@ -77,6 +77,20 @@ export const messages = {
         'Todas as pessoas que usam a Colmeia passam a ver o link "Pedir para sair da empresa" em Pedidos e benefícios. O time de Gente e o DP leem o pedido na hora. A liderança só fica sabendo depois que o time de Gente aceitar.',
       offTitle: 'Desligar o pedido de saída?',
       offText: 'O link some para todos. Quem já pediu continua vendo o próprio pedido e pode cancelar.',
+      saving: 'Salvando',
+    },
+    leaders: {
+      title: 'O que a liderança vê da conversa de saída',
+      on: 'Que a conversa aconteceu e o motivo principal',
+      off: 'Só que a conversa aconteceu',
+      turnOn: 'Mostrar também o motivo',
+      turnOff: 'Mostrar só que aconteceu',
+      onTitle: 'Mostrar o motivo principal para a liderança?',
+      onText:
+        'Vale só para as conversas registradas a partir de agora. O que a pessoa contou continua só com o time de Gente e o DP.',
+      offTitle: 'Mostrar só que a conversa aconteceu?',
+      offText:
+        'Vale só para as conversas registradas a partir de agora. Nas que já mostram o motivo, a liderança continua vendo.',
       saving: 'Salvando',
     },
     add: 'Adicionar motivo',
@@ -480,9 +494,8 @@ export const messages = {
     askedNothing: 'Sem comentário.',
     readers: {
       title: 'Quem lê',
-      nothing: 'Gente e DP. A liderança vê só que a conversa aconteceu.',
-      reason: 'Gente e DP. A liderança vê também o motivo.',
-      notes: 'Gente e DP. A liderança também lê o que foi dito.',
+      fact: 'O time de Gente e o DP. A liderança vê só que a conversa aconteceu.',
+      reason: 'O time de Gente e o DP. A liderança vê que a conversa aconteceu e o motivo principal.',
     },
     notVoluntary: {
       title: 'Sem registro de conversa neste desligamento',

@@ -18,7 +18,6 @@ import type { ExitReasons } from './reasons.js'
 import {
   RECORD_TALK,
   readsTalks,
-  sharedWithLeaders,
   type TalkErrorCode,
   type TalkField,
   type TalkInput,
@@ -42,6 +41,7 @@ export type ExitTalk = {
   heldBy: string | null
   recordedBy: string | null
   recordedAt: string
+  leadersReadReason: boolean
 }
 
 type TalkRow = {
@@ -53,6 +53,7 @@ type TalkRow = {
   notes: string
   recorded_by: string | null
   recorded_at: Date
+  leaders_read_reason: boolean
 }
 
 const fieldNames = { reason: 'exit_reason', notes: 'exit_talk' } as const satisfies Record<TalkField, string>
@@ -71,6 +72,7 @@ const talkFromRow = (row: TalkRow): ExitTalk => ({
   heldBy: row.held_by,
   recordedBy: row.recorded_by,
   recordedAt: row.recorded_at.toISOString(),
+  leadersReadReason: row.leaders_read_reason,
 })
 
 export class ExitTalks {
@@ -114,8 +116,8 @@ export class ExitTalks {
   ): Promise<void> {
     const { requestId, personId } = input
     await this.pool.query(
-      `INSERT INTO exit_talks (request_id, person_id, happened_on, held_by, reason, notes, recorded_by, recorded_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+      `INSERT INTO exit_talks (request_id, person_id, happened_on, held_by, reason, notes, recorded_by, recorded_at, leaders_read_reason)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, coalesce((SELECT leaders_read_reason FROM exit_settings), false))
        ON CONFLICT (request_id) DO UPDATE
        SET happened_on = EXCLUDED.happened_on, held_by = EXCLUDED.held_by, reason = EXCLUDED.reason,
            notes = EXCLUDED.notes, recorded_by = EXCLUDED.recorded_by, recorded_at = EXCLUDED.recorded_at`,
@@ -135,9 +137,9 @@ export class ExitTalks {
 
 export type TalkDeskDeps = {
   engine: Pick<FlowEngine, 'view' | 'requestOf' | 'stepsOf' | 'patchStep' | 'completeStep'>
-  core: Pick<CoreStore, 'getPerson'>
+  core: Pick<CoreStore, 'getPerson' | 'isLeaderOf'>
   talks: ExitTalks
-  asks: Pick<ExitAsks, 'ofRequest' | 'words'>
+  asks: Pick<ExitAsks, 'ofRequest' | 'words' | 'leadersReadReason'>
   reasons: Pick<ExitReasons, 'open'>
   peopleTeam?: () => Promise<string[]>
   timeZone: string
@@ -211,9 +213,10 @@ export class TalkDesk {
     const exit = await this.exitOf(viewer, requestId)
     const { request, person, steps, voluntary } = exit
     const reads = readsTalks(viewer.roles)
-    const fields = reads ? talkFieldSchema.options : sharedWithLeaders
     const reader = { personId: viewer.personId, purpose: PURPOSE }
     const talk = await this.deps.talks.of(requestId)
+    const leadersReadReason = talk ? talk.leadersReadReason : await this.deps.asks.leadersReadReason()
+    const fields = reads ? talkFieldSchema.options : await this.leaderFields(viewer, person.id, talk)
     const canRecord = this.canRecord(viewer, exit)
     const [words, hosts, open, asked, heldBy, recordedByName] = await Promise.all([
       this.deps.talks.words(reader, requestId, fields),
@@ -235,7 +238,7 @@ export class TalkDesk {
       canRecord,
       canLeaveOut:
         canRecord && request.closedAt === null && !talk && step !== undefined && !finishedStep(step.status),
-      leadersRead: [...sharedWithLeaders],
+      leadersReadReason,
       planned: this.plannedIn(steps),
       hosts,
       reasons: canRecord ? [...names, ...new Set(kept)] : [],
@@ -248,6 +251,15 @@ export class TalkDesk {
         ...words,
       },
     }
+  }
+
+  private async leaderFields(
+    viewer: Viewer,
+    personId: string,
+    talk: ExitTalk | null,
+  ): Promise<readonly TalkField[]> {
+    if (!talk?.leadersReadReason) return []
+    return (await this.deps.core.isLeaderOf(viewer.personId, personId)) ? ['reason'] : []
   }
 
   async record(viewer: Viewer, requestId: string, input: TalkInput): Promise<TalkPage> {

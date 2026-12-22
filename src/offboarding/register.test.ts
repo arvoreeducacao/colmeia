@@ -333,7 +333,11 @@ describe.skipIf(!testDatabaseUrl)('the exit register', () => {
     await expect(
       offboarding.register.changeSettings(viewer(people.ceo, 'admin'), { ownAsks: true }),
     ).rejects.toThrow()
-    expect((await settings(people.peopleTeam)).body).toEqual({ ownAsks: false, canChange: true })
+    expect((await settings(people.peopleTeam)).body).toEqual({
+      ownAsks: false,
+      leadersReadReason: false,
+      canChange: true,
+    })
 
     expect((await settings(people.peopleTeam, { ownAsks: true })).body.ownAsks).toBe(true)
     expect((await ask()).status).toBe(201)

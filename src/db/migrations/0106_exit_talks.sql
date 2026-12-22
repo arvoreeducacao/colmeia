@@ -5,9 +5,12 @@ CREATE TABLE exit_talks (
   held_by uuid REFERENCES people (id) ON DELETE SET NULL,
   reason text,
   notes text NOT NULL,
+  leaders_read_reason boolean NOT NULL DEFAULT false,
   recorded_by uuid REFERENCES people (id) ON DELETE SET NULL,
   recorded_at timestamptz NOT NULL
 );
+
+ALTER TABLE exit_settings ADD COLUMN leaders_read_reason boolean NOT NULL DEFAULT false;
 
 WITH latest AS (
   SELECT DISTINCT ON (v.template_id) v.template_id, v.version, v.definition, v.published_at
