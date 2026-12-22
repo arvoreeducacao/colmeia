@@ -17,6 +17,7 @@
     "build": "vite build && vite build --config vite.candidate.config.ts",
     "lint": "biome lint src web candidate sandbox",
     "test": "vitest run",
+    "boot:check": "tsx src/boot-check/run.ts",
     "candidate:dev": "vite --config vite.candidate.config.ts"
   },
   "dependencies": {
