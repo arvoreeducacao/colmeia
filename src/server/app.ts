@@ -39,6 +39,7 @@ import type { SlackConnectionsModule } from '../slack/connections/index.js'
 import type { StandoutModule } from '../standout/index.js'
 import { themedPages } from '../theme/page.js'
 import type { TimeModule } from '../time/index.js'
+import { ownPagesOnly } from './guards.js'
 import { mountWeb } from './web.js'
 
 export const themedPaths = ['/public/recruiting/opt-out/*', '/careers', '/careers/*']
@@ -192,6 +193,7 @@ export function createApp(deps?: AppDeps, ready: () => boolean = () => true): Ho
       c.header('x-colmeia-build', build)
     })
   if (deps) {
+    for (const path of ['/api/*', '/auth/sign-out']) app.use(path, ownPagesOnly(deps.config.baseUrl))
     if (deps.theme) for (const path of themedPaths) app.use(path, themedPages())
     app.route('/', authRoutes(deps))
     if (deps.slackConnections) app.route('/auth/slack', deps.slackConnections.authRoutes)
