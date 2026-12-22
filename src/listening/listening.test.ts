@@ -16,7 +16,7 @@ import { SlackDoor } from '../slack/door.js'
 import { SlackThreads } from '../slack/threads.js'
 import type { SlackMessage, SlackWebApi } from '../slack/web-api.js'
 import { createListeningModule, type ListeningModule } from './index.js'
-import { findCodes } from './model.js'
+import { findCodes, reportChannels } from './model.js'
 import { pageText } from './page.js'
 
 const config: Config = {
@@ -86,7 +86,8 @@ describe.skipIf(!testDatabaseUrl)('the listening channel', () => {
   let anonymous = { protocol: '', key: '' }
   let reportId = ''
   let auditCopy: AuditCopy
-  const copied: { source: string; change: string; record: Record<string, unknown> }[] = []
+  const copied: { copyId: string; source: string; change: string; record: Record<string, unknown> }[] = []
+  const copiedFiles: string[] = []
 
   const call = async (as: string, method: string, path: string, body?: unknown) => {
     const response = await app.request(path, {
@@ -138,7 +139,8 @@ describe.skipIf(!testDatabaseUrl)('the listening channel', () => {
       pool,
       log: () => undefined,
       storage: {
-        async put(_key, body) {
+        async put(key, body) {
+          copiedFiles.push(key)
           for (const line of gunzipSync(body).toString().trim().split('\n')) copied.push(JSON.parse(line))
         },
       },
@@ -508,6 +510,30 @@ describe.skipIf(!testDatabaseUrl)('the listening channel', () => {
     expect(removed.body.recipients.map((r: { name: string }) => r.name)).toEqual(['Rita'])
     expect(noticesTo('renato').at(-1)?.text).toBe('Você deixou de receber os relatos do canal de escuta.')
     expect((await call(renato, 'GET', '/api/listening/reports')).status).toBe(403)
+  })
+
+  it('keeps the numbers of the copy in one unbroken line, through every way a report comes in', async () => {
+    const { rows: channels } = await pool.query('SELECT DISTINCT channel FROM listening_reports ORDER BY 1')
+    expect(channels.map((row) => row.channel)).toEqual([...reportChannels].sort())
+    const { rows: hidden } = await pool.query(
+      `SELECT (SELECT count(*)::int FROM read_audit WHERE tier = 'listening' AND viewer_id IS NULL) AS followed,
+              (SELECT count(*)::int FROM agent_actions WHERE action = 'request_kind') AS sorted`,
+    )
+    expect(hidden[0].followed).toBeGreaterThan(0)
+    expect(hidden[0].sorted).toBeGreaterThan(0)
+    await auditCopy.run()
+    const numbers = copied.map((line) => Number(line.copyId))
+    expect(numbers.length).toBeGreaterThan(0)
+    expect(numbers).toEqual(numbers.map((_, index) => (numbers[0] ?? 0) + index))
+    const ranges = copiedFiles.map((key) => (key.match(/-(\d+)-(\d+)-/) ?? []).slice(1).map(Number))
+    expect(ranges.at(0)?.[0]).toBe(numbers.at(0))
+    expect(ranges.at(-1)?.[1]).toBe(numbers.at(-1))
+    for (const [index, range] of ranges.entries())
+      if (index > 0) expect(range[0]).toBe((ranges[index - 1]?.[1] ?? 0) + 1)
+    const { rows: next } = await pool.query(
+      "SELECT nextval(pg_get_serial_sequence('audit_copy_queue', 'id'))::int AS value",
+    )
+    expect(next[0].value).toBe((numbers.at(-1) ?? 0) + 1)
   })
 
   it('leaves no trace of who made or followed a report in the copy of the audit', async () => {
