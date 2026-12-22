@@ -58,7 +58,7 @@ import { workplaceOf } from './opening-request.js'
 import { openingTextPath } from './opening-text-page.js'
 import { OutreachReview } from './outreach-review.js'
 import { AgentMark, ExampleDataTag, LoadError, Loading, useRecruiting } from './recruiting-context.js'
-import { canReviewRejections, rejectionsPath } from './rejections-page.js'
+import { canReviewRejections, feedbackReviewPath, rejectionsPath } from './rejections-page.js'
 import { useLoader } from './use-loader.js'
 
 const text = messages.opening
@@ -95,7 +95,7 @@ function SearchTask({ startedAt }: { startedAt: number }) {
   )
 }
 
-export type Sending = { decisionId: string; count: number; kind: 'feedback' | 'outreach' }
+export type Sending = { decisionId: string; count: number }
 
 export function canSearch(
   opening: OpeningDetail,
@@ -186,55 +186,6 @@ function Stage({ stage, changed = false }: { stage: OpeningStage; changed?: bool
         {stage.passRule}
       </p>
     </li>
-  )
-}
-
-export function FeedbackPreview({
-  title,
-  preview,
-  busy,
-  onConfirm,
-  onBack,
-}: {
-  title: string
-  preview: NonNullable<Decision['preview']>
-  busy: boolean
-  onConfirm: () => void
-  onBack: () => void
-}) {
-  const titleId = useId()
-  const name = firstName(preview.to)
-  return (
-    <article className="rc-decision" aria-labelledby={titleId}>
-      <h3 id={titleId} className="rc-decision-title">
-        {title}
-      </h3>
-      <figure className="rc-preview">
-        <figcaption className="rc-preview-by">
-          <AiMark />
-          {text.preview.by}
-        </figcaption>
-        <blockquote aria-label={preview.kind === 'outreach' ? text.outreach.listLabel : text.preview.label}>
-          {preview.body}
-        </blockquote>
-      </figure>
-      <p className="rc-decision-detail">
-        {preview.more > 0
-          ? interpolate(text.preview.toMany[preview.channel], {
-              name,
-              more: plural(preview.more, text.preview.more),
-            })
-          : interpolate(text.preview.to[preview.channel], { name })}
-      </p>
-      <div className="rc-decision-actions">
-        <Button size="sm" variant="primary" disabled={busy} onClick={onConfirm}>
-          {text.preview.confirm}
-        </Button>
-        <Button size="sm" disabled={busy} onClick={onBack}>
-          {text.preview.back}
-        </Button>
-      </div>
-    </article>
   )
 }
 
@@ -384,6 +335,7 @@ function DecisionCard({
   outreach,
   leader,
   textPath,
+  reviewPath,
   onDecide,
 }: {
   decision: Decision
@@ -393,6 +345,7 @@ function DecisionCard({
   outreach?: OutreachHandlers
   leader?: LeaderHandlers
   textPath?: string
+  reviewPath: string
   onDecide: (decision: Decision, optionId: string) => void
 }) {
   const titleId = useId()
@@ -404,17 +357,6 @@ function DecisionCard({
   if (preview?.kind === 'outreach' && previewing && outreach) {
     return (
       <OutreachStep decision={decision} busy={busy} handlers={outreach} onBack={() => setPreviewing(false)} />
-    )
-  }
-  if (preview && previewing && primary) {
-    return (
-      <FeedbackPreview
-        title={decision.title}
-        preview={preview}
-        busy={busy}
-        onConfirm={() => onDecide(decision, primary.id)}
-        onBack={() => setPreviewing(false)}
-      />
     )
   }
   return (
@@ -441,21 +383,28 @@ function DecisionCard({
       {brief && leader ? <DraftLeader handlers={leader} /> : null}
       {brief ? <AdjustHint /> : null}
       <div className="rc-decision-actions">
-        {decision.options.map((option) => (
-          <Button
-            key={option.id}
-            size="sm"
-            variant={option.primary && lead ? 'primary' : 'default'}
-            disabled={busy}
-            onClick={() => {
-              if (preview && option.primary) setPreviewing(true)
-              else if (brief && option.primary) setConfirming(true)
-              else onDecide(decision, option.id)
-            }}
-          >
-            {option.label}
-          </Button>
-        ))}
+        {decision.options.map((option) => {
+          const variant = option.primary && lead ? 'primary' : 'default'
+          return preview?.kind === 'feedback' ? (
+            <ButtonLink key={option.id} size="sm" variant={variant} to={reviewPath}>
+              {option.label}
+            </ButtonLink>
+          ) : (
+            <Button
+              key={option.id}
+              size="sm"
+              variant={variant}
+              disabled={busy}
+              onClick={() => {
+                if (preview && option.primary) setPreviewing(true)
+                else if (brief && option.primary) setConfirming(true)
+                else onDecide(decision, option.id)
+              }}
+            >
+              {option.label}
+            </Button>
+          )
+        })}
         {brief && textPath ? (
           <ButtonLink size="sm" to={textPath}>
             {text.editText}
@@ -789,7 +738,6 @@ export function OpeningView({
   onUndo,
   onRetry = () => {},
   onAsk,
-  sentKind = 'feedback',
   outreach,
   search = null,
   onSearch,
@@ -806,7 +754,6 @@ export function OpeningView({
   canEditText?: boolean
   notice?: ReactNode
   sent?: number
-  sentKind?: Sending['kind']
   outreach?: OutreachHandlers
   search?: SearchState | null
   onSearch?: () => void
@@ -847,10 +794,7 @@ export function OpeningView({
       </h2>
       {sending ? (
         <p className="rc-outcome rc-sent" role="status">
-          {plural(
-            sending.count,
-            sending.kind === 'outreach' ? text.preview.outreachSending : text.preview.sending,
-          )}
+          {plural(sending.count, text.preview.outreachSending)}
           <button type="button" className="rc-undo" onClick={onCancelSend}>
             {text.undo}
           </button>
@@ -859,7 +803,7 @@ export function OpeningView({
       {sent > 0 ? (
         <p className="rc-outcome rc-sent" role="status">
           <Check aria-hidden="true" />
-          {plural(sent, sentKind === 'outreach' ? text.preview.outreachSent : text.preview.sent)}
+          {plural(sent, text.preview.outreachSent)}
         </p>
       ) : null}
       {decisions.length === 0 ? (
@@ -881,6 +825,7 @@ export function OpeningView({
             outreach={outreach}
             leader={leader}
             textPath={canEditText ? openingTextPath(opening.id) : undefined}
+            reviewPath={feedbackReviewPath(opening.id)}
             onDecide={onDecide}
           />
         ))
@@ -1018,7 +963,7 @@ export function OpeningPage() {
   const { state, reload, replace } = useLoader(load)
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
-  const [sent, setSent] = useState<{ count: number; kind: Sending['kind'] }>({ count: 0, kind: 'feedback' })
+  const [sent, setSent] = useState(0)
   const [sending, setSending] = useState<Sending | null>(null)
   const [search, setSearch] = useState<SearchState>({ status: 'idle' })
   const held = useRef<{ run: () => Promise<unknown>; timer: ReturnType<typeof setTimeout> } | null>(null)
@@ -1091,23 +1036,20 @@ export function OpeningPage() {
   }
 
   const opening = state.data
-  const hold = (decision: Decision, kind: Sending['kind'], count: number, run: () => Promise<unknown>) => {
-    setSent({ count: 0, kind })
+  const hold = (decision: Decision, count: number, run: () => Promise<unknown>) => {
+    setSent(0)
     const timer = setTimeout(() => {
       held.current = null
       setSending(null)
-      act(
-        () => run().then(() => setSent({ count, kind })),
-        withoutDecision(current.current ?? opening, decision.id),
-      )
+      act(() => run().then(() => setSent(count)), withoutDecision(current.current ?? opening, decision.id))
     }, sendDelayMs)
     held.current = { run, timer }
-    setSending({ decisionId: decision.id, count, kind })
+    setSending({ decisionId: decision.id, count })
   }
   const outreach: OutreachHandlers = {
     ...prospectActions,
     send: (decision, prospectIds) =>
-      hold(decision, 'outreach', prospectIds.length, () => client.approveProspects(opening.id, prospectIds)),
+      hold(decision, prospectIds.length, () => client.approveProspects(opening.id, prospectIds)),
   }
   const act = (action: () => Promise<void>, next: OpeningDetail) => {
     setBusy(true)
@@ -1145,8 +1087,7 @@ export function OpeningPage() {
           <MailboxPrompt opening={opening} />
         </>
       }
-      sent={sent.count}
-      sentKind={sent.kind}
+      sent={sent}
       sending={sending}
       search={canSearch(opening, session) ? search : null}
       onSearch={() => {
@@ -1186,13 +1127,8 @@ export function OpeningPage() {
         setSending(null)
       }}
       onDecide={(decision, optionId) => {
-        const preview = decision.preview
-        if (!preview) {
-          setSent({ count: 0, kind: 'feedback' })
-          act(() => client.decide(decision.id, optionId), withoutDecision(opening, decision.id))
-          return
-        }
-        hold(decision, preview.kind, preview.more + 1, () => client.decide(decision.id, optionId))
+        setSent(0)
+        act(() => client.decide(decision.id, optionId), withoutDecision(opening, decision.id))
       }}
       onUndo={(activity) =>
         act(() => client.undoActivity(activity.id), withoutActivity(opening, activity.id))

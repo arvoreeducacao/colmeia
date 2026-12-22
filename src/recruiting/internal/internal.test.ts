@@ -218,7 +218,8 @@ describe.skipIf(!testDatabaseUrl)('internal matches and the talent pool', () => 
     const prospects = await h.recruiting.prospects.list({ openingId: opening.id })
     const rita = prospects.find((prospect) => prospect.name === 'Rita Lopes')
     expect(rita).toMatchObject({ foundVia: 'past_candidate', status: 'found', hasEmail: true })
-    await h.call(people.manager, 'PUT', `/openings/${opening.id}/setup/outreach-approval`, {
+    await h.call(people.manager, 'PUT', `/openings/${opening.id}/setup/message-approval`, {
+      kind: 'outreach',
       required: false,
     })
     const open = await h.recruiting.store.getOpening(opening.id)

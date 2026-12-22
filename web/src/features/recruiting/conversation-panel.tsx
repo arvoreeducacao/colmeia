@@ -1,9 +1,13 @@
 import { PaperPlaneRight, UsersThree } from '@phosphor-icons/react'
 import { type FormEvent, type KeyboardEvent, useEffect, useId, useRef, useState } from 'react'
+import { ApiError } from '../../api/fetch-json.js'
 import { interpolate, plural } from '../../i18n/format.js'
+import { AiMark } from '../../ui/ai.js'
+import { useAutoGrow } from '../../ui/auto-grow.js'
 import { Avatar } from '../../ui/avatar.js'
 import { Button } from '../../ui/button.js'
 import { Textarea } from '../../ui/input.js'
+import { StatusDot } from '../../ui/status-dot.js'
 import type { Application, ConversationHold } from './api/schemas.js'
 import { AskAgent } from './ask-agent.js'
 import { formatClockOrDay, formatRelativeTime } from './format.js'
@@ -295,6 +299,114 @@ export function WriteToCandidate({
   )
 }
 
+export type WaitingReply = NonNullable<Application['waitingReply']>
+
+export type ReplyActions = {
+  approve: (draftId: string, body: string) => Promise<string | null>
+  discard: (draftId: string) => Promise<string | null>
+}
+
+export function replyActionsFor(
+  send: {
+    approve: (draftId: string, body: string) => Promise<void>
+    discard: (draftId: string) => Promise<void>
+  },
+  done: (note: string | null) => void,
+): ReplyActions {
+  const settle = async (action: Promise<void>, note: string | null): Promise<string | null> => {
+    try {
+      await action
+    } catch (error) {
+      return error instanceof ApiError && error.status === 409 ? text.reply.gone : messages.actionFailed
+    }
+    done(note)
+    return null
+  }
+  return {
+    approve: (draftId, body) => settle(send.approve(draftId, body), null),
+    discard: (draftId) => settle(send.discard(draftId), text.reply.discarded),
+  }
+}
+
+export function ReplyReview({
+  name,
+  reply,
+  actions,
+}: {
+  name: string
+  reply: WaitingReply
+  actions: ReplyActions
+}) {
+  const inputId = useId()
+  const hintId = useId()
+  const [value, setValue] = useState(reply.body)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const ref = useAutoGrow(value)
+  const run = (action: () => Promise<string | null>) => {
+    if (busy) return
+    setBusy(true)
+    setError(null)
+    action().then((failure) => {
+      setBusy(false)
+      setError(failure)
+    })
+  }
+  return (
+    <form
+      className="rc-compose"
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (value.trim()) run(() => actions.approve(reply.id, value.trim()))
+      }}
+    >
+      <label htmlFor={inputId} className="rc-reply-by">
+        <AiMark />
+        {text.reply.by}
+        <span className="e-visually-hidden">. {interpolate(text.reply.label, { name })}</span>
+      </label>
+      <Textarea
+        ref={ref}
+        id={inputId}
+        className="rc-compose-input rc-reply-input"
+        value={value}
+        rows={2}
+        maxLength={4000}
+        aria-describedby={hintId}
+        aria-invalid={error ? true : undefined}
+        onChange={(event) => setValue(event.target.value)}
+      />
+      <div className="rc-compose-foot rc-reply-foot">
+        <span id={hintId} className="rc-compose-hint">
+          {reply.windowClosed ? (
+            <>
+              <StatusDot status="warn" /> {text.reply.windowClosed}
+            </>
+          ) : (
+            text.channel[reply.channel]
+          )}
+        </span>
+        <Button
+          variant="quiet"
+          size="sm"
+          disabled={busy}
+          onClick={() => run(() => actions.discard(reply.id))}
+        >
+          {text.reply.discard}
+        </Button>
+        <Button type="submit" variant="primary" size="sm" disabled={busy || !value.trim()}>
+          {reply.windowClosed ? text.reply.sendEmail : text.send}
+        </Button>
+      </div>
+      {error ? (
+        <p className="rc-error" role="alert">
+          {error}
+        </p>
+      ) : null}
+    </form>
+  )
+}
+
 export function ConversationPanel({
   candidateName,
   talk,
@@ -311,6 +423,9 @@ export function ConversationPanel({
   onAsk,
   agentHint = text.agentHint,
   head = true,
+  reply = null,
+  replyActions,
+  note = null,
 }: {
   candidateName: string
   talk: Talk
@@ -327,9 +442,13 @@ export function ConversationPanel({
   onAsk?: (text: string) => Promise<void>
   agentHint?: string
   head?: boolean
+  reply?: WaitingReply | null
+  replyActions?: ReplyActions
+  note?: string | null
 }) {
   const titleId = useId()
   const name = firstName(candidateName)
+  const waiting = talk.by === 'agent' && !closed && replyActions ? reply : null
   return (
     <section
       className={`rc-talk ${talk.by}`}
@@ -343,7 +462,9 @@ export function ConversationPanel({
             <h2 id={titleId} className="rc-talk-title">
               {talkTitle(talk, name)}
             </h2>
-            <p className="rc-talk-hint">{talkHint(talk, name, now, closed, agentHint)}</p>
+            <p className="rc-talk-hint">
+              {waiting ? text.reply.hint : talkHint(talk, name, now, closed, agentHint)}
+            </p>
           </div>
           {canHold ? (
             talk.by === 'viewer' ? (
@@ -368,7 +489,15 @@ export function ConversationPanel({
       ) : (
         <p className="rc-talk-empty">{interpolate(text.empty, { name })}</p>
       )}
-      {talk.by === 'agent' && !closed && onAsk ? (
+      {waiting && replyActions ? (
+        <ReplyReview key={waiting.id} name={name} reply={waiting} actions={replyActions} />
+      ) : null}
+      {note ? (
+        <p className="rc-reply-note" role="status">
+          {note}
+        </p>
+      ) : null}
+      {talk.by === 'agent' && !closed && !waiting && onAsk ? (
         <AskAgent
           label={app.ask}
           placeholder={interpolate(app.askPlaceholder, { name })}

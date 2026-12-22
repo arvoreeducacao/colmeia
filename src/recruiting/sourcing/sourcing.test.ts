@@ -61,7 +61,10 @@ describe.skipIf(!testDatabaseUrl)('an opening that goes out and finds people', (
     await h.pool.query('DELETE FROM recruiting_contact_blocks')
     h.messenger.sent.length = 0
     opening = await h.openOpening()
-    await h.call(people.manager, 'PUT', `/openings/${opening.id}/setup/outreach-approval`, { required: true })
+    await h.call(people.manager, 'PUT', `/openings/${opening.id}/setup/message-approval`, {
+      kind: 'outreach',
+      required: true,
+    })
   })
 
   afterAll(() => h.close())
@@ -93,11 +96,12 @@ describe.skipIf(!testDatabaseUrl)('an opening that goes out and finds people', (
   })
 
   it('contacts everyone it found by itself when the opening does not ask for approval', async () => {
-    const off = await h.call(people.manager, 'PUT', `/openings/${opening.id}/setup/outreach-approval`, {
+    const off = await h.call(people.manager, 'PUT', `/openings/${opening.id}/setup/message-approval`, {
+      kind: 'outreach',
       required: false,
     })
     expect(off.status).toBe(200)
-    expect(off.body.outreachApproval).toBe(false)
+    expect(off.body.messageApproval.now.outreach).toBe(false)
     const response = await search()
     expect(response.body.found).toBe(3)
     expect(h.messenger.sent.length).toBeGreaterThan(0)
@@ -115,7 +119,8 @@ describe.skipIf(!testDatabaseUrl)('an opening that goes out and finds people', (
       .prospects
     expect(listed.filter((p: { status: string }) => p.status === 'found')).toHaveLength(1)
     expect(listed.find((p: { status: string }) => p.status === 'found').hasEmail).toBe(false)
-    const outsider = await h.call(people.peer, 'PUT', `/openings/${opening.id}/setup/outreach-approval`, {
+    const outsider = await h.call(people.peer, 'PUT', `/openings/${opening.id}/setup/message-approval`, {
+      kind: 'outreach',
       required: true,
     })
     expect(outsider.status).toBe(404)

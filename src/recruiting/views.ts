@@ -15,6 +15,7 @@ import {
 import { teamQuestionsOf } from './conversation.js'
 import { isUndoable } from './funnel.js'
 import type { InsiderService } from './internal/applicant.js'
+import { approvalOf } from './message-approval.js'
 import type { InterviewRecorder } from './recorder/service.js'
 import type { InterviewRecording, InterviewRecordingStore } from './recorder/store.js'
 import type { OpeningRequest } from './requests.js'
@@ -767,16 +768,16 @@ export class RecruitingViews {
         id: decisionId(`feedback:${opening.id}`),
         title: plural(
           pendingFeedback,
-          'Mandar 1 devolutiva de reprovação',
-          `Mandar ${pendingFeedback} devolutivas de reprovação`,
+          '1 devolutiva de reprovação espera seu ok',
+          `${pendingFeedback} devolutivas de reprovação esperam seu ok`,
         ),
-        detail: 'A IA escreveu cada devolutiva com o motivo da saída.',
+        detail: 'A IA escreveu cada uma com o motivo da saída. Leia e mande uma por vez.',
         people: [],
         preview: previewOf(opening, waitingFeedback),
         options: [
           {
-            id: 'send',
-            label: plural(pendingFeedback, 'Mandar a devolutiva', `Mandar as ${pendingFeedback}`),
+            id: 'review',
+            label: plural(pendingFeedback, 'Ler a devolutiva', `Ler as ${pendingFeedback}`),
             primary: true,
           },
         ],
@@ -996,7 +997,12 @@ export class RecruitingViews {
         opening,
         pendingFeedback,
         applications.filter((application) => awaitsScreening(opening, application)),
-        applications.filter((application) => application.feedbackStatus === 'pending'),
+        applications.filter(
+          (application) =>
+            application.feedbackStatus === 'pending' &&
+            application.feedbackDueAt === null &&
+            application.feedbackClaimedAt === null,
+        ),
         batch,
         this.sourcing && isPeopleTeam(viewer) ? this.sourcing.followUpDue(prospects) : [],
         samePeople,
@@ -1028,12 +1034,15 @@ export class RecruitingViews {
 
   async setup(viewer: Viewer, id: string) {
     const opening = await this.ctx.requireOpening(viewer, id)
-    const [{ manager, partner }, screeningLessons, conversationLessons, guidance] = await Promise.all([
-      this.cast(opening),
-      this.ctx.lessons(opening, 'screening'),
-      this.ctx.lessons(opening, 'conversation'),
-      this.store.guidance(['company', `opening:${opening.id}`]),
-    ])
+    const [standard, { manager, partner }, screeningLessons, conversationLessons, guidance] =
+      await Promise.all([
+        this.ctx.standardApproval(),
+        this.cast(opening),
+        this.ctx.lessons(opening, 'screening'),
+        this.ctx.lessons(opening, 'conversation'),
+        this.store.guidance(['company', `opening:${opening.id}`]),
+      ])
+    const approval = approvalOf(opening, standard)
     const { draft } = opening
     const notes = (lessons: string[]) =>
       lessons.map((lesson) => ({ kind: 'note' as const, label: clip(lesson, 120) }))
@@ -1067,7 +1076,7 @@ export class RecruitingViews {
       draftChanges: null,
       feedbackChannel: opening.feedbackChannel,
       listed: opening.listed,
-      outreachApproval: opening.outreachApproval,
+      messageApproval: { now: approval, standard },
       questions: opening.applicationQuestions,
       writingAssessmentId: opening.writingAssessmentId,
       stages: opening.stages.map((stage) => {
@@ -1081,11 +1090,13 @@ export class RecruitingViews {
           passRule: { current: rule, options: [rule] },
         }
       }),
-      approvals: recruitingTemplate.approvalPoints.map((point) => ({
-        id: point.key,
-        kind: approvalKinds[point.key] ?? ('other' as const),
-        label: point.name,
-      })),
+      approvals: recruitingTemplate.approvalPoints
+        .filter((point) => point.key !== 'send_feedback' || approval.feedback)
+        .map((point) => ({
+          id: point.key,
+          kind: approvalKinds[point.key] ?? ('other' as const),
+          label: point.name,
+        })),
       profile: {
         skills: draft?.profile.mustHave ?? [],
         pay: draft?.pay ?? null,
@@ -1338,6 +1349,11 @@ export class RecruitingViews {
       teamQuestions: isPeopleTeam(viewer) ? teamQuestionsOf(events) : [],
       timeline,
       stageDecision,
+      waitingReply: await this.services.conversation.waitingReply(viewer, {
+        application,
+        opening,
+        candidate,
+      }),
     }
   }
 
@@ -1443,18 +1459,7 @@ export class RecruitingViews {
         return
       }
       if (decisionId(`feedback:${opening.id}`) === id) {
-        if (optionId !== 'send') throw new RecruitingError('invalid_input', 'unknown option')
-        const pending = await this.store.listApplications({
-          openingId: opening.id,
-          feedbackStatus: 'pending',
-        })
-        if (pending.length === 0) throw new RecruitingError('invalid_state', 'no feedback is waiting')
-        await this.services.funnel.sendFeedback(
-          viewer,
-          opening.id,
-          pending.map((application) => application.id),
-        )
-        return
+        throw new RecruitingError('invalid_input', 'each feedback is sent from its own page')
       }
       if (opening.status === 'open') {
         const booking = (

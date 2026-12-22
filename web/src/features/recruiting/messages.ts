@@ -1,5 +1,7 @@
 export const messages = {
   format: {
+    waited: 'há {time}',
+    waitingSince: 'desde {time}',
     commission: 'comissão',
     rangeJoin: 'a',
     justNow: 'agora',
@@ -314,31 +316,8 @@ export const messages = {
     agentFeedEmpty:
       'A IA ainda não fez nada nesta vaga. O que ela fizer aparece aqui, com desfazer. Peça algo no campo abaixo.',
     preview: {
-      to: {
-        email: 'Vai por e-mail para {name}.',
-        whatsapp_and_email: 'Vai por e-mail para {name}, e também por WhatsApp quando der.',
-        whatsapp_or_email: 'Vai por WhatsApp para {name} quando der, senão por e-mail.',
-      },
-      toMany: {
-        email: 'Vai por e-mail para {name} e {more}.',
-        whatsapp_and_email: 'Vai por e-mail para {name} e {more}, e também por WhatsApp quando der.',
-        whatsapp_or_email: 'Vai por WhatsApp para {name} e {more} quando der, senão por e-mail.',
-      },
       by: 'Escrita pela IA',
-      more: { zero: 'mais ninguém', one: 'mais 1 pessoa', other: 'mais {count} pessoas' },
-      label: 'Texto da devolutiva',
-      confirm: 'Mandar agora',
       back: 'Voltar',
-      sending: {
-        zero: 'Nenhuma devolutiva sai.',
-        one: '1 devolutiva sai em 10 s.',
-        other: '{count} devolutivas saem em 10 s.',
-      },
-      sent: {
-        zero: 'Nenhuma devolutiva enviada.',
-        one: 'Devolutiva enviada.',
-        other: '{count} devolutivas enviadas.',
-      },
       outreachSending: {
         zero: 'Nenhum e-mail sai.',
         one: '1 e-mail sai em 10 s.',
@@ -513,6 +492,16 @@ export const messages = {
       channel: {
         whatsapp: 'Sai no mesmo WhatsApp que a IA usa.',
         email: 'Sai na mesma conversa de e-mail que a IA usa.',
+      },
+      reply: {
+        by: 'Escrita pela IA',
+        hint: 'A IA escreveu a resposta e espera seu ok.',
+        label: 'Resposta da IA para {name}',
+        discard: 'Descartar',
+        sendEmail: 'Enviar por e-mail',
+        windowClosed: 'O WhatsApp só entrega em até 24 horas.',
+        gone: 'A IA escreveu outra resposta ou esta já saiu. Veja a conversa de novo.',
+        discarded: 'Resposta descartada. Para escrever você, assuma a conversa.',
       },
       thread: 'Conversa com {name}',
       empty: 'Nenhuma mensagem com {name} ainda.',
@@ -717,8 +706,7 @@ export const messages = {
       questions: 'Perguntas salvas. As próximas candidaturas respondem a elas.',
       listed: 'A vaga aparece na página de carreiras.',
       unlisted: 'A vaga saiu da página de carreiras. O link dela continua aceitando inscrições.',
-      outreachOnItsOwn: 'Pronto. A IA aborda sozinha quem ela achar para esta vaga.',
-      outreachApproval: 'Pronto. O primeiro contato espera a Gente aprovar.',
+      messageApproval: 'Salvo. Vale para as próximas mensagens desta vaga.',
       writingAssessment: 'Prova escrita salva. Vale para quem chegar a esta etapa daqui em diante.',
     },
     writing: {
@@ -748,14 +736,6 @@ export const messages = {
       save: 'Salvar perguntas',
       limit: 'Cabem até {max} perguntas.',
     },
-    outreach: {
-      title: 'Primeiro contato com quem a IA achou',
-      onItsOwn: 'A IA aborda sozinha',
-      approval: 'A Gente aprova antes',
-      onItsOwnHint:
-        'Sai pelo Gmail de quem abriu a vaga ou pelo LinkedIn de quem lidera, dentro do limite diário e em horário comercial. Cada contato aparece em Hoje, no painel da IA. Para parar, troque para "A Gente aprova antes".',
-      approvalHint: 'A IA prepara o texto e espera a Gente mandar o lote.',
-    },
     listing: {
       title: 'Na página de carreiras',
       listed: 'Aparece',
@@ -764,7 +744,7 @@ export const messages = {
     },
     feedback: {
       title: 'Como a devolutiva chega',
-      sub: 'Salva na hora, fora do rascunho. O time de Gente aprova antes de sair.',
+      sub: 'Salva na hora, fora do rascunho.',
       label: 'Canal da devolutiva',
       channels: {
         email: 'Só por e-mail',
@@ -1645,10 +1625,98 @@ export const messages = {
       unknown: 'Não conseguimos conectar o Gmail. Tente de novo.',
     },
   },
+  messageApproval: {
+    title: 'Mensagens para candidatos',
+    openingSub: 'Salva na hora, só nesta vaga.',
+    settingsLead: 'O padrão de todas as vagas. Cada vaga pode mudar o seu em "Como esta vaga roda".',
+    agent: 'A IA manda',
+    person: 'Gente aprova',
+    changed: {
+      agent: 'Só nesta vaga. No padrão da empresa, a IA manda.',
+      person: 'Só nesta vaga. No padrão da empresa, o time de Gente aprova.',
+    },
+    kinds: {
+      outreach: {
+        title: 'Primeiro contato',
+        sub: 'Para quem a IA achou e ainda não se inscreveu',
+        help: 'Sai pelo Gmail de quem abriu a vaga ou pelo LinkedIn de quem lidera, dentro do limite diário e em horário comercial.',
+      },
+      conversation: {
+        title: 'Conversa',
+        sub: 'Respostas durante o processo, por WhatsApp e e-mail',
+        help: 'Quando o time de Gente aprova, a resposta espera em Conversas. Convite, lembrete e mudança de horário de entrevista têm texto fixo e saem sempre na hora.',
+      },
+      feedback: {
+        title: 'Devolutiva',
+        sub: 'Para quem não segue no processo',
+        help: 'Quando a IA manda, a devolutiva sai uma hora depois da reprovação. Até lá, ainda dá para mudar o texto ou trazer a pessoa de volta.',
+      },
+    },
+    failed: 'Não deu certo salvar. Tente de novo.',
+    loadFailed: 'Não conseguimos carregar essa configuração.',
+  },
+  feedbackReview: {
+    title: 'Devolutivas',
+    list: 'Devolutivas que ainda não saíram',
+    score: 'nota {score}',
+    label: 'Texto da devolutiva para {name}',
+    position: '{at} de {total}',
+    previous: 'Devolutiva anterior',
+    next: 'Próxima devolutiva',
+    goesBy: {
+      email: 'Sai por e-mail.',
+      whatsapp_and_email: 'Sai por e-mail e, se a pessoa escreveu nas últimas 24 horas, por WhatsApp.',
+      whatsapp_or_email: 'Sai por WhatsApp se a pessoa escreveu nas últimas 24 horas. Senão, por e-mail.',
+    },
+    sendsAlone: {
+      email: 'A IA manda por e-mail às {time}.',
+      whatsapp_and_email: 'A IA manda por e-mail e WhatsApp às {time}.',
+      whatsapp_or_email: 'A IA manda por WhatsApp ou e-mail às {time}.',
+    },
+    edit: 'Para mudar, edite o texto.',
+    scheduledRow: 'A IA manda às {time}',
+    failedRow: 'Não saiu',
+    failedHint: 'O último envio não se confirmou. Confira a conversa antes de enviar de novo.',
+    keep: 'Não reprovar',
+    keepTitle: 'Trazer {name} de volta?',
+    keepText:
+      'A devolutiva não sai, e a candidatura volta para a etapa em que estava. Se a etapa for da IA, ela retoma a conversa.',
+    keepConfirm: 'Trazer de volta',
+    kept: '{name} voltou para o processo.',
+    send: 'Enviar',
+    sendNext: 'Enviar e ver a próxima',
+    leaving: 'A devolutiva de {name} sai em 10 s.',
+    gone: 'Esta devolutiva já saiu ou a pessoa voltou para o processo. Recarregue a página.',
+    empty: {
+      title: 'Nenhuma devolutiva esperando',
+      text: 'Quando alguém for reprovado, a devolutiva aparece aqui para você ler.',
+      sent: {
+        zero: '',
+        one: 'Você enviou 1 agora.',
+        other: 'Você enviou {count} agora.',
+      },
+      action: 'Ver as reprovações',
+    },
+    leave: {
+      title: 'Sair sem enviar?',
+      text: {
+        zero: '',
+        one: 'O que você mudou em 1 devolutiva se perde.',
+        other: 'O que você mudou em {count} devolutivas se perde.',
+      },
+      confirm: 'Sair sem enviar',
+      cancel: 'Continuar lendo',
+    },
+    forbidden: {
+      title: 'Só o time de Gente lê as devolutivas',
+      text: 'Peça ao time de Gente se precisar mudar uma devolutiva desta vaga.',
+    },
+  },
   rejections: {
     title: 'Reprovações',
     action: 'Reprovações',
     sub: 'Cada reprovação com o motivo, a nota e os critérios da triagem.',
+    readFeedback: 'Ler as devolutivas',
     caption: 'Reprovações desta vaga',
     filters: {
       label: 'Filtrar reprovações',
@@ -1778,13 +1846,16 @@ export const messages = {
       agent: 'Com a IA',
       mine: 'Com você',
       mineWaiting: 'Esperando você',
+      reply: 'Esperando seu ok',
       other: 'Com {person}',
       otherWaiting: 'Esperando {person}',
     },
     prefix: { agent: 'IA: ', mine: 'Você: ', other: '{person}: ' },
+    firstMessage: 'A primeira mensagem ainda não saiu.',
     unanswered: { zero: '', one: '1 mensagem sem resposta', other: '{count} mensagens sem resposta' },
     admissionHint: 'Responde {name} sobre a admissão.',
     admissionHelp: 'A IA responde {name} sobre a admissão e passa para Gente o que for de Gente.',
+    replyHelp: 'A IA só responde {name} depois do seu ok. Para mudar isso, abra "Como esta vaga roda".',
     talkHelp: 'Quem conversa com {name}',
     takeOverShort: 'Assumir',
     handBackShort: 'Devolver',

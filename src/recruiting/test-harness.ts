@@ -11,6 +11,7 @@ import type { FieldVault } from '../security/vault.js'
 import { createApp } from '../server/app.js'
 import { recruitingAnswers } from './fixtures.js'
 import { createRecruitingModule, type RecruitingModule, type RecruitingModuleDeps } from './index.js'
+import { createMessageApprovalStore } from './message-approval.js'
 import { type BusyInterval, createFakeCalendar, createFakeMessenger } from './ports.js'
 
 export const NOW = new Date('2026-12-16T13:00:00Z')
@@ -81,6 +82,7 @@ export async function createHarness(
   for (const id of [people.director, people.manager, people.analyst, people.peer, people.peopleTeam]) {
     cookies.set(id, `colmeia_session=${(await sessions.create(id)).token}`)
   }
+  await createMessageApprovalStore(db.pool).save({ outreach: true, conversation: false, feedback: true })
   const gateway = createFakeGateway(recruitingAnswers)
   const messenger = createFakeMessenger()
   const calendar = createFakeCalendar(busy)

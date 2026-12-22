@@ -43,7 +43,14 @@ import type {
 } from './api/schemas.js'
 import { codingAttemptsPath } from './coding.js'
 import { CodingPlanSection } from './coding-plan.js'
-import { ConversationPanel, conversationChannel, type Talk, whoTalks } from './conversation-panel.js'
+import {
+  ConversationPanel,
+  conversationChannel,
+  type ReplyActions,
+  replyActionsFor,
+  type Talk,
+  whoTalks,
+} from './conversation-panel.js'
 import {
   formatClock,
   formatCriterionScore,
@@ -1179,6 +1186,8 @@ export type ConversationControls = {
   onTakeOver: () => void
   onHandBack: () => void
   onWrite: (text: string) => Promise<string | null>
+  replyActions?: ReplyActions
+  note?: string | null
 }
 
 export function ApplicationView({
@@ -1346,6 +1355,9 @@ export function ApplicationView({
               onHandBack={conversation.onHandBack}
               onWrite={conversation.onWrite}
               onAsk={onAsk}
+              reply={application.waitingReply}
+              replyActions={conversation.replyActions}
+              note={conversation.note}
             />
           </div>
           <div id="rc-brief" className="rc-anchor" tabIndex={-1}>
@@ -1516,6 +1528,7 @@ export function ApplicationPage({ mine = false }: { mine?: boolean }) {
   const [holding, setHolding] = useState(false)
   const [holdFailed, setHoldFailed] = useState(false)
   const [stage, setStage] = useState({ busy: false, failed: false })
+  const [note, setNote] = useState<string | null>(null)
   const title = state.status === 'ready' ? state.data.application.candidate.name : messages.openings.title
   const hasCoding = state.status === 'ready' && (state.data.application.evidence.coding ?? []).length > 0
   const live = useLiveTrials(hasCoding && session.roles.includes('people_team'))
@@ -1555,6 +1568,7 @@ export function ApplicationPage({ mine = false }: { mine?: boolean }) {
   const changeHold = (send: () => Promise<ConversationHold>) => {
     setHolding(true)
     setHoldFailed(false)
+    setNote(null)
     send()
       .then(async (next) => ({ application: await client.getApplication(application.id), hold: next }))
       .then(
@@ -1568,6 +1582,18 @@ export function ApplicationPage({ mine = false }: { mine?: boolean }) {
         },
       )
   }
+  const replyActions = canHold
+    ? replyActionsFor(
+        {
+          approve: (draftId, body) => client.approveReply(application.id, draftId, body),
+          discard: (draftId) => client.discardReply(application.id, draftId),
+        },
+        (next) => {
+          setNote(next)
+          client.getApplication(application.id).then((fresh) => replace({ application: fresh, hold }), reload)
+        },
+      )
+    : undefined
   const write = async (body: string): Promise<string | null> => {
     try {
       await client.writeToCandidate(application.id, body)
@@ -1624,6 +1650,8 @@ export function ApplicationPage({ mine = false }: { mine?: boolean }) {
         onTakeOver: () => changeHold(() => client.takeOverConversation(application.id)),
         onHandBack: () => changeHold(() => client.handBackConversation(application.id)),
         onWrite: write,
+        replyActions,
+        note,
       }}
       onApprove={() => act(() => client.approveForOffer(application.id), 'approved')}
       onReject={() => act(() => client.rejectWithFeedback(application.id), 'rejected')}

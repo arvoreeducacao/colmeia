@@ -500,7 +500,7 @@ export class SourcingService {
   }
 
   async contactOnItsOwn(opening: Opening): Promise<number> {
-    if (opening.outreachApproval || opening.status !== 'open') return 0
+    if (opening.status !== 'open' || (await this.ctx.approvalOf(opening)).outreach) return 0
     const found = (await this.prospects.list({ openingId: opening.id, statuses: ['found'] })).filter(
       (prospect) => prospect.foundVia !== 'past_candidate' && this.allowed(prospect.profileUrl),
     )

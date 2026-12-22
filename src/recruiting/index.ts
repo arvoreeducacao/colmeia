@@ -35,6 +35,7 @@ import { InternalMatchService } from './internal/service.js'
 import { InternalMatchStore } from './internal/store.js'
 import { type LeaderNews, type LeaderNewsListener, moveNews, readingNews } from './leader-news.js'
 import { type MailboxConfig, Mailboxes, unavailableMailboxRoutes } from './mailboxes.js'
+import { createMessageApprovalRoutes, createMessageApprovalStore } from './message-approval.js'
 import { createLeaderOpeningRoutes, LeaderOpenings } from './mine.js'
 import { OpeningsService } from './openings.js'
 import { createRecruitingOpeningsSource } from './openings-source.js'
@@ -124,6 +125,7 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
   const messenger: CandidateMessenger = {
     send: (message) => (message.channel === 'email' && email ? email : deps.messenger).send(message),
   }
+  const messageApproval = createMessageApprovalStore(deps.pool)
   const context = new RecruitingContext({
     core: deps.core,
     store,
@@ -136,6 +138,8 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
     recording: deps.recorder ? { guestEmail: deps.recorder.guestEmail } : null,
     policies: deps.policies ?? null,
     openingHistory: deps.openingHistory ?? null,
+    messageApproval,
+    baseUrl: deps.baseUrl,
   })
   const referrals = new ReferralService({
     referrals: new ReferralStore(deps.pool, deps.vault),
@@ -348,6 +352,7 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
       .route('/sales-call', createTrialPeopleRoutes(calls, trialStore))
       .route('/writing-assessments', createWritingAssessmentRoutes(writing))
       .route('/coding', createCodingPeopleRoutes(coding, codingStore))
+      .route('/settings/message-approval', createMessageApprovalRoutes(messageApproval))
       .route(
         '/settings',
         createApprovalDeliveryRoutes({ store: approvalDelivery, channels: () => slackChannels }),
@@ -483,6 +488,23 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
         services.conversation
           .syncInterviewTimes()
           .catch(logFailure('interview times', 'sync'))
+          .finally(() => {
+            running = false
+          })
+      }
+      tick()
+      const timer = setInterval(tick, intervalMs)
+      timer.unref()
+      return () => clearInterval(timer)
+    },
+    startFeedback(intervalMs = 5_000) {
+      let running = false
+      const tick = () => {
+        if (running) return
+        running = true
+        funnel
+          .sendDueFeedback()
+          .catch(logFailure('candidate feedback', 'tick'))
           .finally(() => {
             running = false
           })

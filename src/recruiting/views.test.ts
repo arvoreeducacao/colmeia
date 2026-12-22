@@ -8,7 +8,7 @@ import {
 import { people } from '../core/fixtures.js'
 import { testDatabaseUrl } from '../db/test-database.js'
 import { SUMMARY_MAX, shorten } from './context.js'
-import { candidate, createHarness, type Harness } from './test-harness.js'
+import { candidate, createHarness, type Harness, NOW } from './test-harness.js'
 import { decisionId } from './views.js'
 
 describe('shorten', () => {
@@ -138,7 +138,7 @@ describe.skipIf(!testDatabaseUrl)('the funnel screens client against the API', (
     await h.recruiting.screening.screenPending()
     const page = await detail(people.peopleTeam)
     expect(page.exits).toEqual({ total: 1, withFeedback: 0, feedbackWaiting: 1 })
-    expect(page.decisions.map((d) => d.title)).toEqual(['Mandar 1 devolutiva de reprovação'])
+    expect(page.decisions.map((d) => d.title)).toEqual(['1 devolutiva de reprovação espera seu ok'])
     const filtered = page.activity.find((a) => a.kind === 'filter')
     expect(filtered).toMatchObject({
       undoable: true,
@@ -222,12 +222,12 @@ describe.skipIf(!testDatabaseUrl)('the funnel screens client against the API', (
     })
   })
 
-  it('rejects with feedback the way the screen asks, and the batch goes out from the decision', async () => {
+  it('rejects with feedback the way the screen asks, and the decision only leads to the review', async () => {
     const id = ids.rui as string
     const rejected = await h.call(people.peopleTeam, 'POST', `/applications/${id}/reject`, { feedback: true })
     expect(rejected.body.application.status).toBe('rejected')
     const [batch] = (await detail(people.peopleTeam)).decisions
-    expect(batch?.title).toBe('Mandar 1 devolutiva de reprovação')
+    expect(batch?.title).toBe('1 devolutiva de reprovação espera seu ok')
     expect(batch?.preview).toMatchObject({
       to: 'Rui Lima',
       body: expect.any(String),
@@ -235,7 +235,15 @@ describe.skipIf(!testDatabaseUrl)('the funnel screens client against the API', (
       channel: 'email',
     })
     const before = h.messenger.sent.length
-    await h.call(people.peopleTeam, 'POST', `/decisions/${batch?.id}`, { optionId: 'send' })
+    expect(
+      (await h.call(people.peopleTeam, 'POST', `/decisions/${batch?.id}`, { optionId: 'review' })).status,
+    ).toBe(400)
+    expect(h.messenger.sent.length).toBe(before)
+    await h.call(people.peopleTeam, 'POST', `/applications/${id}/feedback/approve`, {
+      text: batch?.preview?.body,
+    })
+    await h.pool.query('UPDATE recruiting_applications SET feedback_due_at = $1 WHERE id = $2', [NOW, id])
+    await h.recruiting.funnel.sendDueFeedback()
     expect(h.messenger.sent.length).toBe(before + 1)
     expect(h.messenger.sent.at(-1)?.body).toBe(batch?.preview?.body)
     expect((await detail(people.peopleTeam)).exits).toEqual({ total: 1, withFeedback: 1, feedbackWaiting: 0 })

@@ -46,6 +46,10 @@ export function rejectionsPath(openingId: string): string {
   return `/openings/${openingId}/rejections`
 }
 
+export function feedbackReviewPath(openingId: string): string {
+  return `${rejectionsPath(openingId)}/review`
+}
+
 export function stageName(stage: string | null, stages: readonly { id: string; name: string }[]): string {
   if (stage === null || stage === unknownStage) return text.unknownStage
   return stages.find((candidate) => candidate.id === stage)?.name ?? stage
@@ -338,6 +342,11 @@ function Header({
         <span aria-current="page">{text.title}</span>
       </nav>
       <ExampleDataTag />
+      {opening ? (
+        <div className="e-top-actions">
+          <ButtonLink to={feedbackReviewPath(opening.id)}>{text.readFeedback}</ButtonLink>
+        </div>
+      ) : null}
     </header>
   )
 }

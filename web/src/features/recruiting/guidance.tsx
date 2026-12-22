@@ -13,6 +13,7 @@ import { ApprovalDeliverySettings } from './approval-delivery.js'
 import { formatClock, formatNumber, formatRelativeTime } from './format.js'
 import { LinkedInSettings } from './linkedin.js'
 import { MailboxNotice, MailboxSettings } from './mailbox.js'
+import { StandardApprovalSettings } from './message-approval.js'
 import { messages } from './messages.js'
 import { ExampleDataTag, useRecruiting } from './recruiting-context.js'
 import { useLoader } from './use-loader.js'
@@ -300,6 +301,19 @@ function ApprovalSection() {
   )
 }
 
+function MessageApprovalSection() {
+  const titleId = useId()
+  return (
+    <SettingsSection
+      title={messages.messageApproval.title}
+      titleId={titleId}
+      lead={<p>{messages.messageApproval.settingsLead}</p>}
+    >
+      <StandardApprovalSettings />
+    </SettingsSection>
+  )
+}
+
 function SettingsHeader() {
   return (
     <header className="e-top">
@@ -336,7 +350,12 @@ export function SettingsPage() {
         />
         <MailboxNotice />
         <AccountsSection />
-        {canWriteGuidance(session.roles) ? <ApprovalSection /> : null}
+        {canWriteGuidance(session.roles) ? (
+          <>
+            <ApprovalSection />
+            <MessageApprovalSection />
+          </>
+        ) : null}
         {state.status === 'loading' ? (
           <CompanyGuidanceLoading />
         ) : state.status === 'error' ? (

@@ -9,6 +9,7 @@ import type {
   Challenge,
   CodingAttempt,
   GuidanceEntry,
+  MessageApproval,
   OpeningDetail,
   OpeningRow,
   OpeningSetup,
@@ -18,6 +19,7 @@ import type {
   Scenario,
   TimelineItem,
   TrialCalls,
+  WaitingFeedbackItem,
   WritingAssessment,
 } from './schemas.js'
 
@@ -53,6 +55,12 @@ export const exampleLeaders = [
   { ...examplePeople.salesLead, teams: ['Novos Negócios'] },
   { ...examplePeople.engineeringLead, teams: ['Engenharia'] },
 ]
+
+export const exampleStandardApproval: MessageApproval = {
+  outreach: true,
+  conversation: true,
+  feedback: true,
+}
 
 export const exampleIds = {
   sdrOpening: uuid(0x201),
@@ -105,6 +113,7 @@ export type ExampleData = {
   assessments: AssessmentRow[]
   guidance: { company: GuidanceEntry; openings: Record<string, GuidanceEntry> }
   rejections: Record<string, RejectionsReview>
+  waitingFeedback: Record<string, WaitingFeedbackItem[]>
   scenarios: Scenario[]
   writingAssessments: WritingAssessment[]
   trialCalls: Record<string, TrialCalls>
@@ -286,24 +295,21 @@ export function buildExampleData(now: Date): ExampleData {
         passRule: 'Pedro decide',
       },
     ],
-    exits: { total: 312, withFeedback: 312, feedbackWaiting: 14 },
+    exits: { total: 312, withFeedback: 309, feedbackWaiting: 3 },
     decisions: [
       {
         id: uuid(0x401),
-        title: 'Reprovar 14 na prova com devolutiva',
-        detail: 'Todas abaixo de 7. A maioria colou a resposta da IA sem revisar.',
+        title: '3 devolutivas de reprovação esperam seu ok',
+        detail: 'A IA escreveu cada uma com o motivo da saída. Leia e mande uma por vez.',
         people: [],
         preview: {
           to: 'Bruno Teixeira',
           body: 'Oi, Bruno. Agradecemos por você ter feito a prova de IA para SDR Júnior. Desta vez você não segue no processo: a nota ficou em 5,8, e a vaga pede 7. O que mais pesou foi a resposta da pergunta 2, que repetiu o texto da IA sem adaptar ao cliente. Se quiser tentar outra vaga com a gente, seu cadastro fica guardado.',
-          more: 13,
+          more: 2,
           channel: 'email',
           kind: 'feedback',
         },
-        options: [
-          { id: 'send', label: 'Mandar as 14', primary: true },
-          { id: 'read-one', label: 'Ler uma', primary: false },
-        ],
+        options: [{ id: 'review', label: 'Ler as 3', primary: true }],
       },
       {
         id: uuid(0x402),
@@ -386,7 +392,10 @@ export function buildExampleData(now: Date): ExampleData {
     draftChanges: 2,
     feedbackChannel: 'email',
     listed: true,
-    outreachApproval: false,
+    messageApproval: {
+      now: { outreach: true, conversation: true, feedback: true },
+      standard: exampleStandardApproval,
+    },
     writingAssessmentId: null,
     questions: [
       { id: 'school-sales', text: 'Você já vendeu para escolas?', options: ['Sim', 'Não'], required: true },
@@ -680,6 +689,13 @@ export function buildExampleData(now: Date): ExampleData {
     allowedActions: ['approve_for_offer', 'reject_with_feedback'],
     codingTrial: null,
     closure: null,
+    waitingReply: {
+      id: uuid(0x709),
+      body: 'Combinado, Marina. O Pedro te espera na quarta, às 10h. O link da conversa chega no seu e-mail ainda hoje.',
+      channel: 'whatsapp',
+      windowClosed: false,
+      at: minutesAgo(now, 48),
+    },
     teamQuestions: [],
     timeline: [
       {
@@ -764,6 +780,7 @@ export function buildExampleData(now: Date): ExampleData {
     evidence: { calls: [], assessment: null, messages: [], groupSession: null },
     timeline: [],
     stageDecision: null,
+    waitingReply: null,
   }
 
   const livia: Application = {
@@ -845,6 +862,7 @@ export function buildExampleData(now: Date): ExampleData {
       },
     },
     closure: null,
+    waitingReply: null,
     teamQuestions: [],
   }
 
@@ -1052,6 +1070,49 @@ export function buildExampleData(now: Date): ExampleData {
           { stage: 'screening', byAgent: 0, byPerson: 1 },
         ],
       },
+    },
+    waitingFeedback: {
+      [exampleIds.sdrOpening]: [
+        {
+          id: exampleIds.caioApplication,
+          candidateName: 'Caio Mendes',
+          stage: 'Prova de IA',
+          score: 5.8,
+          reason: 'A mensagem não propõe um próximo passo.',
+          byAgent: true,
+          text: 'Oi, Caio! Obrigado pelo tempo que você deu ao nosso processo.\n\nDesta vez vamos seguir com outras pessoas. Na prova, sua mensagem foi gentil e clara, mas terminou sem dizer à escola qual era o próximo passo.\n\nUm jeito de melhorar isso é fechar com um convite simples, com dia e horário.\n\nSe outra vaga fizer sentido para você, vai ser bom te ver de novo por aqui.',
+          rejectedAt: minutesAgo(now, 95),
+          sendsAt: null,
+          approved: false,
+          failed: false,
+        },
+        {
+          id: uuid(0x3f2),
+          candidateName: 'Bruno Teixeira',
+          stage: 'Triagem',
+          score: 6.2,
+          reason: 'O currículo não mostra experiência com vendas por telefone.',
+          byAgent: true,
+          text: 'Oi, Bruno! Obrigado por se candidatar.\n\nPara esta vaga procuramos quem já vendeu por telefone, e não encontramos essa experiência no seu currículo. Se você já fez isso, vale contar com um exemplo na próxima candidatura.\n\nDesejamos boa sorte na sua busca.',
+          rejectedAt: minutesAgo(now, 60 * 5),
+          sendsAt: null,
+          approved: false,
+          failed: false,
+        },
+        {
+          id: uuid(0x3f3),
+          candidateName: 'Rita Fontes',
+          stage: 'WhatsApp',
+          score: null,
+          reason: 'O horário da vaga não encaixa na rotina da pessoa.',
+          byAgent: false,
+          text: 'Oi, Rita! Foi bom conversar com você.\n\nComo o horário da vaga não encaixa na sua rotina, vamos seguir com outras pessoas. Guardamos seu cadastro para uma vaga com outro horário.\n\nObrigado pela conversa.',
+          rejectedAt: minutesAgo(now, 60 * 27),
+          sendsAt: null,
+          approved: false,
+          failed: false,
+        },
+      ],
     },
     scenarios: buildExampleScenarios(),
     writingAssessments: [

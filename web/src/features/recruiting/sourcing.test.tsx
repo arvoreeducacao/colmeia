@@ -167,27 +167,6 @@ describe('listing switch', () => {
   })
 })
 
-describe('first contact switch', () => {
-  it('says the AI contacts by itself unless the opening asks for approval', () => {
-    const render = (outreachApproval: boolean) =>
-      renderToStaticMarkup(
-        <MemoryRouter>
-          <SetupView
-            setup={{ ...setup, outreachApproval }}
-            onPassRule={() => {}}
-            onTest={() => {}}
-            onPublish={() => {}}
-            onOutreach={() => {}}
-          />
-        </MemoryRouter>,
-      )
-    const own = render(false)
-    expect(own).toContain('Primeiro contato com quem a IA achou')
-    expect(own).toContain('dentro do limite diário e em horário comercial')
-    expect(render(true)).toContain('A IA prepara o texto e espera a Gente mandar o lote.')
-  })
-})
-
 describe('sourcing client', () => {
   it('calls the prospect routes and validates what comes back', async () => {
     const card = prospectSchema.parse(prospects[0])

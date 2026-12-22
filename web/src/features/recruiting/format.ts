@@ -73,6 +73,13 @@ export function formatRelativeTime(at: string, now: Date): string {
   return `${then.getDate()}/${stripDot(localMonth.format(then))}`
 }
 
+export function formatWaited(at: string, now: Date): string {
+  const minutes = Math.floor((now.getTime() - Date.parse(at)) / 60_000)
+  if (minutes < 1) return ''
+  const time = formatRelativeTime(at, now)
+  return interpolate(daysSince(at, now) === 0 ? formatWords.waited : formatWords.waitingSince, { time })
+}
+
 export function formatDay(at: string): string {
   const then = new Date(at)
   return `${then.getDate()}/${stripDot(localMonth.format(then))}`

@@ -18,6 +18,7 @@ import {
   exampleLeaders,
   examplePeople,
   exampleProspects,
+  exampleStandardApproval,
 } from './example-data.js'
 import { exampleInsiders, exampleInternalMatches, exampleTalentPool } from './example-internal.js'
 import type { ExampleLiveSession } from './example-live.js'
@@ -174,7 +175,7 @@ function setupFromDetail(detail: OpeningDetail): OpeningSetup {
     draftChanges: null,
     feedbackChannel: 'email',
     listed: true,
-    outreachApproval: false,
+    messageApproval: { now: exampleStandardApproval, standard: exampleStandardApproval },
     questions: [],
     writingAssessmentId: null,
     stages: detail.stages.map((stage) => ({
@@ -335,6 +336,21 @@ export function createMockRecruitingClient(
   const now = options.now ?? (() => new Date())
   const data = clone(options.data ?? buildExampleData(now()))
   let approvalDelivery: ApprovalDelivery = { mode: 'direct', channel: null }
+  let standardApproval: MessageApproval = clone(exampleStandardApproval)
+  const waitingFeedback = (applicationId: string, action: string) => {
+    const found = Object.values(data.waitingFeedback)
+      .flat()
+      .find((item) => item.id === applicationId)
+    if (!found) throw new ApiError(409, `/applications/${applicationId}/feedback/${action}`)
+    return found
+  }
+  const waitingReply = (applicationId: string, draftId: string, action: string) => {
+    const found = application(applicationId)
+    if (found.waitingReply?.id !== draftId) {
+      throw new ApiError(409, `/applications/${applicationId}/reply/${action}`)
+    }
+    return found
+  }
   const openingRequests: MockRecruitingClient['openingRequests'] = []
   const requests: MockRecruitingClient['requests'] = []
   const applicationRequests: MockRecruitingClient['applicationRequests'] = []
@@ -540,6 +556,7 @@ export function createMockRecruitingClient(
     holds.get(application(applicationId).id) ?? { id: applicationId, takenOverBy: null, takenOverAt: null }
 
   const hold = (applicationId: string, by: PersonRef | null): ConversationHold => {
+    if (by) application(applicationId).waitingReply = null
     const next = {
       id: application(applicationId).id,
       takenOverBy: by?.id ?? null,
@@ -1014,6 +1031,8 @@ export function createMockRecruitingClient(
               at: last.at,
             },
             unanswered: item.evidence.messages.length - 1 - lastOut,
+            replyWaiting: item.waitingReply !== null,
+            waitingSince: item.evidence.messages[lastOut + 1]?.at ?? item.waitingReply?.at ?? null,
             admission:
               item.id === exampleAdmission.applicationId
                 ? { requestId: exampleAdmission.requestId, steps: exampleAdmission.steps }
@@ -1097,10 +1116,58 @@ export function createMockRecruitingClient(
       found.feedbackChannel = channel
       return clone(found)
     },
-    async setOutreachApproval(openingId, required) {
+    async setMessageApproval(openingId, kind, required) {
       const found = setup(openingId)
-      found.outreachApproval = required
+      found.messageApproval.standard = clone(standardApproval)
+      found.messageApproval.now[kind] = required ?? standardApproval[kind]
       return clone(found)
+    },
+    async getStandardApproval() {
+      return clone(standardApproval)
+    },
+    async setStandardApproval(approval) {
+      standardApproval = clone(approval)
+      return clone(standardApproval)
+    },
+    async getWaitingFeedback(openingId) {
+      const { title } = opening(openingId)
+      const { messageApproval, feedbackChannel } = setup(openingId)
+      return clone({
+        approval: messageApproval.now.feedback,
+        channel: feedbackChannel,
+        openingTitle: title,
+        subject: `Sua candidatura para ${title}`,
+        items: (data.waitingFeedback[openingId] ?? []).filter((item) => !item.approved),
+      })
+    },
+    async sendFeedback(applicationId, text) {
+      Object.assign(waitingFeedback(applicationId, 'approve'), { text, approved: true })
+    },
+    async holdFeedback(applicationId) {
+      const held = waitingFeedback(applicationId, 'hold')
+      held.approved = false
+      return held.sendsAt
+    },
+    async keepCandidate(applicationId) {
+      const kept = waitingFeedback(applicationId, 'keep')
+      for (const [openingId, items] of Object.entries(data.waitingFeedback)) {
+        data.waitingFeedback[openingId] = items.filter((item) => item !== kept)
+      }
+    },
+    async approveReply(applicationId, draftId, text) {
+      const found = waitingReply(applicationId, draftId, 'approve')
+      found.evidence.messages.push({
+        id: crypto.randomUUID(),
+        channel: found.waitingReply?.channel ?? 'email',
+        from: 'agent',
+        onBehalfOf: found.evidence.messages.findLast((message) => message.onBehalfOf)?.onBehalfOf ?? null,
+        text,
+        at: now().toISOString(),
+      })
+      found.waitingReply = null
+    },
+    async discardReply(applicationId, draftId) {
+      waitingReply(applicationId, draftId, 'discard').waitingReply = null
     },
     async setListing(openingId, listed) {
       const found = setup(openingId)

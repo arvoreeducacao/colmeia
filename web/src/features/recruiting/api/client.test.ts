@@ -400,10 +400,10 @@ describe('mock recruiting client', () => {
     const decision = before.decisions[0]
     if (!decision) throw new Error('expected a decision')
     await expect(mock.decide(decision.id, 'nope')).rejects.toMatchObject({ status: 422 })
-    await mock.decide(decision.id, 'send')
+    await mock.decide(decision.id, 'review')
     const after = await mock.getOpening(exampleIds.sdrOpening)
     expect(after.decisions.map((d) => d.id)).not.toContain(decision.id)
-    expect(mock.decisions).toEqual([{ decisionId: decision.id, optionId: 'send' }])
+    expect(mock.decisions).toEqual([{ decisionId: decision.id, optionId: 'review' }])
   })
 
   it('undoes only undoable activity', async () => {

@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import { runAgentStep } from '../agents/actions.js'
 import type { Viewer } from '../core/types.js'
+import { isPeopleTeam } from '../flows/policy.js'
 import type { Stage } from '../flows/types.js'
 import { currentTheme } from '../theme/index.js'
 import { answerLesson, type CandidateAnswer, parseAnswerLesson } from './candidate-answers.js'
@@ -16,6 +17,7 @@ import {
   type PolicyDraft,
   type RecruitingContext,
   RecruitingError,
+  viewerReader,
 } from './context.js'
 import { emailSender } from './email-sender.js'
 import { withoutEmoji } from './emoji.js'
@@ -32,6 +34,7 @@ import type {
   Interview,
   Opening,
   OpeningDraft,
+  ReplyDraft,
 } from './types.js'
 
 const conversationOutputSchema = z.object({
@@ -128,9 +131,23 @@ export function interviewTime(name: string, stageName: string, openingTitle: str
   }
 }
 
+const whatsappOpen = (history: readonly CandidateMessage[]) =>
+  history.some(
+    (message) =>
+      message.channel === 'whatsapp' &&
+      message.direction === 'inbound' &&
+      Date.now() - Date.parse(message.sentAt) < WHATSAPP_WINDOW,
+  )
+
 type Templated = ReturnType<typeof firstContact>
 
 type Content = string | { text: string; closedWindow: Templated }
+
+type Outgoing = {
+  channel: CandidateMessage['channel']
+  body: string
+  template?: Templated['template']
+}
 
 export class ConversationService {
   readonly trials: TrialsService
@@ -193,6 +210,7 @@ export class ConversationService {
   }
 
   private async hold(applicationId: string, personId: string): Promise<Application> {
+    await this.ctx.deps.store.dropReplyDraft(applicationId)
     const held = await this.ctx.deps.store.updateApplication(applicationId, {
       takenOverBy: personId,
       takenOverAt: this.ctx.now().toISOString(),
@@ -511,28 +529,16 @@ export class ConversationService {
     sentBy: string,
   ): Promise<CandidateMessage>
   private async deliver(
-    { application, opening, candidate }: LoadedApplication,
+    loaded: LoadedApplication,
     history: CandidateMessage[],
     content: Content,
     sentBy: string | null = null,
   ): Promise<boolean | CandidateMessage> {
+    const { opening, candidate } = loaded
     const text = typeof content === 'string' ? content : content.text
-    const { store, messenger } = this.ctx.deps
     const channel = candidate.hasPhone ? 'whatsapp' : 'email'
-    const to = await store.readCandidateContact(
-      agentReader('message_candidate'),
-      candidate.id,
-      channel === 'whatsapp' ? 'phone' : 'email',
-    )
-    if (!to) throw new RecruitingError('invalid_state', 'the candidate has no contact for this channel')
-    const windowOpen = history.some(
-      (m) =>
-        m.channel === 'whatsapp' &&
-        m.direction === 'inbound' &&
-        Date.now() - Date.parse(m.sentAt) < WHATSAPP_WINDOW,
-    )
     const template =
-      channel === 'whatsapp' && !windowOpen
+      channel === 'whatsapp' && !whatsappOpen(history)
         ? typeof content === 'string'
           ? firstContact(candidate.name, opening.title, (await currentTheme()).name)
           : content.closedWindow
@@ -543,18 +549,30 @@ export class ConversationService {
         'WhatsApp only takes the first contact template until the candidate writes back',
       )
     }
-    const body = template?.text ?? (sentBy ? text : withoutEmoji(text))
-    const lastEmail = history.findLast((m) => m.channel === 'email' && m.direction === 'outbound')
-    const { externalId } = await messenger.send({
+    const stored = await this.send(loaded, history, {
       channel,
-      to,
-      subject: opening.title,
-      body,
+      body: template?.text ?? (sentBy ? text : withoutEmoji(text)),
       template: template?.template,
-      senderId: opening.requestedBy,
-      thread: lastEmail?.externalId ?? null,
+      sentBy,
     })
-    const stored = await store.addMessage({
+    return sentBy ? stored : template === null
+  }
+
+  private async send(
+    loaded: LoadedApplication,
+    history: CandidateMessage[],
+    message: Outgoing & { sentBy: string | null },
+  ): Promise<CandidateMessage> {
+    const externalId = await this.dispatch(loaded, history, message)
+    return this.record(loaded, message, externalId)
+  }
+
+  private record(
+    { application }: LoadedApplication,
+    { channel, body, sentBy }: Outgoing & { sentBy: string | null },
+    externalId: string,
+  ): Promise<CandidateMessage> {
+    return this.ctx.deps.store.addMessage({
       applicationId: application.id,
       channel,
       direction: 'outbound',
@@ -562,7 +580,31 @@ export class ConversationService {
       externalId,
       sentBy,
     })
-    return sentBy ? stored : template === null
+  }
+
+  private async dispatch(
+    { opening, candidate }: LoadedApplication,
+    history: CandidateMessage[],
+    { channel, body, template }: Outgoing,
+  ): Promise<string> {
+    const { store, messenger } = this.ctx.deps
+    const to = await store.readCandidateContact(
+      agentReader('message_candidate'),
+      candidate.id,
+      channel === 'whatsapp' ? 'phone' : 'email',
+    )
+    if (!to) throw new RecruitingError('invalid_state', 'the candidate has no contact for this channel')
+    const lastEmail = history.findLast((m) => m.channel === 'email' && m.direction === 'outbound')
+    const { externalId } = await messenger.send({
+      channel,
+      to,
+      subject: opening.title,
+      body,
+      template,
+      senderId: opening.requestedBy,
+      thread: lastEmail?.externalId ?? null,
+    })
+    return externalId
   }
 
   private async converse(loaded: LoadedApplication, purpose: string): Promise<void> {
@@ -614,7 +656,23 @@ export class ConversationService {
         effort: 'low',
       },
     })
-    await this.deliver(loaded, history, output.reply)
+    const alreadyWaiting = await store.dropReplyDraft(application.id)
+    const fixedFirstContact =
+      channel === 'whatsapp' &&
+      output.decision === 'continue' &&
+      !history.some((message) => message.direction === 'inbound')
+    const needsApproval = !fixedFirstContact && (await this.ctx.approvalOf(opening)).conversation
+    if (needsApproval) {
+      if (await this.held(loaded)) return
+      await store.saveReplyDraft({
+        applicationId: application.id,
+        stage: stage.key,
+        body: withoutEmoji(output.reply),
+        decision: output.decision,
+        reason: output.reason,
+      })
+      if (!alreadyWaiting) await this.askForReplyApproval(loaded)
+    } else await this.deliver(loaded, history, output.reply)
     const question = output.teamQuestion
     if (question && !waiting.some((open) => open.question === question)) {
       const draft = await this.policyDraft(question)
@@ -626,9 +684,127 @@ export class ConversationService {
         draft ? { question, draft } : { question },
       )
     }
-    if (stage.owner !== 'agent' || stage.trial || output.decision === 'continue') return
-    if (output.decision === 'reject') return this.rejectAt(loaded, stage, output.reason)
-    await this.advanceFrom(loaded, stage, output.reason)
+    if (!needsApproval) await this.applyDecision(loaded, stage, output)
+  }
+
+  private async applyDecision(
+    loaded: LoadedApplication,
+    stage: Stage,
+    { decision, reason }: Pick<ReplyDraft, 'decision' | 'reason'>,
+  ): Promise<void> {
+    if (stage.owner !== 'agent' || stage.trial || decision === 'continue') return
+    if (decision === 'reject') return this.rejectAt(loaded, stage, reason)
+    await this.advanceFrom(loaded, stage, reason)
+  }
+
+  private async askForReplyApproval({ application, opening, candidate }: LoadedApplication): Promise<void> {
+    await this.ctx.event(
+      application.id,
+      null,
+      'reply_waiting',
+      'A IA escreveu uma resposta e espera o ok de Gente',
+    )
+    if (!this.candidateNotice || !opening.peoplePartnerId) return
+    const { baseUrl } = this.ctx.deps
+    const link = baseUrl ? `\n${baseUrl}/conversations?c=${application.id}` : ''
+    await this.candidateNotice(
+      opening.peoplePartnerId,
+      `A resposta da IA para *${candidate.name}*, na vaga ${opening.title}, espera seu ok.${link}`,
+    ).catch(logFailure('reply notice', application.id))
+  }
+
+  async waitingReply(viewer: Viewer, { application, candidate }: LoadedApplication) {
+    if (!isPeopleTeam(viewer) || application.status !== 'active') return null
+    const { store } = this.ctx.deps
+    const reader = viewerReader(viewer, 'reply_approval')
+    const draft = await store.readReplyDraft(reader, application.id)
+    if (!draft) return null
+    const history = candidate.hasPhone ? await store.listMessages(reader, application.id) : []
+    const windowClosed = candidate.hasPhone && !whatsappOpen(history)
+    return {
+      id: draft.id,
+      body: draft.body,
+      channel: candidate.hasPhone && !windowClosed ? ('whatsapp' as const) : ('email' as const),
+      windowClosed,
+      at: draft.createdAt,
+    }
+  }
+
+  async approveReply(
+    viewer: Viewer,
+    id: string,
+    { draftId, text }: { draftId: string; text: string },
+  ): Promise<CandidateMessage> {
+    this.ctx.requirePeopleTeam(viewer)
+    const loaded = await this.ctx.requireApplication(viewer, id)
+    const { store, flows } = this.ctx.deps
+    const draft = await store.readReplyDraft(viewerReader(viewer, 'reply_approval'), id)
+    if (draft?.id !== draftId || !(await store.claimReplyDraft(id, draftId))) {
+      throw new RecruitingError('invalid_state', 'this reply is not waiting anymore')
+    }
+    const history = await store.listMessages(agentReader('message_candidate'), id)
+    const outgoing = {
+      channel:
+        loaded.candidate.hasPhone && whatsappOpen(history) ? ('whatsapp' as const) : ('email' as const),
+      body: text,
+      sentBy: null,
+    }
+    const externalId = await this.dispatch(loaded, history, outgoing).catch(async (error: unknown) => {
+      await store.releaseReplyDraft(draftId)
+      throw error
+    })
+    await store.dropReplyDraft(id, draftId)
+    const message = await this.record(loaded, outgoing, externalId)
+    const edited = text !== draft.body
+    const who = await this.ctx.nameOf(viewer.personId)
+    await this.ctx.event(
+      id,
+      viewer.personId,
+      'reply_approved',
+      edited ? `${who} ajustou e liberou a resposta da IA` : `${who} liberou a resposta da IA`,
+      { edited },
+    )
+    await flows.recordApproval({
+      flow: FLOW,
+      point: 'send_reply',
+      subjectRef: `application:${id}`,
+      decision: 'approved',
+      reason: edited ? 'resposta ajustada' : 'resposta lida',
+      decidedBy: viewer.personId,
+    })
+    await this.applyApprovedDecision(id, draft).catch(async (error: unknown) => {
+      logFailure('decision after an approved reply', id)(error)
+      await this.ctx.event(
+        id,
+        null,
+        'decision_failed',
+        'A resposta saiu, mas a IA não conseguiu mover a candidatura. Mova por aqui.',
+      )
+    })
+    return message
+  }
+
+  private async applyApprovedDecision(id: string, draft: ReplyDraft): Promise<void> {
+    if (draft.decision === 'continue') return
+    const loaded = await this.ctx.loadApplication(id)
+    if (!loaded || loaded.application.status !== 'active' || loaded.application.stage !== draft.stage) return
+    const stage = this.ctx.stageOf(loaded.opening, draft.stage)
+    if (loaded.application.takenOverBy) return this.leaveToPerson(loaded, stage, draft.reason)
+    await this.applyDecision(loaded, stage, draft)
+  }
+
+  async discardReply(viewer: Viewer, id: string, draftId: string): Promise<void> {
+    this.ctx.requirePeopleTeam(viewer)
+    await this.ctx.requireApplication(viewer, id)
+    if (!(await this.ctx.deps.store.dropReplyDraft(id, draftId))) {
+      throw new RecruitingError('invalid_state', 'this reply is not waiting anymore')
+    }
+    await this.ctx.event(
+      id,
+      viewer.personId,
+      'reply_discarded',
+      `${await this.ctx.nameOf(viewer.personId)} descartou a resposta da IA`,
+    )
   }
 
   private async policyDraft(question: string): Promise<PolicyDraft | null> {
@@ -747,14 +923,17 @@ export class ConversationService {
     await this.ctx.event(application.id, null, 'rejected', `IA encerrou em ${stage.name}: ${reason}`, {
       stage: stage.key,
     })
-    const feedback = await this.funnel.writeFeedback(loaded, reason)
+    const [feedback, pendingFeedback] = await Promise.all([
+      this.funnel.writeFeedback(loaded, reason),
+      this.ctx.pendingFeedback(loaded.opening),
+    ])
     await this.ctx.deps.store.updateApplication(application.id, {
       status: 'rejected',
       rejectedAt: this.ctx.now().toISOString(),
       rejectedStage: stage.key,
       rejectionReason: reason,
       feedback,
-      feedbackStatus: 'pending',
+      ...pendingFeedback,
     })
   }
 

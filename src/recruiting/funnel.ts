@@ -3,13 +3,13 @@ import { runAgentStep } from '../agents/actions.js'
 import type { Viewer } from '../core/types.js'
 import {
   AGENT,
+  agentReader,
   FLOW,
   firstName,
   type LoadedApplication,
   logFailure,
   type RecruitingContext,
   RecruitingError,
-  viewerReader,
 } from './context.js'
 import { messagePrompt, messageSystem } from './prompts.js'
 import type { Application, ApplicationEvent, CandidateMessage, Opening, OpeningDraft } from './types.js'
@@ -47,6 +47,14 @@ export function isUndoable(event: ApplicationEvent, application: Application): b
   )
 }
 
+const UNDO_FOR = 10_000
+const STUCK_AFTER = 10 * 60 * 1000
+
+const feedbackSubject = (opening: Opening) => `Sua candidatura para ${opening.title}`
+
+const feedbackIsLeaving = () =>
+  new RecruitingError('invalid_state', 'the feedback is on its way to the candidate')
+
 export type FunnelHooks = {
   onRestored?: (loaded: LoadedApplication) => Promise<void>
   onMoved?: (loaded: LoadedApplication, movedBy: string) => Promise<void>
@@ -78,6 +86,7 @@ export class FunnelService {
       { from: from.key, to: to.key },
     )
     const moved = await this.ctx.deps.store.updateApplication(id, { stage: to.key })
+    await this.ctx.deps.store.dropReplyDraft(id)
     await this.hooks
       .onMoved?.({ ...loaded, application: moved }, viewer.personId)
       .catch(logFailure('stage entry', id))
@@ -99,6 +108,7 @@ export class FunnelService {
     const who = await this.ctx.nameOf(viewer.personId)
     const reason = input.reason?.trim() || `${who} decidiu não seguir em ${stage.name}`
     const feedback = input.feedback?.trim() || (await this.writeFeedback(loaded, reason))
+    const pendingFeedback = await this.ctx.pendingFeedback(opening)
     await this.ctx.event(id, viewer.personId, 'rejected', `${who} reprovou em ${stage.name}: ${reason}`, {
       stage: stage.key,
     })
@@ -109,7 +119,7 @@ export class FunnelService {
       rejectionReason: reason,
       rejectedBy: viewer.personId,
       feedback,
-      feedbackStatus: 'pending',
+      ...pendingFeedback,
     })
   }
 
@@ -155,6 +165,20 @@ export class FunnelService {
       throw new RecruitingError('invalid_state', 'the candidate already got the feedback')
     }
     const to = this.ctx.stageOf(opening, input.toStage)
+    const restored = await this.ctx.deps.store.updateUnlessFeedbackLeft(application, {
+      status: 'active',
+      stage: to.key,
+      rejectedAt: null,
+      rejectedStage: null,
+      rejectionReason: null,
+      rejectedBy: null,
+      feedback: null,
+      feedbackStatus: null,
+      feedbackDueAt: null,
+      feedbackApprovedBy: null,
+    })
+    if (!restored) throw feedbackIsLeaving()
+    await this.ctx.deps.store.dropReplyDraft(id)
     if (application.rejectedBy === null) {
       await this.ctx.deps.flows.addLesson({
         flow: FLOW,
@@ -175,16 +199,7 @@ export class FunnelService {
         to: to.key,
       },
     )
-    return this.ctx.deps.store.updateApplication(id, {
-      status: 'active',
-      stage: to.key,
-      rejectedAt: null,
-      rejectedStage: null,
-      rejectionReason: null,
-      rejectedBy: null,
-      feedback: null,
-      feedbackStatus: null,
-    })
+    return restored
   }
 
   async approveForOffer(viewer: Viewer, id: string): Promise<Application> {
@@ -207,19 +222,38 @@ export class FunnelService {
     const event = await this.ctx.deps.store.getEvent(eventId)
     const application = event ? await this.ctx.deps.store.getApplication(event.applicationId) : undefined
     if (!event || !application) throw new RecruitingError('not_found', 'activity not found')
-    const { opening, candidate } = await this.ctx.requireApplication(viewer, application.id)
+    const loaded = await this.ctx.requireApplication(viewer, application.id)
     this.ctx.requirePeopleTeam(viewer)
     if (!isUndoable(event, application)) {
       throw new RecruitingError('invalid_state', 'this activity cannot be undone')
     }
     const toStage =
       event.type === 'screened'
-        ? this.ctx.stageAfterScreening(opening).key
+        ? this.ctx.stageAfterScreening(loaded.opening).key
         : (application.rejectedStage as string)
-    const restored = await this.restore(viewer, application.id, {
-      toStage,
-      reason: 'a pessoa desfez a reprovação feita pela IA',
-    })
+    return this.bringBack(viewer, loaded, toStage, 'a pessoa desfez a reprovação feita pela IA')
+  }
+
+  async keepCandidate(viewer: Viewer, id: string): Promise<Application> {
+    this.ctx.requirePeopleTeam(viewer)
+    const loaded = await this.ctx.requireApplication(viewer, id)
+    const { application, opening } = loaded
+    if (application.status !== 'rejected' || application.feedbackStatus !== 'pending') {
+      throw new RecruitingError('invalid_state', 'no feedback is waiting for this application')
+    }
+    const next = this.ctx.stageAfterScreening(opening)
+    const at = opening.stages.findIndex((stage) => stage.key === application.rejectedStage)
+    const toStage = at < opening.stages.indexOf(next) ? next.key : (application.rejectedStage as string)
+    return this.bringBack(viewer, loaded, toStage, 'Gente leu a devolutiva e decidiu não reprovar')
+  }
+
+  private async bringBack(
+    viewer: Viewer,
+    { application, opening, candidate }: LoadedApplication,
+    toStage: string,
+    reason: string,
+  ): Promise<Application> {
+    const restored = await this.restore(viewer, application.id, { toStage, reason })
     if (this.hooks.onRestored && this.ctx.stageOf(opening, restored.stage).owner === 'agent') {
       await this.hooks
         .onRestored({ application: restored, opening, candidate })
@@ -241,52 +275,145 @@ export class FunnelService {
     return hired
   }
 
-  async sendFeedback(viewer: Viewer, openingId: string, applicationIds: string[]): Promise<number> {
-    const { store, flows } = this.ctx.deps
+  async waitingFeedback(viewer: Viewer, openingId: string) {
     this.ctx.requirePeopleTeam(viewer)
     const opening = await this.ctx.requireOpening(viewer, openingId)
-    const pending = await store.listApplications({ openingId: opening.id, feedbackStatus: 'pending' })
-    const chosen = pending.filter((a) => applicationIds.includes(a.id))
+    const [pending, approval] = await Promise.all([
+      this.ctx.deps.store.listApplications({ openingId: opening.id, feedbackStatus: 'pending' }),
+      this.ctx.approvalOf(opening),
+    ])
+    const failed = new Set(
+      (
+        await this.ctx.deps.store.listOpeningEvents(opening.id, { types: ['feedback_failed'], limit: 200 })
+      ).map((event) => event.applicationId),
+    )
+    return {
+      approval: approval.feedback,
+      channel: opening.feedbackChannel,
+      subject: feedbackSubject(opening),
+      openingTitle: opening.title,
+      items: pending
+        .filter((application) => application.feedback && !application.feedbackClaimedAt)
+        .map((application) => ({
+          id: application.id,
+          candidateName: application.candidate.name,
+          stage:
+            opening.stages.find((stage) => stage.key === application.rejectedStage)?.name ??
+            application.rejectedStage,
+          score: application.score,
+          reason: application.rejectionReason,
+          byAgent: application.rejectedBy === null,
+          text: application.feedback,
+          rejectedAt: application.rejectedAt,
+          sendsAt: application.feedbackDueAt,
+          approved: application.feedbackApprovedBy !== null,
+          failed: application.feedbackDueAt === null && failed.has(application.id),
+        })),
+    }
+  }
+
+  async approveFeedback(viewer: Viewer, id: string, text: string): Promise<Application> {
+    const { application, opening } = await this.requireWaitingFeedback(viewer, id)
+    const { store, flows } = this.ctx.deps
+    const edited = text !== application.feedback
+    const approved = await store.updateUnlessFeedbackLeft(application, {
+      feedback: text,
+      feedbackApprovedBy: viewer.personId,
+      feedbackDueAt: new Date(this.ctx.now().getTime() + UNDO_FOR).toISOString(),
+    })
+    if (!approved) throw feedbackIsLeaving()
     await flows.recordApproval({
       flow: FLOW,
       point: 'send_feedback',
-      subjectRef: `opening:${opening.id}`,
+      subjectRef: `application:${id}`,
       decision: 'approved',
-      reason: `${chosen.length} devolutivas`,
+      reason: edited ? `devolutiva ajustada em ${opening.title}` : `devolutiva lida em ${opening.title}`,
       decidedBy: viewer.personId,
     })
-    for (const application of chosen) {
-      const delivery = await this.deliverFeedback(viewer, opening, application)
-      await store.updateApplication(application.id, { feedbackStatus: 'sent' })
+    return approved
+  }
+
+  async holdFeedback(viewer: Viewer, id: string): Promise<Application> {
+    const { application, opening } = await this.requireWaitingFeedback(viewer, id)
+    const held = await this.ctx.deps.store.updateUnlessFeedbackLeft(
+      application,
+      await this.ctx.pendingFeedback(opening),
+    )
+    if (!held) throw feedbackIsLeaving()
+    return held
+  }
+
+  private async requireWaitingFeedback(viewer: Viewer, id: string): Promise<LoadedApplication> {
+    this.ctx.requirePeopleTeam(viewer)
+    const loaded = await this.ctx.requireApplication(viewer, id)
+    if (loaded.application.feedbackStatus !== 'pending') {
+      throw new RecruitingError('invalid_state', 'no feedback is waiting for this application')
+    }
+    return loaded
+  }
+
+  async sendDueFeedback(): Promise<number> {
+    const { store } = this.ctx.deps
+    let sent = 0
+    const now = this.ctx.now()
+    for (const id of await store.releaseStuckFeedback(new Date(now.getTime() - STUCK_AFTER))) {
+      await this.ctx.event(
+        id,
+        null,
+        'feedback_failed',
+        'Não deu para confirmar se a devolutiva saiu. Ela voltou para a lista de Gente.',
+      )
+    }
+    for (const application of await store.dueFeedback(now)) {
+      const opening = await store.getOpening(application.openingId)
+      if (!opening || !application.feedbackDueAt) continue
+      const approvedBy = application.feedbackApprovedBy
+      if (!approvedBy && (await this.ctx.approvalOf(opening)).feedback) {
+        await store.stopFeedbackOnItsOwn(application.id, application.feedbackDueAt)
+        continue
+      }
+      if (!(await store.claimFeedback(application.id, application.feedbackDueAt, now))) continue
+      const delivery = await this.deliverFeedback(opening, application).catch(async (error: unknown) => {
+        logFailure('candidate feedback', application.id)(error)
+        await store.updateApplication(application.id, { feedbackApprovedBy: null, feedbackClaimedAt: null })
+        await this.ctx.event(
+          application.id,
+          null,
+          'feedback_failed',
+          'A devolutiva não saiu. Ela voltou para a lista de Gente.',
+        )
+        return null
+      })
+      if (!delivery) continue
+      await store.updateApplication(application.id, { feedbackStatus: 'sent', feedbackClaimedAt: null })
       await this.ctx.event(
         application.id,
-        viewer.personId,
+        approvedBy,
         'feedback_sent',
         feedbackSentSummary(delivery),
         delivery.whatsappMissed
           ? { channels: delivery.channels, whatsappMissed: delivery.whatsappMissed }
           : { channels: delivery.channels },
       )
+      sent++
     }
-    return chosen.length
+    return sent
   }
 
-  private async deliverFeedback(
-    viewer: Viewer,
-    opening: Opening,
-    application: Application,
-  ): Promise<FeedbackDelivery> {
+  private async deliverFeedback(opening: Opening, application: Application): Promise<FeedbackDelivery> {
     const { store } = this.ctx.deps
-    const reader = viewerReader(viewer, 'candidate_feedback')
+    const reader = agentReader('candidate_feedback')
     const body = application.feedback as string
     const record = async (channel: MessageChannel, externalId: string) => {
-      await store.addMessage({
-        applicationId: application.id,
-        channel,
-        direction: 'outbound',
-        body,
-        externalId,
-      })
+      await store
+        .addMessage({
+          applicationId: application.id,
+          channel,
+          direction: 'outbound',
+          body,
+          externalId,
+        })
+        .catch(logFailure('record of a sent feedback', application.id))
     }
     const byEmail = async () => {
       const to = await store.readCandidateContact(reader, application.candidateId, 'email')
@@ -294,13 +421,13 @@ export class FunnelService {
       const { externalId } = await this.ctx.deps.messenger.send({
         channel: 'email',
         to,
-        subject: opening.title,
+        subject: feedbackSubject(opening),
         body,
         senderId: opening.requestedBy,
       })
       await record('email', externalId)
     }
-    const byWhatsApp = async (): Promise<WhatsAppMiss | null> => {
+    const tryWhatsApp = async (): Promise<WhatsAppMiss | null> => {
       const candidate = await store.getCandidate(application.candidateId)
       if (!candidate?.hasPhone) return 'no_phone'
       const history = await store.listMessages(reader, application.id)
@@ -314,16 +441,20 @@ export class FunnelService {
       if (!windowOpen) return 'window_closed'
       const to = await store.readCandidateContact(reader, application.candidateId, 'phone')
       if (!to) return 'no_phone'
-      const sent = await this.ctx.deps.messenger
-        .send({ channel: 'whatsapp', to, body, senderId: opening.requestedBy })
-        .catch((error: unknown) => {
-          logFailure('feedback by whatsapp', application.id)(error)
-          return null
-        })
-      if (!sent) return 'failed'
-      await record('whatsapp', sent.externalId)
+      const { externalId } = await this.ctx.deps.messenger.send({
+        channel: 'whatsapp',
+        to,
+        body,
+        senderId: opening.requestedBy,
+      })
+      await record('whatsapp', externalId)
       return null
     }
+    const byWhatsApp = () =>
+      tryWhatsApp().catch((error: unknown): WhatsAppMiss => {
+        logFailure('feedback by whatsapp', application.id)(error)
+        return 'failed'
+      })
     if (opening.feedbackChannel === 'email') {
       await byEmail()
       return { channels: ['email'], whatsappMissed: null }

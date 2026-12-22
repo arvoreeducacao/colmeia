@@ -89,6 +89,13 @@ export const feedbackChannels = ['email', 'whatsapp_and_email', 'whatsapp_or_ema
 export const feedbackChannelSchema = z.enum(feedbackChannels)
 export type FeedbackChannel = z.infer<typeof feedbackChannelSchema>
 
+export const messageApprovalChoiceSchema = z.strictObject({
+  outreach: z.boolean().optional(),
+  conversation: z.boolean().optional(),
+  feedback: z.boolean().optional(),
+})
+export type MessageApprovalChoice = z.infer<typeof messageApprovalChoiceSchema>
+
 export const applicationQuestionSchema = z.object({
   id: z.string().trim().min(1).max(40),
   text: z.string().trim().min(1).max(300),
@@ -122,7 +129,7 @@ export const openingSchema = z.object({
   headcount: z.number().int(),
   feedbackChannel: feedbackChannelSchema,
   listed: z.boolean(),
-  outreachApproval: z.boolean(),
+  messageApproval: messageApprovalChoiceSchema,
   applicationQuestions: z.array(applicationQuestionSchema),
   writingAssessmentId: z.uuid().nullable(),
   publishedAt: z.string().nullable(),
@@ -182,6 +189,9 @@ export type Application = {
   rejectedBy: string | null
   feedback: string | null
   feedbackStatus: 'pending' | 'sent' | null
+  feedbackDueAt: string | null
+  feedbackApprovedBy: string | null
+  feedbackClaimedAt: string | null
   takenOverBy: string | null
   takenOverAt: string | null
   contactConsentAt: string | null
@@ -229,6 +239,18 @@ export type CandidateMessage = {
   externalId: string | null
   sentBy: string | null
   sentAt: string
+}
+
+export type ReplyDecision = 'continue' | 'advance' | 'reject'
+
+export type ReplyDraft = {
+  id: string
+  applicationId: string
+  stage: string
+  body: string
+  decision: ReplyDecision
+  reason: string
+  createdAt: string
 }
 
 export type Interview = {

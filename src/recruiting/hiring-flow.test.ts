@@ -9,7 +9,7 @@ import type { SlackDirect, SlackMessage, SlackWebApi } from '../slack/web-api.js
 import { fakeRecorder } from './recorder/fake-recorder.js'
 import { createMemoryRecordingObjects } from './recorder/objects.js'
 import type { OpeningApprovalSlack } from './slack-approval.js'
-import { candidate, createHarness, type Harness } from './test-harness.js'
+import { candidate, createHarness, type Harness, NOW } from './test-harness.js'
 
 function fakeSlack() {
   const updated: { ts: string; message: SlackMessage }[] = []
@@ -275,10 +275,16 @@ describe.skipIf(!testDatabaseUrl)('the whole hiring flow, from the leader reques
     const ids = pending.body.applications.map((item: { id: string }) => item.id)
     expect(ids).toEqual(expect.arrayContaining([screenedOutId, weakTestId]))
     const before = h.messenger.sent.length
-    const sent = await h.call(people.peopleTeam, 'POST', `/openings/${openingId}/feedback/send`, {
-      applicationIds: ids,
-    })
-    expect(sent.body).toEqual({ sent: ids.length })
+    for (const id of ids) {
+      await h.call(people.peopleTeam, 'POST', `/applications/${id}/feedback/approve`, {
+        text: 'Agradecemos a conversa.',
+      })
+    }
+    await h.pool.query('UPDATE recruiting_applications SET feedback_due_at = $1 WHERE id = ANY($2::uuid[])', [
+      NOW,
+      ids,
+    ])
+    expect(await h.recruiting.funnel.sendDueFeedback()).toBe(ids.length)
     const messages = h.messenger.sent.slice(before)
     expect(messages.length).toBe(ids.length)
     const record = await recordOf(screenedOutId)

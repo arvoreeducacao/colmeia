@@ -129,6 +129,10 @@ describe.skipIf(!testDatabaseUrl)('active sourcing locked to a list of profiles'
     await h.pool.query('DELETE FROM recruiting_prospects')
     await h.pool.query('DELETE FROM recruiting_linkedin_accounts')
     opening = await h.openOpening()
+    await h.call(people.manager, 'PUT', `/openings/${opening.id}/setup/message-approval`, {
+      kind: 'outreach',
+      required: false,
+    })
     await h.call(people.manager, 'POST', '/linkedin/connect')
     const body = JSON.stringify({
       event: 'linkedin_connected',
