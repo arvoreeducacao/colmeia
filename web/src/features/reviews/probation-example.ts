@@ -313,7 +313,7 @@ export const exampleQuestions = (): QuestionsState => ({
       'O trabalho do dia a dia é o que você esperava quando entrou? O que está diferente?',
       'Você sabe o que se espera de você e como o seu trabalho é avaliado?',
       'Como está a sua relação com a liderança e com o time?',
-      'Do que você precisa para os próximos três meses: conhecimento, ferramenta, acesso ou tempo?',
+      'O que você quer aprender ou assumir nos próximos três meses?',
     ],
     leader: [
       'O que a pessoa já faz sem ajuda e em que ainda precisa de apoio?',

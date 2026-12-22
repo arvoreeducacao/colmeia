@@ -120,6 +120,7 @@ describe('learning pages', () => {
 
   it('draws my path with done, now and locked lessons, the streak and my other tracks', () => {
     const html = inRouter(<MyTracksView mine={mineExample} requestedId={null} />)
+    expect(html).toContain('A Colmeia registra o tempo que você passa em cada conteúdo.')
     expect(html).toContain('<h1 class="lr-band-title">Segurança</h1>')
     expect(html).toContain('Unidade 1 · E-mail que morde')
     expect(html).toContain('Unidade 5 · Quando pedem, quando vaza')

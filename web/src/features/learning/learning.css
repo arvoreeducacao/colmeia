@@ -362,6 +362,23 @@
   gap: 12px;
 }
 
+.lr-time-note,
+.lr-time-box p {
+  margin: 0;
+  font-size: var(--cera-text-13);
+  color: var(--muted);
+}
+
+.lr-time-note {
+  margin-block: calc(-1 * var(--cera-space-6)) var(--cera-space-8);
+}
+
+.lr-time-box {
+  display: grid;
+  gap: var(--cera-space-3);
+  justify-items: start;
+}
+
 .lr-box {
   background: var(--card);
   border: 1px solid var(--line);

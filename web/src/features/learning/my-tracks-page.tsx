@@ -341,6 +341,7 @@ export function MyTracksView({
               ) : null}
             </>
           }
+          note={visitsMessages.mine.notice}
           hrefOf={(lesson) =>
             lesson.linkedTrackId ? trackRoute(lesson.linkedTrackId) : lessonRoute(track.id, lesson.id)
           }
@@ -378,7 +379,10 @@ export function MyTracksView({
       <aside className="lr-side">
         <div className="lr-side-sticky">
           <StreakBox days={mine.streakDays} />
-          <ButtonLink to={myViewsRoute(track.id)}>{visitsMessages.mine.open}</ButtonLink>
+          <div className="lr-box lr-time-box">
+            <p>{visitsMessages.mine.notice}</p>
+            <ButtonLink to={myViewsRoute(track.id)}>{visitsMessages.mine.open}</ButtonLink>
+          </div>
           <div className="lr-box">
             <h2 className="lr-box-title">{messages.mine.yours}</h2>
             <ul className="lr-yours">

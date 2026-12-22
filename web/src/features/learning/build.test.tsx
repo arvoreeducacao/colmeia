@@ -247,6 +247,7 @@ describe('the forms', () => {
 describe('the track as the person sees it', () => {
   it('lists what is open, what is done and when the rest opens', () => {
     const html = inRouter(<MyTracksView mine={mineExample} requestedId={freeTrackExample.id} />)
+    expect(html).toContain('A Colmeia registra o tempo que você passa em cada conteúdo.')
     expect(html).toContain('2 de 5 obrigatórios concluídos')
     expect(html).toContain('href="/me/tracks/onboarding-da-empresa/lessons/who"')
     expect(html).toContain('href="/me/tracks?track=security"')

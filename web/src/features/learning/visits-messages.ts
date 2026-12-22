@@ -72,6 +72,7 @@ export const visitsMessages = {
   },
   mine: {
     open: 'Ver o meu tempo',
+    notice: 'A Colmeia registra o tempo que você passa em cada conteúdo. Só você e o time de Gente veem.',
     title: 'O meu tempo',
     loadError: 'Não conseguimos carregar o seu tempo.',
     nothing: 'Você ainda não abriu nada em {track}.',
