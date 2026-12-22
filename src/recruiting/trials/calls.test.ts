@@ -415,7 +415,7 @@ describe.skipIf(!testDatabaseUrl)('the simulated sales call inside Colmeia', () 
     expect(overview.exercise).toMatchObject({
       title: 'Contato errado',
       content: 'Siga com quem respondeu.',
-      testsLeft: 3,
+      testsLeft: 5,
     })
     const submit = (content: string) => open('/exercise/tests', 'POST', { content })
     expect((await submit('Siga com quem respondeu.')).status).toBe(400)
@@ -438,7 +438,7 @@ describe.skipIf(!testDatabaseUrl)('the simulated sales call inside Colmeia', () 
       linesRemoved: 1,
     })
     expect(tested.tests[0].result.cases.map((c: { outcome: string }) => c.outcome)).toEqual(['done', 'kept'])
-    expect(tested.testsLeft).toBe(2)
+    expect(tested.testsLeft).toBe(4)
     expect((await open('/exercise/tests/1/deliver', 'POST')).status).toBe(200)
     expect((await submit('Mais uma.')).status).toBe(409)
     expect(await h.recruiting.conversation.trials.poll()).toBe(1)

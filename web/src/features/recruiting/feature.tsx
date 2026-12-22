@@ -5,6 +5,8 @@ import { followsHiring, leadsSomeone } from '../../session/session.js'
 import { ApplicationPage } from './application-page.js'
 import { AssessmentsPage } from './assessments-page.js'
 import { CallBoardPage } from './call-board-page.js'
+import { CallExercisesPage } from './call-exercises-page.js'
+import { CallPlanPage } from './call-plan-page.js'
 import { ChallengePage } from './challenge-page.js'
 import { ChallengesPage } from './challenges-page.js'
 import { CodingEnvironmentPage } from './coding-environment-page.js'
@@ -84,6 +86,8 @@ export const feature: Feature = {
     },
     { path: 'assessments', element: <AssessmentsPage /> },
     { path: 'assessments/sales-call', element: <CallBoardPage /> },
+    { path: 'assessments/sales-call/plan', element: <CallPlanPage /> },
+    { path: 'assessments/sales-call/exercises', element: <CallExercisesPage /> },
     { path: 'assessments/sales-call/scenarios', element: <ScenariosPage /> },
     { path: 'assessments/writing', element: <WritingLibraryPage /> },
     { path: 'assessments/coding', element: <CodingOverviewPage /> },

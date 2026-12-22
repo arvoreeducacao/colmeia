@@ -18,6 +18,9 @@ import {
   type BroughtSetup,
   broughtSetupResultSchema,
   type CallBoardRow,
+  type CallExerciseEntry,
+  type CallExerciseInput,
+  type CallPlan,
   type CandidateAnswers,
   type Challenge,
   type ChallengeImport,
@@ -42,6 +45,10 @@ import {
   type ConversationHold,
   type Conversations,
   callBoardSchema,
+  callExerciseCreatedSchema,
+  callExercisesSchema,
+  callPlanSavedSchema,
+  callPlansSchema,
   candidateAnswersSchema,
   challengeCreatedSchema,
   challengeImportErrorSchema,
@@ -95,6 +102,7 @@ import {
   mailboxSchema,
   messageApprovalSavedSchema,
   type NewTrial,
+  type OpeningCallPlan,
   type OpeningDetail,
   type OpeningDraft,
   type OpeningGuidance,
@@ -278,6 +286,11 @@ export type RecruitingClient = {
   getTrialCalls(trialId: string): Promise<TrialCalls>
   getTrialExercise(trialId: string): Promise<TrialExercise | null>
   getCallBoard(): Promise<CallBoardRow[]>
+  listCallPlans(): Promise<OpeningCallPlan[]>
+  saveCallPlan(openingId: string, plan: CallPlan): Promise<CallPlan>
+  listCallExercises(): Promise<CallExerciseEntry[]>
+  addCallExercise(input: CallExerciseInput): Promise<CallExerciseEntry>
+  removeCallExercise(exerciseId: string): Promise<void>
   callAudioUrl(trialId: string, callId: string): string | null
   getMailbox(): Promise<Mailbox>
   getLinkedIn(): Promise<LinkedInConnection>
@@ -583,6 +596,13 @@ export function createHttpRecruitingClient(
     getTrialExercise: async (trialId) =>
       (await read(`/sales-call/trials/${id(trialId)}/exercise`, trialExerciseSchema)).exercise,
     getCallBoard: async () => (await read('/sales-call/board', callBoardSchema)).rows,
+    listCallPlans: async () => (await read('/sales-call/plans', callPlansSchema)).openings,
+    saveCallPlan: async (openingId, plan) =>
+      (await write(`/sales-call/plans/${id(openingId)}`, callPlanSavedSchema, plan, 'PUT')).plan,
+    listCallExercises: async () => (await read('/sales-call/exercises', callExercisesSchema)).exercises,
+    addCallExercise: async (input) =>
+      (await write('/sales-call/exercises', callExerciseCreatedSchema, input)).exercise,
+    removeCallExercise: (exerciseId) => send(`/sales-call/exercises/${id(exerciseId)}`, undefined, 'DELETE'),
     callAudioUrl: (trialId, callId) =>
       `${basePath}/sales-call/trials/${id(trialId)}/calls/${id(callId)}/audio`,
     getMailbox: () => read('/mailbox', mailboxSchema),

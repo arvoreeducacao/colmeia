@@ -2831,6 +2831,41 @@
   padding: 20px 24px 0;
 }
 
+.rc-call-plan,
+.rc-call-plan-calls,
+.rc-exercise-cases,
+.rc-exercise-case {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.rc-call-plan {
+  gap: 20px;
+  max-width: 720px;
+}
+
+.rc-call-plan-calls {
+  gap: 8px;
+}
+
+.rc-call-plan-days {
+  max-width: 280px;
+}
+
+.rc-exercise-case {
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.rc-exercise-base {
+  white-space: pre-wrap;
+}
+
 .rc-call-decide {
   margin-left: auto;
 }
@@ -2849,8 +2884,14 @@
   font-size: 13.5px;
 }
 
+.rc-call-change .rc-diff-mark {
+  text-indent: 0;
+}
+
 .rc-call-change .rc-diff-line {
   min-width: 0;
+  padding-left: 24px;
+  text-indent: -24px;
   white-space: pre-wrap;
 }
 
@@ -6214,6 +6255,7 @@
 
 .rc-plan-heading {
   margin: 0;
+  padding: 0;
   font-size: 15px;
   font-weight: 600;
 }
@@ -9129,6 +9171,7 @@ ol.rc-msg-list {
 }
 
 .rc-coding-nav {
+  flex-shrink: 0;
   position: relative;
   display: flex;
   gap: 4px;

@@ -142,6 +142,7 @@ export type TrialInviteInput = {
   name: string
   email: string | null
   phone: string | null
+  openingId: string
   openingTitle: string
 }
 

@@ -1,4 +1,13 @@
-import type { CallBoardRow, Coaching, Scenario, TrialCall, TrialCalls, TrialExercise } from './schemas.js'
+import type {
+  CallBoardRow,
+  CallExerciseEntry,
+  Coaching,
+  OpeningCallPlan,
+  Scenario,
+  TrialCall,
+  TrialCalls,
+  TrialExercise,
+} from './schemas.js'
 
 const uuid = (n: number) => `00000000-0000-4000-8000-${n.toString(16).padStart(12, '0')}`
 
@@ -371,5 +380,56 @@ export function buildExampleCallBoard(now: Date): CallBoardRow[] {
     row(3, { candidateName: 'Caio Prado', state: 'in_progress', calls: calls(7, null), stepsDone: 1 }),
     row(4, { candidateName: 'Helena Dias', state: 'invited', source: 'indicação' }),
     row(5, { candidateName: 'Bruno Reis', state: 'expired', expiresAt: at(now, 60 * 20) }),
+  ]
+}
+
+export function buildExampleCallExercises(): CallExerciseEntry[] {
+  return [
+    {
+      id: uuid(0x861),
+      status: 'active',
+      title: 'Contato errado',
+      objective: 'Quando a escola passa outro contato, a IA pede a pessoa que decide.',
+      instructions: 'Mude só a parte de contatos. O resto das instruções fica como está.',
+      sectionTitle: null,
+      baseContent: 'Siga com quem respondeu.\nMarque a reunião com essa pessoa.',
+      cases: [
+        {
+          id: 'case-1',
+          kind: 'target',
+          label: 'Indicou a coordenadora',
+          summary: 'Indicou a coordenadora',
+          wrong: 'A IA seguiu com a secretária.',
+          history: [{ speaker: 'lead', text: 'Quem cuida disso é a coordenadora.' }],
+          reference: 'Ótimo, posso te contar mais sobre a plataforma?',
+        },
+        {
+          id: 'case-2',
+          kind: 'control',
+          label: 'Pediu horário',
+          summary: 'Pediu horário',
+          wrong: null,
+          history: [{ speaker: 'lead', text: 'Pode ser terça às 10h?' }],
+          reference: 'Combinado, terça às 10h.',
+        },
+      ],
+    },
+  ]
+}
+
+export function buildExampleCallPlans(): OpeningCallPlan[] {
+  const ids = exampleSalesCallIds
+  return [
+    {
+      openingId: uuid(0x201),
+      title: 'SDR Leitura',
+      plan: {
+        scenarioIds: [ids.discountScenario, ids.busyScenario],
+        exerciseId: uuid(0x861),
+        pitch: 'Uma plataforma de leitura digital para escolas, com livros e acompanhamento por turma.',
+        inviteDays: 5,
+      },
+    },
+    { openingId: uuid(0x202), title: 'Inside Sales', plan: null },
   ]
 }

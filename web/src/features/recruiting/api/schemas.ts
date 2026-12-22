@@ -1083,6 +1083,55 @@ export const trialExerciseSchema = z.object({
 })
 export type TrialExercise = NonNullable<z.infer<typeof trialExerciseSchema>['exercise']>
 
+export const callPlanSchema = z.object({
+  scenarioIds: z.array(z.uuid()).min(1).max(3),
+  exerciseId: z.uuid().nullable(),
+  pitch: z.string().max(1500).nullable(),
+  inviteDays: z.number().int().min(1).max(30),
+})
+export type CallPlan = z.infer<typeof callPlanSchema>
+export const callPlanSavedSchema = z.object({ plan: callPlanSchema })
+export const openingCallPlanSchema = z.object({
+  openingId: z.uuid(),
+  title: z.string(),
+  plan: callPlanSchema.nullable(),
+})
+export type OpeningCallPlan = z.infer<typeof openingCallPlanSchema>
+export const callPlansSchema = z.object({ openings: z.array(openingCallPlanSchema) })
+
+export const callExerciseInputSchema = z.object({
+  title: z.string().min(1).max(160),
+  objective: z.string().min(1).max(2000),
+  instructions: z.string().min(1).max(4000),
+  sectionTitle: z.string().max(160).nullable(),
+  baseContent: z.string().min(1).max(40_000),
+  cases: z
+    .array(
+      z.object({
+        id: z.string().min(1).max(40),
+        kind: z.enum(['target', 'control']),
+        label: z.string().min(1).max(80),
+        summary: z.string().min(1).max(400),
+        wrong: z.string().max(400).nullable(),
+        history: z
+          .array(z.object({ speaker: z.enum(['lead', 'ai']), text: z.string().min(1).max(4000) }))
+          .min(1)
+          .max(40),
+        reference: z.string().min(1).max(4000),
+      }),
+    )
+    .min(2)
+    .max(12),
+})
+export type CallExerciseInput = z.infer<typeof callExerciseInputSchema>
+export const callExerciseSchema = callExerciseInputSchema.extend({
+  id: z.uuid(),
+  status: z.enum(['active', 'archived']),
+})
+export type CallExerciseEntry = z.infer<typeof callExerciseSchema>
+export const callExercisesSchema = z.object({ exercises: z.array(callExerciseSchema) })
+export const callExerciseCreatedSchema = z.object({ exercise: callExerciseSchema })
+
 export const callBoardRowSchema = z.object({
   trialId: z.uuid(),
   applicationId: z.uuid(),

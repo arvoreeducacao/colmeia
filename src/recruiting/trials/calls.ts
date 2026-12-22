@@ -19,6 +19,7 @@ import {
   turnsOf,
 } from './call-prompts.js'
 import { deliveredOf, ExerciseRunner, type ExerciseState } from './exercise.js'
+import { type CallPlans, INVITE_DAYS, MAX_STEPS } from './plan.js'
 import type { TrialCall, TrialSession, TrialStore } from './store.js'
 import {
   agentConfig,
@@ -36,8 +37,6 @@ import {
 } from './voice.js'
 
 export const MAX_TRIES = 2
-export const MAX_STEPS = 3
-export const INVITE_DAYS = 7
 const AGENT_SETTING = 'voice_agent'
 const GIVE_UP_MS = 2 * 60 * 60 * 1000
 const ABANDON_MS = 30 * 60 * 1000
@@ -204,6 +203,7 @@ export type CallsDeps = {
   store: TrialStore
   gateway: ModelGateway
   voice: { client: VoiceClient; config: VoiceConfig } | null
+  plans: CallPlans
   now: () => Date
   onErased?: (session: TrialSession) => Promise<void>
 }
@@ -221,11 +221,14 @@ export class CallsService {
       invite: async (input) => {
         if (input.kind !== 'sales_call') return fallback.invite(input)
         if (!this.deps.voice) throw new TrialUnavailableError(input.kind)
+        const plan = await this.deps.plans.get(input.openingId)
         const token = randomBytes(24).toString('base64url')
         return {
           externalId: tokenHash(token),
           link: `${this.deps.voice.config.baseUrl}/public/trial/${token}`,
-          expiresAt: new Date(this.deps.now().getTime() + INVITE_DAYS * 24 * 60 * 60 * 1000).toISOString(),
+          expiresAt: new Date(
+            this.deps.now().getTime() + (plan?.inviteDays ?? INVITE_DAYS) * 24 * 60 * 60 * 1000,
+          ).toISOString(),
         }
       },
       outcome: async (kind: TrialKind, externalId: string) => {
@@ -253,10 +256,13 @@ export class CallsService {
   private async scenariosOf(session: TrialSession): Promise<Scenario[]> {
     const planned = session.plan.scenarioIds
     if (planned) return this.deps.store.scenarios(planned)
-    const chosen = (await this.deps.store.listScenarios()).slice(0, MAX_STEPS)
+    const plan = await this.deps.plans.get(session.openingId)
+    const chosen = plan
+      ? await this.deps.store.scenarios(plan.scenarioIds)
+      : (await this.deps.store.listScenarios()).slice(0, MAX_STEPS)
     if (chosen.length === 0) throw new RecruitingError('invalid_state', 'no call scenarios')
-    const [exercise] = await this.deps.store.listExercises()
-    session.plan = { scenarioIds: chosen.map((s) => s.id), exerciseId: exercise?.id ?? null }
+    const exerciseId = plan ? plan.exerciseId : ((await this.deps.store.listExercises())[0]?.id ?? null)
+    session.plan = { scenarioIds: chosen.map((s) => s.id), exerciseId, pitch: plan?.pitch ?? null }
     await this.deps.store.setPlan(session.id, session.plan)
     return chosen
   }
@@ -276,6 +282,7 @@ export class CallsService {
     return {
       firstName: session.candidateName.trim().split(/\s+/)[0] ?? '',
       openingTitle: session.openingTitle,
+      pitch: session.plan.pitch ?? null,
       expiresAt: session.expiresAt,
       consented: session.consentAt !== null,
       maxCallSeconds: MAX_CALL_SECONDS,
@@ -443,7 +450,12 @@ export class CallsService {
         }),
       { firstTokenMs: PERSONA_FIRST_TOKEN_MS, turnMs: PERSONA_TURN_MS, fallback: PERSONA_FALLBACK },
       (turn) => {
-        const line = JSON.stringify({ event: 'recruiting persona turn', call: call.id, turns: messages.length, ...turn })
+        const line = JSON.stringify({
+          event: 'recruiting persona turn',
+          call: call.id,
+          turns: messages.length,
+          ...turn,
+        })
         if (turn.outcome === 'ok') console.info(line)
         else console.warn(line)
       },

@@ -16,6 +16,7 @@ export type TrialPlan = {
   format?: 'live' | 'home'
   model?: string | null
   budgetUsd?: number | null
+  pitch?: string | null
 }
 
 export type TrialSession = {
@@ -23,6 +24,7 @@ export type TrialSession = {
   applicationId: string
   candidateId: string
   candidateName: string
+  openingId: string
   openingTitle: string
   stage: string
   kind: string
@@ -309,6 +311,7 @@ export class TrialStore {
       application_id: string
       candidate_id: string
       candidate_name: string
+      opening_id: string
       opening_title: string
       stage: string
       kind: string
@@ -319,7 +322,7 @@ export class TrialStore {
       plan: TrialPlan
     }>(
       `SELECT t.id, t.application_id, a.candidate_id, coalesce(a.contact_name, c.name) AS candidate_name,
-              o.title AS opening_title, t.stage, t.kind, t.status, t.expires_at, t.invited_at, t.consent_at, t.plan
+              o.id AS opening_id, o.title AS opening_title, t.stage, t.kind, t.status, t.expires_at, t.invited_at, t.consent_at, t.plan
        FROM recruiting_trials t
        JOIN recruiting_applications a ON a.id = t.application_id
        JOIN recruiting_candidates c ON c.id = a.candidate_id
@@ -334,6 +337,7 @@ export class TrialStore {
       applicationId: row.application_id,
       candidateId: row.candidate_id,
       candidateName: row.candidate_name,
+      openingId: row.opening_id,
       openingTitle: row.opening_title,
       stage: row.stage,
       kind: row.kind,

@@ -77,6 +77,7 @@ export class TrialsService {
       name: candidate.name,
       email,
       phone,
+      openingId: opening.id,
       openingTitle: opening.title,
     })
     const trial = await store.addTrial({
