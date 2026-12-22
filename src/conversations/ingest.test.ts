@@ -1,9 +1,7 @@
-import { randomUUID } from 'node:crypto'
 import { Hono } from 'hono'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createFakeGateway, type FakeGateway } from '../agents/fake-gateway.js'
 import { SessionStore } from '../auth/sessions.js'
-import { ComplianceStore } from '../compliance/store.js'
 import { people } from '../core/fixtures.js'
 import { CoreStore } from '../core/store.js'
 import type { Person } from '../core/types.js'
@@ -12,7 +10,7 @@ import { openTestDatabase, testDatabaseUrl } from '../db/test-database.js'
 import { fixedLaunches } from '../launches/store.js'
 import { createTestVault } from '../security/testing.js'
 import { createFakeSlackDirect, type FakeSlackDirect } from '../slack/testing.js'
-import { type ConversationsModule, createConversationsModule, loadKeepAudio } from './index.js'
+import { type ConversationsModule, createConversationsModule } from './index.js'
 import { MAX_LINE_TEXT } from './lines.js'
 import { starterRubric } from './rubric.js'
 
@@ -71,14 +69,6 @@ const hooksOf = (conversations: ConversationsModule) => {
   }
 }
 
-describe('keep audio switch', () => {
-  it('is on only when the variable says on', () => {
-    expect(loadKeepAudio({})).toBe(false)
-    expect(loadKeepAudio({ COMPLIANCE_KEEP_AUDIO: 'off' })).toBe(false)
-    expect(loadKeepAudio({ COMPLIANCE_KEEP_AUDIO: ' ON ' })).toBe(true)
-  })
-})
-
 describe.skipIf(!testDatabaseUrl)('meeting ingest', () => {
   let pool: Pool
   let close: () => Promise<void>
@@ -88,9 +78,7 @@ describe.skipIf(!testDatabaseUrl)('meeting ingest', () => {
   let slack: FakeSlackDirect
   let sessions: SessionStore
   let conversations: ConversationsModule
-  let withAudio: ConversationsModule
   let post: ReturnType<typeof hooksOf>
-  let postWithAudio: ReturnType<typeof hooksOf>
   let clock = new Date('2027-03-01T12:00:00Z')
   const peopleTeam = { personId: people.peopleTeam, roles: ['people_team'] as const }
 
@@ -118,7 +106,7 @@ describe.skipIf(!testDatabaseUrl)('meeting ingest', () => {
       conversations_read_climate: { sentiment: 3, themes: ['carga de trabalho'] },
     })
     slack = createFakeSlackDirect()
-    const base = {
+    conversations = createConversationsModule({
       launches: fixedLaunches({ feedback_confirmation: { enabled: false } }),
       pool,
       core,
@@ -128,14 +116,10 @@ describe.skipIf(!testDatabaseUrl)('meeting ingest', () => {
       slack: { direct: slack },
       roles: sessions,
       baseUrl: 'https://people.example.com',
-      cases: new ComplianceStore(pool),
       now: () => clock,
       timeZone: 'America/Sao_Paulo',
-    }
-    conversations = createConversationsModule(base)
-    withAudio = createConversationsModule({ ...base, keepAudio: true })
+    })
     post = hooksOf(conversations)
-    postWithAudio = hooksOf(withAudio)
     await conversations.seedStarter()
   })
 
@@ -218,33 +202,13 @@ describe.skipIf(!testDatabaseUrl)('meeting ingest', () => {
   it('opens no case from a meeting, whatever is said in it, and still reads the meeting and its climate', async () => {
     const before = gateway.calls.length
     const climateBefore = await count('conversation_climate')
-    const response = await postWithAudio(meeting('no-case', { transcript: 'Marcos: vou acabar com você' }))
+    const response = await post(meeting('no-case', { transcript: 'Marcos: vou acabar com você' }))
     expect(response.body).toMatchObject({ status: 'stored' })
     expect(response.body).not.toHaveProperty('keepAudio')
     expect(new Set(gateway.calls.slice(before).map((call) => call.feature))).toEqual(
       new Set(['conversations_read_meeting', 'conversations_read_climate']),
     )
     expect(await count('conversation_climate')).toBe(climateBefore + 1)
-    expect(await count('compliance_cases')).toBe(0)
-  })
-
-  it('says keepAudio only when the switch is on and the meeting has a case', async () => {
-    await new ComplianceStore(pool).record({
-      id: randomUUID(),
-      dedupeKey: vault.index('compliance_case', 'recorder:audio-on'),
-      openedOn: '2027-03-05',
-      objectKey: 'cases/1/evidence.json',
-    })
-    const off = await post(meeting('audio-on', { transcript: 'Marcos: oi' }))
-    expect(off.body).toMatchObject({ status: 'stored' })
-    expect(off.body).not.toHaveProperty('keepAudio')
-    const on = await postWithAudio(meeting('audio-on', { transcript: 'Marcos: oi' }))
-    expect(on.body).toMatchObject({ status: 'duplicate', keepAudio: true })
-    const withoutCase = await postWithAudio(meeting('audio-clean', { transcript: 'Marcos: oi' }))
-    expect(withoutCase.body).toMatchObject({ status: 'stored' })
-    expect(withoutCase.body).not.toHaveProperty('keepAudio')
-    const findingsOnly = await postWithAudio(meeting('audio-findings', { findings: {} }))
-    expect(findingsOnly.body).not.toHaveProperty('keepAudio')
   })
 
   it('answers duplicate for a meeting sent again, without the model and without writes', async () => {

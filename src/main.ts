@@ -13,14 +13,10 @@ import { SENSITIVE_SESSION_TTL_MS, SessionStore } from './auth/sessions.js'
 import { createPublicCareers } from './careers/index.js'
 import { createPagesModule } from './careers/pages/index.js'
 import { createPostgresPagesRepository } from './careers/pages/postgres.js'
-import { createS3AudioObjects } from './compliance/audio-objects.js'
-import { ComplianceStore } from './compliance/store.js'
-import { loadComplianceConfig } from './compliance/vault.js'
 import { loadConfig } from './config.js'
 import { agendaLines } from './conversations/agenda.js'
 import { createMeetingCalendar } from './conversations/calendar.js'
-import { createConversationsModule, loadConversationsToken, loadKeepAudio } from './conversations/index.js'
-import { ConversationStore } from './conversations/store.js'
+import { createConversationsModule, loadConversationsToken } from './conversations/index.js'
 import { CoreStore } from './core/store.js'
 import { BACKGROUND_LOOPS_LOCK, connectLockSession, runAsLeader } from './db/leader.js'
 import { migrate } from './db/migrate.js'
@@ -442,9 +438,6 @@ const promotion = createPromotionModule({
   direct: slackConfig ? createSlackDirect(slackConfig.botToken) : undefined,
 })
 const launches = createLaunchesModule({ pool })
-const complianceConfig = loadComplianceConfig()
-const complianceS3 = complianceConfig ? createS3Client(complianceConfig.region) : undefined
-const meetings = new ConversationStore(pool)
 const conversationsToken = loadConversationsToken()
 const listening = createListeningModule({
   pool,
@@ -456,16 +449,6 @@ const listening = createListeningModule({
     : null,
   baseUrl: config.baseUrl,
   timeZone: process.env.TIME_ZONE || undefined,
-  audio:
-    complianceConfig && complianceS3
-      ? {
-          objects: createS3AudioObjects(complianceConfig.bucket, complianceS3),
-          token: conversationsToken,
-          keepAudio: loadKeepAudio(),
-          meetingKnown: async (source, externalId) =>
-            (await meetings.findConversation(source, externalId)) !== undefined,
-        }
-      : null,
 })
 backgroundLoops.push(() => listening.start())
 const conversations = createConversationsModule({
@@ -487,11 +470,8 @@ const conversations = createConversationsModule({
       return agendaLines({ plan, recentFeedback })
     },
   },
-  cases: complianceConfig ? new ComplianceStore(pool) : null,
-  keepAudio: loadKeepAudio(),
   timeZone: process.env.TIME_ZONE || undefined,
 })
-if (!complianceConfig) console.warn('the compliance vault is not configured: the audio of a case is not kept')
 if (!conversations.hookRoutes)
   console.warn('CONVERSATIONS_INBOUND_TOKEN is not set: meeting recorders cannot send conversations')
 if (!conversations.notices) console.warn('SLACK_BOT_TOKEN is not set: conversation reminders are off')

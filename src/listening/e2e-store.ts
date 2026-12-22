@@ -6,14 +6,6 @@ export type KeyRow = { id: string; personId: string; publicKey: string; createdA
 
 export type WrapRow = KeyWrap & { id: string; keyId: string; createdAt: string }
 
-export type ChannelKeyRow = {
-  id: string
-  publicKey: string
-  ciphertext: string
-  createdBy: string
-  createdAt: string
-}
-
 export type RecoveryKeyRow = {
   id: string
   holderId: string
@@ -230,38 +222,6 @@ export class E2eStore {
     })
   }
 
-  async channelKey(): Promise<ChannelKeyRow | undefined> {
-    const { rows } = await this.pool.query(
-      'SELECT id, public_key, ciphertext, created_by, created_at FROM listening_channel_key',
-    )
-    const row = rows[0]
-    return row
-      ? {
-          id: row.id,
-          publicKey: row.public_key,
-          ciphertext: row.ciphertext,
-          createdBy: row.created_by,
-          createdAt: iso(row.created_at),
-        }
-      : undefined
-  }
-
-  async createChannelKey(
-    key: Omit<ChannelKeyRow, 'createdAt'>,
-    envelopes: readonly EnvelopeRow[],
-  ): Promise<boolean> {
-    return this.transaction(async (client) => {
-      const result = await client.query(
-        `INSERT INTO listening_channel_key (singleton, id, public_key, ciphertext, created_by)
-         VALUES (true, $1, $2, $3, $4) ON CONFLICT DO NOTHING`,
-        [key.id, key.publicKey, key.ciphertext, key.createdBy],
-      )
-      if ((result.rowCount ?? 0) === 0) return false
-      await insertEnvelopes(client, envelopes)
-      return true
-    })
-  }
-
   async recoveryHolder(): Promise<RecoveryHolderRow | undefined> {
     const { rows } = await this.pool.query('SELECT person_id, set_by, set_at FROM listening_recovery_holder')
     const row = rows[0]
@@ -459,7 +419,7 @@ export class E2eStore {
   async pending(
     viewerKeyId: string,
     target: Target,
-    exclusion: { report: string; case: string } | null,
+    excludedIndex: string | null,
     limit: number,
   ): Promise<PendingItem[]> {
     const params: unknown[] = [viewerKeyId]
@@ -471,9 +431,7 @@ export class E2eStore {
       target.kind === 'reporter'
         ? "te.holder_kind = 'reporter' AND te.holder_id = i.report_id"
         : `te.holder_kind = ${param(target.kind)} AND te.holder_id = ${param(target.id)}`
-    const excluded = exclusion
-      ? `AND NOT (i.excluded @> ARRAY[CASE WHEN i.kind IN ('case', 'audio') THEN ${param(exclusion.case)} ELSE ${param(exclusion.report)} END]::text[])`
-      : ''
+    const excluded = excludedIndex ? `AND NOT (i.excluded @> ARRAY[${param(excludedIndex)}]::text[])` : ''
     const reporterFilter =
       target.kind === 'reporter'
         ? 'AND i.reporter_reads AND EXISTS (SELECT 1 FROM listening_reports rr WHERE rr.id = i.report_id AND rr.reporter_public_key IS NOT NULL)'
@@ -508,7 +466,7 @@ export class E2eStore {
   async missingFor(
     sourceHolder: Target,
     target: Target,
-    exclusion: { report: string; case: string },
+    excludedIndex: string,
     limit: number,
   ): Promise<PendingItem[]> {
     const { rows } = await this.pool.query<{
@@ -526,10 +484,10 @@ export class E2eStore {
          SELECT 1 FROM listening_envelopes te
          WHERE te.subject_kind = i.kind AND te.subject_id = i.subject_id AND te.field = i.field
            AND te.holder_kind = $3 AND te.holder_id = $4
-       ) AND NOT (i.excluded @> ARRAY[CASE WHEN i.kind IN ('case', 'audio') THEN $5 ELSE $6 END]::text[])
+       ) AND NOT (i.excluded @> ARRAY[$5]::text[])
        ORDER BY i.kind, i.subject_id, i.field
-       LIMIT $7`,
-      [sourceHolder.kind, sourceHolder.id, target.kind, target.id, exclusion.case, exclusion.report, limit],
+       LIMIT $6`,
+      [sourceHolder.kind, sourceHolder.id, target.kind, target.id, excludedIndex, limit],
     )
     return rows.map((row) => ({
       subject: { kind: row.kind, id: row.subject_id, field: row.field },

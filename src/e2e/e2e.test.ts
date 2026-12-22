@@ -97,7 +97,7 @@ describe('sealing and envelopes', () => {
     expect(await openText(ciphertext, contentKey, subject)).toBe('texto')
     await expect(openText(ciphertext, contentKey, { ...subject, id: 'other' })).rejects.toThrow()
     await expect(openText(ciphertext, contentKey, { ...subject, field: 'reporter' })).rejects.toThrow()
-    await expect(openText(ciphertext, contentKey, { ...subject, kind: 'case' })).rejects.toThrow()
+    await expect(openText(ciphertext, contentKey, { ...subject, kind: 'message' })).rejects.toThrow()
   })
 
   it('detects tampering with the ciphertext and with the envelope', async () => {

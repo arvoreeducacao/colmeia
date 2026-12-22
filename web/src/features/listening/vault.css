@@ -208,32 +208,6 @@
   color: var(--muted);
 }
 
-.vt-fingerprint {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 8px;
-  margin: 0;
-  padding: 0 16px;
-  font-size: 12px;
-  color: var(--muted);
-}
-
-.vt-fingerprint code {
-  font-family: var(--mono);
-  font-size: 13px;
-  color: var(--ink);
-}
-
-.vt-fingerprint-risk {
-  color: var(--ink);
-}
-
-.vt-fingerprint-risk svg {
-  flex: none;
-  color: var(--st-risk);
-}
-
 .vt-holder {
   flex-direction: row;
   align-items: center;
@@ -294,35 +268,6 @@
   margin-left: 8px;
   font-weight: 400;
   color: var(--muted);
-}
-
-.ls-cases {
-  margin-top: 14px;
-}
-
-.ls-case-link {
-  color: var(--ink);
-  font-weight: 550;
-  text-decoration: none;
-}
-
-.ls-case-link:hover {
-  text-decoration: underline;
-}
-
-.ls-case-lock {
-  white-space: nowrap;
-}
-
-.ls-case-lock svg {
-  margin-right: 6px;
-  vertical-align: -2px;
-}
-
-.ls-case-layout {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
 }
 
 .ls-table-locked {

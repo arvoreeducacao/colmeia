@@ -701,19 +701,3 @@
     0 0 0 1px var(--focus),
     0 0 0 4px var(--focus-ring);
 }
-
-.ls-audio {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  align-items: flex-start;
-}
-
-.ls-audio-player {
-  width: min(100%, 520px);
-}
-
-.ls-audio-meta {
-  font-size: 12.5px;
-  color: var(--muted);
-}

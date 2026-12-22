@@ -154,7 +154,7 @@ function VaultSection() {
   if (session)
     return (
       <>
-        <UnlockedBar session={session} showChannel />
+        <UnlockedBar session={session} />
         {resource.status === 'ready' ? <HolderNotice recovery={resource.data.recovery} /> : null}
       </>
     )
