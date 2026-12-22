@@ -244,6 +244,7 @@ export function buildExampleCodingAttempts(
         hasRecording: false,
         pastes: [],
         remarks: [],
+        setup: null,
         aiCalls: [],
         defense: null,
         traps: [],
@@ -347,6 +348,12 @@ export function buildExampleCodingAttempts(
             createdAt: minutesAfter(secondStart, 22),
           },
         ],
+        setup: {
+          at: minutesAfter(secondStart, 1),
+          skills: ['revisar-mudanca', 'testes-primeiro'],
+          claudeMd: true,
+          failed: false,
+        },
         aiCalls: [
           {
             id: uuid(0x931),
@@ -461,6 +468,7 @@ export function buildExampleCodingAttempts(
         hasRecording: false,
         pastes: [],
         remarks: [],
+        setup: null,
         aiCalls: [],
         defense: {
           questions: [
@@ -520,5 +528,6 @@ export function buildExamplePrepKit(): PrepKit {
       },
     ],
     practice: { enabled: true, challengeId: exampleCodingIds.queueChallenge, minutes: 20, budgetUsd: 1 },
+    bring: { skills: true, claudeMd: true },
   }
 }

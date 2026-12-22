@@ -31,6 +31,7 @@ import {
   maxExtraMinutes,
   remarkLimits,
 } from './api/schemas.js'
+import { BroughtSetupButton } from './brought-setup.js'
 import { challengesPath } from './challenges-page.js'
 import { formatDollars, parseDiff } from './coding.js'
 import { DiffFileView, Request } from './coding-page.js'
@@ -641,6 +642,7 @@ export function LiveRoomView({
             {attempt.practice ? <p className="rc-live-practice-note">{text.practiceHelp}</p> : null}
           </div>
           <div className="rc-live-tags">
+            <BroughtSetupButton installed={session.setup} sessionId={attempt.id} client={client} />
             {attempt.practice ? <Chip>{text.practice}</Chip> : null}
             <p className="rc-live-status">
               <StatusDot status={liveStatus(attempt, now)} />

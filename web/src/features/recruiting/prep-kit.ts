@@ -13,6 +13,7 @@ export type PrepForm = {
   challengeId: string | null
   minutes: string
   budgetUsd: string
+  bring: PrepKit['bring']
 }
 
 export type PrepErrorCode =
@@ -40,6 +41,7 @@ export function formOf(kit: PrepKit): PrepForm {
     challengeId: kit.practice.challengeId,
     minutes: String(kit.practice.minutes),
     budgetUsd: String(kit.practice.budgetUsd).replace('.', ','),
+    bring: kit.bring,
   }
 }
 
@@ -112,6 +114,7 @@ export function validatePrep(
         minutes: minutesOk ? minutes : defaultPractice.minutes,
         budgetUsd: budgetOk ? budgetUsd : defaultPractice.budgetUsd,
       },
+      bring: form.bring,
     },
   }
 }

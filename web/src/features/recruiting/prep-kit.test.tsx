@@ -84,6 +84,12 @@ describe('prep kit screen', () => {
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*aria-label="Descer a seção 2"/)
   })
 
+  it('lets the team turn off what the candidate brings', () => {
+    expect(render()).toContain('O que a pessoa pode trazer')
+    const form = { ...formOf(kit), bring: { skills: false, claudeMd: true } }
+    expect(validatePrep(form, activeIds).kit?.bring).toEqual({ skills: false, claudeMd: true })
+  })
+
   it('asks to publish a challenge when none is active', () => {
     expect(render([])).toContain('Publique um desafio antes de oferecer o treino.')
   })
@@ -111,6 +117,7 @@ describe('prep kit client', () => {
       howWeWork: '',
       sections: [],
       practice: { enabled: false, challengeId: null, minutes: 20, budgetUsd: 1 },
+      bring: { skills: true, claudeMd: true },
     })
   })
 

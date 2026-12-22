@@ -20,6 +20,7 @@ const TAR_EXCLUDES = ['./.cache', './.npm']
 const CDP_URL = `http://127.0.0.1:${AGENT_CDP_PORT}`
 const MAIN = 'main'
 const AGENT_KEY = /^agent-\d{1,3}$/
+const SKILL_NAME = /^[a-z0-9][a-z0-9-]{0,63}$/
 const AGENT_HEADER = 'x-colmeia-agent'
 const LAUNCH = 'claude\r'
 const RESET = '\u001bc'
@@ -121,6 +122,32 @@ async function walk(root) {
 
 async function clearDir(root) {
   for (const entry of await readdir(root)) await rm(path.join(root, entry), { recursive: true, force: true })
+}
+
+async function installSetup(home, { skills = [], claudeMd = null }) {
+  const valid =
+    Array.isArray(skills) &&
+    (claudeMd === null || typeof claudeMd === 'string') &&
+    skills.every(
+      (skill) =>
+        SKILL_NAME.test(skill?.name) &&
+        Array.isArray(skill.files) &&
+        skill.files.every((file) => typeof file?.content === 'string'),
+    )
+  if (!valid) throw Object.assign(new Error('setup'), { status: 400 })
+  const base = path.join(home, '.claude')
+  await mkdir(path.join(base, 'skills'), { recursive: true })
+  for (const skill of skills) {
+    const folder = path.join(base, 'skills', skill.name)
+    await rm(folder, { recursive: true, force: true })
+    await mkdir(folder)
+    for (const file of skill.files) {
+      const target = await resolveInside(folder, file.path)
+      await mkdir(path.dirname(target), { recursive: true })
+      await writeFile(target, file.content)
+    }
+  }
+  if (claudeMd) await writeFile(path.join(base, 'CLAUDE.md'), claudeMd)
 }
 
 function createTerminal({ root, env, loadPty, recording, quietMs = QUIET_MS }) {
@@ -327,6 +354,7 @@ export function createAgent({
   root,
   worktrees = '/agents',
   env = process.env,
+  home = env.HOME,
   port = 7681,
   loadPty = () => import('node-pty'),
   screenshot = () => browserShot(),
@@ -408,6 +436,10 @@ export function createAgent({
         await writeFile(target, content)
       }
       return send(res, 200, { written: targets.length })
+    }
+    if (route === 'PUT /setup') {
+      await installSetup(home, await readJson(req, MAX_BATCH))
+      return send(res, 200, { ok: true })
     }
     if (route === 'GET /workspace') {
       res.writeHead(200, { 'content-type': 'application/gzip', 'cache-control': 'no-store' })
