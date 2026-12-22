@@ -35,6 +35,7 @@ import {
   toEvaluation,
 } from './grading.js'
 import { type CodingLocale, codingLocaleOf } from './locale.js'
+import { installedServers, type RemoteMcpServer } from './mcp-servers.js'
 import { localizedKit, oppositeMark, type PrepKit, type PrepMark, prepOpensAt } from './prep.js'
 import { agentToken, type SandboxDriver, SandboxUnavailableError, type TaskRole } from './sandbox.js'
 import {
@@ -86,6 +87,9 @@ export function leftOf(
   const spent = attempts.reduce((sum, attempt) => sum + attempt.spentUsd, 0)
   return Math.max(MIN_BUDGET_USD, Math.floor((budgetUsd - spent) * 100) / 100)
 }
+
+const sumOfBudgets = (challenges: readonly Challenge[]) =>
+  challenges.reduce((sum, { budgetUsd }) => sum + budgetUsd, 0)
 
 const termsOf = (plan: TrialSession['plan']): Pick<CodingPlan, 'format' | 'model' | 'budgetUsd'> => ({
   format: plan.format ?? 'home',
@@ -161,6 +165,7 @@ export type CodingDeps = {
   gateway: ModelGateway
   sandbox: SandboxDriver | null
   network: { proxyUrl: string; gatewayUrl: string } | null
+  remoteMcp: boolean
   agentSecret: string
   agents: AgentFactory
   baseUrl: string
@@ -306,11 +311,14 @@ export class CodingService {
   private async planOf(
     trial: TrialSession,
   ): Promise<{ challenges: Challenge[]; minutes: number; budgetUsd: number }> {
-    const { challenges, minutes } = await this.plannedOf(trial)
+    const [{ challenges, minutes }, { personAiUsd }] = await Promise.all([
+      this.plannedOf(trial),
+      this.deps.store.prepKit(),
+    ])
     return {
       challenges: challenges.map((challenge) => withModel(challenge, trial.plan.model)),
       minutes,
-      budgetUsd: trial.plan.budgetUsd ?? challenges.reduce((sum, item) => sum + item.budgetUsd, 0),
+      budgetUsd: Math.min(trial.plan.budgetUsd ?? sumOfBudgets(challenges), personAiUsd),
     }
   }
 
@@ -334,7 +342,7 @@ export class CodingService {
     if (trial?.kind !== 'coding') throw new RecruitingError('not_found', 'trial not found')
     if (trial.status !== 'invited' || (await this.deps.store.sessionsOfTrial(trial.id)).length)
       throw new RecruitingError('invalid_state', 'the candidate already started')
-    await this.requirePublished(input.challengeIds)
+    await this.requireOffer(input)
     const moved = (trial.plan.scheduledAt ?? null) !== input.scheduledAt
     if (moved && !schedulable(input.scheduledAt, this.deps.now()))
       throw new RecruitingError('invalid_input', 'the interview date is out of range')
@@ -343,14 +351,20 @@ export class CodingService {
     return input
   }
 
-  private async requirePublished(challengeIds: readonly string[]): Promise<void> {
-    const challenges = await Promise.all(challengeIds.map((id) => this.deps.store.challenge(id)))
-    if (challenges.some((challenge) => challenge?.status !== 'active'))
+  private async requireOffer({ challengeIds, budgetUsd }: CodingPlan): Promise<void> {
+    const [{ personAiUsd }, ...found] = await Promise.all([
+      this.deps.store.prepKit(),
+      ...challengeIds.map((id) => this.deps.store.challenge(id)),
+    ])
+    const challenges = found.filter((challenge) => challenge?.status === 'active') as Challenge[]
+    if (challenges.length !== found.length)
       throw new RecruitingError('unprocessable', 'only published challenges')
+    if ((budgetUsd ?? sumOfBudgets(challenges)) > personAiUsd)
+      throw new RecruitingError('invalid_input', 'the AI budget is over the cap of each person')
   }
 
   async checkPlan(plan: CodingPlan): Promise<void> {
-    await this.requirePublished(plan.challengeIds)
+    await this.requireOffer(plan)
     if (!schedulable(plan.scheduledAt, this.deps.now()))
       throw new RecruitingError('invalid_input', 'the interview date is out of range')
   }
@@ -561,6 +575,19 @@ export class CodingService {
     await this.deps.trials.setConsent(trial.id, this.deps.now())
   }
 
+  get remoteMcp(): boolean {
+    return this.deps.remoteMcp
+  }
+
+  async remoteMcpServer(session: CodingSession, name: string): Promise<RemoteMcpServer | null> {
+    if (!this.deps.remoteMcp) return null
+    const trial = { id: session.trialId, candidateId: session.candidateId }
+    const { setup, installed } = await this.deps.store.readSetup(agentReader('coding_setup'), trial)
+    if (!installed?.mcpServers.includes(name)) return null
+    const server = setup.mcpServers.find((known) => known.name === name)
+    return server?.kind === 'remote' ? server : null
+  }
+
   private async setupLocked(trialId: string): Promise<boolean> {
     if ((await this.deps.store.sessionsOfTrial(trialId)).length) return true
     const practice = await this.deps.store.practiceOf(trialId)
@@ -574,7 +601,7 @@ export class CodingService {
       this.deps.store.prepKit(),
       this.setupLocked(trial.id),
     ])
-    return { ...setupView(setup), bring: kit.bring, locked }
+    return { ...setupView(setup), bring: kit.bring, remoteMcp: this.remoteMcp, locked }
   }
 
   private async assertPrepOpen(trial: TrialSession): Promise<void> {
@@ -601,7 +628,7 @@ export class CodingService {
     const setup = await this.deps.store.changeSetup(agentReader('coding_setup'), trial, (before) =>
       checkSetup(change(before)),
     )
-    return { ...setupView(setup), bring, locked: false }
+    return { ...setupView(setup), bring, remoteMcp: this.remoteMcp, locked: false }
   }
 
   async start(token: string, browserKey: string | null = null): Promise<AttemptView> {
@@ -648,11 +675,12 @@ export class CodingService {
   ): Promise<CodingSession> {
     if (!this.enabled) throw new SandboxUnavailableError()
     const key = newKey()
+    const { personAiUsd } = await this.deps.store.prepKit()
     const session = await this.deps.store.openSession({
       trialId,
       challengeId: isFreePractice(challenge) ? null : challenge.id,
       keyHash: keyHash(key),
-      budgetUsd: options.budgetUsd ?? challenge.budgetUsd,
+      budgetUsd: Math.min(options.budgetUsd ?? challenge.budgetUsd, personAiUsd),
       startedAt: this.deps.now(),
       practice: options.practice ?? false,
       browserKeyHash: options.browserKeyHash ?? null,
@@ -807,6 +835,9 @@ export class CodingService {
   async poll(): Promise<number> {
     if (!this.deps.sandbox) return 0
     await this.checker.poll()
+    await this.deps.store
+      .clearKeys(agentReader('coding_setup'), this.deps.now())
+      .catch(logFailure('coding setup keys', 'all'))
     const active = await this.deps.store.activeSessions()
     const moved = await Promise.all(
       active.map(async (session) => {
@@ -929,8 +960,9 @@ export class CodingService {
       this.deps.store.prepKit(),
     ])
     const chosen = allowedSetup(setup, kit.bring)
-    if (isEmptySetup(chosen)) return this.deps.store.recordInstall(trial.id, null)
-    const failed = await agent.installSetup(chosen).then(
+    const mcpServers = installedServers(chosen.mcpServers, this.deps.remoteMcp)
+    if (isEmptySetup({ ...chosen, mcpServers })) return this.deps.store.recordInstall(trial.id, null)
+    const failed = await agent.installSetup({ ...chosen, mcpServers }).then(
       () => false,
       (error: unknown) => {
         logFailure('coding setup', session.id)(error)
@@ -941,7 +973,7 @@ export class CodingService {
       at: this.deps.now().toISOString(),
       skills: chosen.skills.map((skill) => skill.name),
       claudeMd: chosen.claudeMd !== null,
-      mcpServers: chosen.mcpServers.map((server) => server.name),
+      mcpServers: mcpServers.map((server) => server.name),
       failed,
     })
   }

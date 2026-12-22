@@ -22,12 +22,14 @@ import {
   OFFBOARDING_PREFIX,
   shortDate,
 } from './model.js'
+import { askedByLeaver } from './register.js'
 import type { OffboardingService } from './service.js'
 
 export type OffboardingSlackDeps = {
   service: OffboardingService
   mail?: MailRoutes
   linkTo?: (requestId: string) => string
+  ownPage?: string
   engine: FlowEngine
   core: CoreStore
   gateway: ModelGateway
@@ -41,11 +43,19 @@ const firstName = (person: Pick<Person, 'name' | 'preferredName'>) =>
 const byAction = (steps: readonly FlowStep[], action: string) =>
   steps.find((step) => step.definition.action === action)
 
+const pageLink = (ownPage?: string) =>
+  ownPage ? `<${ownPage}|a sua página de saída>` : 'a sua página de saída na Colmeia'
+
 export const offboardingSlackText = {
-  opened: (name: string, self: boolean) =>
-    self
-      ? 'Abri o seu pedido de desligamento. Gente confere o plano e o último dia antes de qualquer passo, e eu aviso aqui a cada etapa.'
-      : `Abri o pedido de desligamento de ${name}. A IA propõe o último dia e o aviso, Gente confere antes de qualquer passo, e eu aviso aqui a cada etapa. ${name} não fica sabendo pela Colmeia antes da sua conversa.`,
+  askOnPage: (ownPage?: string) =>
+    `Ainda não enviei nada. Para pedir a saída, abra ${pageLink(ownPage)}.\nO time de Gente e o DP leem o pedido na hora. A sua liderança só fica sabendo depois que o time de Gente aceitar.`,
+  askPeople: 'Não enviei nada. Para falar da sua saída, procure o time de Gente.',
+  alreadyAsked: (ownPage?: string) =>
+    `O seu pedido de saída já está com o time de Gente e o DP. Para acompanhar ou cancelar, abra ${pageLink(ownPage)}.`,
+  opened: (name: string) =>
+    `Abri o pedido de desligamento de ${name}. A IA propõe o último dia e o aviso, Gente confere antes de qualquer passo, e eu aviso aqui a cada etapa. ${name} não fica sabendo pela Colmeia antes da sua conversa.`,
+  ownRequest: (name: string) =>
+    `${name} pediu para sair. Só o time de Gente e o DP sabem. A liderança só vê depois que você aprovar.`,
   exit: (lastDay: string, notice: string) =>
     `A IA propôs o último dia em ${shortDate(lastDay)}, ${notice}. Gente confere.`,
   approved: (lastDay: string, notice: string) =>
@@ -113,7 +123,9 @@ export async function offboardingProgress(
 
 export function offboardingSlack(deps: OffboardingSlackDeps) {
   const detail: StepDetail = async (request, step, recipient) => {
-    if (!step) return []
+    if (!step) {
+      return askedByLeaver(request) ? [offboardingSlackText.ownRequest(await leaverName(request))] : []
+    }
     if (step.definition.action === 'prepare_conversation') {
       const script = conversationOutputSchema.safeParse(step.output)
       const plan = await deps.service.cutPlan(request.id)
@@ -190,8 +202,14 @@ export function offboardingSlack(deps: OffboardingSlackDeps) {
     requestKind: 'offboarding',
     prefix: OFFBOARDING_PREFIX,
     allowSelf: true,
-    opened: (request, person) =>
-      offboardingSlackText.opened(firstName(person), request.requestedBy === person.id),
+    open: (viewer, person, text) => deps.service.openInSlack(viewer, person.id, text),
+    instead: async (viewer, person) => {
+      if (viewer.personId !== person.id) return null
+      const door = await deps.service.ownDoor(person.id)
+      if (door.asked) return offboardingSlackText.alreadyAsked(deps.ownPage)
+      return door.open ? offboardingSlackText.askOnPage(deps.ownPage) : offboardingSlackText.askPeople
+    },
+    opened: (_request, person) => offboardingSlackText.opened(firstName(person)),
     progress: offboardingProgress,
   })
   return { kind, handler }

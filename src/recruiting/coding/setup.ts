@@ -28,6 +28,8 @@ export type SkillFile = { path: string; content: string }
 export type Skill = { name: string; files: SkillFile[] }
 export type CandidateSetup = { skills: Skill[]; claudeMd: string | null; mcpServers: McpServer[] }
 
+export type InstallableSetup = Omit<CandidateSetup, 'mcpServers'> & { mcpServers: InstalledMcpServer[] }
+
 export const setupSchema = z.object({
   skills: z.array(
     z.object({ name: skillNameSchema, files: z.array(z.object({ path: z.string(), content: z.string() })) }),
@@ -168,7 +170,7 @@ export const allowedSetup = (setup: CandidateSetup, bring: BringPolicy): Candida
   mcpServers: bring.mcpServers ? setup.mcpServers : [],
 })
 
-export const isEmptySetup = (setup: CandidateSetup) =>
+export const isEmptySetup = (setup: InstallableSetup) =>
   !setup.skills.length && !setup.claudeMd && !setup.mcpServers.length
 
 export const setupView = (setup: CandidateSetup): SetupView => ({

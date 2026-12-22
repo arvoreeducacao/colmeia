@@ -60,10 +60,19 @@ describe('offboarding from my team', () => {
     const fetcher = vi.fn(async () =>
       Response.json({ created: [{ personId: 'a', requestId: 'r' }], failed: [] }, { status: 201 }),
     )
-    const result = await requestOffboardings(['a'], 'Fim do projeto', fetcher as unknown as typeof fetch)
+    const result = await requestOffboardings(
+      ['a'],
+      'Fim do projeto',
+      '2027-01-29',
+      fetcher as unknown as typeof fetch,
+    )
     expect(result.created).toHaveLength(1)
     const [path, init] = fetcher.mock.calls[0] as unknown as [string, RequestInit]
     expect(path).toBe('/api/offboarding/requests')
-    expect(JSON.parse(String(init.body))).toEqual({ personIds: ['a'], text: 'Fim do projeto' })
+    expect(JSON.parse(String(init.body))).toEqual({
+      personIds: ['a'],
+      text: 'Fim do projeto',
+      lastDay: '2027-01-29',
+    })
   })
 })

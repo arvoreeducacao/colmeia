@@ -32,6 +32,8 @@ import {
   canFollowRequest,
   canManageTemplates,
   type RequestSubject,
+  readsPeopleNotes,
+  requestShownTo,
 } from './permissions.js'
 import { type PlanCandidate, type PlanChoice, suggestChanges, wholePlan, writePlan } from './planner.js'
 import { isPeopleTeam } from './policy.js'
@@ -92,6 +94,9 @@ export type KindAgent = {
   actions: readonly FlowAction[]
   starters?: readonly { name: string; definition: FlowDefinition }[]
   confidential?: boolean
+  hiddenFromLeaders?(request: FlowRequest, steps: readonly FlowStep[]): boolean
+  planApprover?(request: FlowRequest, chosen: FlowApprover | null): FlowApprover | null
+  requesterCancels?(request: FlowRequest): boolean
   subject?(request: FlowRequest): Promise<string>
   subjectFor?(viewer: Viewer, personId: string | null): Promise<string>
   cancelled?(request: FlowRequest): Promise<void>
@@ -481,7 +486,7 @@ export class FlowEngine {
       templateId: chosen.template.id,
       templateVersion: chosen.version.version,
       plan,
-      status: definition.planApprover ? 'awaiting_plan_approval' : 'running',
+      status: this.planApproverOf(request, definition) ? 'awaiting_plan_approval' : 'running',
     })
   }
 
@@ -760,6 +765,30 @@ export class FlowEngine {
     return this.deps.flows.listApprovals(requestRef(requestId))
   }
 
+  hiddenFromLeaders(request: FlowRequest, steps: readonly FlowStep[]): boolean {
+    return this.agents.get(request.kind)?.hiddenFromLeaders?.(request, steps) ?? false
+  }
+
+  planApproverOf(
+    request: FlowRequest,
+    definition: Pick<FlowDefinition, 'planApprover'> | null | undefined,
+  ): FlowApprover | null {
+    if (!definition) return null
+    const chosen = definition.planApprover
+    const agent = this.agents.get(request.kind)
+    return agent?.planApprover ? agent.planApprover(request, chosen) : chosen
+  }
+
+  private canDecidePlan(
+    viewer: Viewer,
+    request: FlowRequest,
+    definition: FlowDefinition | null | undefined,
+    subject: RequestSubject,
+  ): boolean {
+    const approver = this.planApproverOf(request, definition)
+    return approver !== null && canDecide(viewer, approver, subject)
+  }
+
   async definitionOfRequest(request: FlowRequest): Promise<FlowDefinition | undefined> {
     if (!request.templateId || !request.templateVersion) return undefined
     return (await this.deps.templates.version(request.templateId, request.templateVersion))?.definition
@@ -869,20 +898,32 @@ export class FlowEngine {
     this.ticker = null
   }
 
-  private async subjectOf(request: FlowRequest): Promise<RequestSubject> {
-    const chain = request.personId ? await this.deps.core.chainAbove(request.personId) : []
+  private subjectWith(
+    request: FlowRequest,
+    leaderChain: readonly string[],
+    steps: readonly FlowStep[],
+  ): RequestSubject {
     return {
       personId: request.personId,
       requestedBy: request.requestedBy,
-      leaderChain: chain.map((p) => p.id),
+      leaderChain,
       confidential: this.agents.get(request.kind)?.confidential ?? false,
+      hiddenFromLeaders: this.hiddenFromLeaders(request, steps),
     }
   }
 
   private async requireRequest(viewer: Viewer, id: string) {
     const request = await this.deps.requests.get(id)
     if (!request) throw new FlowError('not_found', 'request not found')
-    const [subject, steps] = await Promise.all([this.subjectOf(request), this.deps.requests.steps(id)])
+    const [chain, steps] = await Promise.all([
+      request.personId ? this.deps.core.chainAbove(request.personId) : [],
+      this.deps.requests.steps(id),
+    ])
+    const subject = this.subjectWith(
+      request,
+      chain.map((person) => person.id),
+      steps,
+    )
     if (!canFollowRequest(viewer, subject, steps)) throw new FlowError('not_found', 'request not found')
     return { request, subject, steps }
   }
@@ -898,18 +939,23 @@ export class FlowEngine {
     const template = request.templateId ? await this.deps.templates.get(request.templateId) : undefined
     const definition = request.templateId ? await this.definitionOf(request) : undefined
     return {
-      request,
+      request: requestShownTo(viewer, request, subject),
       template:
         template && request.templateVersion
           ? { id: template.id, name: template.name, version: request.templateVersion }
           : null,
       steps: steps.map((step) => ({
         ...step,
+        feedback: readsPeopleNotes(viewer, subject) ? step.feedback : null,
         canAct: canDoStep(viewer, step.owner, subject, step.assigneeId),
         canDecide: step.approval ? canDecide(viewer, step.approval, subject) : false,
       })),
-      approvals: await this.deps.flows.listApprovals(requestRef(id)),
-      canDecidePlan: definition?.planApprover ? canDecide(viewer, definition.planApprover, subject) : false,
+      approvals: (await this.deps.flows.listApprovals(requestRef(id))).map((approval) =>
+        readsPeopleNotes(viewer, subject) || approval.decidedBy === viewer.personId
+          ? approval
+          : { ...approval, reason: null },
+      ),
+      canDecidePlan: this.canDecidePlan(viewer, request, definition, subject),
     }
   }
 
@@ -921,14 +967,10 @@ export class FlowEngine {
     ])
     return all.flatMap((request) => {
       const steps = stepsOf.get(request.id) ?? []
-      const subject: RequestSubject = {
-        personId: request.personId,
-        requestedBy: request.requestedBy,
-        leaderChain: request.personId ? chainAbove(request.personId, lines) : [],
-        confidential: this.agents.get(request.kind)?.confidential ?? false,
-      }
+      const chain = request.personId ? chainAbove(request.personId, lines) : []
+      const subject = this.subjectWith(request, chain, steps)
       if (!isPeopleTeam(viewer) && !canFollowRequest(viewer, subject, steps)) return []
-      return [{ request, subject, steps }]
+      return [{ request: requestShownTo(viewer, request, subject), subject, steps }]
     })
   }
 
@@ -968,12 +1010,11 @@ export class FlowEngine {
           ...request,
           steps: steps.map((step) => ({
             ...step,
+            feedback: readsPeopleNotes(viewer, subject) ? step.feedback : null,
             canAct: canDoStep(viewer, step.owner, subject, step.assigneeId),
             canDecide: step.approval ? canDecide(viewer, step.approval, subject) : false,
           })),
-          canDecidePlan: definition?.planApprover
-            ? canDecide(viewer, definition.planApprover, subject)
-            : false,
+          canDecidePlan: this.canDecidePlan(viewer, request, definition, subject),
         }
       }),
     )
@@ -984,7 +1025,7 @@ export class FlowEngine {
     if (request.status !== 'awaiting_plan_approval')
       throw new FlowError('invalid_state', 'the plan is not waiting')
     const definition = await this.definitionOf(request)
-    if (!definition.planApprover || !canDecide(viewer, definition.planApprover, subject)) {
+    if (!this.canDecidePlan(viewer, request, definition, subject)) {
       throw new FlowError('forbidden', 'only the approver of the plan decides it')
     }
     await this.deps.flows.recordApproval({
@@ -1008,7 +1049,7 @@ export class FlowEngine {
     if (request.status !== 'awaiting_plan_approval')
       throw new FlowError('invalid_state', 'the plan is not waiting')
     const definition = await this.definitionOf(request)
-    if (!definition.planApprover || !canDecide(viewer, definition.planApprover, subject)) {
+    if (!this.canDecidePlan(viewer, request, definition, subject)) {
       throw new FlowError('forbidden', 'only the approver of the plan decides it')
     }
     await this.deps.flows.recordApproval({
@@ -1225,6 +1266,9 @@ export class FlowEngine {
       throw new FlowError('forbidden', 'only the people team or the requester cancels')
     }
     if (request.closedAt) throw new FlowError('invalid_state', 'the request is closed')
+    const requesterCancels = this.agents.get(request.kind)?.requesterCancels?.(request) ?? true
+    if (!isPeopleTeam(viewer) && !requesterCancels)
+      throw new FlowError('invalid_state', 'the people team already took this request')
     const cancelled = await this.serial(id, () =>
       this.deps.requests.update(id, { status: 'cancelled', error: text, closed: true }),
     )

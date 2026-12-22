@@ -2,6 +2,7 @@ import { Trash, UploadSimple } from '@phosphor-icons/react'
 import { type DragEvent, type RefObject, useCallback, useEffect, useId, useRef, useState } from 'react'
 import { type CandidateSetup, codingApi, type SkippedFile } from '../api.js'
 import { setupFailure, skipReasons, setupText as text } from './messages.js'
+import { SetupPreview } from './preview.js'
 import './setup.css'
 
 export type FlushRef = RefObject<(() => Promise<void>) | null>
@@ -301,7 +302,9 @@ function McpServers({
           </button>
         ) : null}
       </div>
-      {open && !setup.mcpServers.length ? <p className="c-muted">{text().mcpHint}</p> : null}
+      {open && !setup.mcpServers.length ? (
+        <p className="c-muted">{setup.remoteMcp ? text().mcpRemoteHint : text().mcpHint}</p>
+      ) : null}
       {open && adding ? (
         <form
           className="s-paste"
@@ -328,7 +331,7 @@ function McpServers({
               onChange={(event) => setBody(event.target.value)}
             />
             <span id={hintId} className="e-field-hint">
-              {text().mcpBodyHint}
+              {setup.remoteMcp ? text().mcpRemoteBodyHint : text().mcpBodyHint}
             </span>
           </div>
           <div className="c-actions">
@@ -527,6 +530,7 @@ export function BringSetup({
       {setup && (setup.mcpServers.length || (!setup.locked && setup.bring.mcpServers)) ? (
         <McpServers token={token} setup={setup} onChange={change} />
       ) : null}
+      {setup && !setup.locked ? <SetupPreview setup={setup} /> : null}
     </div>
   )
 }

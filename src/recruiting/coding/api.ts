@@ -107,7 +107,7 @@ const planSchema = z.object({
   scheduledAt: z.iso.datetime().nullable().default(null),
   format: z.enum(CODING_FORMATS).default('home'),
   model: z.enum(CODING_MODELS).nullable().default(null),
-  budgetUsd: z.number().min(0.5).max(50).multipleOf(0.01).nullable().default(null),
+  budgetUsd: z.number().min(0.5).max(100).multipleOf(0.01).nullable().default(null),
 })
 const invitePreviewSchema = z.object({ applicationId: z.uuid(), plan: planSchema })
 const invitesSchema = z.object({
@@ -282,7 +282,7 @@ export function createCodingPublicRoutes(coding: CodingService): Hono {
     )
   })
   api.post('/:token/setup/mcp', async (c) => {
-    const servers = pastedMcpServers(fileSchema.parse(await c.req.json()).content)
+    const servers = pastedMcpServers(fileSchema.parse(await c.req.json()).content, coding.remoteMcp)
     return c.json(
       await coding.changeSetup(c.req.param('token'), 'mcpServers', (before) =>
         withMcpServers(before, servers),

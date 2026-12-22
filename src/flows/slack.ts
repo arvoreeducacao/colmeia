@@ -145,25 +145,36 @@ const button = (
 export class FlowSlack {
   private timer: NodeJS.Timeout | null = null
   private running = false
+  private again = false
 
   constructor(private readonly deps: FlowSlackDeps) {}
 
   start(intervalMs = 5 * 60 * 1000): void {
     if (this.timer) return
-    const run = () => {
-      if (this.running) return
-      this.running = true
-      this.dispatch()
-        .catch((error: unknown) =>
-          console.error('flow step messages failed', error instanceof Error ? error.message : error),
-        )
-        .finally(() => {
-          this.running = false
-        })
-    }
-    this.timer = setInterval(run, intervalMs)
+    this.timer = setInterval(() => this.run(), intervalMs)
     this.timer.unref()
-    run()
+    this.run()
+  }
+
+  soon(): void {
+    if (!this.timer) return
+    if (this.running) this.again = true
+    else this.run()
+  }
+
+  private run(): void {
+    if (this.running) return
+    this.running = true
+    this.dispatch()
+      .catch((error: unknown) =>
+        console.error('flow step messages failed', error instanceof Error ? error.message : error),
+      )
+      .finally(() => {
+        this.running = false
+        if (!this.again) return
+        this.again = false
+        this.run()
+      })
   }
 
   stop(): void {
@@ -178,7 +189,8 @@ export class FlowSlack {
   private async pendingOf(request: FlowRequest, steps: readonly FlowStep[]): Promise<Pending[]> {
     if (request.status === 'awaiting_plan_approval') {
       const definition = await this.deps.engine.definitionOfRequest(request)
-      if (!definition?.planApprover) return []
+      const planApprover = this.deps.engine.planApproverOf(request, definition)
+      if (!planApprover) return []
       const rejected = (await this.deps.engine.approvalsOf(request.id)).filter(
         (approval) => approval.point === 'plan' && approval.decision === 'rejected',
       ).length
@@ -189,7 +201,7 @@ export class FlowSlack {
           name: 'Plano',
           note: request.plan?.summary ?? null,
           approval: true,
-          to: definition.planApprover,
+          to: planApprover,
           step: null,
         },
       ]
@@ -229,7 +241,9 @@ export class FlowSlack {
   private async recipients(request: FlowRequest, pending: Pending): Promise<string[]> {
     const { core, roles } = this.deps
     let ids: string[] = []
-    if (pending.to === 'people_team' || pending.to === 'payroll') ids = await roles.holders(pending.to)
+    const hidden = pending.to === 'leader' && this.deps.engine.hiddenFromLeaders(request, [])
+    if (hidden) ids = await roles.holders('people_team')
+    else if (pending.to === 'people_team' || pending.to === 'payroll') ids = await roles.holders(pending.to)
     else if (pending.to === 'person') ids = request.personId ? [request.personId] : []
     else if (pending.to === 'leader') {
       if (!pending.approval && pending.step?.assigneeId) ids = [pending.step.assigneeId]
@@ -503,6 +517,8 @@ export type FlowRequestSlackDeps = {
   prefix: string
   allowSelf: boolean
   opened(request: FlowRequest, person: Person): string
+  instead?(viewer: Viewer, person: Person): Promise<string | null>
+  open?(viewer: Viewer, person: Person, text: string): Promise<{ request: FlowRequest; joined: boolean }>
   progress(request: FlowRequest, steps: readonly FlowStep[]): Promise<RequestProgress>
 }
 
@@ -576,17 +592,31 @@ export function createFlowRequestSlackHandler(deps: FlowRequestSlackDeps): Slack
     prefix: deps.prefix,
     async start(viewer, text) {
       const person = await pick(viewer, text)
-      const request = await deps.engine.startFromViewer(viewer, {
-        kind: deps.kind,
-        text,
-        personId: person.id,
-        source: 'slack',
-      })
+      const instead = await deps.instead?.(viewer, person)
+      if (instead)
+        return {
+          subjectRef: `${deps.prefix}${person.id}`,
+          status: 'closed',
+          messages: [{ text: instead }],
+          forget: true,
+        }
+      const { request, joined } = deps.open
+        ? await deps.open(viewer, person, text)
+        : {
+            request: await deps.engine.startFromViewer(viewer, {
+              kind: deps.kind,
+              text,
+              personId: person.id,
+              source: 'slack',
+            }),
+            joined: false,
+          }
       const progress = await deps.progress(request, await deps.engine.stepsOf(request.id))
       return {
         subjectRef: request.subjectRef,
         status: progress.status,
         messages: [{ text: deps.opened(request, person) }],
+        ...(joined ? { forget: true } : {}),
       }
     },
     async reply(_viewer, subjectRef) {

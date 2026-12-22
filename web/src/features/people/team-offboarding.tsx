@@ -4,6 +4,8 @@ import { ApiError } from '../../api/fetch-json.js'
 import { interpolate, plural } from '../../i18n/format.js'
 import { AlertDialog } from '../../ui/alert-dialog.js'
 import { Button } from '../../ui/button.js'
+import { localToday } from '../../ui/date.js'
+import { DatePicker } from '../../ui/date-picker.js'
 import { Textarea } from '../../ui/input.js'
 import { messages } from './messages.js'
 
@@ -21,6 +23,7 @@ export type OffboardingResult = z.infer<typeof resultSchema>
 export async function requestOffboardings(
   personIds: readonly string[],
   reason: string,
+  lastDay: string,
   fetcher: typeof fetch = fetch,
 ): Promise<OffboardingResult> {
   const path = '/api/offboarding/requests'
@@ -28,7 +31,7 @@ export async function requestOffboardings(
     method: 'POST',
     credentials: 'same-origin',
     headers: { accept: 'application/json', 'content-type': 'application/json' },
-    body: JSON.stringify({ personIds, text: reason }),
+    body: JSON.stringify({ personIds, text: reason, lastDay }),
   })
   if (!response.ok) throw new ApiError(response.status, path)
   return resultSchema.parse(await response.json())
@@ -63,24 +66,27 @@ export function OffboardingBar({
 }) {
   const [open, setOpen] = useState(false)
   const [reason, setReason] = useState('')
+  const [lastDay, setLastDay] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [missing, setMissing] = useState(false)
+  const [noDay, setNoDay] = useState(false)
   const [nudge, setNudge] = useState(false)
   const fieldId = useId()
   const errorId = `${fieldId}-error`
   const count = chosen.length
   const confirm = async () => {
-    if (reason.trim().length < MIN_REASON) {
-      setMissing(true)
-      return
-    }
+    const short = reason.trim().length < MIN_REASON
+    setMissing(short)
+    setNoDay(lastDay === null)
+    if (short || lastDay === null) return
     setBusy(true)
     setError(null)
     try {
-      const result = await requestOffboardings(chosen, reason.trim())
+      const result = await requestOffboardings(chosen, reason.trim(), lastDay)
       setOpen(false)
       setReason('')
+      setLastDay(null)
       onDone({
         at: hourOf(new Date()),
         created: result.created.length,
@@ -121,6 +127,7 @@ export function OffboardingBar({
           if (!next) {
             setError(null)
             setMissing(false)
+            setNoDay(false)
           }
         }}
         title={plural(count, text.dialog.title)}
@@ -136,6 +143,17 @@ export function OffboardingBar({
             <li key={id}>{names[id] ?? id}</li>
           ))}
         </ul>
+        <DatePicker
+          className="mt-offboard-day"
+          label={text.dialog.lastDayLabel}
+          error={noDay ? text.dialog.lastDayMissing : undefined}
+          min={localToday()}
+          value={lastDay}
+          onChange={(day) => {
+            setLastDay(day)
+            if (day) setNoDay(false)
+          }}
+        />
         <label className="e-label" htmlFor={fieldId}>
           {text.dialog.reasonLabel}
         </label>

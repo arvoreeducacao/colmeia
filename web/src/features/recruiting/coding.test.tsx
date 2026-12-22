@@ -66,7 +66,7 @@ describe('challenge form', () => {
       ...emptyChallengeForm(),
       title: 'x'.repeat(201),
       durationMinutes: '10',
-      budgetUsd: '80',
+      budgetUsd: '101',
       starterFiles: [
         { key: 'a', path: '../fora.ts', content: '' },
         { key: 'b', path: 'a.ts', content: '' },
@@ -80,7 +80,7 @@ describe('challenge form', () => {
       brief: 'Preencha este campo.',
       rubric: 'Preencha este campo.',
       durationMinutes: 'Use um número inteiro de 15 a 110.',
-      budgetUsd: 'Use um valor de 0,5 a 50.',
+      budgetUsd: 'Use um valor de 0,5 a 100.',
       'starterFiles.0.path': 'Use um caminho relativo, sem .. e sem / no começo.',
       'starterFiles.2.path': 'Outro arquivo já usa este caminho.',
       'hiddenFiles.0.path': 'Preencha este campo.',

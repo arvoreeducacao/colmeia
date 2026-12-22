@@ -25,6 +25,7 @@ export type PrepForm = {
   budgetUsd: string
   bring: PrepKit['bring']
   monthlyAiUsd: string
+  personAiUsd: string
   opensEarly: boolean
   opensDays: string
 }
@@ -36,6 +37,7 @@ export type PrepErrorCode =
   | 'minutes'
   | 'budget'
   | 'monthlyAi'
+  | 'personAi'
   | 'opensDays'
   | 'challenge'
   | 'tooManySections'
@@ -66,6 +68,7 @@ export function formOf(kit: PrepKit): PrepForm {
     budgetUsd: String(kit.practice.budgetUsd).replace('.', ','),
     bring: kit.bring,
     monthlyAiUsd: String(kit.monthlyAiUsd).replace('.', ','),
+    personAiUsd: String(kit.personAiUsd).replace('.', ','),
     opensEarly: kit.opensDaysBefore === null,
     opensDays: String(kit.opensDaysBefore ?? defaultOpensDays),
   }
@@ -134,6 +137,13 @@ export function validatePrep(
     monthlyAiUsd > prepLimits.monthlyAi.max
   )
     errors.monthlyAiUsd = 'monthlyAi'
+  const personAiUsd = parseNumber(form.personAiUsd)
+  if (
+    !Number.isFinite(personAiUsd) ||
+    personAiUsd < prepLimits.personAi.min ||
+    personAiUsd > prepLimits.personAi.max
+  )
+    errors.personAiUsd = 'personAi'
   const opensDays = parseNumber(form.opensDays)
   if (
     !form.opensEarly &&
@@ -160,6 +170,7 @@ export function validatePrep(
       },
       bring: form.bring,
       monthlyAiUsd,
+      personAiUsd,
       opensDaysBefore: form.opensEarly ? null : opensDays,
     },
   }

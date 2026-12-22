@@ -638,6 +638,21 @@ describe.skipIf(!testDatabaseUrl)('conversation signals', () => {
         met: true,
       },
     ])
+    const { rows: states } = await pool.query(
+      `SELECT id, state FROM conversation_feedbacks WHERE conversation_id = $1`,
+      [id],
+    )
+    await pool.query(`UPDATE conversation_feedbacks SET state = 'earlier' WHERE conversation_id = $1`, [id])
+    const heard = await call(people.analyst, 'GET', `/api/conversations/${id}`)
+    expect(heard.body.feedbacks[0]).toMatchObject({
+      quote: given.body.feedbacks[0].quote,
+      criteria: [],
+      suggestion: null,
+    })
+    const spoken = await call(people.manager, 'GET', `/api/conversations/${id}`)
+    expect(spoken.body.feedbacks[0].criteria).toHaveLength(2)
+    for (const row of states)
+      await pool.query(`UPDATE conversation_feedbacks SET state = $2 WHERE id = $1`, [row.id, row.state])
     for (const outsider of [people.peopleTeam, people.director, people.peer]) {
       expect((await call(outsider, 'GET', `/api/conversations/${id}`)).status).toBe(403)
     }

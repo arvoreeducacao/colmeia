@@ -477,7 +477,7 @@ export const codingModels = [
 ] as const
 export type CodingModel = (typeof codingModels)[number]
 export const codingFormats = ['live', 'home'] as const
-export const planBudget = { min: 0.5, max: 50 } as const
+export const planBudget = { min: 0.5, max: 100 } as const
 export const codingPlanSchema = z.object({
   challengeIds: z.array(z.uuid()).min(1).max(maxPlannedChallenges),
   minutes: z.number().int().min(planMinutes.min).max(planMinutes.max),
@@ -1188,7 +1188,7 @@ export const codingLimits = {
   totalChars: 5_000_000,
   checks: 30,
   minutes: { min: 15, max: 110 },
-  budget: { min: 0.5, max: 50 },
+  budget: { min: 0.5, max: 100 },
   text: { title: 200, brief: 20_000, rubric: 10_000, command: 2_000, checkName: 200, path: 300, model: 100 },
 } as const
 export const defaultCodingModel = 'anthropic/claude-sonnet-5.5'
@@ -1639,6 +1639,7 @@ export const prepLimits = {
   minutes: { min: 5, max: 120 },
   budget: { min: 0.1, max: 20 },
   monthlyAi: { min: 10, max: 5_000 },
+  personAi: { min: 0.5, max: 100 },
   opensDays: { min: 1, max: 60 },
 } as const
 
@@ -1678,6 +1679,7 @@ export const prepKitSchema = z.object({
   }),
   bring: prepBringSchema.default({ skills: true, claudeMd: true, mcpServers: true }),
   monthlyAiUsd: z.number().default(200),
+  personAiUsd: z.number().default(50),
   opensDaysBefore: z.number().nullable().default(null),
 })
 export const codingSpendSchema = z.object({ spentUsd: z.number() })

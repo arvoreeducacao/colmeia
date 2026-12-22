@@ -152,6 +152,8 @@ export function createFlowsApi(deps: { engine: FlowEngine; templates: FlowTempla
 
   api.post('/requests', async (c) => {
     const input = await body(c, newRequestSchema)
+    if (input.kind === 'offboarding' && input.personId === viewerOf(c).personId)
+      throw new FlowError('forbidden', 'who leaves asks on their own page')
     const request = await engine.startFromViewer(viewerOf(c), { ...input, personId: input.personId ?? null })
     return c.json(await engine.view(viewerOf(c), request.id), 201)
   })

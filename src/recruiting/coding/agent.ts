@@ -1,6 +1,6 @@
 import { isRedirect, logRefusal, type RefusalLog } from './refusals.js'
 import { AGENT_PORT } from './sandbox.js'
-import type { CandidateSetup } from './setup.js'
+import type { InstallableSetup } from './setup.js'
 
 const MB = 1024 * 1024
 export const replyLimits = {
@@ -35,7 +35,7 @@ export class AgentError extends Error {
 export type AgentClient = {
   health(): Promise<boolean>
   writeFiles(files: SandboxFile[], clear?: boolean): Promise<void>
-  installSetup(setup: CandidateSetup): Promise<void>
+  installSetup(setup: InstallableSetup): Promise<void>
   exec(command: string, timeoutMs: number): Promise<ExecResult>
   files(): Promise<WorkspaceEntry[]>
   readFile(path: string, raw?: boolean): Promise<FileBytes | null>

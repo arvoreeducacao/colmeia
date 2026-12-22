@@ -70,7 +70,7 @@ export const challengeInputSchema = challengeClassesSchema.extend({
   rubric: z.string().trim().min(1).max(10_000),
   model: z.string().trim().min(1).max(100).default('anthropic/claude-sonnet-5.5'),
   durationMinutes: z.number().int().min(5).max(600).default(90),
-  budgetUsd: z.number().min(0.5).max(50).default(5),
+  budgetUsd: z.number().min(0.5).max(100).default(5),
   traps: z
     .array(trapSchema)
     .max(20)
