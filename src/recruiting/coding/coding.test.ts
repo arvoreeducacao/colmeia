@@ -2127,6 +2127,7 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
       const stream = (name: string, bearer = pass) =>
         h.app.request(`/sandbox/gateway/mcp/${name}/sse`, { headers: { authorization: `Bearer ${bearer}` } })
       expect((await stream('old', 'wrong')).status).toBe(401)
+      expect((await h.app.request('/sandbox/gateway/v1/messages')).status).toBe(404)
       expect((await stream('notes')).status).toBe(404)
       const opened = await stream('old')
       expect(opened.headers.get('content-type')).toBe('text/event-stream')

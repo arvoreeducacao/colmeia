@@ -528,5 +528,6 @@ export function createSandboxGatewayRoutes(deps: SandboxGatewayDeps): Hono {
       usage.open -= 1
     }
   })
+  api.all('*', (c) => c.json({ error: 'not_found' }, 404))
   return api
 }
