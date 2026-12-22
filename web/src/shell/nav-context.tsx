@@ -1,7 +1,7 @@
 import { createContext, type ReactNode, useContext } from 'react'
 import { activeNavItem, type Nav } from './nav.js'
 
-const NavContext = createContext<Nav | null>(null)
+export const NavContext = createContext<Nav | null>(null)
 
 export function NavProvider({ nav, children }: { nav: Nav; children: ReactNode }) {
   return <NavContext.Provider value={nav}>{children}</NavContext.Provider>

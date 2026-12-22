@@ -1,6 +1,6 @@
 .app {
   display: grid;
-  grid-template-columns: 236px minmax(0, 1fr);
+  grid-template-columns: 256px minmax(0, 1fr);
   height: 100dvh;
   background: var(--canvas);
 }
@@ -107,6 +107,15 @@
   font-weight: 450;
 }
 
+.sb-nav.is-me a {
+  min-height: 38px;
+  gap: 10px;
+}
+
+.sb-nav.is-me .sb-grp {
+  padding: 12px 10px 4px;
+}
+
 .sb-nav a:hover {
   background: var(--line-2);
 }
@@ -148,38 +157,84 @@
 .sb-me {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
+  flex: none;
+  min-height: 46px;
   margin-top: 10px;
-  padding: 0 4px 0 10px;
-  font-size: 12.5px;
-  font-weight: 500;
+  padding: 4px 10px 4px 8px;
+  border: none;
+  border-radius: 7px;
+  background: none;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 550;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sb-me:hover,
+.sb-me[data-state="open"] {
+  background: var(--line-2);
+}
+
+.sb-me.on {
+  background: var(--sel);
+}
+
+.sb-me .e-ini {
+  background: var(--line);
+}
+
+.sb-me > svg {
+  flex: none;
+  font-size: 14px;
+  color: var(--ink-2);
+}
+
+.sb-me-text {
+  flex: 1;
+  min-width: 0;
 }
 
 .sb-me-name {
-  flex: 1;
-  min-width: 0;
+  display: block;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.sb-sign-out {
-  display: inline-grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  padding: 0;
-  border: none;
-  border-radius: 6px;
-  background: none;
-  color: var(--muted);
-  font-size: 16px;
-  cursor: pointer;
+.sb-notice {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 450;
+  color: var(--ink-2);
 }
 
-.sb-sign-out:hover {
-  background: var(--line-2);
-  color: var(--ink);
+.sb-account {
+  width: 280px;
+  padding: 6px;
+}
+
+.sb-account .e-menu-item {
+  gap: 10px;
+  min-height: 38px;
+  font-size: 14px;
+}
+
+.sb-account .e-menu-item > svg {
+  flex: none;
+  font-size: 16px;
+  color: var(--ink-2);
+}
+
+.sb-account [aria-current="page"] {
+  font-weight: 600;
+}
+
+.sb-account .sb-notice {
+  margin-left: auto;
 }
 
 .main {
@@ -212,6 +267,48 @@
   font-size: 17px;
   font-weight: 560;
   letter-spacing: -0.012em;
+}
+
+.e-top-tabs {
+  display: flex;
+  align-self: stretch;
+  gap: 24px;
+  max-width: 100%;
+  margin: -10px 0 -11px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.e-top-tabs a {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 56px;
+  border-bottom: 2px solid transparent;
+  color: var(--ink-2);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.e-top-tabs a:hover {
+  color: var(--ink);
+}
+
+.e-top-tabs a[aria-current="page"] {
+  border-bottom-color: var(--ink);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.e-top-tabs a:focus-visible {
+  outline-offset: -2px;
+  border-radius: 6px;
+}
+
+.e-top-tabs .c {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-2);
 }
 
 .e-top-meta {
@@ -283,8 +380,15 @@
     visibility: visible;
   }
 
-  .sb-nav a {
+  .sb-nav a,
+  .sb-nav.is-me a,
+  .sb-account .e-menu-item {
     min-height: 44px;
+  }
+
+  .e-top-tabs {
+    width: 100%;
+    margin: -12px 0 -13px;
   }
 
   .app[data-menu="open"] .app-scrim {

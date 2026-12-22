@@ -28,6 +28,7 @@ const features: Feature[] = [
       { slot: 'people', to: '/people' },
       { slot: 'my_team', to: '/me/team', visible: (session) => leaders.has(session.person.id) },
       { slot: 'my_data', to: '/me/data' },
+      { slot: 'my_journey', to: '/me/journey' },
     ],
   },
   { id: 'recruiting', routes: [], nav: [{ slot: 'openings', to: '/openings' }] },
@@ -56,12 +57,13 @@ describe('buildNav', () => {
   it('hides the people ops menu from an employee', () => {
     const nav = buildNav(features, employee)
     expect(nav.people_ops).toEqual([])
-    expect(navItems(nav).map((item) => item.slot)).toEqual(['my_data'])
+    expect(navItems(nav).map((item) => item.slot)).toEqual(['my_journey', 'my_data'])
   })
 
   it('shows an entry only to whom its visible rule allows', () => {
     expect(navItems(buildNav(features, leader), 'me').map((item) => item.label)).toEqual([
       'Pessoas',
+      'Minha jornada',
       'Meus dados',
     ])
   })
@@ -71,9 +73,12 @@ describe('buildNav', () => {
     expect(nav.me.map((group) => [group.id, group.label])).toEqual([
       ['my_team', 'Meu time'],
       ['me', 'Eu'],
+      ['account', null],
     ])
-    expect(buildNav(features, employee).me.map((group) => group.label)).toEqual([null])
-    expect(buildNav(features, employee).me.map((group) => group.id)).toEqual(['me'])
+    expect(buildNav(features, employee).me.map((group) => [group.id, group.label])).toEqual([
+      ['me', null],
+      ['account', null],
+    ])
   })
 
   it('refuses two features in the same slot', () => {
@@ -113,7 +118,7 @@ describe('activeNavItem', () => {
 describe('home', () => {
   it('starts the people team on their first page and employees on theirs', () => {
     expect(homePath(buildNav(features, peopleTeam), peopleTeam)).toBe('/openings')
-    expect(homePath(buildNav(features, employee), employee)).toBe('/me/data')
+    expect(homePath(buildNav(features, employee), employee)).toBe('/me/journey')
   })
 
   it('never uses a footer link as the home of a mode', () => {

@@ -73,9 +73,9 @@ describe('my referrals', () => {
     expect(failureOf(new Error('boom'))).toBe('Não deu para mandar o link. Tente de novo.')
   })
 
-  it('puts Minhas indicações in the Eu menu for everyone', () => {
+  it('puts Indicações in the Eu menu for everyone', () => {
     const nav = buildNav([feature], { ...fixtureSession, roles: [] })
-    expect(navItems(nav).map((item) => item.label)).toContain('Minhas indicações')
+    expect(navItems(nav).map((item) => item.label)).toContain('Indicações')
   })
 })
 

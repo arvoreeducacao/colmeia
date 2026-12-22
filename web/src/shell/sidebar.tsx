@@ -1,51 +1,115 @@
-import { SignOut } from '@phosphor-icons/react'
+import { CaretUpDown, SignOut } from '@phosphor-icons/react'
 import { Link } from 'react-router'
 import { displayName, type Session } from '../session/session.js'
 import { Avatar } from '../ui/avatar.js'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '../ui/dropdown-menu.js'
+import { StatusDot } from '../ui/status-dot.js'
 import { BrandMark } from './brand-mark.js'
 import { messages } from './messages.js'
-import { availableModes, type Nav, type NavItem, type NavMode } from './nav.js'
+import {
+  accountItems,
+  availableModes,
+  type MenuEntry,
+  menuEntries,
+  type Nav,
+  type NavItem,
+  type NavMode,
+  type NavSlot,
+} from './nav.js'
+import { NavCount, sumCounts, useNavCounts } from './nav-counts.js'
 
-function NavBadge({ useBadge, strong }: { useBadge: () => number | undefined; strong?: boolean }) {
-  const count = useBadge()
-  if (count === undefined || count === 0) return null
-  return <span className={strong ? 'c e-num is-strong' : 'c e-num'}>{count.toLocaleString('pt-BR')}</span>
-}
+type Rendered = { entry: MenuEntry; active: boolean }
 
-function NavLink({ item, active }: { item: NavItem; active: boolean }) {
-  const Icon = item.icon
-  return (
-    <Link to={item.to} className={active ? 'on' : undefined} aria-current={active ? 'page' : undefined}>
-      <Icon aria-hidden="true" />
-      <span>{item.label}</span>
-      {item.useBadge ? <NavBadge useBadge={item.useBadge} strong={item.strongBadge} /> : null}
-    </Link>
-  )
-}
-
-function NavEntryItem({ item, active }: { item: NavItem; active: boolean }) {
-  if (item.useVisible) return <GatedNavEntry item={item} useVisible={item.useVisible} active={active} />
+function NavLink({ entry, active }: Rendered) {
+  const Icon = entry.icon
+  const { count, strong } = sumCounts(entry.items, useNavCounts())
   return (
     <li>
-      <NavLink item={item} active={active} />
+      <Link to={entry.to} className={active ? 'on' : undefined} aria-current={active ? 'page' : undefined}>
+        <Icon aria-hidden="true" />
+        <span>{entry.label}</span>
+        <NavCount count={count} strong={strong} />
+      </Link>
     </li>
   )
 }
 
-function GatedNavEntry({
-  item,
-  useVisible,
+function GatedNavLink({ useVisible, ...rendered }: Rendered & { useVisible: () => boolean }) {
+  return useVisible() ? <NavLink {...rendered} /> : null
+}
+
+function NavEntryItem(rendered: Rendered) {
+  const useVisible = rendered.entry.items[0]?.useVisible
+  return useVisible ? <GatedNavLink useVisible={useVisible} {...rendered} /> : <NavLink {...rendered} />
+}
+
+const notices: Partial<Record<NavSlot, { closed: string; open: string }>> = messages.nav.notices
+
+function AccountNotice({ text }: { text: string }) {
+  return (
+    <span className="sb-notice">
+      <StatusDot status="warn" />
+      {text}
+    </span>
+  )
+}
+
+function AccountMenu({
+  items,
   active,
+  session,
+  suffix,
+  onSignOut,
 }: {
-  item: NavItem
-  useVisible: () => boolean
-  active: boolean
+  items: readonly NavItem[]
+  active: NavItem | undefined
+  session: Session
+  suffix: string | null
+  onSignOut: () => void
 }) {
-  if (!useVisible()) return null
+  const counts = useNavCounts()
+  const noticeOf = (item: NavItem) => ((counts[item.slot] ?? 0) > 0 ? notices[item.slot] : undefined)
+  const warning = items.map(noticeOf).find(Boolean)
   return (
-    <li>
-      <NavLink item={item} active={active} />
-    </li>
+    <DropdownMenu modal={false}>
+      <DropdownMenuTrigger className={active?.group === 'account' ? 'sb-me on' : 'sb-me'}>
+        <Avatar name={session.person.name} personId={session.person.id} size="sm" />
+        <span className="sb-me-text">
+          <span className="e-visually-hidden">{`${messages.account}: `}</span>
+          <span className="sb-me-name">
+            {suffix ? `${displayName(session)} · ${suffix}` : session.person.name}
+          </span>
+          {warning ? <AccountNotice text={warning.closed} /> : null}
+        </span>
+        <CaretUpDown aria-hidden="true" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent side="top" align="start" className="sb-account">
+        {items.map((item) => {
+          const Icon = item.icon
+          const notice = noticeOf(item)
+          return (
+            <DropdownMenuItem key={item.slot} asChild>
+              <Link to={item.to} aria-current={item.slot === active?.slot ? 'page' : undefined}>
+                <Icon aria-hidden="true" />
+                {item.label}
+                {notice ? <AccountNotice text={notice.open} /> : null}
+              </Link>
+            </DropdownMenuItem>
+          )
+        })}
+        {items.length > 0 ? <DropdownMenuSeparator /> : null}
+        <DropdownMenuItem onSelect={onSignOut}>
+          <SignOut aria-hidden="true" />
+          {messages.signOut}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 
@@ -73,7 +137,7 @@ export function Sidebar({
   onSignOut: () => void
 }) {
   const modes = availableModes(session)
-  const groups = nav[mode]
+  const groups = nav[mode].filter((group) => group.id !== 'account')
   return (
     <div className="sb" id={id}>
       <div className="sb-ws">
@@ -96,7 +160,7 @@ export function Sidebar({
           ))}
         </fieldset>
       ) : null}
-      <nav className="sb-nav" aria-label={messages.mainNav}>
+      <nav className={mode === 'me' ? 'sb-nav is-me' : 'sb-nav'} aria-label={messages.mainNav}>
         {groups.map((group) => (
           <div key={group.id} className={group.id === 'footer' ? 'sb-section sb-section-foot' : 'sb-section'}>
             {group.label ? (
@@ -105,30 +169,24 @@ export function Sidebar({
               </h2>
             ) : null}
             <ul aria-labelledby={group.label ? `nav-group-${group.id}` : undefined}>
-              {group.items.map((item) => (
-                <NavEntryItem key={item.slot} item={item} active={item.slot === active?.slot} />
+              {menuEntries(group.items).map((entry) => (
+                <NavEntryItem
+                  key={entry.id}
+                  entry={entry}
+                  active={entry.items.some((item) => item.slot === active?.slot)}
+                />
               ))}
             </ul>
           </div>
         ))}
       </nav>
-      <div className="sb-me">
-        <Avatar name={session.person.name} personId={session.person.id} size="sm" />
-        <span className="sb-me-name">
-          {mode === 'people_ops'
-            ? `${displayName(session)} · ${messages.peopleOpsSuffix[opsTeamOf(session)]}`
-            : session.person.name}
-        </span>
-        <button
-          type="button"
-          className="sb-sign-out"
-          aria-label={messages.signOut}
-          title={messages.signOut}
-          onClick={onSignOut}
-        >
-          <SignOut aria-hidden="true" />
-        </button>
-      </div>
+      <AccountMenu
+        items={accountItems(nav)}
+        active={active}
+        session={session}
+        suffix={mode === 'people_ops' ? messages.peopleOpsSuffix[opsTeamOf(session)] : null}
+        onSignOut={onSignOut}
+      />
     </div>
   )
 }

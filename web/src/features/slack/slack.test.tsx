@@ -253,7 +253,7 @@ describe('slack route', () => {
     expect(html).not.toContain('sl-notice')
   })
 
-  it('sits in the Eu menu right after Meus dados', () => {
+  it('sits under the name of the person right after Meus dados', () => {
     const profile = {
       id: 'profile',
       routes: [],
@@ -263,6 +263,6 @@ describe('slack route', () => {
       ],
     }
     const nav = buildNav([feature, profile], fixtureSession)
-    expect(navItems(nav, 'me').map((item) => item.label)).toEqual(['Meus dados', 'Meu Slack', 'Holerites'])
+    expect(navItems(nav, 'me').map((item) => item.label)).toEqual(['Holerites', 'Meus dados', 'Meu Slack'])
   })
 })
