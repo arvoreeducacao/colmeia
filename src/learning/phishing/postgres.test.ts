@@ -40,6 +40,7 @@ const send = (id: string, overrides: Partial<PhishingSend> = {}): PhishingSend =
   state: 'scheduled',
   sentAt: null,
   test: false,
+  review: null,
   ...overrides,
 })
 
@@ -123,5 +124,31 @@ describe.skipIf(!testDatabaseUrl)('postgres phishing repository', () => {
     expect(await repository.listOutcomes([send('2').id])).toEqual([])
     expect(await repository.listOutcomes([])).toEqual([])
     expect(await repository.listOutcomes()).toHaveLength(2)
+  })
+
+  it('keeps the review of a send, the switches and the history, newest first', async () => {
+    await repository.saveSend(send('7', { stepId: 'email-7', review: 'pending' }))
+    const kept = await repository.findSend(send('7').id)
+    expect(kept?.review).toBe('pending')
+    await repository.saveSend({ ...send('7', { stepId: 'email-7' }), review: 'approved' })
+    expect((await repository.findSend(send('7').id))?.review).toBe('approved')
+    expect(await repository.findSend('nope')).toBeUndefined()
+
+    expect(await repository.settings()).toEqual({ paused: false, review: false })
+    await repository.saveSettings({ paused: true, review: false })
+    await repository.saveSettings({ paused: true, review: true })
+    expect(await repository.settings()).toEqual({ paused: true, review: true })
+
+    const event = (n: number) => ({
+      id: `00000000-0000-4000-9800-00000000000${n}`,
+      at: `2026-12-1${n}T12:00:00.000Z`,
+      kind: 'scheduled' as const,
+      trackId: 'pilot',
+      scenarioKey: null,
+      actorId: n === 1 ? ids.peopleLead : null,
+      count: n,
+    })
+    for (const n of [1, 2, 3]) await repository.addEvent(event(n))
+    expect(await repository.listEvents(2)).toEqual([event(3), event(2)])
   })
 })

@@ -17,6 +17,7 @@ import {
   type Lesson,
   type LessonKind,
   onboardingTypeId,
+  type Question,
   type Survey,
   type SurveyQuestion,
   type Track,
@@ -173,6 +174,17 @@ export type LessonDone = {
 }
 
 export type TeamTrack = { id: string; title: string; done: number; total: number }
+
+export type TrackContent = {
+  id: string
+  title: string
+  lessons: {
+    id: string
+    title: string
+    unit: string
+    questions: Pick<Question, 'id' | 'kind' | 'prompt'>[]
+  }[]
+}
 
 export type TrackPeople = {
   scope: 'everyone' | 'team'
@@ -616,6 +628,25 @@ export class LearningService {
     const lesson = unit && unitLessons(unit).find((item) => item.id === lessonId)
     if (!unit || !lesson) throw new LearningError('not_found')
     return this.lessonView(track, unit, unitIndex, lesson)
+  }
+
+  async content(viewer: Viewer, trackId: string): Promise<TrackContent> {
+    this.guard(viewer)
+    const track = await this.findTrack(trackId)
+    return {
+      id: track.id,
+      title: track.title,
+      lessons: track.units.flatMap((unit) =>
+        unitLessons(unit)
+          .filter((lesson) => lesson.questions.length > 0)
+          .map((lesson) => ({
+            id: lesson.id,
+            title: lesson.title,
+            unit: unit.title,
+            questions: lesson.questions.map(({ id, kind, prompt }) => ({ id, kind, prompt })),
+          })),
+      ),
+    }
   }
 
   async preview(viewer: Viewer, trackId: string): Promise<TrackPath> {
