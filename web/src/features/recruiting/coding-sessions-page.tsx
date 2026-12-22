@@ -149,7 +149,7 @@ export function CodingSessionsView({
             <p className="e-muted">{text.none}</p>
           ) : (
             <DataTable
-              className="rc-board-table"
+              className="e-stack"
               columns={columns}
               rows={shown}
               rowId={(row) => row.trialId}

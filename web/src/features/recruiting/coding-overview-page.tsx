@@ -209,7 +209,7 @@ function Sets({ sets, now }: { sets: readonly CodingBoardSet[]; now: Date }) {
       {sets.length === 0 ? (
         <p className="e-muted rc-board-none">{text.sets.empty}</p>
       ) : (
-        <table className="e-tbl e-data">
+        <table className="e-tbl e-data e-stack">
           <thead>
             <tr>
               <th scope="col">{text.sets.challenges}</th>
