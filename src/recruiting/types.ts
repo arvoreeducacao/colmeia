@@ -171,6 +171,8 @@ export type Candidate = z.infer<typeof candidateSchema>
 
 export type CandidateContactField = 'email' | 'phone'
 
+export type CandidateContact = 'name' | 'phone'
+
 export type NewCandidate = { name: string; email: string; phone: string | null; city: string | null }
 
 export type Application = {

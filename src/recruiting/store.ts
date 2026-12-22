@@ -12,6 +12,7 @@ import type {
   ApplicationQuestion,
   ApplicationStatus,
   Candidate,
+  CandidateContact,
   CandidateContactField,
   CandidateMessage,
   FeedbackChannel,
@@ -594,15 +595,49 @@ export class RecruitingStore {
   }
 
   async upsertCandidate(input: NewCandidate): Promise<Candidate> {
+    return (await this.storeCandidate(input, false)).candidate
+  }
+
+  async upsertApplicant(
+    input: NewCandidate,
+  ): Promise<{ candidate: Candidate; keptContact: CandidateContact[] }> {
+    return this.storeCandidate(input, true)
+  }
+
+  private async storeCandidate(
+    input: NewCandidate,
+    keepWhileInProcess: boolean,
+  ): Promise<{ candidate: Candidate; keptContact: CandidateContact[] }> {
     const email = normalEmail(input.email)
     const emailIndex = this.vault.index('email', email)
     const phoneIndex = input.phone ? this.vault.index('phone_tail', phoneTail(input.phone)) : null
     for (let attempt = 0; attempt < 3; attempt++) {
       const existing = (
-        await this.pool.query<{ id: string }>('SELECT id FROM recruiting_candidates WHERE email_index = $1', [
-          emailIndex,
-        ])
+        await this.pool.query<{
+          id: string
+          name: string
+          phone_index: string | null
+          in_process: boolean
+        }>(
+          `SELECT c.id, c.name, c.phone_index, EXISTS (
+             SELECT 1 FROM recruiting_applications a
+             WHERE a.candidate_id = c.id AND a.status IN ('active', 'hired')
+           ) AS in_process
+           FROM recruiting_candidates c WHERE c.email_index = $1`,
+          [emailIndex],
+        )
       ).rows[0]
+      if (existing?.in_process && keepWhileInProcess) {
+        const { rows } = await this.pool.query<CandidateRow>(
+          `SELECT ${candidateColumns} FROM recruiting_candidates WHERE id = $1`,
+          [existing.id],
+        )
+        if (!rows[0]) continue
+        const keptContact: CandidateContact[] = []
+        if (existing.name.trim().toLowerCase() !== input.name.trim().toLowerCase()) keptContact.push('name')
+        if (phoneIndex && phoneIndex !== existing.phone_index) keptContact.push('phone')
+        return { candidate: candidateFromRow(rows[0]), keptContact }
+      }
       const id = existing?.id ?? randomUUID()
       const phone = input.phone ? await this.vault.seal(candidateField(id, 'phone'), input.phone) : null
       if (existing) {
@@ -613,7 +648,7 @@ export class RecruitingStore {
            WHERE id = $1 RETURNING ${candidateColumns}`,
           [id, input.name, phone, phoneIndex, input.city],
         )
-        if (rows[0]) return candidateFromRow(rows[0])
+        if (rows[0]) return { candidate: candidateFromRow(rows[0]), keptContact: [] }
         continue
       }
       const { rows } = await this.pool.query<CandidateRow>(
@@ -630,7 +665,7 @@ export class RecruitingStore {
           input.city,
         ],
       )
-      if (rows[0]) return candidateFromRow(rows[0])
+      if (rows[0]) return { candidate: candidateFromRow(rows[0]), keptContact: [] }
     }
     throw new Error('the candidate could not be stored')
   }

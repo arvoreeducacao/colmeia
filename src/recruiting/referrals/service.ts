@@ -136,7 +136,7 @@ export class ReferralService {
     if (referrer.workEmail.trim().toLowerCase() === input.email.trim().toLowerCase()) {
       throw new RecruitingError('invalid_input', 'a person does not refer themselves')
     }
-    const candidate = await this.deps.store.upsertCandidate({
+    const { candidate } = await this.deps.store.upsertApplicant({
       name: input.name,
       email: input.email,
       phone: null,
