@@ -9,6 +9,7 @@ import { CoreStore } from '../core/store.js'
 import type { Person, Viewer } from '../core/types.js'
 import type { Pool } from '../db/pool.js'
 import { openTestDatabase, testDatabaseUrl } from '../db/test-database.js'
+import { fixedLaunches } from '../launches/store.js'
 import { createTestVault } from '../security/testing.js'
 import { createApp } from '../server/app.js'
 import { SlackThreads } from '../slack/threads.js'
@@ -107,6 +108,7 @@ describe.skipIf(!testDatabaseUrl)('performance reviews', () => {
     await sessions.grantRole(people.peopleTeam, 'people_team')
     await sessions.grantRole(people.admin, 'admin')
     const conversations = createConversationsModule({
+      launches: fixedLaunches({ feedback_confirmation: { enabled: false } }),
       pool,
       core,
       vault,
