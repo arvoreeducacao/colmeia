@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { canonicalUrl, ignored, publishedOn, siteOf, termsSchema } from './model.js'
+import { canonicalUrl, ignored, isNews, publishedOn, siteOf, termsSchema } from './model.js'
 import { searchSystem } from './prompts.js'
 
 const now = new Date('2026-12-22T12:00:00Z')
@@ -53,5 +53,22 @@ describe('the search instructions', () => {
     const system = searchSystem('Folha, a paper maker, folha.example')
     expect(system).toContain('The company: Folha, a paper maker, folha.example')
     expect(system).toContain('The bare word is not proof')
+    expect(system).toContain('everything the company itself publishes')
+  })
+})
+
+describe('what counts as news', () => {
+  const firstSearchAt = '2026-12-15T10:00:00Z'
+  const foundAt = '2026-12-21T10:00:00Z'
+
+  it('takes a page of the last 30 days and leaves an old one out', () => {
+    expect(isNews({ publishedOn: '2026-12-01', foundAt }, firstSearchAt, now)).toBe(true)
+    expect(isNews({ publishedOn: '2022-10-03', foundAt }, firstSearchAt, now)).toBe(false)
+  })
+
+  it('takes a page without a date only when a later search found it', () => {
+    expect(isNews({ publishedOn: null, foundAt }, firstSearchAt, now)).toBe(true)
+    expect(isNews({ publishedOn: null, foundAt: '2026-12-15T09:59:59Z' }, firstSearchAt, now)).toBe(false)
+    expect(isNews({ publishedOn: null, foundAt }, null, now)).toBe(false)
   })
 })
