@@ -11,6 +11,15 @@ const recordingLines: [minute: number, text: string][] = [
   [40, '$ git diff --stat\r\n src/stock.ts | 9 ++++++++-\r\n'],
 ]
 
+export const unclassified = {
+  visibleCommand: null,
+  area: null,
+  level: null,
+  kind: 'code',
+  traps: [] as Challenge['traps'],
+  usage: { attempts: 0, averagePassed: null },
+} satisfies Partial<Challenge>
+
 export function exampleRecording(
   attempt: Pick<CodingAttempt, 'startedAt' | 'submittedAt' | 'deadlineAt'>,
 ): string {
@@ -57,6 +66,7 @@ function imported(title: string, id: string, createdAt: string) {
     durationMinutes: 60,
     budgetUsd: 5,
     createdAt,
+    ...unclassified,
   }
 }
 
@@ -87,6 +97,7 @@ export function buildExampleChallenges(now: Date): Challenge[] {
       budgetUsd: 5,
       status: 'active',
       checkReport: null,
+      ...unclassified,
       createdAt: minutesAgo(now, 60 * 24 * 12),
     },
     {
@@ -107,6 +118,7 @@ export function buildExampleChallenges(now: Date): Challenge[] {
       budgetUsd: 8,
       status: 'active',
       checkReport: null,
+      ...unclassified,
       createdAt: minutesAgo(now, 60 * 24 * 5),
     },
     {
@@ -145,6 +157,7 @@ export function buildExampleChallenges(now: Date): Challenge[] {
       ...imported('Relatório de leitura', uuid(0x905), minutesAgo(now, 2)),
       status: 'checking',
       checkReport: null,
+      ...unclassified,
     },
   ]
 }

@@ -222,18 +222,17 @@ describe('coding on the application page', () => {
 })
 
 describe('challenges view', () => {
-  it('lists each challenge with its size and a way to archive it', () => {
+  it('lists each challenge with its size, its use and a link to its page', () => {
     const html = renderToStaticMarkup(
       <MemoryRouter>
-        <ChallengesView challenges={data.challenges} onAdd={noop} onArchive={noop} />
+        <ChallengesView challenges={data.challenges} onAdd={noop} />
       </MemoryRouter>,
     )
     expect(html).toContain('Estoque de livros')
     expect(html).toContain('60 min')
-    expect(html).toContain('até US$ 5,00 de IA')
-    expect(html).toContain('4 arquivos iniciais')
-    expect(html).toContain('3 testes escondidos')
-    expect(html).toContain('aria-label="Arquivar o desafio Fila de notas"')
+    expect(html).toContain('Sem área · ainda sem uso')
+    expect(html).toContain('Sem resultados')
+    expect(html).toContain(`href="/assessments/coding/challenges/${data.challenges[0]?.id}"`)
     expect(html).toContain('Novo desafio')
     expect(html).toContain('href="/assessments/coding/prep"')
   })
@@ -242,16 +241,16 @@ describe('challenges view', () => {
     expect(
       renderToStaticMarkup(
         <MemoryRouter>
-          <ChallengesView challenges={[]} onAdd={noop} onArchive={noop} />
+          <ChallengesView challenges={[]} onAdd={noop} />
         </MemoryRouter>,
       ),
-    ).toContain('Nenhum desafio ainda')
+    ).toContain('Crie um desafio ou publique um rascunho')
   })
 
   it('opens a form with labelled fields for files and hidden tests', () => {
     const html = renderToStaticMarkup(
       <MemoryRouter>
-        <ChallengesView challenges={[]} onAdd={noop} onArchive={noop} initialAdding />
+        <ChallengesView challenges={[]} onAdd={noop} initialAdding />
       </MemoryRouter>,
     )
     expect(html).toMatch(/<label[^>]*>Nome do desafio<\/label><input[^>]*maxLength="200"/)
@@ -261,7 +260,7 @@ describe('challenges view', () => {
     expect(html).toContain('Adicionar teste')
     expect(html).toContain('value="anthropic/claude-sonnet-5.5"')
     expect(html).toContain('Criar desafio')
-    expect(html).not.toContain('Nenhum desafio ainda')
+    expect(html).not.toContain('Crie um desafio ou publique um rascunho')
   })
 
   it('opens from the assessments route with a skeleton', () => {

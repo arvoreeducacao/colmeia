@@ -1054,12 +1054,45 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
       ['reference_passes', true],
       ['starter_fails', true],
       ['no_secrets', true],
+      ['no_loose_answers', true],
+      ['brief_is_clean', true],
     ])
     expect(task?.[1].stopped).toBeTruthy()
     expect(agents.agentAt('10.0.0.9').files.get('.colmeia-checks/test_stock.py')).toBe('hidden')
     const published = await publish(challenge.id)
     expect(published.status).toBe(200)
     expect(published.body.challenge.status).toBe('active')
+
+    const at = `/coding/challenges/${challenge.id}`
+    expect((await h.call(people.manager, 'GET', at)).status).toBe(403)
+    const full = (await h.call(people.peopleTeam, 'GET', at)).body.challenge
+    expect(full.hiddenFiles[0]).toMatchObject({ content: 'hidden' })
+    expect(full).toMatchObject({ area: null, level: null, kind: 'code' })
+    const settings = { ...full, area: '  Dados   e BI ', level: 'mid', durationMinutes: 45 }
+    const save = (body: unknown, who = people.peopleTeam) => h.call(who, 'PUT', at, body)
+    expect((await save(settings, people.manager)).status).toBe(403)
+    expect((await save({ ...settings, level: 'other' })).status).toBe(400)
+    expect((await save(settings)).body.challenge).toMatchObject({
+      status: 'active',
+      area: 'Dados e BI',
+      level: 'mid',
+      durationMinutes: 45,
+      brief: full.brief,
+    })
+    const otherChecks = { ...settings, checks: [{ name: 'Outro', command: 'true' }] }
+    expect((await save(otherChecks)).status).toBe(409)
+    expect((await h.call(people.manager, 'POST', `${at}/unpublish`)).status).toBe(403)
+    expect((await h.call(people.peopleTeam, 'POST', `${at}/unpublish`)).body.challenge.status).toBe('draft')
+    expect((await h.call(people.peopleTeam, 'POST', `${at}/unpublish`)).status).toBe(409)
+    expect((await save(otherChecks)).body.challenge).toMatchObject({ checkReport: null, status: 'draft' })
+    expect((await publish(challenge.id)).status).toBe(409)
+    await h.pool.query(
+      'UPDATE recruiting_coding_challenges SET checks = $2, check_report = $3, duration_minutes = $4 WHERE id = $1',
+      [challenge.id, JSON.stringify(full.checks), JSON.stringify(full.checkReport), full.durationMinutes],
+    )
+    expect((await publish(challenge.id)).status).toBe(200)
+    const used = (await h.call(people.peopleTeam, 'GET', '/coding/challenges')).body.challenges
+    expect(used.at(-1).usage).toEqual({ attempts: 0, averagePassed: null })
 
     const solvedAlready = await upload(zipOf('return 42'))
     const second = ((await solvedAlready.json()) as { challenge: { id: string } }).challenge

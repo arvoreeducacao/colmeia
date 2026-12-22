@@ -41,6 +41,45 @@ export function secretFiles(files: File[]): string[] {
     .map((file) => file.path)
 }
 
+const LOOSE =
+  /^(solution|solutions|solucao|solução|gabarito|answer|answers|resposta|respostas|reference[-_]solution|hidden[-_]?tests?|testes?[-_](ocultos?|escondidos?))(\.[^/]*)?$/i
+
+export function looseFiles(files: readonly { path: string }[]): string[] {
+  return files.map((file) => file.path).filter((path) => LOOSE.test(path.split('/').at(-1) ?? ''))
+}
+
+export function briefLeaks(
+  challenge: Pick<Challenge, 'brief' | 'starterFiles' | 'hiddenFiles' | 'referenceFiles'>,
+) {
+  const names = (files: readonly { path: string }[]) =>
+    files.map((file) => file.path.split('/').at(-1) ?? file.path)
+  const shown = new Set(names(challenge.starterFiles))
+  return [...new Set(names([...challenge.hiddenFiles, ...challenge.referenceFiles]))].filter(
+    (name) => !shown.has(name) && challenge.brief.includes(name),
+  )
+}
+
+function answerChecks(challenge: Challenge): ChallengeCheckItem[] {
+  const loose = looseFiles(challenge.starterFiles)
+  const leaks = briefLeaks(challenge)
+  return [
+    {
+      key: 'no_loose_answers',
+      ok: loose.length === 0,
+      detail: loose.length
+        ? `A pessoa recebe arquivos com nome de resposta: ${loose.slice(0, 5).join(', ')}.`
+        : 'Nenhum arquivo com nome de resposta vai para a pessoa.',
+    },
+    {
+      key: 'brief_is_clean',
+      ok: leaks.length === 0,
+      detail: leaks.length
+        ? `O enunciado cita arquivos que só o time vê: ${leaks.slice(0, 5).join(', ')}.`
+        : 'O enunciado não cita arquivos que só o time vê.',
+    },
+  ]
+}
+
 export function overlay(base: File[], top: File[]): File[] {
   const paths = new Set(top.map((file) => file.path))
   return [...base.filter((file) => !paths.has(file.path)), ...top]
@@ -174,8 +213,8 @@ export class ChallengeChecker {
       })
     } else {
       items.unshift({
-        key: 'reference_passes',
-        ok: true,
+        key: 'has_reference',
+        ok: false,
         detail:
           'Sem solução de referência: a conferência não prova que os testes escondidos têm solução. Recomendamos incluir uma.',
       })
@@ -187,7 +226,7 @@ export class ChallengeChecker {
         ? `Parece haver chave ou segredo em: ${secrets.slice(0, 10).join(', ')}.`
         : 'Nenhuma chave ou segredo nos arquivos.',
     })
-    return items
+    return [...items, ...answerChecks(challenge)]
   }
 
   private async runChecks(agent: AgentClient, challenge: Challenge, files: File[]) {

@@ -1,4 +1,5 @@
 import { renderToStaticMarkup } from 'react-dom/server'
+import { MemoryRouter } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 import { ChallengeImportError, createHttpRecruitingClient } from './api/client.js'
 import { buildExampleData } from './api/example-data.js'
@@ -24,13 +25,15 @@ const noop = () => {}
 
 const view = (extra: Partial<Parameters<typeof ChallengeImportsView>[0]> = {}) =>
   renderToStaticMarkup(
-    <ChallengeImportsView
-      challenges={data.challenges}
-      onFile={noop}
-      onPublish={noop}
-      onCheck={noop}
-      {...extra}
-    />,
+    <MemoryRouter>
+      <ChallengeImportsView
+        challenges={data.challenges}
+        onFile={noop}
+        onPublish={noop}
+        onCheck={noop}
+        {...extra}
+      />
+    </MemoryRouter>,
   )
 
 describe('challenge import rules', () => {

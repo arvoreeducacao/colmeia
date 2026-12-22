@@ -1,5 +1,6 @@
 import { Check, CircleNotch, X } from '@phosphor-icons/react'
 import { useEffect, useId, useRef, useState } from 'react'
+import { Link } from 'react-router'
 import { ApiError } from '../../api/fetch-json.js'
 import { interpolate, plural } from '../../i18n/format.js'
 import { Button } from '../../ui/button.js'
@@ -13,9 +14,11 @@ import {
   type ChallengeImportErrorCode,
   type ChallengeStatus,
   challengeCheckKeys,
+  challengeWarnings,
   challengeZipBytes,
 } from './api/schemas.js'
 import { formatDollars } from './coding.js'
+import { challengePath } from './coding-nav.js'
 import { messages } from './messages.js'
 
 const text = messages.imports
@@ -37,7 +40,7 @@ export const canPublish = (challenge: Challenge) =>
   challenge.status === 'draft' &&
   challenge.checkReport !== null &&
   challenge.checkReport.items.length > 0 &&
-  challenge.checkReport.items.every((item) => item.ok)
+  challenge.checkReport.items.every((item) => item.ok || challengeWarnings.includes(item.key))
 
 export const canCheck = (challenge: Challenge) =>
   challenge.status === 'error' || (challenge.status === 'draft' && !canPublish(challenge))
@@ -57,7 +60,7 @@ export function precheckZip(file: { name: string; size: number }): ChallengeImpo
   return null
 }
 
-function statusDot(status: ChallengeStatus): 'agent' | 'ok' | 'risk' | 'idle' {
+export function statusDot(status: ChallengeStatus): 'agent' | 'ok' | 'risk' | 'idle' {
   if (status === 'error') return 'risk'
   if (status === 'checking') return 'agent'
   if (status === 'active') return 'ok'
@@ -83,7 +86,7 @@ export function CheckLines({ challenge }: { challenge: Challenge }) {
           const item = byKey.get(key)
           if (!item) return null
           return (
-            <li key={key} className={item.ok ? 'ok' : 'failed'}>
+            <li key={key} className={item.ok ? 'ok' : challengeWarnings.includes(key) ? 'warned' : 'failed'}>
               {item.ok ? (
                 <Check className="rc-import-check-icon" aria-hidden="true" />
               ) : (
@@ -91,7 +94,9 @@ export function CheckLines({ challenge }: { challenge: Challenge }) {
               )}
               <span className="rc-import-check-text">
                 <b>
-                  <span className="e-visually-hidden">{item.ok ? text.passed : text.failed}: </span>
+                  <span className="e-visually-hidden">
+                    {item.ok ? text.passed : challengeWarnings.includes(key) ? text.warned : text.failed}:{' '}
+                  </span>
                   {text.checks[key]}
                 </b>
                 {item.detail ? <span className="rc-import-check-detail">{item.detail}</span> : null}
@@ -117,7 +122,7 @@ function columnsOf(busy: string | null, onPublish: Act, onCheck: Act) {
       meta: { label: text.columns.title },
       cell: ({ row }) => (
         <span className="rc-import-title">
-          <b>{row.original.title}</b>
+          <Link to={challengePath(row.original.id)}>{row.original.title}</Link>
           <span className="e-muted">
             {interpolate(text.meta, {
               minutes: row.original.durationMinutes,

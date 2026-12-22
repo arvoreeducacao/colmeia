@@ -10,6 +10,7 @@ export const codingPath = '/assessments/coding'
 export const codingSessionsPath = `${codingPath}/sessions`
 export const codingInvitePath = `${codingPath}/invite`
 export const challengesPath = `${codingPath}/challenges`
+export const challengePath = (id: string) => `${challengesPath}/${id}`
 
 const places = [
   { id: 'overview', to: codingPath },

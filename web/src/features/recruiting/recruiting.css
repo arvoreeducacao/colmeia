@@ -9306,3 +9306,100 @@ ol.rc-msg-list {
     position: static;
   }
 }
+
+.rc-challenge-reader {
+  display: grid;
+  grid-template-columns: minmax(200px, 260px) minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
+  min-width: 0;
+}
+
+.rc-challenge-side {
+  position: static;
+}
+
+.rc-challenge-side .rc-scenario-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.rc-challenge-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 13.5px;
+}
+
+.rc-challenge-files,
+.rc-challenge-traps,
+.rc-challenge-checks {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rc-challenge-files button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 32px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: var(--r-control);
+  background: none;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.rc-challenge-files button:hover,
+.rc-challenge-files button[aria-current="true"] {
+  background: var(--sel);
+}
+
+.rc-challenge-files code {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 12.5px;
+}
+
+.rc-challenge-files svg {
+  flex: none;
+}
+
+.rc-challenge-code {
+  max-height: 70vh;
+  margin: 0;
+  overflow: auto;
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.rc-challenge-checks code,
+.rc-challenge-traps small {
+  display: block;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+
+.rc-challenge-traps li,
+.rc-challenge-checks li {
+  font-size: 13.5px;
+}
+
+.rc-import-checks .warned .rc-import-check-icon {
+  color: var(--st-warn-ink);
+}
+
+@media (max-width: 1200px) {
+  .rc-challenge-reader {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

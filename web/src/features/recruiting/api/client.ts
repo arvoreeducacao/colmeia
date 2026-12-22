@@ -22,6 +22,7 @@ import {
   type ChallengeImport,
   type ChallengeImportErrorCode,
   type ChallengeInput,
+  type ChallengeSettings,
   type CodingBoard,
   type CodingDecision,
   type CodingDecisionResult,
@@ -58,6 +59,8 @@ import {
   conversationHoldSchema,
   conversationsSchema,
   type FeedbackChannel,
+  type FullChallenge,
+  fullChallengeResultSchema,
   heldFeedbackSchema,
   type Insider,
   type InternalMatches,
@@ -276,6 +279,9 @@ export type RecruitingClient = {
   importChallenge(file: Blob): Promise<ChallengeImport>
   checkChallenge(challengeId: string): Promise<Challenge>
   publishChallenge(challengeId: string): Promise<Challenge>
+  unpublishChallenge(challengeId: string): Promise<Challenge>
+  getChallenge(challengeId: string): Promise<FullChallenge>
+  saveChallenge(challengeId: string, settings: ChallengeSettings): Promise<FullChallenge>
   addChallenge(input: ChallengeInput): Promise<Challenge>
   archiveChallenge(challengeId: string): Promise<void>
   getPrepKit(): Promise<PrepKit>
@@ -597,6 +603,13 @@ export function createHttpRecruitingClient(
       (await write(`/coding/challenges/${id(challengeId)}/check`, challengeResultSchema)).challenge,
     publishChallenge: async (challengeId) =>
       (await write(`/coding/challenges/${id(challengeId)}/publish`, challengeResultSchema)).challenge,
+    unpublishChallenge: async (challengeId) =>
+      (await write(`/coding/challenges/${id(challengeId)}/unpublish`, challengeResultSchema)).challenge,
+    getChallenge: async (challengeId) =>
+      (await read(`/coding/challenges/${id(challengeId)}`, fullChallengeResultSchema)).challenge,
+    saveChallenge: async (challengeId, settings) =>
+      (await write(`/coding/challenges/${id(challengeId)}`, fullChallengeResultSchema, settings, 'PUT'))
+        .challenge,
     addChallenge: async (input) =>
       (await write('/coding/challenges', challengeCreatedSchema, input)).challenge,
     archiveChallenge: (challengeId) => send(`/coding/challenges/${id(challengeId)}`, undefined, 'DELETE'),
