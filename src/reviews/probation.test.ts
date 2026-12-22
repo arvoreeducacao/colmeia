@@ -200,7 +200,7 @@ describe.skipIf(!testDatabaseUrl)('probation check-ins', () => {
     expect((await call(people.admin, 'GET', path)).status).toBe(403)
     expect((await call(people.manager, 'PUT', path, { person: [], leader: [] })).status).toBe(403)
     const first = (await call(people.peopleTeam, 'GET', path)).body
-    expect(first).toMatchObject({ person: [], leader: [], draft: { suggested: true } })
+    expect(first).toMatchObject({ person: [], leader: [], approvedAt: null, draft: { suggested: true } })
     expect(first.draft.person.length).toBeGreaterThan(0)
     const draft = { person: ['O que ainda falta?'], leader: ['Como foi a chegada?'] }
     expect((await call(people.manager, 'PUT', `${path}/draft`, draft)).status).toBe(403)
@@ -208,6 +208,7 @@ describe.skipIf(!testDatabaseUrl)('probation check-ins', () => {
     expect((await call(people.peopleTeam, 'PUT', `${path}/draft`, draft)).body).toEqual({
       person: [],
       leader: [],
+      approvedAt: null,
       draft: { ...draft, suggested: false },
     })
     expect(await reviews.probation.askedQuestions()).toEqual({ person: [], leader: [] })
@@ -216,14 +217,21 @@ describe.skipIf(!testDatabaseUrl)('probation check-ins', () => {
     const questions = { person: ['O que falta aprender?', 'O que mudou?'], leader: ['A pessoa fica?'] }
     expect((await call(people.peopleTeam, 'PUT', path, questions)).body).toEqual({
       ...questions,
+      approvedAt: expect.any(String),
       draft: null,
     })
     await call(people.peopleTeam, 'PUT', path, { person: [], leader: [] })
-    expect((await call(people.peopleTeam, 'GET', path)).body).toEqual({ person: [], leader: [], draft: null })
+    expect((await call(people.peopleTeam, 'GET', path)).body).toEqual({
+      person: [],
+      leader: [],
+      approvedAt: expect.any(String),
+      draft: null,
+    })
     await call(people.peopleTeam, 'PUT', path, questions)
     await call(people.peopleTeam, 'PUT', `${path}/draft`, { person: ['Outra pergunta'], leader: [] })
     expect((await call(people.peopleTeam, 'GET', path)).body).toMatchObject({
       ...questions,
+      approvedAt: expect.any(String),
       draft: { person: ['Outra pergunta'] },
     })
     expect(await reviews.probation.askedQuestions()).toEqual(questions)

@@ -307,6 +307,7 @@ export const probationExamples = { diego, nina, pedro }
 export const exampleQuestions = (): QuestionsState => ({
   person: [],
   leader: [],
+  approvedAt: null,
   draft: {
     suggested: true,
     person: [

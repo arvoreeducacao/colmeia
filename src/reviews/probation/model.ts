@@ -28,6 +28,7 @@ export const extraQuestionsSchema = z.object({ person: extraQuestions, leader: e
 export type ExtraQuestions = z.infer<typeof extraQuestionsSchema>
 
 export type QuestionsState = ExtraQuestions & {
+  approvedAt: string | null
   draft: (ExtraQuestions & { suggested: boolean }) | null
 }
 

@@ -365,6 +365,14 @@ export class ProbationStore {
     return rows[0]
   }
 
+  async questionsApprovedAt(): Promise<string | null> {
+    const { rows } = await this.pool.query<{ at: Date | null }>(
+      `SELECT coalesce((SELECT approved_at FROM probation_question_drafts),
+                       (SELECT max(updated_at) FROM probation_questions)) AS at`,
+    )
+    return rows[0]?.at?.toISOString() ?? null
+  }
+
   async saveQuestionDraft(questions: ExtraQuestions, updatedBy: string): Promise<void> {
     await this.pool.query(
       `INSERT INTO probation_question_drafts (person, leader, updated_by) VALUES ($1, $2, $3)

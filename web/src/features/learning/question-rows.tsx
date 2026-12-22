@@ -1,5 +1,5 @@
-import { Plus, X } from '@phosphor-icons/react'
-import { useId } from 'react'
+import { ArrowDown, ArrowUp, Plus, X } from '@phosphor-icons/react'
+import { useId, useRef } from 'react'
 import { interpolate } from '../../i18n/format.js'
 import { useAutoGrow } from '../../ui/auto-grow.js'
 import { Button } from '../../ui/button.js'
@@ -19,6 +19,13 @@ let created = 0
 export const newRow = (kind: QuestionKind = 'text', text = ''): QuestionRow => {
   created += 1
   return { key: `new-${created}`, text, kind }
+}
+
+export function movedRows<Row>(rows: readonly Row[], index: number, by: -1 | 1): Row[] {
+  const next = [...rows]
+  const [row] = next.splice(index, 1)
+  if (row !== undefined) next.splice(index + by, 0, row)
+  return next
 }
 
 function QuestionText({
@@ -56,7 +63,7 @@ export function QuestionRows({
   max,
   withKind = false,
   help,
-  helpLabel = t.keepHelpLabel,
+  hideLegend = false,
   error,
   onChange,
 }: {
@@ -65,22 +72,32 @@ export function QuestionRows({
   max: number
   withKind?: boolean
   help?: string
-  helpLabel?: string
+  hideLegend?: boolean
   error?: string
   onChange: (rows: QuestionRow[]) => void
 }) {
   const legendId = useId()
+  const list = useRef<HTMLOListElement>(null)
   const ids = useFieldIds({ label: legend, error })
   const change = (key: string, patch: Partial<QuestionRow>) =>
     onChange(rows.map((row) => (row.key === key ? { ...row, ...patch } : row)))
+  const move = (index: number, by: -1 | 1) => {
+    onChange(movedRows(rows, index, by))
+    requestAnimationFrame(() => {
+      const row = list.current?.children[index + by]
+      const same = row?.querySelector<HTMLButtonElement>(`[data-move="${by}"]`)
+      const target = same?.disabled ? row?.querySelector<HTMLButtonElement>(`[data-move="${-by}"]`) : same
+      target?.focus()
+    })
+  }
   return (
     <fieldset className="qr" aria-labelledby={legendId} aria-describedby={ids.describedBy}>
-      <p className="qr-legend" id={legendId}>
+      <p className={hideLegend ? 'e-visually-hidden' : 'qr-legend'} id={legendId}>
         {legend}
-        {help ? <HelpTip label={helpLabel} text={help} /> : null}
+        {help ? <HelpTip label={t.keepHelpLabel} text={help} /> : null}
       </p>
       {rows.length > 0 ? (
-        <ol className="qr-list">
+        <ol className="qr-list" ref={list}>
           {rows.map((row, index) => (
             <li key={row.key} className={withKind ? 'qr-row has-kind' : 'qr-row'}>
               <QuestionText
@@ -100,14 +117,31 @@ export function QuestionRows({
                   onChange={(kind) => change(row.key, { kind: kind as QuestionKind })}
                 />
               ) : null}
-              <Button
-                variant="quiet"
-                size="sm"
-                aria-label={interpolate(t.remove, { number: index + 1 })}
-                onClick={() => onChange(rows.filter((item) => item.key !== row.key))}
-              >
-                <X aria-hidden="true" />
-              </Button>
+              <span className="qr-acts">
+                {rows.length > 1
+                  ? ([-1, 1] as const).map((by) => (
+                      <Button
+                        key={by}
+                        variant="quiet"
+                        size="sm"
+                        data-move={by}
+                        disabled={by < 0 ? index === 0 : index === rows.length - 1}
+                        aria-label={interpolate(by < 0 ? t.up : t.down, { number: index + 1 })}
+                        onClick={() => move(index, by)}
+                      >
+                        {by < 0 ? <ArrowUp aria-hidden="true" /> : <ArrowDown aria-hidden="true" />}
+                      </Button>
+                    ))
+                  : null}
+                <Button
+                  variant="quiet"
+                  size="sm"
+                  aria-label={interpolate(t.remove, { number: index + 1 })}
+                  onClick={() => onChange(rows.filter((item) => item.key !== row.key))}
+                >
+                  <X aria-hidden="true" />
+                </Button>
+              </span>
             </li>
           ))}
         </ol>

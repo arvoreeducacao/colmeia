@@ -10,6 +10,7 @@ import { CycleFormPage, CyclesPage } from './performance-cycles-page.js'
 import { MyReviewsPage } from './performance-mine-page.js'
 import { loadProbationList } from './probation-api.js'
 import { ProbationPage } from './probation-page.js'
+import { ProbationQuestionsPage } from './probation-questions.js'
 import { SelfReviewNotice } from './self-review-notice.js'
 import { useSelfReviewBadge } from './self-review-pending.js'
 import './performance.css'
@@ -36,6 +37,7 @@ export const feature: Feature = {
   homeNotice: SelfReviewNotice,
   routes: [
     { path: 'probation', element: <ProbationPage /> },
+    { path: 'probation/questions', element: <ProbationQuestionsPage /> },
     {
       path: 'reviews/cycles',
       element: (

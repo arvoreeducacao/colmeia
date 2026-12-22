@@ -18,6 +18,8 @@ export const surveyMessages = {
     kinds: { score: 'Nota de 1 a 5', text: 'Texto livre' },
     add: 'Adicionar pergunta',
     remove: 'Remover a pergunta {number}',
+    up: 'Subir a pergunta {number}',
+    down: 'Descer a pergunta {number}',
     problem: 'Escreva pelo menos uma pergunta e não deixe nenhuma em branco.',
     keepHelpLabel: 'O que acontece quando a pergunta muda',
     keepHelp:

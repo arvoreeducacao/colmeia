@@ -65,37 +65,67 @@ export const probationMessages = {
       retry: 'Tentar de novo',
     },
   },
-  extra: {
-    title: 'Formulário dos 90 dias',
-    help: 'Dez dias antes de a experiência acabar, a Colmeia pergunta no Slack à pessoa e à liderança como está sendo. As perguntas daqui vão no fim dessa mesma mensagem, e as respostas entram na leitura dos 90 dias.',
-    empty: 'Nenhuma pergunta a mais. A Colmeia só pergunta como está sendo.',
-    groups: { person: 'Para a pessoa', leader: 'Para a liderança (opcional)' },
-    whoReads: 'Quem lê',
-    readers: {
-      person:
-        'A liderança e o time de Gente leem as respostas. A mensagem avisa isso antes da primeira pergunta.',
-      leader: 'Só a liderança e o time de Gente leem as respostas. A pessoa não lê.',
+  questions: {
+    title: 'Perguntas dos 90 dias',
+    review: 'Revisar',
+    state: {
+      draft: 'Rascunho, falta aprovar',
+      approved: 'Aprovadas em {date}',
     },
-    none: 'Nenhuma pergunta a mais',
-    count: { zero: 'nenhuma pergunta', one: '1 pergunta', other: '{count} perguntas' },
-    edit: 'Editar as perguntas',
+    note: {
+      first: 'Até lá, a conversa no Slack sai sem elas.',
+      again: 'Até lá, seguem as perguntas aprovadas em {date}.',
+      approved: 'Se você editar, elas voltam para rascunho e estas seguem saindo até a nova aprovação.',
+    },
+    groups: {
+      person: {
+        title: 'O que a pessoa responde',
+        text: 'Vai pelo Slack 10 dias antes dos 90 dias. A liderança e o time de Gente leem.',
+        empty: 'Nenhuma pergunta a mais para a pessoa.',
+      },
+      leader: {
+        title: 'O que a liderança responde',
+        optional: 'opcional',
+        text: 'Vai pelo Slack no mesmo dia. A liderança e o time de Gente leem; a pessoa não lê.',
+        empty: 'Nenhuma pergunta a mais para a liderança.',
+      },
+    },
     problem: 'Escreva pelo menos 3 letras em cada pergunta ou remova a linha.',
     failed: 'Não conseguimos salvar. Tente de novo.',
-    cancel: 'Cancelar',
     save: 'Salvar rascunho',
     saving: 'Salvando',
-    draft: {
-      suggested: 'Rascunho sugerido pela Colmeia. Nada é enviado até o time de Gente aprovar.',
-      saved: 'Rascunho. Nada é enviado até o time de Gente aprovar.',
-      replaces: 'Rascunho. Até o time de Gente aprovar, seguem saindo as perguntas aprovadas antes.',
-    },
-    approve: 'Aprovar as perguntas',
+    saved: 'Rascunho salvo',
+    approve: 'Aprovar',
     approving: 'Aprovando',
     confirm: {
       title: 'Aprovar as perguntas?',
-      text: 'Elas passam a ir na mensagem do Slack para quem chega aos 90 dias e para a liderança.',
+      text: 'Elas passam a ir no fim da conversa do Slack para quem chega aos 90 dias e para a liderança.',
       confirm: 'Aprovar',
       cancel: 'Ainda não',
+    },
+    preview: {
+      open: 'Ver como chega no Slack',
+      title: 'Como chega no Slack',
+      person: 'Para a pessoa',
+      leader: 'Para a liderança',
+      app: 'Colmeia',
+      names: { person: 'Clara', leader: 'Lívia' },
+    },
+    leave: {
+      title: 'Sair sem salvar?',
+      text: 'As mudanças nas perguntas se perdem.',
+      confirm: 'Sair sem salvar',
+      cancel: 'Continuar editando',
+    },
+    loading: 'Carregando as perguntas',
+    forbidden: {
+      title: 'Só o time de Gente edita estas perguntas',
+      text: 'Peça a alguém do time de Gente.',
+    },
+    failure: {
+      title: 'Não conseguimos carregar as perguntas',
+      text: 'Confira a conexão e tente de novo.',
+      retry: 'Tentar de novo',
     },
   },
   situation: {

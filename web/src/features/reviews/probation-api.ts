@@ -168,6 +168,7 @@ const extraQuestionsSchema = z.object({ person: z.array(z.string()), leader: z.a
 export type ExtraQuestions = z.infer<typeof extraQuestionsSchema>
 
 const questionsStateSchema = extraQuestionsSchema.extend({
+  approvedAt: z.string().nullable().default(null),
   draft: extraQuestionsSchema.extend({ suggested: z.boolean() }).nullable().default(null),
 })
 export type QuestionsState = z.infer<typeof questionsStateSchema>

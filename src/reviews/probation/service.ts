@@ -497,11 +497,16 @@ export class ProbationService {
   }
 
   private async questionsState(): Promise<QuestionsState> {
-    const [approved, saved] = await Promise.all([this.askedQuestions(), this.deps.store.questionDraft()])
+    const { store } = this.deps
+    const [asked, saved, approvedAt] = await Promise.all([
+      this.askedQuestions(),
+      store.questionDraft(),
+      store.questionsApprovedAt(),
+    ])
+    const approved = { ...asked, approvedAt }
     if (saved?.approved) return { ...approved, draft: null }
     if (saved) return { ...approved, draft: { person: saved.person, leader: saved.leader, suggested: false } }
-    const empty = approved.person.length + approved.leader.length === 0
-    return { ...approved, draft: empty ? { ...suggestedQuestions, suggested: true } : null }
+    return { ...approved, draft: approvedAt ? null : { ...suggestedQuestions, suggested: true } }
   }
 
   private requirePeopleTeam(viewer: Viewer): void {

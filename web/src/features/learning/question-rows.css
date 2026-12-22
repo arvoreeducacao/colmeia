@@ -42,11 +42,24 @@
   resize: none;
 }
 
+.qr-acts {
+  display: flex;
+}
+
 .qr-add {
   justify-self: start;
 }
 
 @media (max-width: 560px) {
+  .qr-row {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 0;
+  }
+
+  .qr-acts {
+    justify-content: flex-end;
+  }
+
   .qr-list:has(.has-kind) {
     gap: var(--cera-space-6);
   }
