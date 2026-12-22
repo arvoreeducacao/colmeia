@@ -70,10 +70,24 @@ export const mailRouteSchema = z.object({
   confirmedBy: z.uuid().nullable().default(null),
   doneAt: z.string().nullable().default(null),
   doneBy: z.uuid().nullable().default(null),
+  attempts: z.number().int().default(0),
+  nextAt: z.string().nullable().default(null),
+  reason: z.string().nullable().default(null),
 })
 export type MailRoute = z.infer<typeof mailRouteSchema>
 
 export const mailIsRouted = (route: MailRoute) => route.to === null || route.state === 'done'
+
+export const exitApprovalSchema = z.object({
+  status: z.enum(['waiting_ok', 'approved', 'refused', 'expired']),
+  mailTo: z.uuid().nullable(),
+  askedAt: z.string(),
+  approvedAt: z.string().nullable().default(null),
+})
+export type ExitApproval = z.infer<typeof exitApprovalSchema>
+
+export const approvalIsClosed = (approval: ExitApproval | null) =>
+  approval?.status === 'refused' || approval?.status === 'expired'
 
 export const keptFileSchema = z.object({ id: z.string(), title: z.string(), type: z.string() })
 export type KeptFile = z.infer<typeof keptFileSchema>
@@ -115,6 +129,7 @@ export const conversationOutputSchema = z.object({
   cutoff: cutoffSchema.nullable().default(null),
   mail: mailRouteSchema.nullable().default(null),
   files: leaverFilesSchema.nullable().default(null),
+  approval: exitApprovalSchema.nullable().default(null),
 })
 export type ConversationOutput = z.infer<typeof conversationOutputSchema>
 

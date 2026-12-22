@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { AccountCut, RevocationHold } from '../access/index.js'
+import { ExecutorFailure } from '../access/ports.js'
 import { AgentActionLog } from '../agents/actions.js'
 import { createFakeGateway, type FakeGateway } from '../agents/fake-gateway.js'
 import type { ModelCall } from '../agents/gateway.js'
@@ -20,8 +21,11 @@ import { createTestVault } from '../security/testing.js'
 import { createApp } from '../server/app.js'
 import { SlackThreads } from '../slack/threads.js'
 import type { SlackMessage } from '../slack/web-api.js'
-import type { UsedFile } from './files.js'
+import { CutoffRunner } from './cutoff.js'
+import { type ExitAnswer, type ExitAsk, ExitDesk, type ExitPowers } from './exit-desk.js'
+import { LeaverFilesDesk, type UsedFile } from './files.js'
 import { createOffboardingModule, type OffboardingModule } from './index.js'
+import { MailRoutes } from './mail-route.js'
 import type { AccessTaskState } from './service.js'
 import { offboardingSlack } from './slack.js'
 
@@ -1038,5 +1042,202 @@ describe.skipIf(!testDatabaseUrl)('offboarding flow', () => {
     expect(await offboarding.openBeforeDeletion(id)).toEqual(['dizer quem recebe os e-mails'])
     driveFiles = []
     await flows.engine.cancel(viewer(people.peopleTeam, 'people_team'), id, 'Teste dos arquivos')
+  })
+
+  const serviceOf = (only: string) => {
+    const asks: ExitAsk[] = []
+    const acts: string[] = []
+    const state = {
+      answer: { status: 'waiting_ok', approvedAt: null } as ExitAnswer,
+      fail: null as ExecutorFailure | null,
+      asks,
+      acts,
+    }
+    const act = (key: string) => async () => {
+      acts.push(key)
+      if (state.fail) throw state.fail
+      return { outcome: 'done' as const, detail: null }
+    }
+    const exits: ExitPowers = {
+      open: async (ask) => {
+        if (ask.requestId !== only) throw new ExecutorFailure('service_error', 'Outro desligamento.')
+        asks.push(ask)
+        return state.answer
+      },
+      files: async () => {
+        acts.push('files')
+        if (state.fail) throw state.fail
+        return []
+      },
+      closeSlack: act('slack'),
+      routeMail: act('mail'),
+      cancel: async () => {
+        acts.push('cancel')
+        if (state.fail) throw state.fail
+      },
+    }
+    const notices: { personId: string; text: string }[] = []
+    const shared = {
+      engine: flows.engine,
+      core,
+      now: () => clock,
+      peopleTeam: async () => [people.peopleTeam],
+      notify: async (personId: string, text: string) => void notices.push({ personId, text }),
+    }
+    const mail = new MailRoutes({ ...shared, confirmedElsewhere: true })
+    const desk = new ExitDesk({ ...shared, exits, mail })
+    const closed: Cut[] = []
+    const runner = new CutoffRunner({
+      ...shared,
+      timeZone: 'America/Sao_Paulo',
+      exits: desk,
+      access: {
+        cutAccount: async () => ({ outcome: 'removed' }),
+        settleCut: async (personId, systemId, closedBy) => void closed.push({ personId, systemId, closedBy }),
+        holdRevocations: () => undefined,
+      },
+    })
+    const files = new LeaverFilesDesk({ ...shared, usage: desk.usage(), gateway, actions })
+    const outputOf = async (id: string) =>
+      (await stepsOf(id)).conversation?.output as {
+        approval: { status: string } | null
+        mail: { state: string; reason: string | null } | null
+        cutoff: { lines: { system: string; state: string; reason: string | null }[] }
+      }
+    const slackOf = async (id: string) => (await outputOf(id)).cutoff.lines[1]
+    return { state, notices, mail, desk, runner, files, closed, outputOf, slackOf }
+  }
+  const luana = viewer(people.peopleTeam, 'people_team')
+  const at = (time: string) => {
+    clock = new Date(time)
+  }
+
+  it('acts through the exit service only after the approval, with who gets the mail in the same ask', async () => {
+    at('2027-02-09T15:00:00Z')
+    const leaving = '00000000-0000-4000-8000-0000000000e1'
+    const id = await confirmedExit(leaving, 'Kaio', 'paid', '2027-02-17')
+    const exit = serviceOf(id)
+    await exit.runner.run(id)
+    await exit.desk.tick()
+    expect(exit.state.asks).toHaveLength(0)
+    await exit.mail.choose(viewer(people.manager), id, people.peer)
+    await exit.desk.tick()
+    expect(exit.state.asks).toEqual([
+      {
+        requestId: id,
+        email: 'kaio@example.com',
+        name: 'Kaio',
+        lastDay: '2027-02-17',
+        mailTo: 'pedro@example.com',
+      },
+    ])
+    expect(exit.notices).toHaveLength(0)
+    at('2027-02-09T16:00:00Z')
+    await exit.runner.tick()
+    await exit.files.tick()
+    expect(exit.state.acts).toEqual([])
+    expect(await exit.slackOf(id)).toMatchObject({ state: 'pending' })
+    exit.state.answer = { status: 'approved', approvedAt: '2027-02-09T16:01:00.000Z' }
+    at('2027-02-09T16:02:00Z')
+    await exit.desk.tick()
+    await exit.runner.tick()
+    await exit.files.tick()
+    expect(exit.state.acts).toEqual(['mail', 'slack', 'files'])
+    expect(exit.closed).toEqual([{ personId: leaving, systemId: 'slack', closedBy: people.manager }])
+    expect(await exit.slackOf(id)).toMatchObject({ state: 'done' })
+    expect((await exit.outputOf(id)).mail).toMatchObject({ state: 'done' })
+    expect(exit.notices.map((notice) => notice.personId)).toEqual([people.peer, people.manager])
+    await exit.desk.tick()
+    await exit.runner.tick()
+    expect(exit.state.acts).toEqual(['mail', 'slack', 'files'])
+    await exit.desk.cancelled(id)
+    expect(exit.state.acts.at(-1)).toBe('cancel')
+    await flows.engine.cancel(luana, id, 'Teste do serviço')
+  })
+
+  it('asks after ten minutes without an answer about the mail, and again when who receives it changes', async () => {
+    at('2027-02-09T17:00:00Z')
+    const id = await confirmedExit('00000000-0000-4000-8000-0000000000e2', 'Lia', 'paid', '2027-02-18')
+    const exit = serviceOf(id)
+    exit.state.answer = { status: 'approved', approvedAt: null }
+    await exit.runner.run(id)
+    await exit.desk.tick()
+    expect(exit.state.asks).toHaveLength(0)
+    at('2027-02-09T17:10:00Z')
+    await exit.desk.tick()
+    expect(exit.state.asks.at(-1)).toMatchObject({ mailTo: null })
+    exit.state.answer = { status: 'waiting_ok', approvedAt: null }
+    await exit.mail.choose(luana, id, people.manager)
+    await exit.desk.tick()
+    expect(exit.state.asks.at(-1)).toMatchObject({ mailTo: 'marcos@example.com' })
+    expect((await exit.outputOf(id)).approval).toMatchObject({ status: 'waiting_ok', mailTo: people.manager })
+    expect((await exit.outputOf(id)).mail).toMatchObject({ state: 'asked' })
+    expect(exit.state.acts).toEqual([])
+    await flows.engine.cancel(luana, id, 'Teste do serviço')
+  })
+
+  it('goes back to the work by hand when the approval is refused, until the people team asks again', async () => {
+    at('2027-02-09T18:00:00Z')
+    const id = await confirmedExit('00000000-0000-4000-8000-0000000000e3', 'Milo', 'paid', '2027-02-19')
+    const exit = serviceOf(id)
+    await exit.runner.run(id)
+    await exit.mail.choose(viewer(people.manager), id, people.peer)
+    exit.state.answer = { status: 'refused', approvedAt: null }
+    await exit.desk.tick()
+    expect(exit.notices).toEqual([
+      {
+        personId: people.peopleTeam,
+        text: expect.stringContaining('Confirme quem recebe os e-mails de Milo'),
+      },
+    ])
+    at('2027-02-09T19:00:00Z')
+    await exit.runner.tick()
+    expect(await exit.slackOf(id)).toMatchObject({
+      state: 'manual',
+      reason: expect.stringContaining('não deu o ok'),
+    })
+    expect(exit.state.acts).toEqual([])
+    expect(exit.state.asks).toHaveLength(1)
+    await expect(exit.desk.renew(viewer(people.manager), id)).rejects.toMatchObject({ code: 'forbidden' })
+    exit.state.answer = { status: 'approved', approvedAt: null }
+    await exit.desk.renew(luana, id)
+    expect(exit.state.asks.at(-1)).toMatchObject({ again: true })
+    await expect(exit.desk.renew(luana, id)).rejects.toMatchObject({ code: 'invalid_state' })
+    await exit.runner.run(id, 'slack')
+    expect(await exit.slackOf(id)).toMatchObject({ state: 'done' })
+    await flows.engine.cancel(luana, id, 'Teste do serviço')
+  })
+
+  it('tries the mail again and leaves it by hand after five failures, and waits when the approval is gone', async () => {
+    at('2027-02-09T20:00:00Z')
+    const id = await confirmedExit('00000000-0000-4000-8000-0000000000e4', 'Noa', 'paid', '2027-02-20')
+    const exit = serviceOf(id)
+    await exit.runner.run(id)
+    await exit.mail.choose(viewer(people.manager), id, people.peer)
+    exit.state.answer = { status: 'approved', approvedAt: null }
+    exit.state.fail = new ExecutorFailure('failed', 'O Google não aceitou o endereço.')
+    for (let minute = 0; minute < 30; minute += 1) {
+      at(`2027-02-09T20:${String(minute).padStart(2, '0')}:00Z`)
+      await exit.desk.tick()
+    }
+    expect(exit.state.acts).toEqual(['mail', 'mail', 'mail', 'mail', 'mail'])
+    expect((await exit.outputOf(id)).mail).toMatchObject({
+      state: 'manual',
+      reason: 'O Google não aceitou o endereço.',
+    })
+    expect(exit.notices.map((notice) => notice.text)).toEqual([
+      expect.stringContaining('Passe os e-mails de Noa para Pedro'),
+    ])
+    at('2027-02-09T21:00:00Z')
+    exit.state.answer = { status: 'waiting_ok', approvedAt: null }
+    exit.state.fail = new ExecutorFailure('not_approved', 'Falta o ok.')
+    await exit.runner.tick()
+    expect(await exit.slackOf(id)).toMatchObject({ state: 'pending' })
+    expect((await exit.outputOf(id)).approval).toMatchObject({ status: 'waiting_ok' })
+    await exit.desk.cancelled(id)
+    exit.state.fail = null
+    await exit.desk.tick()
+    expect(exit.state.acts.filter((act) => act === 'cancel')).toHaveLength(2)
+    await flows.engine.cancel(luana, id, 'Teste do serviço')
   })
 })

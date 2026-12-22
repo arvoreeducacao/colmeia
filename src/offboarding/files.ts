@@ -33,7 +33,9 @@ export type UsedFile = {
   people: { email: string; uses: number }[]
 }
 
-export type FilesUsage = { read(ownerEmail: string): Promise<UsedFile[]> }
+export type FilesUsage = {
+  read(exit: { requestId: string; email: string }): Promise<UsedFile[] | null>
+}
 
 type TeamFile = Omit<UsedFile, 'people'> & { people: string[] }
 
@@ -135,6 +137,7 @@ export class LeaverFilesDesk {
     if (!found || found.output.files) return
     if (found.output.cutoff?.lines.find((line) => line.system === 'google')?.state !== 'done') return
     const files = await this.read(requestId, found.person)
+    if (!files) return
     const { ids, by } = await this.suggest(requestId, files)
     let opened = false
     await this.change(requestId, found.key, (current) => {
@@ -258,22 +261,23 @@ export class LeaverFilesDesk {
   }
 
   private async readNow(requestId: string, person: Person): Promise<TeamFile[]> {
-    try {
-      return await this.read(requestId, person)
-    } catch (error) {
+    const files = await this.read(requestId, person).catch((error: unknown) => {
       console.error('files of who left not read', error instanceof Error ? error.message : error)
-      throw new FlowError('agents_off', 'Google did not answer with the files of this person')
-    }
+      return null
+    })
+    if (!files) throw new FlowError('agents_off', 'Google did not answer with the files of this person')
+    return files
   }
 
-  private async read(requestId: string, person: Person): Promise<TeamFile[]> {
+  private async read(requestId: string, person: Person): Promise<TeamFile[] | null> {
     const known = this.fresh.get(requestId)
     const now = this.now().getTime()
     if (known && now - known.at < FRESH_MS) return known.files
     const [used, everyone] = await Promise.all([
-      this.deps.usage.read(person.workEmail),
+      this.deps.usage.read({ requestId, email: person.workEmail }),
       this.deps.core.listPeople(),
     ])
+    if (!used) return null
     const colleagues = new Map(
       everyone
         .filter((item) => item.id !== person.id && item.status !== 'offboarded')

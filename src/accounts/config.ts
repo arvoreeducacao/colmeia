@@ -6,6 +6,7 @@ import { type CloudflareReaderConfig, cloudflareConfigOf } from './cloudflare.js
 import {
   type ExecutorMode,
   type ExecutorServiceConfig,
+  executorExitsOf,
   executorModeOf,
   executorServiceConfigOf,
 } from './executor-service.js'
@@ -46,6 +47,7 @@ export type AccountsConfig = {
   }
   executorMode: ExecutorMode
   executorService: ExecutorServiceConfig | null
+  exits: boolean
   arrivalGrants: boolean
   intervalMs: number
 }
@@ -109,6 +111,7 @@ export function loadAccountsConfig(env: NodeJS.ProcessEnv = process.env): Accoun
     revoke: revokeConfigOf(env),
     executorMode,
     executorService: executorMode === 'off' ? null : executorServiceConfigOf(env),
+    exits: executorExitsOf(env, executorMode),
     arrivalGrants: env.ACCESS_ARRIVAL_GRANTS === 'on',
     intervalMs: minutes * 60_000,
   }

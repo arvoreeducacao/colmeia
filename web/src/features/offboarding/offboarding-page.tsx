@@ -2,6 +2,7 @@ import { CaretRight, Check, ExclamationMark, HourglassMedium, Minus } from '@pho
 import { useEffect } from 'react'
 import { Link, useParams } from 'react-router'
 import { z } from 'zod'
+import { approvalIsClosed } from '../../../../src/offboarding/model.js'
 import { interpolate } from '../../i18n/format.js'
 import { useSession } from '../../session/session-context.js'
 import { AiMark } from '../../ui/ai.js'
@@ -25,6 +26,7 @@ import {
 import { useReloadable } from '../time/use-reloadable.js'
 import { loadDetails, type OffboardingDetails, runMail } from './api.js'
 import {
+  approvalOf,
   ConversationBody,
   type CutPlan,
   cutoffMoves,
@@ -129,6 +131,7 @@ type Leaving = {
   plan: CutPlan | null
   cutoff: ReturnType<typeof cutoffOf>
   mail: ReturnType<typeof mailOf>
+  approval: ReturnType<typeof approvalOf>
   files: ReturnType<typeof filesOf>
   open: boolean
   accessStep: boolean
@@ -164,6 +167,7 @@ function AfterTheTalk({
         <MailRouteLine
           {...shared}
           route={mail}
+          approval={leaving.approval}
           leader={cutoff.confirmedByName}
           approved={action !== 'request_revoke' || step.status === 'done' || step.status === 'skipped'}
         />
@@ -220,6 +224,7 @@ function StepRow({
         step.definition.detail)
   const asksMail =
     step.definition.action === 'request_revoke' &&
+    (leaving.approval === null || approvalIsClosed(leaving.approval)) &&
     leaving.mail?.to !== null &&
     leaving.mail?.state === 'asked'
   const look = tone === 'agent' ? 'working' : tone
@@ -245,6 +250,7 @@ function StepRow({
             viewerId={viewerId}
             peopleTeam={peopleTeam}
             name={leaving.name}
+            open={leaving.open}
             onChanged={onChanged}
           />
         ) : null}
@@ -319,6 +325,7 @@ export function OffboardingView({
     plan: cutPlanOf(view.steps, name, today),
     cutoff: cutoffOf(view.steps),
     mail: mailOf(view.steps),
+    approval: approvalOf(view.steps),
     files: filesOf(view.steps),
     open,
     accessStep: byAction(view.steps, 'request_revoke') !== undefined,
@@ -391,7 +398,8 @@ export function OffboardingPage() {
   const { requestId = '' } = useParams()
   const session = useSession()
   const { resource, reload } = useReloadable(() => (signal) => loadOffboardingData(requestId, signal))
-  const moving = resource.status === 'ready' && cutoffMoves(cutoffOf(resource.data.view.steps), new Date())
+  const steps = resource.status === 'ready' ? resource.data.view.steps : []
+  const moving = cutoffMoves(cutoffOf(steps), new Date(), approvalOf(steps))
   useEffect(() => {
     if (!moving) return
     const timer = window.setInterval(reload, 10_000)

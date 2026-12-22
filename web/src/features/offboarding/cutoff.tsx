@@ -1,11 +1,13 @@
-import { EnvelopeSimple, SlackLogo } from '@phosphor-icons/react'
+import { CheckCircle, EnvelopeSimple, SlackLogo } from '@phosphor-icons/react'
 import { useEffect, useState } from 'react'
 import { z } from 'zod'
 import {
+  approvalIsClosed,
   type CutLine,
   type Cutoff,
   type CutSystem,
   conversationOutputSchema,
+  type ExitApproval,
   exitOutputSchema,
   type LeaverFiles,
   type MailRoute,
@@ -16,7 +18,7 @@ import { formatCalendarDate, interpolate, plural } from '../../i18n/format.js'
 import { Button } from '../../ui/button.js'
 import { runStep, type StepView } from '../admission/api.js'
 import { byAction, clock, localDate } from '../admission/view.js'
-import { type CutCommand, runCut } from './api.js'
+import { askApprovalAgain, type CutCommand, runCut } from './api.js'
 import { messages } from './messages.js'
 import { firstName } from './view.js'
 
@@ -33,6 +35,11 @@ const panels: Record<CutSystem, string> = {
 export function mailOf(steps: readonly StepView[]): MailRoute | null {
   const step = byAction(steps, 'prepare_conversation')
   return conversationOutputSchema.safeParse(step?.output).data?.mail ?? null
+}
+
+export function approvalOf(steps: readonly StepView[]): ExitApproval | null {
+  const step = byAction(steps, 'prepare_conversation')
+  return conversationOutputSchema.safeParse(step?.output).data?.approval ?? null
 }
 
 export type LeftFiles = { files: LeaverFiles; lastDay: string }
@@ -60,12 +67,13 @@ export function cutPlanOf(steps: readonly StepView[], name: string, today: strin
   }
 }
 
-export const cutoffMoves = (cutoff: Cutoff | null, now: Date) =>
+export const cutoffMoves = (cutoff: Cutoff | null, now: Date, approval: ExitApproval | null = null) =>
   cutoff !== null &&
-  cutoff.lines.some(
-    (line) =>
-      line.state === 'failed' || (line.state === 'pending' && Date.parse(line.at) - now.getTime() <= HOUR),
-  )
+  (approval?.status === 'waiting_ok' ||
+    cutoff.lines.some(
+      (line) =>
+        line.state === 'failed' || (line.state === 'pending' && Date.parse(line.at) - now.getTime() <= HOUR),
+    ))
 
 function useMinute(): Date {
   const [now, setNow] = useState(() => new Date())
@@ -76,7 +84,7 @@ function useMinute(): Date {
   return now
 }
 
-export function lineText(line: CutLine, now: Date): string {
+export function lineText(line: CutLine, now: Date, approval: ExitApproval | null = null): string {
   const lines = text.lines
   const at = new Date(line.at)
   const values = { time: clock(line.at), date: formatCalendarDate(localDate(line.at)) }
@@ -89,6 +97,7 @@ export function lineText(line: CutLine, now: Date): string {
     return day === localDate(now) ? done : interpolate(lines.doneOn, { done, date: formatCalendarDate(day) })
   }
   const left = at.getTime() - now.getTime()
+  if (left <= 0 && line.system === 'slack' && approval?.status === 'waiting_ok') return lines.slackWaits
   if (left <= 0) return line.system === 'google' ? lines.googlePending : lines.slackPending
   if (left > HOUR) return interpolate(line.system === 'google' ? lines.googleLater : lines.slackLater, values)
   if (line.system === 'google') return interpolate(lines.googleLater, values)
@@ -98,6 +107,7 @@ export function lineText(line: CutLine, now: Date): string {
 function CutRow({
   requestId,
   line,
+  approval,
   name,
   peopleTeam,
   now,
@@ -105,6 +115,7 @@ function CutRow({
 }: {
   requestId: string
   line: CutLine
+  approval: ExitApproval | null
   name: string
   peopleTeam: boolean
   now: Date
@@ -119,7 +130,7 @@ function CutRow({
       <li className="of-cut">
         <Icon aria-hidden="true" />
         <b>{text.systems[system]}</b>
-        <span>{lineText(line, now)}</span>
+        <span>{lineText(line, now, approval)}</span>
       </li>
     )
   const run = async (command: CutCommand) => {
@@ -186,8 +197,60 @@ function CutRow({
   )
 }
 
+function ApprovalRow({
+  requestId,
+  approval,
+  peopleTeam,
+  onChanged,
+}: {
+  requestId: string
+  approval: ExitApproval
+  peopleTeam: boolean
+  onChanged: () => void
+}) {
+  const [busy, setBusy] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const words = messages.approval
+  if (approval.status === 'approved') return null
+  const closed = approvalIsClosed(approval)
+  const again = async () => {
+    setBusy(true)
+    setFailed(false)
+    try {
+      await askApprovalAgain(requestId)
+      onChanged()
+    } catch {
+      setFailed(true)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <li className="of-cut is-open">
+      <CheckCircle aria-hidden="true" />
+      <div>
+        <b>{words[approval.status === 'waiting_ok' ? 'waiting' : approval.status]}</b>
+        <p>{closed ? words.closedText : words.waitingText[peopleTeam ? 'people' : 'leader']}</p>
+        {closed && peopleTeam ? (
+          <div className="of-actions">
+            <Button size="sm" disabled={busy} onClick={() => void again()}>
+              {busy ? messages.severance.working : words.again}
+            </Button>
+          </div>
+        ) : null}
+        {failed ? (
+          <p className="adm-error" role="alert">
+            {words.failed}
+          </p>
+        ) : null}
+      </div>
+    </li>
+  )
+}
+
 export function CutoffLines({
   requestId,
+  approval = null,
   cutoff,
   name,
   viewerId,
@@ -196,6 +259,7 @@ export function CutoffLines({
   onChanged,
 }: {
   requestId: string
+  approval?: ExitApproval | null
   cutoff: Cutoff
   name: string
   viewerId: string | null
@@ -220,12 +284,21 @@ export function CutoffLines({
             key={line.system}
             requestId={requestId}
             line={line}
+            approval={approval}
             name={name}
             peopleTeam={peopleTeam}
             now={now}
             onChanged={onChanged}
           />
         ))}
+        {approval ? (
+          <ApprovalRow
+            requestId={requestId}
+            approval={approval}
+            peopleTeam={peopleTeam}
+            onChanged={onChanged}
+          />
+        ) : null}
       </ul>
     </>
   )
@@ -330,11 +403,21 @@ export function ConversationBody(props: {
   viewerId: string | null
   peopleTeam: boolean
   name: string
+  open: boolean
   onChanged: () => void
 }) {
   const now = useMinute()
   const cutoff = cutoffOf([props.step])
-  if (cutoff) return <CutoffLines {...props} cutoff={cutoff} name={firstName(props.name)} now={now} />
+  if (cutoff)
+    return (
+      <CutoffLines
+        {...props}
+        approval={props.open ? approvalOf([props.step]) : null}
+        cutoff={cutoff}
+        name={firstName(props.name)}
+        now={now}
+      />
+    )
   if (props.step.status !== 'waiting' || !props.plan) return null
   return (
     <ConfirmConversation
