@@ -35,8 +35,12 @@ export type ConversationRow = {
   signals: string | null
 }
 
+export const feedbackStates = ['earlier', 'waiting', 'confirmed', 'refused'] as const
+export type FeedbackState = (typeof feedbackStates)[number]
+
 export type FeedbackRow = {
   id: string
+  state: FeedbackState
   conversationId: string
   position: number
   giverId: string
@@ -45,6 +49,14 @@ export type FeedbackRow = {
   content: string
   channel?: ConversationChannel
 }
+
+export type HeardFeedbackRow = FeedbackRow & {
+  channel: ConversationChannel
+  kind: ConversationKind
+  participantIds: string[]
+}
+
+export type UntoldFeedbacks = { giverId: string; receiverIds: string[]; lastToldAt: string | null }
 
 export type NoticePair = { leaderId: string; personId: string; since: string }
 
@@ -133,6 +145,7 @@ type ConversationRowDb = {
 
 type FeedbackRowDb = {
   id: string
+  state: FeedbackState
   conversation_id: string
   position: number
   giver_id: string
@@ -169,8 +182,17 @@ const conversationFromRow = (row: ConversationRowDb): ConversationRow => ({
   signals: row.signals,
 })
 
+type HeardFeedbackRowDb = FeedbackRowDb & {
+  channel: ConversationChannel
+  kind: ConversationKind
+  participant_ids: string[]
+}
+
+const SETTLED = `state IN ('earlier', 'confirmed')`
+
 const feedbackFromRow = (row: FeedbackRowDb): FeedbackRow => ({
   id: row.id,
+  state: row.state,
   conversationId: row.conversation_id,
   position: row.position,
   giverId: row.giver_id,
@@ -179,6 +201,17 @@ const feedbackFromRow = (row: FeedbackRowDb): FeedbackRow => ({
   content: row.content,
   ...(row.channel ? { channel: row.channel } : {}),
 })
+
+const heardFromRow = (row: HeardFeedbackRowDb): HeardFeedbackRow => ({
+  ...feedbackFromRow(row),
+  channel: row.channel,
+  kind: row.kind,
+  participantIds: row.participant_ids,
+})
+
+const heardColumns = 'f.*, c.channel, c.kind, c.participant_ids'
+
+export type NewFeedback = Omit<FeedbackRow, 'id' | 'conversationId'>
 
 export type NewConversation = Omit<ConversationRow, 'id' | 'signals'> & { receivedAt?: string }
 
@@ -266,7 +299,7 @@ export class ConversationStore {
   async saveConversation(
     input: NewConversation,
     seal: (id: string) => Promise<string | null>,
-    feedbacks: (id: string) => Promise<Omit<FeedbackRow, 'id' | 'conversationId'>[]>,
+    feedbacks: (id: string) => Promise<NewFeedback[]>,
   ): Promise<{ conversation: ConversationRow; created: boolean; feedbacks: FeedbackRow[] }> {
     const existing = await this.findConversation(input.source, input.externalId)
     const id = existing?.id ?? randomUUID()
@@ -300,13 +333,23 @@ export class ConversationStore {
         ],
       )
       const stored = conversationFromRow(rows[0] as ConversationRowDb)
+      const { rows: previous } = await client.query<FeedbackRowDb>(
+        'SELECT * FROM conversation_feedbacks WHERE conversation_id = $1 ORDER BY position FOR UPDATE',
+        [stored.id],
+      )
+      if (previous.some((row) => row.state !== 'earlier')) {
+        await client.query('COMMIT')
+        return { conversation: stored, created: false, feedbacks: previous.map(feedbackFromRow) }
+      }
+      const earlier = previous.length > 0
       await client.query('DELETE FROM conversation_feedbacks WHERE conversation_id = $1', [stored.id])
       const savedFeedbacks: FeedbackRow[] = []
-      for (const feedback of sealedFeedbacks) {
+      for (const sealedFeedback of sealedFeedbacks) {
+        const feedback: NewFeedback = earlier ? { ...sealedFeedback, state: 'earlier' } : sealedFeedback
         const feedbackId = randomUUID()
         await client.query(
-          `INSERT INTO conversation_feedbacks (id, conversation_id, position, giver_id, receiver_id, given_at, content)
-           VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+          `INSERT INTO conversation_feedbacks (id, conversation_id, position, giver_id, receiver_id, given_at, content, state)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
           [
             feedbackId,
             stored.id,
@@ -315,6 +358,7 @@ export class ConversationStore {
             feedback.receiverId,
             feedback.givenAt,
             feedback.content,
+            feedback.state,
           ],
         )
         savedFeedbacks.push({ ...feedback, id: feedbackId, conversationId: stored.id })
@@ -369,7 +413,7 @@ export class ConversationStore {
   async feedbacksGivenBy(giverIds: readonly string[], from: string, to: string): Promise<FeedbackRow[]> {
     if (giverIds.length === 0) return []
     const { rows } = await this.pool.query<FeedbackRowDb>(
-      `SELECT * FROM conversation_feedbacks WHERE giver_id = ANY($1) AND given_at >= $2 AND given_at < $3
+      `SELECT * FROM conversation_feedbacks WHERE giver_id = ANY($1) AND given_at >= $2 AND given_at < $3 AND ${SETTLED}
        ORDER BY given_at DESC, position`,
       [giverIds, from, to],
     )
@@ -388,11 +432,103 @@ export class ConversationStore {
   async feedbacksReceivedBy(receiverId: string, from: string, to: string): Promise<FeedbackRow[]> {
     const { rows } = await this.pool.query<FeedbackRowDb>(
       `SELECT f.*, c.channel FROM conversation_feedbacks f JOIN conversations c ON c.id = f.conversation_id
-       WHERE f.receiver_id = $1 AND f.given_at >= $2 AND f.given_at < $3
+       WHERE f.receiver_id = $1 AND f.given_at >= $2 AND f.given_at < $3 AND f.${SETTLED}
        ORDER BY f.given_at DESC, f.position`,
       [receiverId, from, to],
     )
     return rows.map(feedbackFromRow)
+  }
+
+  async heardFeedbacks(personId: string, reportIds: readonly string[]): Promise<HeardFeedbackRow[]> {
+    const { rows } = await this.pool.query<HeardFeedbackRowDb>(
+      `SELECT ${heardColumns} FROM conversation_feedbacks f JOIN conversations c ON c.id = f.conversation_id
+       WHERE (f.state = 'waiting' AND f.giver_id = $1)
+          OR (f.state = 'confirmed' AND (f.giver_id = $1 OR f.receiver_id = $1 OR f.receiver_id = ANY($2)))
+       ORDER BY f.given_at DESC, f.position LIMIT 400`,
+      [personId, reportIds],
+    )
+    return rows.map(heardFromRow)
+  }
+
+  async heardFeedback(id: string): Promise<HeardFeedbackRow | undefined> {
+    const { rows } = await this.pool.query<HeardFeedbackRowDb>(
+      `SELECT ${heardColumns} FROM conversation_feedbacks f JOIN conversations c ON c.id = f.conversation_id
+       WHERE f.id = $1`,
+      [id],
+    )
+    return rows[0] ? heardFromRow(rows[0]) : undefined
+  }
+
+  async decideFeedback(
+    id: string,
+    from: FeedbackState,
+    next: { state: FeedbackState; decidedAt: Date | null; content?: string },
+  ): Promise<boolean> {
+    const { rowCount } = await this.pool.query(
+      `UPDATE conversation_feedbacks SET state = $3, decided_at = $4, content = COALESCE($5, content)
+       WHERE id = $1 AND state = $2 AND content <> ''`,
+      [id, from, next.state, next.decidedAt, next.content ?? null],
+    )
+    return (rowCount ?? 0) > 0
+  }
+
+  async eraseRefusedFeedbacks(before: Date): Promise<number> {
+    const { rowCount } = await this.pool.query(
+      `UPDATE conversation_feedbacks SET content = ''
+       WHERE state = 'refused' AND decided_at < $1 AND content <> ''`,
+      [before],
+    )
+    return rowCount ?? 0
+  }
+
+  async countConfirmedFeedbacks(receiverId: string, since: string): Promise<number> {
+    const { rows } = await this.pool.query<{ count: string }>(
+      `SELECT count(*) AS count FROM conversation_feedbacks
+       WHERE receiver_id = $1 AND state = 'confirmed' AND given_at >= $2`,
+      [receiverId, since],
+    )
+    return Number(rows[0]?.count ?? 0)
+  }
+
+  async countWaitingFeedbacks(giverId: string): Promise<number> {
+    const { rows } = await this.pool.query<{ count: string }>(
+      `SELECT count(*) AS count FROM conversation_feedbacks WHERE giver_id = $1 AND state = 'waiting'`,
+      [giverId],
+    )
+    return Number(rows[0]?.count ?? 0)
+  }
+
+  async untoldFeedbacks(): Promise<UntoldFeedbacks[]> {
+    const { rows } = await this.pool.query<{
+      giver_id: string
+      receiver_ids: string[]
+      last_told_at: Date | null
+    }>(
+      `SELECT w.giver_id, array_agg(w.receiver_id ORDER BY w.given_at, w.position) AS receiver_ids,
+         (SELECT max(t.told_at) FROM conversation_feedbacks t WHERE t.giver_id = w.giver_id) AS last_told_at
+       FROM conversation_feedbacks w
+       WHERE w.state = 'waiting'
+       GROUP BY w.giver_id
+       HAVING bool_or(w.told_at IS NULL)`,
+    )
+    return rows.map((row) => ({
+      giverId: row.giver_id,
+      receiverIds: row.receiver_ids,
+      lastToldAt: row.last_told_at?.toISOString() ?? null,
+    }))
+  }
+
+  async claimFeedbackNotice(giverId: string, at: Date): Promise<string[]> {
+    const { rows } = await this.pool.query<{ id: string }>(
+      `UPDATE conversation_feedbacks SET told_at = $2
+       WHERE giver_id = $1 AND state = 'waiting' AND told_at IS NULL RETURNING id`,
+      [giverId, at],
+    )
+    return rows.map((row) => row.id)
+  }
+
+  async releaseFeedbackNotice(ids: readonly string[]): Promise<void> {
+    await this.pool.query('UPDATE conversation_feedbacks SET told_at = NULL WHERE id = ANY($1)', [ids])
   }
 
   async lastContacts(leaderIds: readonly string[], before: string): Promise<Contact[]> {

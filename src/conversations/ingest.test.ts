@@ -9,6 +9,7 @@ import { CoreStore } from '../core/store.js'
 import type { Person } from '../core/types.js'
 import type { Pool } from '../db/pool.js'
 import { openTestDatabase, testDatabaseUrl } from '../db/test-database.js'
+import { fixedLaunches } from '../launches/store.js'
 import { createTestVault } from '../security/testing.js'
 import { createFakeSlackDirect, type FakeSlackDirect } from '../slack/testing.js'
 import { type ConversationsModule, createConversationsModule, loadKeepAudio } from './index.js'
@@ -118,6 +119,7 @@ describe.skipIf(!testDatabaseUrl)('meeting ingest', () => {
     })
     slack = createFakeSlackDirect()
     const base = {
+      launches: fixedLaunches({ feedback_confirmation: { enabled: false } }),
       pool,
       core,
       vault,
@@ -293,7 +295,7 @@ describe.skipIf(!testDatabaseUrl)('meeting ingest', () => {
     expect(slack.sent).toHaveLength(sentBefore)
   })
 
-  it('keeps feedbacks and timeline entries one per conversation when a meeting is scored again', async () => {
+  it('keeps feedbacks one per conversation, with no line in the timeline, when a meeting is scored again', async () => {
     gateway.answer('conversations_read_meeting', {
       ...reading(),
       feedbacks: [
@@ -318,13 +320,13 @@ describe.skipIf(!testDatabaseUrl)('meeting ingest', () => {
         `conversation:${first.body.id}`,
       ])
     expect((await feedbacks()).rowCount).toBe(1)
-    expect((await events()).rowCount).toBe(1)
+    expect((await events()).rowCount).toBe(0)
     await publish()
     clock = new Date('2027-03-12T12:00:00Z')
     const again = await post(meeting(meetingId, { startedAt, transcript: 'Marcos: oi' }))
     expect(again.body.status).toBe('stored')
     expect((await feedbacks()).rowCount).toBe(1)
-    expect((await events()).rowCount).toBe(1)
+    expect((await events()).rowCount).toBe(0)
   })
 })
 

@@ -9,6 +9,7 @@ import type { SlackDirect } from '../slack/web-api.js'
 import type { AgendaSource } from './agenda.js'
 import { createConversationHooks, createConversationsApi } from './api.js'
 import { CalendarMeetingStore, type MeetingCalendar } from './calendar.js'
+import { HeardFeedbacks } from './feedbacks.js'
 import { ConversationNotices } from './notices.js'
 import { CALENDAR_CACHE_MS, ConversationsService } from './service.js'
 import { ConversationStore } from './store.js'
@@ -27,6 +28,8 @@ export const keepAudioVariable = 'COMPLIANCE_KEEP_AUDIO'
 export function loadKeepAudio(env: NodeJS.ProcessEnv = process.env): boolean {
   return env[keepAudioVariable]?.trim().toLowerCase() === 'on'
 }
+
+const HEARD_TICK_MS = 10 * 60_000
 
 export type ConversationsModuleDeps = {
   pool: Pool
@@ -56,8 +59,19 @@ export function createConversationsModule(deps: ConversationsModuleDeps) {
     cases: deps.cases,
     keepAudio: deps.keepAudio,
     calendar: deps.calendar,
+    launches: deps.launches,
     now: deps.now,
     timeZone: deps.timeZone,
+  })
+  const heard = new HeardFeedbacks({
+    store,
+    core: deps.core,
+    vault: deps.vault,
+    launches: deps.launches,
+    direct: deps.slack?.direct,
+    baseUrl: deps.baseUrl,
+    timeZone: service.timeZone,
+    now: deps.now,
   })
   const notices =
     deps.slack && deps.baseUrl
@@ -79,8 +93,16 @@ export function createConversationsModule(deps: ConversationsModuleDeps) {
   return {
     store,
     service,
+    heard,
     notices,
-    start: () => notices?.start(),
+    start: () => {
+      const tick = () =>
+        Promise.all([heard.tellGivers(), heard.eraseRefused()]).catch((error: unknown) =>
+          console.error('heard feedback tick failed', error instanceof Error ? error.message : error),
+        )
+      setInterval(() => void tick(), HEARD_TICK_MS).unref()
+      notices?.start()
+    },
     keepCalendarsWarm: (every = CALENDAR_CACHE_MS / 2): Promise<void> => {
       const warm = () =>
         service.warmCalendars().catch((error: unknown) => {

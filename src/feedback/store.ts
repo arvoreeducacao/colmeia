@@ -19,7 +19,6 @@ export type FeedbackRow = {
   status: FeedbackStatus
   draft: string | null
   content: string | null
-  sharedWithLeader: boolean
   createdAt: string
   askedAt: string | null
   deliveredAt: string | null
@@ -34,14 +33,13 @@ type Db = {
   status: FeedbackStatus
   draft: string | null
   content: string | null
-  shared_with_leader: boolean
   created_at: Date
   asked_at: Date | null
   delivered_at: Date | null
 }
 
 const columns =
-  'id, receiver_id, giver_id, started_by, topic, status, draft, content, shared_with_leader, created_at, asked_at, delivered_at'
+  'id, receiver_id, giver_id, started_by, topic, status, draft, content, created_at, asked_at, delivered_at'
 
 const fromRow = (row: Db): FeedbackRow => ({
   id: row.id,
@@ -52,7 +50,6 @@ const fromRow = (row: Db): FeedbackRow => ({
   status: row.status,
   draft: row.draft,
   content: row.content,
-  sharedWithLeader: row.shared_with_leader,
   createdAt: row.created_at.toISOString(),
   askedAt: row.asked_at?.toISOString() ?? null,
   deliveredAt: row.delivered_at?.toISOString() ?? null,
@@ -99,22 +96,30 @@ export class PeerFeedbackStore {
     return rows.map(fromRow)
   }
 
-  async sharedOf(receiverIds: readonly string[]): Promise<FeedbackRow[]> {
+  async deliveredTo(receiverIds: readonly string[]): Promise<FeedbackRow[]> {
     if (receiverIds.length === 0) return []
     const { rows } = await this.pool.query<Db>(
       `SELECT ${columns} FROM peer_feedbacks
-       WHERE receiver_id = ANY($1) AND status = 'delivered' AND shared_with_leader
+       WHERE receiver_id = ANY($1) AND status = 'delivered'
        ORDER BY delivered_at DESC LIMIT 200`,
       [receiverIds],
     )
     return rows.map(fromRow)
   }
 
-  async countShared(receiverId: string, since: string): Promise<number> {
+  async countDelivered(receiverId: string, since: string): Promise<number> {
     const { rows } = await this.pool.query<{ count: string }>(
       `SELECT count(*) AS count FROM peer_feedbacks
-       WHERE receiver_id = $1 AND status = 'delivered' AND shared_with_leader AND delivered_at >= $2`,
+       WHERE receiver_id = $1 AND status = 'delivered' AND delivered_at >= $2`,
       [receiverId, since],
+    )
+    return Number(rows[0]?.count ?? 0)
+  }
+
+  async countToReview(giverId: string): Promise<number> {
+    const { rows } = await this.pool.query<{ count: string }>(
+      `SELECT count(*) AS count FROM peer_feedbacks WHERE giver_id = $1 AND status = 'confirming'`,
+      [giverId],
     )
     return Number(rows[0]?.count ?? 0)
   }
@@ -171,14 +176,6 @@ export class PeerFeedbackStore {
       [before],
     )
     return rowCount ?? 0
-  }
-
-  async share(id: string, receiverId: string, shared: boolean): Promise<boolean> {
-    const { rowCount } = await this.pool.query(
-      `UPDATE peer_feedbacks SET shared_with_leader = $3 WHERE id = $1 AND receiver_id = $2 AND status = 'delivered'`,
-      [id, receiverId, shared],
-    )
-    return (rowCount ?? 0) > 0
   }
 
   async suggestedAt(personId: string): Promise<string | null> {

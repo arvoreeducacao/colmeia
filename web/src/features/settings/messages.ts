@@ -11,7 +11,7 @@ export const messages = {
   },
   agents: {
     heading: 'O que a IA faz sozinha',
-    lead: 'Cada parte começa desligada. A IA só manda mensagens depois que o time de Gente liga aqui.',
+    lead: 'A IA só manda mensagem sozinha nas partes que o time de Gente deixa ligadas aqui.',
     loading: 'Carregando os agentes',
     failure: {
       title: 'Não conseguimos carregar os agentes.',
@@ -27,12 +27,17 @@ export const messages = {
       one_on_one_nudges: {
         title: 'Lembrete de 1:1 pela agenda',
         does: 'Quando a agenda não mostra 1:1 com alguém do time há 30 dias, a IA avisa a liderança no Slack com uma pauta sugerida.',
-        note: 'A IA lê só quem participou e quando, nunca o título ou o conteúdo da reunião. A pauta vem das ações do PDI e dos feedbacks que a pessoa compartilhou. Quando o gravador de reuniões estiver ligado, as conversas gravadas substituem a agenda.',
+        note: 'A IA lê só quem participou e quando, nunca o título ou o conteúdo da reunião. A pauta vem das ações do PDI e dos feedbacks que a pessoa recebeu. Quando o gravador de reuniões estiver ligado, as conversas gravadas substituem a agenda.',
+      },
+      feedback_confirmation: {
+        title: 'Quem deu o feedback confirma antes',
+        does: 'A IA acha o feedback no 1:1, na reunião ou no Slack e pergunta a quem deu, num aviso por dia. A pessoa que recebeu e a liderança direta só leem depois desse ok.',
+        note: 'Desligado, o feedback que a IA achar vai direto para a pessoa e para a liderança direta. O time de Gente vê só a contagem.',
       },
       peer_feedback: {
         title: 'Feedback entre pessoas',
         does: 'A IA ajuda quem dá feedback a escrever em situação, comportamento e impacto, e só entrega depois do ok dessa pessoa.',
-        note: 'Qualquer pessoa pede ou dá feedback em Eu ou no Slack. Só quem recebe lê o feedback: a liderança vê apenas o que a pessoa escolher compartilhar, e o time de Gente não lê o conteúdo. Depois de uma conversa de desenvolvimento registrada, a IA sugere pedir feedback, no máximo uma vez por mês.',
+        note: 'Qualquer pessoa pede ou dá feedback em Eu ou no Slack. Quem recebe e a liderança direta leem o feedback, e o time de Gente vê só a contagem. Depois de uma conversa de desenvolvimento registrada, a IA sugere pedir feedback, no máximo uma vez por mês.',
       },
       weekly_checkin: {
         title: 'Check-in semanal',

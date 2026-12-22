@@ -6,58 +6,47 @@ export const feedbackApi = '/api/feedback'
 const personSchema = z.object({ id: z.string(), name: z.string() })
 export type PersonBrief = z.infer<typeof personSchema>
 
-const statusSchema = z.enum(['pending', 'asked', 'confirming', 'delivered', 'discarded', 'unreachable'])
-export type FeedbackStatus = z.infer<typeof statusSchema>
-
 const sbiSchema = z.object({ situation: z.string(), behavior: z.string(), impact: z.string() })
 export type Sbi = z.infer<typeof sbiSchema>
 
+const itemSchema = z.object({
+  id: z.string(),
+  source: z.enum(['heard', 'written']),
+  giver: personSchema,
+  receiver: personSchema,
+  leader: personSchema.nullable(),
+  at: z.string(),
+  where: z.enum(['one_on_one', 'meeting', 'chat', 'written']),
+  topic: z.string().nullable(),
+  conversationId: z.string().nullable(),
+  text: z.string().nullable(),
+  sbi: sbiSchema.nullable(),
+  suggestion: z.string().nullable(),
+})
+export type FeedbackItem = z.infer<typeof itemSchema>
+
+const openSchema = z.object({
+  id: z.string(),
+  giver: personSchema,
+  receiver: personSchema,
+  topic: z.string().nullable(),
+  status: z.enum(['pending', 'asked', 'unreachable']),
+})
+export type OpenItem = z.infer<typeof openSchema>
+
 export const mineSchema = z.object({
   enabled: z.boolean(),
-  leader: personSchema.nullable(),
+  leads: z.boolean(),
   people: z.array(personSchema),
-  received: z.array(
-    z.object({
-      id: z.string(),
-      giver: personSchema,
-      topic: z.string().nullable(),
-      deliveredAt: z.string().nullable(),
-      sharedWithLeader: z.boolean(),
-      sbi: sbiSchema,
-    }),
-  ),
-  requested: z.array(
-    z.object({
-      id: z.string(),
-      giver: personSchema,
-      topic: z.string().nullable(),
-      status: statusSchema,
-      createdAt: z.string(),
-    }),
-  ),
-  given: z.array(
-    z.object({
-      id: z.string(),
-      receiver: personSchema,
-      topic: z.string().nullable(),
-      status: statusSchema,
-      requested: z.boolean(),
-      createdAt: z.string(),
-      sbi: sbiSchema.nullable(),
-    }),
-  ),
-  team: z.array(
-    z.object({
-      id: z.string(),
-      receiver: personSchema,
-      giver: personSchema,
-      topic: z.string().nullable(),
-      deliveredAt: z.string().nullable(),
-      sbi: sbiSchema,
-    }),
-  ),
+  waiting: z.array(itemSchema),
+  received: z.array(itemSchema),
+  given: z.array(itemSchema),
+  team: z.array(itemSchema),
+  open: z.array(openSchema),
 })
 export type Mine = z.infer<typeof mineSchema>
+
+const waitingSchema = z.object({ count: z.number() })
 
 const dev = import.meta.env.DEV
 const example = () => import('./example.js')
@@ -66,6 +55,13 @@ export function loadMine(signal: AbortSignal): Promise<Mine> {
   return fetchJsonOr(`${feedbackApi}/mine`, mineSchema, {
     signal,
     fallback: dev ? async () => (await example()).exampleMine() : undefined,
+  })
+}
+
+export function loadWaiting(signal: AbortSignal): Promise<{ count: number }> {
+  return fetchJsonOr(`${feedbackApi}/waiting`, waitingSchema, {
+    signal,
+    fallback: dev ? async () => ({ count: (await example()).exampleMine().waiting.length }) : undefined,
   })
 }
 
@@ -83,12 +79,17 @@ export const askFeedback = (giverId: string, topic: string, fetcher: typeof fetc
 export const offerFeedback = (receiverId: string, topic: string, fetcher: typeof fetch = fetch) =>
   send('/offer', 'POST', { receiverId, topic: topic || null }, fetcher)
 
-export const shareFeedback = (id: string, shared: boolean, fetcher: typeof fetch = fetch) =>
-  send(`/${id}/share`, 'PUT', { shared }, fetcher)
+export type Choice = 'confirm' | 'refuse' | 'restore'
+export type Edit = { text: string } | { sbi: Sbi }
 
-export const decideFeedback = (
-  id: string,
-  choice: 'send' | 'discard' | 'restore',
-  sbi?: Sbi,
+const writtenChoice = { confirm: 'send', refuse: 'discard', restore: 'restore' } as const
+
+export const decide = (
+  item: Pick<FeedbackItem, 'id' | 'source'>,
+  choice: Choice,
+  edit?: Edit,
   fetcher: typeof fetch = fetch,
-) => send(`/${id}/decide`, 'POST', sbi ? { choice, sbi } : { choice }, fetcher)
+) =>
+  item.source === 'heard'
+    ? send(`/heard/${item.id}/decide`, 'POST', { choice, ...edit }, fetcher)
+    : send(`/${item.id}/decide`, 'POST', { choice: writtenChoice[choice], ...edit }, fetcher)

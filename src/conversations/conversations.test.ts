@@ -8,6 +8,7 @@ import { CoreStore } from '../core/store.js'
 import type { Person } from '../core/types.js'
 import type { Pool } from '../db/pool.js'
 import { openTestDatabase, testDatabaseUrl } from '../db/test-database.js'
+import { fixedLaunches } from '../launches/store.js'
 import { ReadAudit } from '../security/audit.js'
 import { createTestVault } from '../security/testing.js'
 import { createApp } from '../server/app.js'
@@ -186,6 +187,7 @@ describe.skipIf(!testDatabaseUrl)('conversation signals', () => {
       vault: await createTestVault(pool),
       gateway,
       inboundToken: token,
+      launches: fixedLaunches({ feedback_confirmation: { enabled: false } }),
       calendar: {
         lastMeetings: async () => new Map(),
         oneOnOnes: async () => calendarItems,
@@ -300,7 +302,6 @@ describe.skipIf(!testDatabaseUrl)('conversation signals', () => {
     expect(feedbacks.rows[0]?.content).not.toContain('preço')
     const events = await core.listEvents({ personId: people.analyst, roles: ['employee'] }, people.analyst)
     expect(events.map((event) => [event.type, event.tier, event.summary]).sort()).toEqual([
-      ['feedback_given', 'development', 'Feedback de Marcos'],
       ['one_on_one_held', 'development', '1:1 com Marcos'],
     ])
   })
@@ -614,7 +615,10 @@ describe.skipIf(!testDatabaseUrl)('conversation signals', () => {
       at: 252,
       note: 'Falou da meta do mês',
     })
-    expect(detail.body.feedbacks[0].criteria).toEqual([
+    expect(detail.body.feedbacks[0].criteria).toEqual([])
+    const given = await call(people.manager, 'GET', `/api/conversations/${id}`)
+    expect(given.status).toBe(200)
+    expect(given.body.feedbacks[0].criteria).toEqual([
       {
         key: 'example',
         name: 'Exemplo concreto',
@@ -628,7 +632,6 @@ describe.skipIf(!testDatabaseUrl)('conversation signals', () => {
         met: true,
       },
     ])
-    expect((await call(people.manager, 'GET', `/api/conversations/${id}`)).status).toBe(200)
     for (const outsider of [people.peopleTeam, people.director, people.peer]) {
       expect((await call(outsider, 'GET', `/api/conversations/${id}`)).status).toBe(403)
     }
@@ -837,7 +840,7 @@ describe.skipIf(!testDatabaseUrl)('conversation signals', () => {
       "SELECT person_id FROM timeline_events WHERE type = 'feedback_given' AND ref = $1",
       [`conversation:${stored.body.id}`],
     )
-    expect(events.rows).toEqual([{ person_id: people.analyst }])
+    expect(events.rows).toEqual([])
   })
 
   it('keeps a direct message as contact, without the feedback, when the check fails', async () => {
