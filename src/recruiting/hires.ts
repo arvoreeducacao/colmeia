@@ -75,7 +75,7 @@ export function createRecruitingHires(deps: {
     if (application?.status !== 'hired') return undefined
     const [opening, candidate] = await Promise.all([
       store.getOpening(application.openingId),
-      store.getCandidate(application.candidateId),
+      store.getApplicant(application.id),
     ])
     if (!opening || !candidate) return undefined
     return { application, opening, candidate }
@@ -113,7 +113,11 @@ export function createRecruitingHires(deps: {
       if (channel === 'email') {
         const history = await store.listMessages(reader('admission_message'), applicationId)
         const thread = history.findLast((m) => m.channel === 'email' && m.externalId?.startsWith('gmail:'))
-        const to = await store.readCandidateContact(reader('admission_message'), loaded.candidate.id, 'email')
+        const to = await store.readApplicantContact(
+          reader('admission_message'),
+          loaded.application.id,
+          'email',
+        )
         if (!thread || !to) throw new HireUnreachableError(applicationId)
         const { externalId } = await messenger.send({
           channel: 'email',
@@ -132,7 +136,7 @@ export function createRecruitingHires(deps: {
         return
       }
       if (!loaded.candidate.hasPhone) throw new HireUnreachableError(applicationId)
-      const to = await store.readCandidateContact(reader('admission_message'), loaded.candidate.id, 'phone')
+      const to = await store.readApplicantContact(reader('admission_message'), loaded.application.id, 'phone')
       if (!to) throw new HireUnreachableError(applicationId)
       const { externalId } = await messenger.send({ channel: 'whatsapp', to, body: text })
       await store.addMessage({
@@ -163,9 +167,9 @@ export function createRecruitingHires(deps: {
       const direct =
         opening.flowTemplate === DIRECT_HIRE_TEMPLATE ? await store.directHireFacts(opening.id) : null
       const [email, phone] = await Promise.all([
-        store.readCandidateContact(reader('admission_record'), candidate.id, 'email'),
+        store.readApplicantContact(reader('admission_record'), application.id, 'email'),
         candidate.hasPhone
-          ? store.readCandidateContact(reader('admission_record'), candidate.id, 'phone')
+          ? store.readApplicantContact(reader('admission_record'), application.id, 'phone')
           : Promise.resolve(null),
       ])
       return {
@@ -193,9 +197,9 @@ export function createRecruitingHires(deps: {
         channel: 'email' | 'whatsapp',
         content: { body: string; template?: MessageTemplate } = { body: message.body },
       ) => {
-        const to = await store.readCandidateContact(
+        const to = await store.readApplicantContact(
           reader('admission_message'),
-          candidate.id,
+          application.id,
           channel === 'email' ? 'email' : 'phone',
         )
         if (!to) throw new HireUnreachableError(applicationId)

@@ -1078,6 +1078,11 @@ export function createMockRecruitingClient(
       if (found.opening.id !== openingId) throw new ApiError(404, `/openings/${openingId}/applications`)
       return clone(holdOf(applicationId))
     },
+    async settleContact(applicationId) {
+      const found = application(applicationId)
+      if (!found.contactOffer) throw new ApiError(409, `/applications/${applicationId}/contact-offer`)
+      found.contactOffer = null
+    },
     async takeOverConversation(applicationId) {
       if (holdOf(applicationId).takenOverBy === holder.id) return clone(holdOf(applicationId))
       return hold(applicationId, holder)

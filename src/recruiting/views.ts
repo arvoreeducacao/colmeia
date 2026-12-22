@@ -1371,6 +1371,9 @@ export class RecruitingViews {
       },
       allowedActions: allowed,
       closure,
+      contactOffer: isPeopleTeam(viewer)
+        ? await this.store.contactOffer(viewerReader(viewer, 'contact_offer'), id)
+        : null,
       teamQuestions: isPeopleTeam(viewer) ? teamQuestionsOf(events) : [],
       timeline,
       stageDecision,

@@ -351,9 +351,9 @@ export class ConversationService {
     const { store } = this.ctx.deps
     const loaded = await this.ctx.loadApplication(applicationId)
     if (!loaded) return
-    const registered = await store.readCandidateContact(
+    const registered = await store.readApplicantContact(
       agentReader('inbound_match'),
-      loaded.candidate.id,
+      loaded.application.id,
       'email',
     )
     const sender = emailSender(registered, reply)
@@ -386,15 +386,15 @@ export class ConversationService {
   }
 
   private async answerableEmail(
-    { candidate }: LoadedApplication,
+    { application }: LoadedApplication,
     message: CandidateMessage,
   ): Promise<boolean> {
     if (message.channel !== 'email' || !message.externalId?.startsWith('gmail:')) return true
     const facts = this.emailFacts ? await this.emailFacts(message.externalId).catch(() => null) : null
     if (!facts || facts.automatic) return false
-    const registered = await this.ctx.deps.store.readCandidateContact(
+    const registered = await this.ctx.deps.store.readApplicantContact(
       agentReader('inbound_match'),
-      candidate.id,
+      application.id,
       'email',
     )
     return emailSender(registered, facts) === 'person'
@@ -588,14 +588,14 @@ export class ConversationService {
   }
 
   private async dispatch(
-    { opening, candidate }: LoadedApplication,
+    { application, opening }: LoadedApplication,
     history: CandidateMessage[],
     { channel, body, template }: Outgoing,
   ): Promise<string> {
     const { store, messenger } = this.ctx.deps
-    const to = await store.readCandidateContact(
+    const to = await store.readApplicantContact(
       agentReader('message_candidate'),
-      candidate.id,
+      application.id,
       channel === 'whatsapp' ? 'phone' : 'email',
     )
     if (!to) throw new RecruitingError('invalid_state', 'the candidate has no contact for this channel')
@@ -1038,9 +1038,9 @@ export class ConversationService {
     const wanted = input.startsAt ? Date.parse(input.startsAt) : null
     const slot = wanted === null ? slots[0] : slots.find((s) => Date.parse(s.startsAt) === wanted)
     if (!slot) throw new RecruitingError('no_slot', 'no free time for everyone at that time')
-    const guestEmail = await store.readCandidateContact(
+    const guestEmail = await store.readApplicantContact(
       agentReader('schedule_interview'),
-      candidate.id,
+      application.id,
       'email',
     )
     const recording = this.ctx.deps.recording ?? null
