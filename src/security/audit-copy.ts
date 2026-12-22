@@ -3,6 +3,7 @@ import { promisify } from 'node:util'
 import { gzip } from 'node:zlib'
 import { PutObjectCommand, type S3Client } from '@aws-sdk/client-s3'
 import type { Pool } from '../db/pool.js'
+import { auditRecordOf } from './audit-fields.js'
 
 export type AuditStorage = { put(key: string, body: Buffer): Promise<void> }
 
@@ -21,9 +22,6 @@ export const AUDIT_COPY_UP_TO_DATE = 'audit copy is up to date'
 const COPY_EVERY_MS = 60_000
 const BATCH_ROWS = 5_000
 const PUT_LIMIT_MS = 30_000
-const CODE = /^[\w:.-]{1,80}$/
-const PHONE_REF = /^whatsapp:/
-const LISTENING_REF = 'slack:listening'
 
 const compress = promisify(gzip)
 
@@ -45,15 +43,9 @@ export function createS3AuditStorage(bucket: string, client: Pick<S3Client, 'sen
   }
 }
 
-const codeOnly = (value: unknown) => (typeof value === 'string' && !CODE.test(value) ? 'other' : value)
-
 function lineOf(row: QueuedRow): string | null {
-  const record = { ...row.record }
-  if (record.subject_ref === LISTENING_REF) return null
-  if (typeof record.subject_ref === 'string' && PHONE_REF.test(record.subject_ref))
-    record.subject_ref = 'whatsapp'
-  for (const name of ['purpose', 'subject_ref', 'action', 'agent', 'field'])
-    if (name in record) record[name] = codeOnly(record[name])
+  const record = auditRecordOf(row.source, row.record)
+  if (!record) return null
   return JSON.stringify({
     copyId: row.id,
     source: row.source,
@@ -96,7 +88,8 @@ export class AuditCopy {
           await client.query(
             `INSERT INTO audit_copy_queue (source, change, record)
              SELECT $1, 'snapshot', audit_copy_pick(to_jsonb(kept), listed.columns)
-             FROM ${names[index]} kept, audit_copy_sources listed WHERE listed.source = $1`,
+             FROM ${names[index]} kept, audit_copy_sources listed
+             WHERE listed.source = $1 AND audit_copy_allows($1, to_jsonb(kept))`,
             [source],
           )
         await client.query('UPDATE audit_copy_state SET active = true, started_at = now()')

@@ -1,3 +1,4 @@
+import { gunzipSync } from 'node:zlib'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { AgentActionLog } from '../agents/actions.js'
 import { createFakeGateway } from '../agents/fake-gateway.js'
@@ -8,6 +9,7 @@ import { CoreStore } from '../core/store.js'
 import type { Person } from '../core/types.js'
 import type { Pool } from '../db/pool.js'
 import { openTestDatabase, testDatabaseUrl } from '../db/test-database.js'
+import { AuditCopy } from '../security/audit-copy.js'
 import { createTestVault } from '../security/testing.js'
 import { createApp } from '../server/app.js'
 import { SlackDoor } from '../slack/door.js'
@@ -83,6 +85,8 @@ describe.skipIf(!testDatabaseUrl)('the listening channel', () => {
   const updated: { ts: string; message: SlackMessage }[] = []
   let anonymous = { protocol: '', key: '' }
   let reportId = ''
+  let auditCopy: AuditCopy
+  const copied: { source: string; change: string; record: Record<string, unknown> }[] = []
 
   const call = async (as: string, method: string, path: string, body?: unknown) => {
     const response = await app.request(path, {
@@ -130,6 +134,16 @@ describe.skipIf(!testDatabaseUrl)('the listening channel', () => {
     const db = await openTestDatabase()
     pool = db.pool
     close = db.close
+    auditCopy = new AuditCopy({
+      pool,
+      log: () => undefined,
+      storage: {
+        async put(_key, body) {
+          for (const line of gunzipSync(body).toString().trim().split('\n')) copied.push(JSON.parse(line))
+        },
+      },
+    })
+    await auditCopy.activate()
     const vault = await createTestVault(pool)
     const core = new CoreStore(pool, vault)
     sessions = new SessionStore(pool, () => clock.getTime())
@@ -494,5 +508,40 @@ describe.skipIf(!testDatabaseUrl)('the listening channel', () => {
     expect(removed.body.recipients.map((r: { name: string }) => r.name)).toEqual(['Rita'])
     expect(noticesTo('renato').at(-1)?.text).toBe('Você deixou de receber os relatos do canal de escuta.')
     expect((await call(renato, 'GET', '/api/listening/reports')).status).toBe(403)
+  })
+
+  it('leaves no trace of who made or followed a report in the copy of the audit', async () => {
+    const reads = async () =>
+      (await pool.query("SELECT 1 FROM read_audit WHERE tier = 'listening' AND viewer_id IS NULL")).rowCount
+    expect(await reads()).toBeGreaterThan(0)
+    await auditCopy.run()
+    const listOf = (sources: RegExp) => copied.filter((line) => sources.test(line.source))
+    const recipients = new Set(listOf(/^listening_recipient_changes$/).map((line) => line.record.person_id))
+    const aboutReports = listOf(/^read_audit$/).filter((line) => line.record.subject_kind === 'report')
+    expect(aboutReports.length).toBeGreaterThan(0)
+    for (const line of aboutReports) expect(recipients).toContain(line.record.viewer_id)
+    expect(listOf(/^agent_actions$/)).toEqual([])
+    const elsewhere = JSON.stringify(copied.filter((line) => !/^(listening_|person_roles)/.test(line.source)))
+    for (const trace of [
+      'U_BRUNA',
+      'U_MARCOS',
+      people.analyst,
+      people.manager,
+      anonymous.protocol,
+      'listening_intake',
+    ])
+      expect(elsewhere).not.toContain(trace)
+  })
+
+  it('leaves the same silence in the picture taken when the copy starts', async () => {
+    copied.length = 0
+    await pool.query('UPDATE audit_copy_state SET active = false')
+    await auditCopy.activate()
+    await auditCopy.run()
+    expect(copied.some((line) => line.source === 'read_audit')).toBe(true)
+    expect(JSON.stringify(copied)).not.toMatch(/listening_intake|request_kind|U_BRUNA|U_MARCOS/)
+    expect(copied.filter((line) => line.source === 'read_audit' && line.record.viewer_id === null)).toEqual(
+      [],
+    )
   })
 })

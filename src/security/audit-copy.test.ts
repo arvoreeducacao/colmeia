@@ -5,6 +5,7 @@ import type { Pool } from '../db/pool.js'
 import { openTestDatabase, testDatabaseUrl } from '../db/test-database.js'
 import { ReadAudit } from './audit.js'
 import { AuditCopy, auditCopyConfigOf, createS3AuditStorage, pauseAuditCopy } from './audit-copy.js'
+import { auditFields, auditRecordOf } from './audit-fields.js'
 
 type Line = { copyId: string; source: string; change: string; record: Record<string, unknown> }
 
@@ -156,6 +157,46 @@ describe.skipIf(!testDatabaseUrl)('the audit copy', () => {
     expect(await queued()).toBe(0)
     await copy.activate()
     expect(await queued()).toBe(1)
+  })
+
+  it('copies exactly the closed list of fields', async () => {
+    const { rows } = await pool.query<{ source: string; columns: string[] }>(
+      'SELECT source, columns FROM audit_copy_sources',
+    )
+    expect(Object.fromEntries(rows.map((row) => [row.source, [...row.columns].sort()]))).toEqual(
+      Object.fromEntries(
+        Object.entries(auditFields).map(([name, fields]) => [name, Object.keys(fields).sort()]),
+      ),
+    )
+  })
+
+  it('never lets a field or a table outside the list leave, even when the database sends it', async () => {
+    await copy.activate()
+    await pool.query(
+      "UPDATE audit_copy_sources SET columns = columns || '{input,output,error}' WHERE source = 'agent_actions'",
+    )
+    await act('application:1')
+    await pool.query(
+      "INSERT INTO audit_copy_queue (source, change, record) VALUES ('people', 'insert', '{\"name\":\"Ana\"}')",
+    )
+    await copy.run()
+    expect(linesOf(bodies).map((line) => line.source)).toEqual(['agent_actions'])
+    expect(JSON.stringify(linesOf(bodies))).not.toMatch(/secret words|Ana|input|output|error/)
+  })
+
+  it('leaves a value out when it is not of the kind of its field', () => {
+    expect(
+      auditRecordOf('read_audit', {
+        viewer_id: 'Ana Souza',
+        allowed: 'yes',
+        read_at: 'at noon',
+        field: 'a b',
+      }),
+    ).toEqual({ viewer_id: 'other', allowed: 'other', read_at: 'other', field: 'other' })
+    expect(auditRecordOf('listening_recipient_changes', { approved_by: [randomUUID(), 'Ana'] })).toEqual({
+      approved_by: 'other',
+    })
+    expect(auditRecordOf('toString', {})).toBeNull()
   })
 
   it('copies only columns that exist', async () => {
