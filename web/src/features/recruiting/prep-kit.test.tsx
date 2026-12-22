@@ -122,7 +122,11 @@ describe('prep kit screen', () => {
   })
 
   it('has a loading state shaped like the form', () => {
-    const html = renderToStaticMarkup(<PrepKitLoading />)
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <PrepKitLoading />
+      </MemoryRouter>,
+    )
     expect(html).toContain('aria-busy="true"')
     expect(html).toContain('Treino antes da entrevista')
   })

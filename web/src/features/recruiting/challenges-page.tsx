@@ -1,4 +1,4 @@
-import { BookOpenText, CaretRight, Code, LockKey, Plus, Trash } from '@phosphor-icons/react'
+import { Code, LockKey, Plus, Trash } from '@phosphor-icons/react'
 import { type FormEvent, type ReactNode, useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { BriefSummary, BriefText } from '../../../../candidate/src/brief.js'
@@ -30,17 +30,15 @@ import {
   formatDollars,
   validateChallenge,
 } from './coding.js'
+import { CodingHeader, CodingNav, codingPath } from './coding-nav.js'
 import { isOpenAttempt, liveRoomPath, liveStatus, minutesLeft } from './live.js'
 import { messages } from './messages.js'
-import { prepPath } from './prep-kit.js'
-import { CardListBones, ExampleDataTag, LoadError, useRecruiting } from './recruiting-context.js'
+import { CardListBones, LoadError, useRecruiting } from './recruiting-context.js'
 import { useLoader } from './use-loader.js'
 
 const text = messages.challenges
 const form = text.form
 const live = messages.live
-
-export const challengesPath = '/assessments/coding'
 
 export function Field({
   label,
@@ -498,10 +496,8 @@ export function ChallengesView({
   onAdd,
   onArchive,
   initialAdding = false,
-  live = null,
   imports = null,
 }: {
-  live?: ReactNode
   imports?: ReactNode
   challenges: readonly Challenge[]
   onAdd: (input: ChallengeInput) => Promise<void>
@@ -513,15 +509,11 @@ export function ChallengesView({
   return (
     <div className="e-body rc-scenarios">
       <ModelHead
-        eyebrow={messages.writingLibrary.eyebrow}
-        title={text.title}
+        eyebrow={messages.codingBoard.nav.title}
+        title={messages.codingBoard.nav.places.challenges}
         summary={`${plural(challenges.length, text.summary)}. ${text.intro}`}
         actions={
           <>
-            <ButtonLink to={prepPath}>
-              <BookOpenText aria-hidden="true" />
-              {messages.prep.action}
-            </ButtonLink>
             {adding ? null : (
               <Button variant="primary" onClick={() => setAdding(true)}>
                 <Plus aria-hidden="true" />
@@ -531,7 +523,7 @@ export function ChallengesView({
           </>
         }
       />
-      {live}
+      <CodingNav place="challenges" />
       {imports}
       <p className="e-visually-hidden" role="status">
         {notice}
@@ -681,7 +673,7 @@ export function LiveNowFailed({ onRetry }: { onRetry: () => void }) {
   )
 }
 
-function LiveNowSection() {
+export function LiveNowSection() {
   const { client } = useRecruiting()
   const load = useCallback(() => client.listLiveAttempts(), [client])
   const { state, reload, replace } = useLoader(load)
@@ -715,26 +707,11 @@ function LiveNowSection() {
   return <LiveNowList attempts={state.data} now={now} />
 }
 
-function ChallengesHeader() {
-  return (
-    <header className="e-top">
-      <nav aria-label={messages.opening.breadcrumb} className="rc-crumb">
-        <Link className="rc-crumb-link" to="/assessments">
-          {messages.assessments.title}
-        </Link>
-        <CaretRight aria-hidden="true" />
-        <span aria-current="page">{text.title}</span>
-      </nav>
-      <ExampleDataTag />
-    </header>
-  )
-}
-
 export function ChallengesLink() {
   return (
-    <ButtonLink to={challengesPath} size="sm" variant="tertiary">
+    <ButtonLink to={codingPath} size="sm" variant="tertiary">
       <Code aria-hidden="true" />
-      {text.action}
+      {messages.codingBoard.nav.title}
     </ButtonLink>
   )
 }
@@ -802,7 +779,6 @@ export function ChallengesPage() {
     const all = state.data
     return (
       <ChallengesView
-        live={<LiveNowSection />}
         imports={<ChallengeImports challenges={all} upsert={upsert} refresh={refresh} />}
         challenges={all.filter((challenge) => challenge.status === 'active')}
         onAdd={async (input) => {
@@ -819,7 +795,7 @@ export function ChallengesPage() {
 
   return (
     <>
-      <ChallengesHeader />
+      <CodingHeader place="challenges" />
       <h1 className="e-visually-hidden">{text.title}</h1>
       {body()}
     </>

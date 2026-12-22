@@ -9039,3 +9039,172 @@ ol.rc-msg-list {
     flex: 1;
   }
 }
+
+.rc-coding-nav {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--line);
+}
+
+.rc-coding-nav a {
+  padding: 7px 10px;
+  margin-bottom: -1px;
+  border-bottom: 2px solid transparent;
+  color: var(--ink-2);
+  font-size: 13px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.rc-coding-nav a:hover {
+  color: var(--ink);
+}
+
+.rc-coding-nav a[aria-current="page"] {
+  border-color: var(--ink);
+  color: var(--ink);
+  font-weight: 540;
+}
+
+.rc-board {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+.rc-board > .rc-coding-nav {
+  flex: none;
+  margin-top: -12px;
+}
+
+.rc-board-figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 1px;
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--line);
+}
+
+.rc-board-figure {
+  padding: 14px 16px;
+  background: var(--card);
+}
+
+.rc-board-figure dt {
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+
+.rc-board-figure dd {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 4px 0 0;
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+
+.rc-board-figure b {
+  color: var(--ink);
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.rc-board-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.rc-board-section > header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.rc-board-more {
+  color: var(--ink-2);
+  font-size: 13px;
+}
+
+.rc-board-none {
+  margin: 0;
+}
+
+.rc-board-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+
+.rc-board-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1.1fr) minmax(0, 1.2fr) 10em 11em auto;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 0;
+}
+
+.rc-board-row + .rc-board-row {
+  border-top: 1px solid var(--line);
+}
+
+.rc-board-who {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.rc-board-who a {
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.rc-board-who a:hover {
+  text-decoration: underline;
+}
+
+.rc-board-row .rc-board-who a::after {
+  position: absolute;
+  inset: 0;
+  content: "";
+}
+
+.rc-board-who small,
+.rc-board-what,
+.rc-board-when {
+  color: var(--ink-2);
+  font-size: 13px;
+}
+
+.rc-board-when.is-soon {
+  color: var(--st-warn-ink);
+}
+
+@media (max-width: 860px) {
+  .rc-board-row {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    gap: 4px 14px;
+  }
+
+  .rc-board-what,
+  .rc-board-row > span:nth-of-type(n + 3) {
+    grid-column: 2 / -1;
+  }
+
+  .rc-board-row > .e-btn {
+    grid-row: 1;
+    grid-column: 3;
+  }
+}

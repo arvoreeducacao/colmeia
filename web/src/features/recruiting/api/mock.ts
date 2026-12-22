@@ -1790,6 +1790,63 @@ export function createMockRecruitingClient(
       attempt.decidedAt = now().toISOString()
       return { decision: attempt.decision, decidedBy: attempt.decidedBy, decidedAt: attempt.decidedAt }
     },
+    async getCodingBoard() {
+      const rows = data.applications.flatMap((item): CodingBoardRow[] => {
+        const trial = item.codingTrial
+        if (!trial) return []
+        const planned = (trial.plan?.challengeIds ?? []).flatMap(
+          (id) => data.challenges.find((challenge) => challenge.id === id) ?? [],
+        )
+        const live = data.liveSessions.find(
+          ({ attempt }) => attempt.trialId === trial.id && attempt.status === 'running',
+        )?.attempt
+        const at = now().getTime()
+        return [
+          {
+            trialId: trial.id,
+            applicationId: item.id,
+            openingId: item.opening.id,
+            openingTitle: item.opening.title,
+            candidateName: item.candidate.name,
+            state: live ? 'live' : trial.status === 'done' ? 'review' : trial.started ? 'live' : 'waiting',
+            challenges: planned.map((challenge) => challenge.title),
+            format: trial.plan?.format ?? 'home',
+            minutes: trial.plan?.minutes ?? null,
+            position: live?.position ?? 0,
+            spentUsd: live?.spentUsd ?? 0,
+            budgetUsd: trial.plan?.budgetUsd ?? null,
+            invitedAt: new Date(at - 3 * 86_400_000).toISOString(),
+            expiresAt: new Date(at + 4 * 86_400_000).toISOString(),
+            scheduledAt: trial.plan?.scheduledAt ?? null,
+            startedAt: trial.started ? new Date(at - 7_200_000).toISOString() : null,
+            finishedAt: trial.status === 'done' ? new Date(at - 3_600_000).toISOString() : null,
+            passed: trial.status === 'done' ? 4 : 0,
+            checks: trial.status === 'done' ? 6 : 0,
+            decision: null,
+            reviewed: 0,
+            reviewedByMe: false,
+            liveAttemptId: live?.id ?? null,
+          },
+        ]
+      })
+      const took = rows.filter((row) => row.challenges.length > 0)
+      return clone({
+        rows,
+        sets: took.map((row) => ({
+          challenges: row.challenges,
+          invited: 1,
+          took: row.startedAt ? 1 : 0,
+          reviewed: 0,
+          advanced: 0,
+          lastInvitedAt: row.invitedAt,
+        })),
+        week: {
+          invited: rows.length,
+          notStarted: rows.filter((row) => row.state === 'waiting').length,
+        },
+        month: { spentUsd: 12.4, limitUsd: 200 },
+      })
+    },
     async listLiveAttempts() {
       return clone(
         data.liveSessions
