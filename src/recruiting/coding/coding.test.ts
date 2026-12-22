@@ -2121,7 +2121,11 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
       const watched = await Promise.all(
         ['', '/setup'].map((path) => h.call(people.peopleTeam, 'GET', `/coding/sessions/${live}${path}`)),
       )
-      expect(watched[1]?.body.setup.mcpServers[0]).toEqual({ name: 'notes', kind: 'http', detail: 'mcp.example.com' })
+      expect(watched[1]?.body.setup.mcpServers[0]).toEqual({
+        name: 'notes',
+        kind: 'http',
+        detail: 'mcp.example.com',
+      })
       for (const shown of [added, inside, JSON.stringify(watched)]) {
         expect(shown).not.toContain(candidateKey)
         expect(shown).not.toContain('in-the-address')
