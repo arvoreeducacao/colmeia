@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { foldText, htmlToText, withoutPersonalNumbers } from './text.js'
 
 const optionalText = z.string().nullish()
 const optionalDate = z.string().nullish()
@@ -16,6 +17,13 @@ export const gupyJobSchema = z.object({
   publicationType: optionalText,
   createdAt: optionalDate,
   updatedAt: optionalDate,
+  publishedAt: optionalDate,
+  closedAt: optionalDate,
+  cancelAt: optionalDate,
+  description: optionalText,
+  responsibilities: optionalText,
+  prerequisites: optionalText,
+  additionalInformation: optionalText,
 })
 
 const personSchema = z.object({
@@ -32,6 +40,8 @@ export const gupyApplicationSchema = z.object({
   currentStep: z.object({ name: optionalText }).nullish(),
   status: optionalText,
   score: z.number().nullish(),
+  disapprovalReason: optionalText,
+  disapprovalReasonNotes: optionalText,
   createdAt: optionalDate,
   updatedAt: optionalDate,
   endedAt: optionalDate,
@@ -62,17 +72,27 @@ export type JobRecord = {
   publicationType: string | null
   createdAt: string | null
   updatedAt: string | null
+  publishedAt: string | null
+  closedAt: string | null
+  description: string | null
+  responsibilities: string | null
+  prerequisites: string | null
+  additionalInformation: string | null
 }
 
 export type ApplicationRecord = {
   id: number
   jobId: number
   candidateId: number | null
+  manual: boolean
   candidateName: string | null
   candidateEmail: string | null
   currentStep: string | null
   status: string | null
   score: number | null
+  rejectionReason: string | null
+  rejectionNotes: string | null
+  searchText: string | null
   createdAt: string | null
   updatedAt: string | null
   endedAt: string | null
@@ -102,21 +122,33 @@ export function toJobRecord(job: GupyJob): JobRecord {
     publicationType: clean(job.publicationType),
     createdAt: validDate(job.createdAt),
     updatedAt: validDate(job.updatedAt),
+    publishedAt: validDate(job.publishedAt),
+    closedAt: validDate(job.closedAt) ?? validDate(job.cancelAt),
+    description: htmlToText(job.description),
+    responsibilities: htmlToText(job.responsibilities),
+    prerequisites: htmlToText(job.prerequisites),
+    additionalInformation: htmlToText(job.additionalInformation),
   }
 }
 
 export function toApplicationRecord(jobId: number, application: GupyApplication): ApplicationRecord {
   const person = application.candidate ?? application.manualCandidate ?? null
   const name = [clean(person?.name), clean(person?.lastName)].filter(Boolean).join(' ')
+  const email = clean(person?.email)?.toLowerCase() ?? null
+  const notes = clean(application.disapprovalReasonNotes)
   return {
     id: application.id,
     jobId,
     candidateId: person?.id ?? null,
+    manual: !application.candidate,
     candidateName: name || null,
-    candidateEmail: clean(person?.email)?.toLowerCase() ?? null,
+    candidateEmail: email,
     currentStep: clean(application.currentStep?.name),
     status: clean(application.status),
     score: application.score ?? null,
+    rejectionReason: clean(application.disapprovalReason),
+    rejectionNotes: notes ? withoutPersonalNumbers(notes) : null,
+    searchText: foldText([name, email].filter(Boolean).join(' ')) || null,
     createdAt: validDate(application.createdAt),
     updatedAt: validDate(application.updatedAt),
     endedAt: validDate(application.endedAt),

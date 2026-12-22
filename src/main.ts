@@ -149,12 +149,15 @@ const calendar = calendarConfig
   ? createGoogleCalendar(calendarConfig, async (id) => (await core.getPerson(id))?.workEmail)
   : createUnavailableCalendar()
 const recorderConfig = calendarConfig ? loadRecorderConfig() : undefined
+const gupy = createGupyModule({ pool, vault })
+if (!gupy.service.enabled) console.warn('GUPY_API_TOKEN is not set: the Gupy history import is off')
 const recruiting = createRecruitingModule({
   pool,
   core,
   vault,
   gateway,
   policies: { draftForCandidate: (question) => policies.service.draftForCandidate(question) },
+  openingHistory: gupy.openingHistory,
   baseUrl: config.baseUrl,
   messenger: createChannelMessenger({ whatsapp: whatsapp ? createWhatsAppMessenger(whatsapp) : undefined }),
   calendar,
@@ -576,8 +579,6 @@ const policies = createPoliciesModule({
   baseUrl: config.baseUrl,
   timeZone: process.env.TIME_ZONE || undefined,
 })
-const gupy = createGupyModule({ pool })
-if (!gupy.service.enabled) console.warn('GUPY_API_TOKEN is not set: the Gupy history import is off')
 const insights = createInsightsModule({
   pool,
   core,

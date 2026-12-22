@@ -1,10 +1,12 @@
 import type { Role } from '../core/types.js'
 import { createGupyClient, type GupyClient, type GupyConfig } from './client.js'
 import { runImport } from './importer.js'
+import { resumeWindowStart } from './resume.js'
 import type { GupyStore, ImportRun } from './store.js'
 
 export const gupyImporterRoles: readonly Role[] = ['admin']
 export const gupyReaderRoles: readonly Role[] = ['people_team', 'admin']
+export const gupyResumeRoles: readonly Role[] = ['people_team']
 
 const STALE_RUN_MS = 15 * 60 * 1000
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -57,6 +59,7 @@ export class GupyService {
       client,
       store: this.deps.store,
       log,
+      now: this.deps.now,
       onProgress: (counts) => this.deps.store.progress(run.id, counts),
       resumeAfterJobId,
     })
@@ -82,9 +85,16 @@ export class GupyService {
   }
 
   schedule(intervalMs = CHECK_MS): void {
-    if (!this.enabled || this.ticker) return
+    if (this.ticker) return
     const now = this.deps.now ?? Date.now
     const tick = async () => {
+      const purged = await this.deps.store.purgeResumes(resumeWindowStart(new Date(now())))
+      if (purged) console.log(`gupy resumes: ${purged} removed after two years`)
+      if (!this.enabled) return
+      if (await this.deps.store.interrupted(STALE_RUN_MS)) {
+        await this.start(null)
+        return
+      }
       const last = await this.deps.store.lastFinishedStartAt()
       if (last && now() - last.getTime() < DAY_MS) return
       await this.start(null)

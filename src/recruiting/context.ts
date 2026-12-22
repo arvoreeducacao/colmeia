@@ -7,6 +7,7 @@ import { recruitingTemplate } from '../flows/recruiting.js'
 import type { FlowStore } from '../flows/store.js'
 import type { Stage, StepOwner } from '../flows/types.js'
 import type { Reader } from '../security/audit.js'
+import type { OpeningHistory } from './history.js'
 import type { Calendar, CandidateMessenger } from './ports.js'
 import { defaultWorkingHours, type WorkingHours } from './slots.js'
 import type { RecruitingStore } from './store.js'
@@ -41,6 +42,7 @@ export type RecruitingDeps = {
   workingHours?: WorkingHours
   recording?: { guestEmail: string | null } | null
   policies?: PolicyLookup | null
+  openingHistory?: OpeningHistory | null
 }
 
 export type PolicySource = { policyId: string; title: string; section: string }
