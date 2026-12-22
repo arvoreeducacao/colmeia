@@ -27,6 +27,10 @@ function setup(options: { reply?: unknown } = {}) {
       reports.push(token)
       return { clues: ['Endereço de quem enviou', 'Urgência'], first: reports.length === 1 }
     },
+    askerOf: async (personId) =>
+      personId === ids.bruno
+        ? { name: 'Bruno de Araújo Lima', preferredName: 'Bru', workEmail: 'blima@example.com' }
+        : undefined,
     gateway,
     actions: log,
     now: () => now,
@@ -121,6 +125,30 @@ describe('security assistant', () => {
     expect(reports).toEqual(['token-0000000000000001', 'token-0000000000000001'])
     expect(await assistant.questions(peopleTeam)).toEqual([])
     expect((await assistant.ask({ personId: ids.ana, roles: ['employee'] }, text)).reported).toBe(false)
+  })
+
+  it('keeps no trace of a bait sent to someone else', async () => {
+    const { assistant, gateway, store } = setup()
+    const text =
+      'Olá, Bruno. Confirme a senha: https://public.example.com/public/phishing/token-0000000000000001'
+    const asked = await assistant.ask({ personId: ids.ana, roles: ['employee'] }, text)
+    expect(asked).toMatchObject({ reported: false, verdict: expect.any(String) })
+    expect(gateway.calls[0]?.prompt).not.toContain('token-0000000000000001')
+    expect(await assistant.questions(peopleTeam)).toEqual([])
+    await store.add({ id: 'old', text, verdict: 'suspicious', askedAt: '2026-12-20T12:00:00.000Z' })
+    expect(await assistant.questions(peopleTeam)).toEqual([])
+  })
+
+  it('takes the name and the e-mail of who asked out of the text', async () => {
+    const { assistant, gateway } = setup()
+    const text =
+      'Olá, BRUNO de Araujo Lima (blima@example.com). Oi Bru, a Ana pediu a senha. Eu digitei a senha, a brusca pressa enganou.'
+    await assistant.ask(employee, text)
+    const [saved] = await assistant.questions(peopleTeam)
+    expect(saved?.text).toBe(
+      'Olá, [nome] ([nome]). Oi [nome], a Ana pediu a senha. Eu digitei a senha, a brusca pressa enganou.',
+    )
+    expect(gateway.calls[0]?.prompt).not.toMatch(/bruno|blima/i)
   })
 
   it('holds who asks too fast, only for a minute', async () => {

@@ -135,7 +135,7 @@ export type EmailAction = 'start' | 'pause' | 'resume' | 'finish'
 
 const historyLimit = 40
 const dayMs = 24 * 60 * 60 * 1000
-const emptyFunnel = { planned: 0, sent: 0, clicked: 0, submitted: 0, reported: 0 }
+const emptyFunnel = { planned: 0, sent: 0 }
 
 type TrackSource = Pick<
   LearningRepository,
@@ -525,7 +525,6 @@ export class TrackEmailService {
       }
     }
     const sends = await this.deps.repository.listSends({ campaignId: run.id })
-    const outcomes = await this.deps.repository.listOutcomes(sends.map((send) => send.id))
     const next = sends
       .filter((send) => send.state === 'scheduled')
       .map((send) => send.scheduledFor)
@@ -536,7 +535,7 @@ export class TrackEmailService {
       startedAt: run.startedAt,
       nextSendAt: next ?? null,
       nextRoundAt: run.status === 'finished' ? null : run.nextRoundAt,
-      funnel: funnelOf(sends, outcomes),
+      funnel: funnelOf(sends),
     }
   }
 

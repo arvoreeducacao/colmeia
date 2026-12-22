@@ -929,7 +929,7 @@ export class LearningService {
           startedAt: null,
           nextSendAt: null,
           nextRoundAt: null,
-          funnel: { planned: 0, sent: 0, clicked: 0, submitted: 0, reported: 0 },
+          funnel: { planned: 0, sent: 0 },
         }
     return { ...summary, steps, plan: track.emailPlan }
   }

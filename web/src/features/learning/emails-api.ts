@@ -9,9 +9,6 @@ export type EmailStatus = z.infer<typeof emailStatus>
 export const funnelSchema = z.object({
   planned: z.number(),
   sent: z.number(),
-  clicked: z.number().nullable(),
-  submitted: z.number().nullable(),
-  reported: z.number().nullable(),
 })
 export type Funnel = z.infer<typeof funnelSchema>
 

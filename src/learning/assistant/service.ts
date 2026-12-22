@@ -5,6 +5,7 @@ import type { Viewer } from '../../core/types.js'
 import { pointsPerReport } from '../model.js'
 import type { BaitReport } from '../ports.js'
 import { canManageLearning, LearningError } from '../service.js'
+import { type Asker, withoutAsker } from './redact.js'
 import type { QuestionStore, SecurityQuestion } from './store.js'
 import { analyze, askForContent, classify, lacksContent, rulesReply, type Verdict } from './triage.js'
 import { writeReply } from './writer.js'
@@ -26,11 +27,13 @@ export type AssistantDeps = {
   orgDomain: string
   reportEmail: string | null
   reportBait: (personId: string, token: string) => Promise<BaitReport | undefined>
+  askerOf: (personId: string) => Promise<Asker | undefined>
   gateway?: ModelGateway
   actions?: AgentActionLog
   now?: () => Date
 }
 
+const baitLink = /\S*\/public\/phishing\/[A-Za-z0-9_-]+\S*/g
 const baitToken = (text: string) => text.match(/\/public\/phishing\/([A-Za-z0-9_-]{16,64})/)?.[1]
 
 function baitReply({ clues, first }: BaitReport): string {
@@ -69,10 +72,17 @@ export class SecurityAssistant {
       return { reply: askForContent, verdict: null, signals: [], reported: false }
     const verdict = classify(analysis)
     const id = randomUUID()
-    await this.deps.store.add({ id, text, verdict, askedAt: this.now().toISOString() })
+    const kept = withoutAsker(text, await this.deps.askerOf(viewer.personId))
+    if (!token) await this.deps.store.add({ id, text: kept, verdict, askedAt: this.now().toISOString() })
     const { signals, compromised } = analysis
     const { reportEmail } = this.deps
-    const written = await this.write(id, { text, verdict, signals, compromised, reportEmail })
+    const written = await this.write(id, {
+      text: kept.replace(baitLink, '[link]'),
+      verdict,
+      signals,
+      compromised,
+      reportEmail,
+    })
     return { reply: written ?? rulesReply(analysis, verdict, reportEmail), verdict, signals, reported: false }
   }
 
@@ -92,6 +102,10 @@ export class SecurityAssistant {
 
   async questions(viewer: Viewer): Promise<SecurityQuestion[]> {
     if (!canManageLearning(viewer)) throw new LearningError('forbidden')
-    return this.deps.store.list({ personId: viewer.personId, purpose: 'security_questions' }, shownQuestions)
+    const saved = await this.deps.store.list(
+      { personId: viewer.personId, purpose: 'security_questions' },
+      shownQuestions,
+    )
+    return saved.filter((question) => !baitToken(question.text))
   }
 }

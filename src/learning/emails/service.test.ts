@@ -312,7 +312,7 @@ describe('track e-mails', () => {
     expect(await service.ownBaits(ids.caio)).toEqual([])
   })
 
-  it('hides the outcomes of a track whose baits reached fewer than 5 people', async () => {
+  it('gives no outcome with the status of the track, so a hidden group cannot be worked out', async () => {
     const { service, provider, later, begin } = setup()
     await begin(emailTrack())
     later(20)
@@ -325,9 +325,6 @@ describe('track e-mails', () => {
     expect((await service.summary('pilot')).funnel).toEqual({
       planned: 3,
       sent: 3,
-      clicked: null,
-      submitted: null,
-      reported: null,
     })
   })
 
@@ -692,6 +689,9 @@ describe('track e-mails', () => {
     expect(row('billing-overdue')).toMatchObject({ received: 5, opened: 1, submitted: 1, reported: 1 })
     expect(row('document-to-sign')).toMatchObject({ few: true, received: null, opened: null })
     expect(board.baits).toHaveLength(2)
+    const answer = JSON.stringify(board)
+    for (const hidden of [ids.ana, ids.bruno, ids.caio, 'x1', 'x2', 'x3'])
+      expect(answer).not.toContain(hidden)
     const other = await service.trackBoard(peopleTeam, 'pilot')
     expect(other.totals.bait).toEqual({ received: 0, fell: 0, reported: 0 })
   })
