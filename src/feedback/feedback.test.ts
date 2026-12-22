@@ -212,6 +212,18 @@ describe.skipIf(!testDatabaseUrl)('feedback between people', () => {
     })
   })
 
+  it('starts nothing when the message only talks about a feedback', async () => {
+    gateway.answer('feedback.intent', { intent: 'none', person: 'bruna', topic: null })
+    const before = (await feedback.service.mine(caio)).given.length
+    const started = await feedback.service.start(caio, 'alinhei com o Marcos o feedback da Bruna')
+    expect(started).toMatchObject({
+      subjectRef: '',
+      forget: true,
+      messages: [{ text: expect.stringContaining('Não comecei nenhum feedback') }],
+    })
+    expect((await feedback.service.mine(caio)).given).toHaveLength(before)
+  })
+
   it('erases a discarded text once the hour to undo has passed, and keeps only who, when and the state', async () => {
     gateway.answer('feedback.intent', { intent: 'give', person: 'bruna', topic: 'a revisão' })
     const started = await feedback.service.start(marcos, 'quero dar um feedback para a Bruna')

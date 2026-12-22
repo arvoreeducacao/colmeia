@@ -1,4 +1,4 @@
-import type { AccessPackage, AccessSystem, AccessTask, Grant, RevocationApproval } from './model.js'
+import type { AccessPackage, AccessSystem, AccessTask, Grant, Outsider, RevocationApproval } from './model.js'
 
 export type AccessRepository = {
   listSystems(): Promise<AccessSystem[]>
@@ -13,6 +13,9 @@ export type AccessRepository = {
   getRevocationApproval(personId: string): Promise<RevocationApproval | undefined>
   saveRevocationApproval(approval: RevocationApproval): Promise<RevocationApproval>
   deleteRevocationApproval(personId: string): Promise<void>
+  listOutsiders(): Promise<Outsider[]>
+  saveOutsider(outsider: Outsider): Promise<void>
+  deleteOutsider(email: string): Promise<void>
 }
 
 export class InMemoryAccessRepository implements AccessRepository {
@@ -21,6 +24,7 @@ export class InMemoryAccessRepository implements AccessRepository {
   private readonly grants = new Map<string, Grant>()
   private readonly tasks = new Map<string, AccessTask>()
   private readonly approvals = new Map<string, RevocationApproval>()
+  private readonly outsiders = new Map<string, Outsider>()
 
   async listSystems() {
     return [...this.systems.values()]
@@ -75,5 +79,17 @@ export class InMemoryAccessRepository implements AccessRepository {
 
   async deleteRevocationApproval(personId: string) {
     this.approvals.delete(personId)
+  }
+
+  async listOutsiders() {
+    return [...this.outsiders.values()]
+  }
+
+  async saveOutsider(outsider: Outsider) {
+    this.outsiders.set(outsider.email, { ...outsider })
+  }
+
+  async deleteOutsider(email: string) {
+    this.outsiders.delete(email)
   }
 }

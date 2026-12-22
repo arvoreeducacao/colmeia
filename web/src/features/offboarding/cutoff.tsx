@@ -7,6 +7,7 @@ import {
   type CutSystem,
   conversationOutputSchema,
   exitOutputSchema,
+  type LeaverFiles,
   type MailRoute,
   worksUntilLastDay,
 } from '../../../../src/offboarding/model.js'
@@ -32,6 +33,13 @@ const panels: Record<CutSystem, string> = {
 export function mailOf(steps: readonly StepView[]): MailRoute | null {
   const step = byAction(steps, 'prepare_conversation')
   return conversationOutputSchema.safeParse(step?.output).data?.mail ?? null
+}
+
+export type LeftFiles = { files: LeaverFiles; lastDay: string }
+
+export function filesOf(steps: readonly StepView[]): LeftFiles | null {
+  const output = conversationOutputSchema.safeParse(byAction(steps, 'prepare_conversation')?.output).data
+  return output?.files ? { files: output.files, lastDay: output.lastDay } : null
 }
 
 export type CutPlan = { name: string; lastDay: string; onLastDay: boolean }

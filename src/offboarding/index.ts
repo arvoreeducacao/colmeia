@@ -5,7 +5,9 @@ import type { FlowEngine } from '../flows/engine.js'
 import type { Calendar } from '../recruiting/ports.js'
 import { createOffboardingApi } from './api.js'
 import { CutoffRunner } from './cutoff.js'
+import { type FilesUsage, LeaverFilesDesk } from './files.js'
 import { MailRoutes } from './mail-route.js'
+import { filesAreSettled, mailIsRouted } from './model.js'
 import { type AccessState, OffboardingService, type RoleHolders, type TechBotAccess } from './service.js'
 
 export type OffboardingModuleDeps = {
@@ -17,6 +19,7 @@ export type OffboardingModuleDeps = {
   calendar: Calendar
   access?: AccessState
   techBot?: TechBotAccess
+  files?: FilesUsage
   timeZone?: string
   maxWorkedNoticeDays?: number
   notify?: (personId: string, text: string) => Promise<unknown>
@@ -39,6 +42,34 @@ export function createOffboardingModule(deps: OffboardingModuleDeps) {
     now: deps.now,
   })
   service.attachMail(mail)
+  const files = deps.files
+    ? new LeaverFilesDesk({
+        engine: deps.engine,
+        core: deps.core,
+        usage: deps.files,
+        gateway: deps.gateway,
+        actions: deps.actions,
+        notify: deps.notify,
+        peopleTeam,
+        linkTo,
+        now: deps.now,
+      })
+    : null
+  if (files) service.attachFiles(files)
+  const openBeforeDeletion = async (requestId: string): Promise<string[]> => {
+    const [route, left, cut] = await Promise.all([
+      mail.of(requestId),
+      files?.of(requestId) ?? null,
+      service.cutoffOf(requestId),
+    ])
+    if (!cut) return []
+    const open: string[] = []
+    if (!route) open.push('dizer quem recebe os e-mails')
+    else if (!mailIsRouted(route)) open.push(`passar os e-mails para ${route.toName}`)
+    if (files && !left?.chosenAt) open.push('escolher os arquivos do Drive que ficam')
+    else if (left && !filesAreSettled(left)) open.push('guardar os arquivos escolhidos na pasta do time')
+    return open
+  }
   const cutoff = access
     ? new CutoffRunner({
         engine: deps.engine,
@@ -52,7 +83,15 @@ export function createOffboardingModule(deps: OffboardingModuleDeps) {
       })
     : null
   if (cutoff) service.attachCutoff(cutoff)
-  return { service, cutoff, mail, linkTo, routes: createOffboardingApi(service, mail) }
+  return {
+    service,
+    cutoff,
+    mail,
+    files,
+    linkTo,
+    openBeforeDeletion,
+    routes: createOffboardingApi(service, mail, files),
+  }
 }
 
 export type OffboardingModule = ReturnType<typeof createOffboardingModule>

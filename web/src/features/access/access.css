@@ -823,3 +823,46 @@
     margin-left: 0;
   }
 }
+
+.ac-unregistered-person {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ac-unregistered-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.e-dialog-center.ac-register-dialog {
+  --dialog-width: 480px;
+}
+
+.ac-register {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.ac-register-field,
+.ac-register-email {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  font-size: 14px;
+}
+
+.ac-register-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+@media (max-width: 720px) {
+  .ac-unregistered-actions {
+    justify-content: flex-end;
+  }
+}

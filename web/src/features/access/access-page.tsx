@@ -7,6 +7,7 @@ import {
   MinusCircle,
   PlusCircle,
   SquaresFour,
+  UserPlus,
   WarningCircle,
 } from '@phosphor-icons/react'
 import { type ReactNode, useCallback, useMemo, useState } from 'react'
@@ -16,7 +17,7 @@ import { interpolate, plural } from '../../i18n/format.js'
 import { PageHeader } from '../../shell/page-header.js'
 import { prefersReducedMotion } from '../../ui/ai.js'
 import { Avatar } from '../../ui/avatar.js'
-import { Button } from '../../ui/button.js'
+import { Button, ButtonLink } from '../../ui/button.js'
 import { byNumber, byText, DataTable, dataColumns, TableEmpty } from '../../ui/data-table.js'
 import { Dialog } from '../../ui/dialog.js'
 import { FilterBar } from '../../ui/filter-bar.js'
@@ -51,7 +52,7 @@ import {
   type Todo,
   todos,
 } from './board-view.js'
-import { DecisionView, ReviewLeftovers } from './decision.js'
+import { DecisionView, ReviewLeftovers, unregisteredPath } from './decision.js'
 import { ExecutorPanel } from './executor-panel.js'
 import { SystemIcon } from './icons.js'
 import { messages } from './messages.js'
@@ -202,6 +203,20 @@ function TodoItem({
       >
         <PeopleFacts people={todo.people} />
       </TodoRow>
+    )
+  if (todo.kind === 'unregistered')
+    return (
+      <TodoRow
+        icon={UserPlus}
+        tone="add"
+        title={plural(todo.count, messages.unregistered.todo.title)}
+        detail={messages.unregistered.todo.detail}
+        action={
+          <ButtonLink to={unregisteredPath} variant={variant}>
+            {messages.unregistered.todo.action}
+          </ButtonLink>
+        }
+      />
     )
   if (todo.kind === 'systems')
     return (

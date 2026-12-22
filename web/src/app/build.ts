@@ -46,6 +46,7 @@ export function watchAssetFailures(target: Pick<Window, 'addEventListener'> = wi
     },
     true,
   )
+  target.addEventListener('vite:preloadError', () => markStale())
 }
 
 export function useStaleBuild(): boolean {

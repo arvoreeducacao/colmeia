@@ -80,17 +80,59 @@ export async function runCut(
   if (!response.ok) throw new ApiError(response.status, path)
 }
 
-async function sendMail(path: string, init: RequestInit, fetcher: typeof fetch): Promise<void> {
+async function send(path: string, init: RequestInit, fetcher: typeof fetch): Promise<void> {
   const response = await fetcher(path, { credentials: 'same-origin', ...init })
   if (!response.ok) throw new ApiError(response.status, path)
 }
 
 export const chooseMail = (requestId: string, to: string | null, fetcher: typeof fetch = fetch) =>
-  sendMail(
+  send(
     `${detailsPath(requestId)}/mail`,
     { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ to }) },
     fetcher,
   )
 
 export const runMail = (requestId: string, command: 'confirm' | 'done', fetcher: typeof fetch = fetch) =>
-  sendMail(`${detailsPath(requestId)}/mail/${command}`, { method: 'POST' }, fetcher)
+  send(`${detailsPath(requestId)}/mail/${command}`, { method: 'POST' }, fetcher)
+
+export const filesSchema = z.object({
+  name: z.string(),
+  deletesFrom: z.string(),
+  suggestedBy: z.enum(['ai', 'usage']),
+  rows: z.array(
+    z.object({
+      id: z.string(),
+      title: z.string(),
+      type: z.string(),
+      lastUsedAt: z.string().nullable(),
+      people: z.array(z.string()),
+      others: z.number().int(),
+      suggested: z.boolean(),
+      kept: z.boolean(),
+    }),
+  ),
+  folder: z.string().nullable(),
+  chosenAt: z.string().nullable(),
+  chosenByName: z.string().nullable(),
+  savedAt: z.string().nullable(),
+  canChange: z.boolean(),
+})
+export type FilesOfLeaver = z.infer<typeof filesSchema>
+export type FileRow = FilesOfLeaver['rows'][number]
+
+export const loadFiles = (requestId: string, signal: AbortSignal): Promise<FilesOfLeaver> =>
+  fetchJsonOr(`${detailsPath(requestId)}/files`, filesSchema, { signal })
+
+export const chooseFiles = (
+  requestId: string,
+  choice: { keep: string[]; folder: string | null },
+  fetcher: typeof fetch = fetch,
+) =>
+  send(
+    `${detailsPath(requestId)}/files`,
+    { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(choice) },
+    fetcher,
+  )
+
+export const markFilesSaved = (requestId: string, fetcher: typeof fetch = fetch) =>
+  send(`${detailsPath(requestId)}/files/saved`, { method: 'POST' }, fetcher)
