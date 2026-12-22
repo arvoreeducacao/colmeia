@@ -289,3 +289,60 @@ describe('fake gateway', () => {
     expect(seen).toEqual(['verdict', 'reasons'])
   })
 })
+
+describe('web search results', () => {
+  it('reports the pages the search answered and skips a failed search', async () => {
+    const results: unknown[] = []
+    const fetcher = (async () =>
+      new Response(
+        JSON.stringify({
+          id: 'msg_test',
+          type: 'message',
+          role: 'assistant',
+          model: 'anthropic/test',
+          content: [
+            {
+              type: 'web_search_tool_result',
+              tool_use_id: 'a',
+              content: [
+                {
+                  type: 'web_search_result',
+                  url: 'https://news.example/1',
+                  title: 'One',
+                  page_age: 'May 1, 2026',
+                  encrypted_content: 'x',
+                },
+                { type: 'web_search_result', url: 'https://news.example/2', title: 'Two', page_age: null },
+              ],
+            },
+            {
+              type: 'web_search_tool_result',
+              tool_use_id: 'b',
+              content: { type: 'web_search_tool_result_error', error_code: 'unavailable' },
+            },
+            { type: 'text', text: '{"verdict":"yes","reasons":[]}' },
+          ],
+          stop_reason: 'end_turn',
+          stop_sequence: null,
+          usage: { input_tokens: 10, output_tokens: 5 },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      )) as typeof fetch
+    const gateway = createModelGateway(loadGatewayConfig({ AI_GATEWAY_API_KEY: 'key' }) as never, {
+      fetch: fetcher,
+      onUsage: () => {},
+    })
+    await gateway.generate({
+      feature: 'employer_brand_search',
+      system: 's',
+      prompt: 'p',
+      schema,
+      webSearches: 2,
+      onWebResults: (found) => results.push(...found),
+    })
+    expect(results).toEqual([
+      { url: 'https://news.example/1', title: 'One', age: 'May 1, 2026' },
+      { url: 'https://news.example/2', title: 'Two', age: null },
+    ])
+  })
+})

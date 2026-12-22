@@ -15,6 +15,7 @@ import type { ConversationsModule } from '../conversations/index.js'
 import type { CoreStore } from '../core/store.js'
 import type { Person } from '../core/types.js'
 import type { DevelopmentModule } from '../development/index.js'
+import type { EmployerBrandModule } from '../employer-brand/index.js'
 import type { FeedbackModule } from '../feedback/index.js'
 import type { FlowsModule } from '../flows/index.js'
 import type { GupyModule } from '../gupy/index.js'
@@ -74,6 +75,7 @@ export type AppDeps = {
   memory?: MemoryModule
   insights?: InsightsModule
   gupy?: GupyModule
+  employerBrand?: Pick<EmployerBrandModule, 'routes'>
   policies?: PoliciesModule
   launches?: LaunchesModule
   feedback?: FeedbackModule
@@ -109,6 +111,7 @@ function apiRoutes({
   memory,
   insights,
   gupy,
+  employerBrand,
   policies,
   launches,
   feedback,
@@ -151,6 +154,7 @@ function apiRoutes({
   if (memory) api.route('/memory', memory.routes)
   if (insights) api.route('/insights', insights.routes)
   if (gupy) api.route('/gupy', gupy.routes)
+  if (employerBrand) api.route('/employer-brand', employerBrand.routes)
   if (policies) api.route('/policies', policies.routes)
   if (launches) api.route('/launches', launches.routes)
   if (feedback) api.route('/feedback', feedback.routes)
@@ -187,8 +191,8 @@ export function createApp(deps?: AppDeps, ready: () => boolean = () => true): Ho
       app.route('/hooks/recruiting/sandbox', deps.recruiting.sandboxGateway)
     }
     if (deps.careers?.pages) app.route('/public/careers/pages', deps.careers.pages.publicRoutes)
+    if (deps.careers?.reviewAlerts) app.route('/public/careers/reviews', deps.careers.reviewAlerts)
     if (deps.careers?.page) app.route('/public/careers', deps.careers.page)
-    if (deps.careers?.reviewAlerts) app.route('/hooks/careers/reviews', deps.careers.reviewAlerts)
     if (deps.learning) app.route('/public/phishing', deps.learning.publicRoutes)
     if (deps.theme) app.route('/public/theme', deps.theme.publicRoutes)
     if (deps.admission) app.route('/public/admission', deps.admission.publicRoutes)

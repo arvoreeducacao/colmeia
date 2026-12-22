@@ -47,11 +47,12 @@ describe('review alert service', () => {
     expect(notify).not.toHaveBeenCalled()
   })
 
-  it('does not record the review when the notice fails, so a retry notifies again', async () => {
+  it('keeps the review when the notice fails, and a retry notifies again', async () => {
     const store = createInMemoryReviewAlertStore()
     const notify = vi.fn().mockRejectedValueOnce(new Error('down')).mockResolvedValueOnce(undefined)
     const service = createReviewAlertService({ store, notifier: { notify } })
     await expect(service.receive(glassdoorEmail)).rejects.toThrow('down')
+    expect(await store.recent(10)).toHaveLength(1)
     expect((await service.receive(glassdoorEmail)).status).toBe('notified')
   })
 })

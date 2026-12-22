@@ -147,7 +147,7 @@ Every request to the people team (an opening, an admission, a promotion, time of
 - The people team takes over the conversation of an application (`POST /applications/:id/takeover`), writes to the candidate in the same thread (`POST /applications/:id/messages`) and hands it back (`POST /applications/:id/handback`). While `recruiting_applications.taken_over_by` is set the agent does not write to that candidate. `recruiting_messages.sent_by` names the person who wrote an outbound message; empty means the agent. A message the owner of the opening mailbox writes by hand in the candidate's Gmail thread is read as theirs and takes the conversation over too. On WhatsApp a person writes only after the candidate wrote in the last 24 hours; before that the route answers 409.
 - `recruiting_guidance` keeps the inclusion guidance the people team writes for the company (`scope = 'company'`) and per opening (`scope = 'opening:<id>'`). Screening reads both as context; it is company text, tier `general`.
 - `flow_slack_threads` links a request made in Slack (`subject_ref`, for example `opening:<id>`) to its thread, so the agent answers and reports there. It belongs to flows.
-- `/hooks/whatsapp` and `/hooks/careers/reviews/inbound` are the only public paths besides `/public`. The first accepts only Meta webhooks signed with the app secret; the second only a bearer token (see careers).
+- `/hooks/whatsapp` is the only public path besides `/public`. It accepts only Meta webhooks signed with the app secret.
 - Candidate e-mail, phone, resume, assessment answer and the messages with the candidate are tier `personal` and sealed at rest. The candidate name and city stay `general`, like the name of an employee. Candidates are found by the blind index of the e-mail and of the last eight digits of the phone.
 - `RecruitingStore` decrypts these values only in `readCandidateContact`, `readApplicationContent`, `listMessages` and `activeApplicationIdsByContact`, each with a reader; `Application` and `Candidate` carry no sealed value. They leave the module only through the routes above, to the people team and the leaders of the opening.
 
@@ -264,7 +264,7 @@ Every request to the people team (an opening, an admission, a promotion, time of
 - `/api/careers/pages/*` runs behind `requireViewer` and only `people_team` and `admin` use it: list, versions, save, publish and a cleanup preview of the page templates.
 - `PagesService.messageTemplate(page)` hands the published template of `feedback`, `offer` and `invite` to whoever sends those messages. Every stored template already passed the HTML and CSS cleanup.
 - The tables `careers_pages` and `careers_page_versions` belong to careers. Templates are company text, tier `general`; they hold no people data.
-- `POST /hooks/careers/reviews/inbound` takes a Glassdoor alert e-mail with the bearer token `CAREERS_REVIEW_INBOUND_TOKEN` and posts one message per new review to `CAREERS_REVIEW_ALERT_WEBHOOK_URL`. The e-mail is not stored.
+- `POST /public/careers/reviews/inbound` takes a Glassdoor alert e-mail with the bearer token `CAREERS_REVIEW_INBOUND_TOKEN`. Employer brand keeps the review and tells the channel once. The e-mail is not stored.
 
 ## What time offers
 
@@ -311,3 +311,12 @@ Every request to the people team (an opening, an admission, a promotion, time of
 - A resume is kept only while the last application of that person is less than 2 years old. The background loop deletes the older ones even when the import is off.
 - `openingHistory` is the port that recruiting reads when it drafts an opening. It gives past opening texts and rejection reasons counted per opening, never a name, a note or a resume, and leaves out groups under 5 people.
 - A copy that runs the background loops repeats the import once a day.
+
+## What employer brand offers
+
+- `GET /api/employer-brand` (`people_team` and `admin`) answers the reviews, the public mentions, the themes, the search terms and the state of each source. `PUT /api/employer-brand/terms` replaces the terms, `POST /api/employer-brand/search` starts a search (409 while one runs), and `POST /api/employer-brand/reviews/:id/read`, `/mentions/:id/dismiss` and `/themes/:id/dismiss` take a boolean, so each one can be undone.
+- Reviews come only from the alert e-mail of the employer account. Glassdoor pages are never read.
+- Mentions come from a web search once a day. A mention is kept only when its address is among the results the search reported; its date comes from the result or from the public id of the post, or stays empty. LinkedIn is never opened, signed in or not (decision 28).
+- A theme needs three or more different texts and lists them. A theme the people team removed does not come back. Nothing tries to tell who wrote a review: no position, city or tenure is kept.
+- Slack: a new review at once and, on Monday from 9h, the publications found since the last notice.
+- The tables `employer_brand_reviews`, `employer_brand_mentions`, `employer_brand_themes`, `employer_brand_terms` and `employer_brand_runs` belong to employer brand.

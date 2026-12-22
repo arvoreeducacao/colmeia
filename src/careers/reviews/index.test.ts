@@ -22,9 +22,12 @@ describe('review alert configuration', () => {
     expect(loadReviewAlertConfig(env)).toEqual({ inboundToken: token, webhookUrl: webhook })
   })
 
-  it('refuses half a configuration', () => {
-    expect(() => loadReviewAlertConfig({ CAREERS_REVIEW_INBOUND_TOKEN: token })).toThrow('set both')
-    expect(() => loadReviewAlertConfig({ CAREERS_REVIEW_ALERT_WEBHOOK_URL: webhook })).toThrow('set both')
+  it('takes the token alone and refuses a webhook without it', () => {
+    expect(loadReviewAlertConfig({ CAREERS_REVIEW_INBOUND_TOKEN: token })).toEqual({
+      inboundToken: token,
+      webhookUrl: null,
+    })
+    expect(() => loadReviewAlertConfig({ CAREERS_REVIEW_ALERT_WEBHOOK_URL: webhook })).toThrow('needs')
   })
 
   it('refuses a short token and a webhook without https', () => {
@@ -48,5 +51,20 @@ describe('review alert routes', () => {
     expect(await (await post())?.json()).toEqual({ status: 'notified' })
     expect(await (await post())?.json()).toEqual({ status: 'duplicate' })
     expect(fetchFn).toHaveBeenCalledTimes(1)
+  })
+
+  it('uses the notifier it receives and keeps the review when there is nobody to tell', async () => {
+    const tokenOnly = { CAREERS_REVIEW_INBOUND_TOKEN: token }
+    const notify = vi.fn(async () => {})
+    const post = (app: ReturnType<typeof createReviewAlerts>) =>
+      app?.request('/inbound', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify(email),
+      })
+    const told = await post(createReviewAlerts({ env: tokenOnly, notifier: { notify } }))
+    expect(await told?.json()).toEqual({ status: 'notified' })
+    expect(notify).toHaveBeenCalledTimes(1)
+    expect(await (await post(createReviewAlerts({ env: tokenOnly })))?.json()).toEqual({ status: 'stored' })
   })
 })

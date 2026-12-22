@@ -29,6 +29,7 @@ export const messages = {
       indicators: 'Indicadores',
       openings: 'Vagas',
       assessments: 'Provas',
+      employer_brand: 'Marca empregadora',
       admissions: 'Admissões',
       offboardings: 'Desligamentos',
       probation: 'Experiência',
