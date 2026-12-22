@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { calendarFederationOf } from '../accounts/google-federation.js'
 import { parseServiceAccountKey } from './vacation-import/sheets-source.js'
 
 const calendarDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
@@ -26,6 +27,11 @@ const timeConfigSchema = z.object({
           spreadsheetId: z.string().regex(/^[\w-]+$/),
           key: z.object({ client_email: z.string().min(1), private_key: z.string().min(1) }),
         }),
+        z.object({
+          kind: z.literal('sheets-federated'),
+          spreadsheetId: z.string().regex(/^[\w-]+$/),
+          federation: z.object({ provider: z.string().min(1), serviceAccount: z.string().min(1) }),
+        }),
         z.object({ kind: z.literal('file'), path: z.string().min(1) }),
       ]),
       intervalMinutes: z.coerce.number().int().positive().default(60),
@@ -51,6 +57,11 @@ function vacationImportSource(env: NodeJS.ProcessEnv) {
     VACATION_IMPORT_FILE: path,
   } = env
   if (spreadsheetId && path) throw new Error('set VACATION_SHEET_ID or VACATION_IMPORT_FILE, not both')
+  if (spreadsheetId && env.VACATION_SHEET_FEDERATED === 'on') {
+    const federation = calendarFederationOf(env)
+    if (!federation) throw new Error('VACATION_SHEET_FEDERATED needs GOOGLE_CALENDAR_*')
+    return { kind: 'sheets-federated' as const, spreadsheetId, federation }
+  }
   if (Boolean(spreadsheetId) !== Boolean(key) && !path) {
     throw new Error('VACATION_SHEET_ID and VACATION_SHEET_SERVICE_ACCOUNT_KEY go together')
   }

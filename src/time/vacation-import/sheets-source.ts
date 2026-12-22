@@ -3,16 +3,17 @@ import type { Cell, RawTab, VacationSource } from './source.js'
 
 export type ServiceAccountKey = { client_email: string; private_key: string }
 
-export type SheetsSourceOptions = {
+export type SheetsAccess = { key: ServiceAccountKey } | { token: () => Promise<string> }
+
+export type SheetsSourceOptions = SheetsAccess & {
   spreadsheetId: string
-  key: ServiceAccountKey
   fetch?: typeof fetch
   now?: () => number
 }
 
 const tokenUrl = 'https://oauth2.googleapis.com/token'
 const sheetsApi = 'https://sheets.googleapis.com/v4/spreadsheets'
-const readOnlyScope = 'https://www.googleapis.com/auth/spreadsheets.readonly'
+export const SHEETS_READ_SCOPE = 'https://www.googleapis.com/auth/spreadsheets.readonly'
 
 const base64url = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url')
 
@@ -34,22 +35,20 @@ const quoteTab = (name: string) => `'${name.replaceAll("'", "''")}'`
 const toCell = (value: unknown): Cell =>
   typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' ? value : null
 
-export function createSheetsVacationSource(options: SheetsSourceOptions): VacationSource {
-  const fetcher = options.fetch ?? fetch
-  const now = options.now ?? Date.now
+function keyToken(key: ServiceAccountKey, fetcher: typeof fetch, now: () => number): () => Promise<string> {
   let cached: { token: string; expiresAt: number } | undefined
 
-  const token = async () => {
+  return async () => {
     if (cached && cached.expiresAt > now() + 60_000) return cached.token
     const issuedAt = Math.floor(now() / 1000)
     const unsigned = `${base64url({ alg: 'RS256', typ: 'JWT' })}.${base64url({
-      iss: options.key.client_email,
-      scope: readOnlyScope,
+      iss: key.client_email,
+      scope: SHEETS_READ_SCOPE,
       aud: tokenUrl,
       iat: issuedAt,
       exp: issuedAt + 3600,
     })}`
-    const signature = createSign('RSA-SHA256').update(unsigned).sign(options.key.private_key, 'base64url')
+    const signature = createSign('RSA-SHA256').update(unsigned).sign(key.private_key, 'base64url')
     const response = await fetcher(tokenUrl, {
       method: 'POST',
       headers: { 'content-type': 'application/x-www-form-urlencoded' },
@@ -64,19 +63,29 @@ export function createSheetsVacationSource(options: SheetsSourceOptions): Vacati
     cached = { token: body.access_token, expiresAt: now() + (body.expires_in ?? 3600) * 1000 }
     return body.access_token
   }
+}
 
-  const get = async <T>(url: URL, what: string): Promise<T> => {
-    const response = await fetcher(url, { headers: { authorization: `Bearer ${await token()}` } })
+export function createSheetsVacationSource(options: SheetsSourceOptions): VacationSource {
+  const fetcher = options.fetch ?? fetch
+  const token = 'token' in options ? options.token : keyToken(options.key, fetcher, options.now ?? Date.now)
+
+  const get = async <T>(url: URL, what: string, bearer: string): Promise<T> => {
+    const response = await fetcher(url, { headers: { authorization: `Bearer ${bearer}` } })
     if (!response.ok) throw new Error(`google sheets ${what} failed with status ${response.status}`)
     return (await response.json()) as T
   }
 
   return {
     async read() {
+      const bearer = await token()
       const base = `${sheetsApi}/${encodeURIComponent(options.spreadsheetId)}`
       const metadataUrl = new URL(base)
       metadataUrl.searchParams.set('fields', 'sheets.properties.title')
-      const metadata = await get<{ sheets?: { properties?: { title?: string } }[] }>(metadataUrl, 'metadata')
+      const metadata = await get<{ sheets?: { properties?: { title?: string } }[] }>(
+        metadataUrl,
+        'metadata',
+        bearer,
+      )
       const names = (metadata.sheets ?? [])
         .map((sheet) => sheet.properties?.title)
         .filter((title): title is string => typeof title === 'string')
@@ -86,7 +95,7 @@ export function createSheetsVacationSource(options: SheetsSourceOptions): Vacati
       valuesUrl.searchParams.set('majorDimension', 'ROWS')
       valuesUrl.searchParams.set('valueRenderOption', 'UNFORMATTED_VALUE')
       valuesUrl.searchParams.set('dateTimeRenderOption', 'SERIAL_NUMBER')
-      const values = await get<{ valueRanges?: { values?: unknown[][] }[] }>(valuesUrl, 'values')
+      const values = await get<{ valueRanges?: { values?: unknown[][] }[] }>(valuesUrl, 'values', bearer)
       return names.map(
         (name, index): RawTab => ({
           name,
