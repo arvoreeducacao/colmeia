@@ -1,3 +1,4 @@
+import { isLeaderOf, type ReportingLines } from '../core/org.js'
 import type { Person, Viewer } from '../core/types.js'
 import {
   type Answer,
@@ -97,7 +98,10 @@ export type LessonDone = {
   next: LessonPointer | null
 }
 
+export type TeamTrack = { id: string; title: string; done: number; total: number }
+
 export type TrackPeople = {
+  scope: 'everyone' | 'team'
   track: { id: string; title: string; required: boolean; hasPrivacy: boolean }
   people: TrainingRecord[]
 }
@@ -175,6 +179,9 @@ const managerRoles = new Set(['people_team', 'admin'])
 export function canManageLearning(viewer: Viewer): boolean {
   return viewer.roles.some((role) => managerRoles.has(role))
 }
+
+const linesOf = (people: readonly Person[]): ReportingLines =>
+  new Map(people.map((person) => [person.id, person.leaderId]))
 
 function nowLesson(path: TrackPath): LessonPointer | null {
   for (const unit of path.units) {
@@ -559,21 +566,54 @@ export class LearningService {
     return track
   }
 
-  async people(viewer: Viewer, trackId: string): Promise<TrackPeople> {
-    this.guard(viewer)
-    const track = await this.findTrack(trackId)
+  private teamOf(viewer: Viewer, people: readonly Person[]): Person[] {
+    const lines = linesOf(people)
+    return people.filter((person) => isLeaderOf(viewer.personId, person.id, lines))
+  }
+
+  async team(viewer: Viewer): Promise<TeamTrack[]> {
     const people = await this.deps.people.listPeople()
+    const team = this.teamOf(viewer, people)
+    if (team.length === 0) return []
+    const context = await this.audienceContext(people)
+    const completions = await this.deps.repository.listLessonCompletions()
+    return (await this.deps.repository.listTracks()).filter(hasLessons).flatMap((track) => {
+      const audience = team.filter((person) => inAudience(person, track.audience, context))
+      if (audience.length === 0) return []
+      const records = audience.map((person) => trainingRecord(track, person, completions, this.deps.timeZone))
+      return [
+        {
+          id: track.id,
+          title: track.title,
+          done: records.filter((record) => record.stage === 'done').length,
+          total: records.length,
+        },
+      ]
+    })
+  }
+
+  async people(
+    viewer: Viewer,
+    trackId: string,
+    scope: TrackPeople['scope'] = 'everyone',
+  ): Promise<TrackPeople> {
+    if (scope === 'everyone') this.guard(viewer)
+    const people = await this.deps.people.listPeople()
+    const visible = scope === 'team' ? this.teamOf(viewer, people) : people
+    if (scope === 'team' && visible.length === 0) throw new LearningError('forbidden')
+    const track = await this.findTrack(trackId)
     const context = await this.audienceContext(people)
     const byPerson = new Map<string, LessonCompletion[]>()
     for (const item of await this.deps.repository.listLessonCompletions()) {
       if (item.trackId !== track.id) continue
       byPerson.set(item.personId, [...(byPerson.get(item.personId) ?? []), item])
     }
-    const records = people
+    const records = visible
       .filter((person) => inAudience(person, track.audience, context))
       .map((person) => trainingRecord(track, person, byPerson.get(person.id) ?? [], this.deps.timeZone))
       .sort(byTrainingProgress)
     return {
+      scope,
       track: {
         id: track.id,
         title: track.title,
@@ -589,9 +629,11 @@ export class LearningService {
     trackId: string,
     personId: string = viewer.personId,
   ): Promise<Certificate> {
-    if (personId !== viewer.personId) this.guard(viewer)
+    const people = await this.deps.people.listPeople()
+    if (personId !== viewer.personId && !isLeaderOf(viewer.personId, personId, linesOf(people)))
+      this.guard(viewer)
     const track = await this.findTrack(trackId)
-    const person = (await this.deps.people.listPeople()).find((item) => item.id === personId)
+    const person = people.find((item) => item.id === personId)
     if (!person) throw new LearningError('not_found')
     const completions = await this.deps.repository.listLessonCompletions(person.id)
     const record = trainingRecord(track, person, completions, this.deps.timeZone)

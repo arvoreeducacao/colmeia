@@ -412,6 +412,10 @@
   background: var(--sel);
 }
 
+.lr-team-link {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
 .lr-yours-bar {
   height: 5px;
 }
