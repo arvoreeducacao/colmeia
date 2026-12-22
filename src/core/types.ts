@@ -60,6 +60,7 @@ export const positionSchema = z.object({
   level: z.string().min(1).nullable(),
   track: z.enum(['individual', 'leadership']),
   archived: z.boolean().optional(),
+  mergedInto: z.uuid().nullable().optional(),
   formerNames: z.array(z.object({ title: z.string(), level: z.string().nullable() })).optional(),
 })
 export type Position = z.infer<typeof positionSchema>

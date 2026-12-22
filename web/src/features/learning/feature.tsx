@@ -11,6 +11,7 @@ import { SurveyPage } from './survey-page.js'
 import { TrackEditorPage } from './track-editor-page.js'
 import { TrackPage, TracksPage } from './tracks-page.js'
 import { TrainingPage } from './training-page.js'
+import { PersonViewsPage } from './views-page.js'
 import './learning.css'
 
 export const canManageTracks = (session: Session) =>
@@ -33,6 +34,7 @@ export const feature: Feature = {
     { path: 'tracks/:trackId/preview/lessons/:lessonId', element: <PreviewLessonPage /> },
     { path: 'tracks/:trackId/surveys/:lessonId', element: <SurveyPage /> },
     { path: 'tracks/:trackId/people', element: <TrainingPage /> },
+    { path: 'tracks/:trackId/people/:personId', element: <PersonViewsPage /> },
     { path: 'tracks/:trackId/people/:personId/certificate', element: <CertificatePage /> },
     { path: 'me/tracks/:trackId/team', element: <TrainingPage scope="team" /> },
     {
@@ -41,6 +43,7 @@ export const feature: Feature = {
     },
     { path: 'me/tracks', element: <MyTracksPage /> },
     { path: 'me/tracks/:trackId/lessons/:lessonId', element: <LessonPage /> },
+    { path: 'me/tracks/:trackId/time', element: <PersonViewsPage own /> },
     { path: 'me/tracks/:trackId/certificate', element: <CertificatePage /> },
   ],
   nav: [

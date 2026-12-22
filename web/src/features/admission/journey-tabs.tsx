@@ -7,7 +7,10 @@ import { AiMark } from '../../ui/ai.js'
 import { HelpTip } from '../../ui/help-tip.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { StatusDot } from '../../ui/status-dot.js'
+import { RemindButton } from '../learning/remind-button.js'
 import { itemFacts } from '../learning/stages.js'
+import { personViewsRoute, remindTrack } from '../learning/visits-api.js'
+import { visitsMessages } from '../learning/visits-messages.js'
 import { loadProbationDetail, type ProbationDetail } from '../reviews/probation-api.js'
 import type { StepView } from './api.js'
 import type { JourneyContent, JourneyConversation, JourneyPhase, PersonJourney } from './journeys-api.js'
@@ -125,12 +128,57 @@ function ContentRows({ title, contents }: { title: string; contents: readonly Jo
   )
 }
 
-export function PersonContents({
+const tracksIn = (contents: readonly JourneyContent[]) => [
+  ...new Map(contents.map((content) => [content.trackId, content.trackTitle])),
+]
+
+function TimeLinks({ contents, personId }: { contents: readonly JourneyContent[]; personId: string }) {
+  const tracks = tracksIn(contents)
+  return (
+    <p className="jo-times">
+      {tracks.map(([trackId, title]) => (
+        <Link key={trackId} className="jo-link" to={personViewsRoute(trackId, personId)}>
+          {tracks.length === 1
+            ? visitsMessages.journey.time
+            : interpolate(visitsMessages.journey.timeOf, { track: title })}
+        </Link>
+      ))}
+    </p>
+  )
+}
+
+export function RemindSide({
   contents,
   name,
+  personId,
 }: {
   contents: readonly JourneyContent[] | null
   name: string
+  personId: string
+}) {
+  const next = contents?.find((content) => content.state === 'now')
+  if (!next) return null
+  return (
+    <section aria-labelledby="jo-remind">
+      <h2 id="jo-remind">{visitsMessages.journey.remind}</h2>
+      <p>{visitsMessages.journey.remindText}</p>
+      <RemindButton
+        label={visitsMessages.remindNow}
+        text={interpolate(visitsMessages.remindPersonText, { name })}
+        onRemind={() => remindTrack(next.trackId, personId)}
+      />
+    </section>
+  )
+}
+
+export function PersonContents({
+  contents,
+  name,
+  timeOf = null,
+}: {
+  contents: readonly JourneyContent[] | null
+  name: string
+  timeOf?: string | null
 }) {
   if (!contents) return <p className="jo-none">{text.contents.noPerson}</p>
   if (contents.length === 0)
@@ -152,6 +200,7 @@ export function PersonContents({
         title={text.contents.pending}
         contents={contents.filter((content) => content.state !== 'done')}
       />
+      {timeOf ? <TimeLinks contents={contents} personId={timeOf} /> : null}
     </>
   )
 }

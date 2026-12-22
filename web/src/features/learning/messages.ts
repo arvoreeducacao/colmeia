@@ -262,7 +262,7 @@ export const messages = {
     concluded: { zero: 'concluíram', one: 'concluiu', other: 'concluíram' },
     summary: '{done} de {total} {verb}',
     helpLabel: 'Como contamos quem concluiu',
-    help: 'Concluiu quem fez todas as lições da trilha. A data é o dia em que a pessoa terminou a última lição pela primeira vez. Em andamento é quem fez ao menos uma lição. Pessoas desligadas ficam fora.',
+    help: 'Concluiu quem fez todas as lições da trilha. A data é o dia em que a pessoa terminou a última lição pela primeira vez. Em andamento é quem começou e ainda não terminou. Pessoas desligadas ficam fora.',
     legend: {
       label: 'Situação das pessoas da trilha',
       done: { zero: '0 concluíram', one: '1 concluiu', other: '{count} concluíram' },

@@ -23,6 +23,20 @@ const toTrackCompletion = (row: TrackCompletionRow): TrackCompletion => ({
   completedAt: row.completed_at.toISOString(),
 })
 
+export async function writeTrackPositions(
+  db: Pick<Pool, 'query'>,
+  trackId: string,
+  positionIds: readonly string[],
+): Promise<void> {
+  const { rowCount } = await db.query(
+    `UPDATE learning_tracks SET updated_at = now(),
+       content = jsonb_set(content, '{audience,positionIds}', to_jsonb($2::text[]))
+     WHERE id = $1 AND content->'audience'->>'kind' = 'positions'`,
+    [trackId, positionIds],
+  )
+  if (!rowCount) throw new Error('the track does not follow positions anymore')
+}
+
 export function createPostgresLearningRepository(
   pool: Pool,
   defaults: readonly Track[] = [],

@@ -1,4 +1,13 @@
-import { ArrowLeft, Check, LockSimple, Path, Play, SealCheck, Trophy } from '@phosphor-icons/react'
+import {
+  ArrowLeft,
+  CaretRight,
+  Check,
+  LockSimple,
+  Path,
+  Play,
+  SealCheck,
+  Trophy,
+} from '@phosphor-icons/react'
 import { type CSSProperties, useEffect } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { type Resource, useResource } from '../../api/use-resource.js'
@@ -24,6 +33,8 @@ import { UnitIcon } from './icons.js'
 import { messages } from './messages.js'
 import { focusUnit, groupByType, type PathStep, pathSteps, pickTrack, progressPercent } from './track-view.js'
 import { teamRoute } from './training-page.js'
+import { myViewsRoute } from './visits-api.js'
+import { visitsMessages } from './visits-messages.js'
 import '../recruiting/my-openings.css'
 
 export const myTracksRoute = '/me/tracks'
@@ -48,6 +59,28 @@ export const trackRoute = (trackId: string) => `${myTracksRoute}?track=${encodeU
 
 export const lessonRoute = (trackId: string, lessonId: string) =>
   `${myTracksRoute}/${encodeURIComponent(trackId)}/lessons/${encodeURIComponent(lessonId)}`
+
+export function MyTrackCrumb({ track, page }: { track: { id: string; title: string } | null; page: string }) {
+  return (
+    <header className="e-top">
+      <nav aria-label={messages.mine.title} className="lr-crumb">
+        <Link to={myTracksRoute}>{messages.mine.title}</Link>
+        {track ? (
+          <>
+            <span className="lr-crumb-item">
+              <CaretRight aria-hidden="true" />
+              <Link to={trackRoute(track.id)}>{track.title}</Link>
+            </span>
+            <span className="lr-crumb-item">
+              <CaretRight aria-hidden="true" />
+              <span aria-current="page">{page}</span>
+            </span>
+          </>
+        ) : null}
+      </nav>
+    </header>
+  )
+}
 
 const shift = (offset: number) => ({ '--x': `${offset}px` }) as CSSProperties
 
@@ -297,11 +330,16 @@ export function MyTracksView({
           track={track}
           eyebrow={mine.types.find((type) => type.id === track.type)?.name}
           actions={
-            track.completed ? (
-              <ButtonLink to={`/me/tracks/${encodeURIComponent(track.id)}/certificate`}>
-                {messages.certificate.open}
+            <>
+              <ButtonLink variant="tertiary" to={myViewsRoute(track.id)}>
+                {visitsMessages.mine.open}
               </ButtonLink>
-            ) : null
+              {track.completed ? (
+                <ButtonLink to={`/me/tracks/${encodeURIComponent(track.id)}/certificate`}>
+                  {messages.certificate.open}
+                </ButtonLink>
+              ) : null}
+            </>
           }
           hrefOf={(lesson) =>
             lesson.linkedTrackId ? trackRoute(lesson.linkedTrackId) : lessonRoute(track.id, lesson.id)
@@ -340,6 +378,7 @@ export function MyTracksView({
       <aside className="lr-side">
         <div className="lr-side-sticky">
           <StreakBox days={mine.streakDays} />
+          <ButtonLink to={myViewsRoute(track.id)}>{visitsMessages.mine.open}</ButtonLink>
           <div className="lr-box">
             <h2 className="lr-box-title">{messages.mine.yours}</h2>
             <ul className="lr-yours">

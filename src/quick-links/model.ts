@@ -34,6 +34,7 @@ export type OwnLink = z.infer<typeof ownLinkSchema>
 
 export const ownLinksSchema = z.object({
   contract: z.enum(linkContracts).nullable(),
+  needsContract: z.boolean().default(false),
   links: z.array(ownLinkSchema),
 })
 export type OwnLinks = z.infer<typeof ownLinksSchema>

@@ -6,6 +6,8 @@ export type PackageItem = { systemId: string; scope: string | null }
 
 export type AccessPackage = { positionId: string; items: PackageItem[] }
 
+export type OwnPackage = { personId: string; positionId: string; items: PackageItem[] }
+
 export type Grant = {
   id: string
   personId: string
@@ -56,21 +58,45 @@ const keepsAccess = new Set<Person['status']>(['candidate_hired', 'onboarding', 
 
 export const keepsAccessOf = (person: Pick<Person, 'status'>) => keepsAccess.has(person.status)
 
-export function wantedItems(person: Person, packages: ReadonlyMap<string, AccessPackage>): PackageItem[] {
+export function wantedItems(
+  person: Person,
+  packages: ReadonlyMap<string, AccessPackage>,
+  own?: OwnPackage,
+): PackageItem[] {
   if (!keepsAccess.has(person.status) || !person.positionId) return []
+  if (own?.positionId === person.positionId) return own.items
   return packages.get(person.positionId)?.items ?? []
+}
+
+export function followPackageEdit(
+  own: readonly PackageItem[],
+  before: readonly PackageItem[],
+  after: readonly PackageItem[],
+): PackageItem[] {
+  const had = new Map(before.map((item) => [item.systemId, item]))
+  const has = new Set(after.map((item) => item.systemId))
+  const edited = after.filter((item) => {
+    const old = had.get(item.systemId)
+    return !old || old.scope !== item.scope
+  })
+  const replaced = new Set(edited.map((item) => item.systemId))
+  return [
+    ...own.filter(({ systemId }) => !replaced.has(systemId) && (has.has(systemId) || !had.has(systemId))),
+    ...edited,
+  ]
 }
 
 export function planReconcile(input: {
   person: Person
   packages: ReadonlyMap<string, AccessPackage>
+  own?: OwnPackage
   grants: readonly Grant[]
   openTasks: readonly AccessTask[]
   kept?: ReadonlySet<string>
 }): ReconcilePlan {
   const { person, grants, openTasks } = input
   const leaving = !keepsAccess.has(person.status)
-  const wanted = wantedItems(person, input.packages)
+  const wanted = wantedItems(person, input.packages, input.own)
   const wantedIds = new Set(wanted.map((item) => item.systemId))
   const active = grants.filter((grant) => grant.personId === person.id && grant.status === 'active')
   const tasks = openTasks.filter((task) => task.personId === person.id && task.status === 'open')

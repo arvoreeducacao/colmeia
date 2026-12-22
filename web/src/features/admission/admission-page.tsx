@@ -34,7 +34,7 @@ import { isEmail } from './emails.js'
 import { GapFill } from './gap-fill.js'
 import { HandoffText } from './handoff-text.js'
 import { JourneyApproval, journeyDraft, sentLine, unfinished } from './journey-step.js'
-import { FollowUps, followUps, PersonContents, PhaseTabs, ReadingSide } from './journey-tabs.js'
+import { FollowUps, followUps, PersonContents, PhaseTabs, ReadingSide, RemindSide } from './journey-tabs.js'
 import { type JourneyPhase, loadPersonJourney, type PersonJourney } from './journeys-api.js'
 import { journeysMessages } from './journeys-messages.js'
 import { currentPhase, isCheckin, phaseOrder, stepPhase } from './journeys-view.js'
@@ -254,11 +254,13 @@ export function AdmissionView({
   today,
   onChanged,
   followsOnly = false,
+  readsTime = false,
 }: {
   data: AdmissionData
   today: string
   onChanged: () => void
   followsOnly?: boolean
+  readsTime?: boolean
 }) {
   const { view, record, documents, directory } = data
   const { request } = view
@@ -281,6 +283,7 @@ export function AdmissionView({
     phaseOrder.find((candidate) => candidate === params.get('phase')) ?? currentPhase(startDate, today)
   const first = firstOf(name)
   const personId = request.personId ?? record?.personId ?? null
+  const timeOf = readsTime ? personId : null
   const personHref = personId ? `/people/${encodeURIComponent(personId)}` : null
   const emails = view.steps.filter(isEmail)
   const steps = view.steps.filter(
@@ -362,7 +365,7 @@ export function AdmissionView({
                 </>
               ) : null}
               {phase === 'first_days' && !followsOnly ? (
-                <PersonContents contents={data.journey?.contents ?? null} name={first} />
+                <PersonContents contents={data.journey?.contents ?? null} name={first} timeOf={timeOf} />
               ) : null}
               {phase === 'ninety_days' ? (
                 <FollowUps
@@ -413,7 +416,12 @@ export function AdmissionView({
                 <ReadingSide probation={probation} name={first} href={personHref} />
               ) : null
             ) : (
-              <FirstWeek data={data} startDate={startDate} />
+              <div className="jo-side">
+                <FirstWeek data={data} startDate={startDate} />
+                {phase === 'first_days' && timeOf ? (
+                  <RemindSide contents={data.journey?.contents ?? null} name={first} personId={timeOf} />
+                ) : null}
+              </div>
             )}
           </div>
         </section>
@@ -433,6 +441,7 @@ export function AdmissionPage() {
         today={localDate(new Date())}
         onChanged={reload}
         followsOnly={!canRunAdmissions(session)}
+        readsTime={session.roles.includes('people_team')}
       />
     )
   }

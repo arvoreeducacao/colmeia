@@ -1,10 +1,21 @@
-import type { AccessPackage, AccessSystem, AccessTask, Grant, Outsider, RevocationApproval } from './model.js'
+import type {
+  AccessPackage,
+  AccessSystem,
+  AccessTask,
+  Grant,
+  Outsider,
+  OwnPackage,
+  RevocationApproval,
+} from './model.js'
 
 export type AccessRepository = {
   listSystems(): Promise<AccessSystem[]>
   saveSystem(system: AccessSystem): Promise<void>
   listPackages(): Promise<AccessPackage[]>
   savePackage(item: AccessPackage): Promise<void>
+  listOwnPackages(): Promise<OwnPackage[]>
+  saveOwnPackage(own: OwnPackage): Promise<void>
+  dropLeftOwnPackage(personId: string, positionId: string | null): Promise<void>
   listGrants(personId?: string): Promise<Grant[]>
   saveGrant(grant: Grant): Promise<void>
   listTasks(filter?: { personId?: string; status?: AccessTask['status'] }): Promise<AccessTask[]>
@@ -21,6 +32,7 @@ export type AccessRepository = {
 export class InMemoryAccessRepository implements AccessRepository {
   private readonly systems = new Map<string, AccessSystem>()
   private readonly packages = new Map<string, AccessPackage>()
+  private readonly own = new Map<string, OwnPackage>()
   private readonly grants = new Map<string, Grant>()
   private readonly tasks = new Map<string, AccessTask>()
   private readonly approvals = new Map<string, RevocationApproval>()
@@ -40,6 +52,18 @@ export class InMemoryAccessRepository implements AccessRepository {
 
   async savePackage(item: AccessPackage) {
     this.packages.set(item.positionId, { ...item, items: [...item.items] })
+  }
+
+  async listOwnPackages() {
+    return [...this.own.values()].map((item) => ({ ...item, items: [...item.items] }))
+  }
+
+  async saveOwnPackage(own: OwnPackage) {
+    this.own.set(own.personId, { ...own, items: [...own.items] })
+  }
+
+  async dropLeftOwnPackage(personId: string, positionId: string | null) {
+    if (this.own.get(personId)?.positionId !== positionId) this.own.delete(personId)
   }
 
   async listGrants(personId?: string) {

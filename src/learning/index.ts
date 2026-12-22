@@ -22,6 +22,10 @@ import { LearningService } from './service.js'
 import { starterTracks } from './starter-tracks.js'
 import { SurveyService } from './survey/service.js'
 import { createPostgresSurveyStore, InMemorySurveyStore, type SurveyStore } from './survey/store.js'
+import { VisitService } from './visits/service.js'
+import { createPostgresVisitStore, InMemoryVisitStore, type VisitStore } from './visits/store.js'
+
+const reminderMinutes = 30
 
 export type LearningModuleDeps = {
   people: LearningPeopleSource
@@ -35,6 +39,7 @@ export type LearningModuleDeps = {
   files?: LessonFiles
   vault?: FieldVault
   surveyStore?: SurveyStore
+  visitStore?: VisitStore
   gateway?: ModelGateway
   actions?: AgentActionLog
   notify?: (personId: string, text: string) => Promise<boolean>
@@ -48,6 +53,7 @@ export type LearningModule = {
   service: LearningService
   phishing: PhishingService
   startDispatch(): () => void
+  startReminders(): () => void
 }
 
 function providerFor(config: PhishingConfig): SendProvider {
@@ -92,6 +98,8 @@ export function createLearningModule(deps: LearningModuleDeps): LearningModule {
   const surveyStore =
     deps.surveyStore ??
     (deps.pool && deps.vault ? createPostgresSurveyStore(deps.pool, deps.vault) : new InMemorySurveyStore())
+  const visitStore =
+    deps.visitStore ?? (deps.pool ? createPostgresVisitStore(deps.pool) : new InMemoryVisitStore())
   const service = new LearningService({
     repository,
     people: deps.people,
@@ -102,6 +110,7 @@ export function createLearningModule(deps: LearningModuleDeps): LearningModule {
     securityTrackId,
     files,
     surveys: surveyStore,
+    visits: visitStore,
     emails: {
       summary: (trackId) => phishing.summary(trackId),
       locked: (trackId) => phishing.locked(trackId),
@@ -118,7 +127,16 @@ export function createLearningModule(deps: LearningModuleDeps): LearningModule {
     timeZone: config.timeZone ?? 'America/Sao_Paulo',
     now: deps.now,
   })
-  const routes = createLearningRoutes(service, surveys)
+  const visits = new VisitService({
+    learning: service,
+    store: visitStore,
+    reminders: surveyStore,
+    notify: deps.notify,
+    baseUrl: deps.baseUrl ?? '',
+    timeZone: config.timeZone ?? 'America/Sao_Paulo',
+    now: deps.now,
+  })
+  const routes = createLearningRoutes(service, surveys, visits)
   routes.route('/', createTrackEmailRoutes(phishing))
   let dispatching = false
   const startDispatch = () => {
@@ -138,11 +156,27 @@ export function createLearningModule(deps: LearningModuleDeps): LearningModule {
     timer.unref()
     return () => clearInterval(timer)
   }
+  const startReminders = () => {
+    let reminding = false
+    const timer = setInterval(() => {
+      if (reminding) return
+      reminding = true
+      void visits
+        .remindIdle()
+        .catch((error: unknown) => console.error('learning reminders failed', error))
+        .finally(() => {
+          reminding = false
+        })
+    }, reminderMinutes * 60_000)
+    timer.unref()
+    return () => clearInterval(timer)
+  }
   return {
     routes,
     publicRoutes: createPhishingPublicRoutes(phishing),
     service,
     phishing,
     startDispatch,
+    startReminders,
   }
 }

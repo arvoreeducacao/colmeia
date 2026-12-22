@@ -44,5 +44,6 @@ export const exampleLinks = (): QuickLink[] => [
 
 export const exampleOwnLinks = (): OwnLinks => ({
   contract: 'clt',
+  needsContract: false,
   links: exampleLinks().filter((link) => !link.contracts.includes('pj')),
 })

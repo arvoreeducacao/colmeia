@@ -519,7 +519,9 @@ export class PromotionService {
       }
     }
     const current = await read(person.id)
-    const positionId = proposal?.output.to.positionId ?? person.positionId
+    const proposed = proposal?.output.to.positionId ?? person.positionId
+    const positionId =
+      (await this.deps.core.listPositions()).find((item) => item.id === proposed)?.mergedInto ?? proposed
     if (!positionId) return { current: current ? salaryText(current) : null, band: null }
     const peers = (await this.deps.core.listPeople()).filter(
       (item) => item.positionId === positionId && item.id !== person.id && item.status === 'active',
