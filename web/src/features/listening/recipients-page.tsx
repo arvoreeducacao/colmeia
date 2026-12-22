@@ -55,6 +55,9 @@ export function candidatesFor(people: readonly Candidate[], recipients: readonly
     }))
 }
 
+const waitingPeople = (requests: readonly RecipientRequest[], kind: RecipientRequest['kind']) =>
+  requests.filter((request) => request.kind === kind).map((request) => request.person)
+
 type SaveState = { kind: 'idle' } | { kind: 'busy' } | { kind: 'failed'; status: number | null }
 
 function useSave(onSaved: (list: Recipients) => void) {
@@ -100,7 +103,7 @@ function AddRecipient({
   const { state, run } = useSave(onSaved)
   const direct = list.addsDirectly
   const options = useMemo(
-    () => candidatesFor(candidates, [...list.recipients, ...list.requests.map((request) => request.person)]),
+    () => candidatesFor(candidates, [...list.recipients, ...waitingPeople(list.requests, 'recipient')]),
     [candidates, list.recipients, list.requests],
   )
   const choose = (id: string | null) => {
@@ -212,7 +215,8 @@ function RecipientRow({
 export function waitingFor(request: RecipientRequest, now: Date): string {
   const names = request.approvals.flatMap((person) => (person ? [person.name] : []))
   if (names.length > 0) return interpolate(text.requests.half, { name: names.join(', ') })
-  if (!request.adminsFrom) return text.requests.waitsAdmins
+  if (!request.adminsFrom)
+    return request.kind === 'recipient' ? text.requests.waitsAdmins : text.requests.waitsAdminsHolder
   if (new Date(request.adminsFrom) <= now) return text.requests.waitsEither
   return interpolate(text.requests.waitsRecipient, {
     date: formatCalendarDate(dayOf(request.adminsFrom), 'long'),
@@ -238,6 +242,7 @@ function RequestRow({
           <Avatar name={name} personId={request.person?.id} size="sm" />
           <b>{name}</b>
         </span>
+        <p>{text.requests.purpose[request.kind]}</p>
         <p className="ls-side-hint">
           {interpolate(text.requests.asked, {
             name: request.requestedBy?.name ?? text.unknownPerson,
@@ -250,14 +255,14 @@ function RequestRow({
       <div className="ls-request-actions">
         {confirming ? (
           <span className="ls-confirm">
-            <span>{interpolate(text.requests.confirm, { name })}</span>
+            <span>{interpolate(text.requests.confirm[request.kind], { name })}</span>
             <Button
               size="sm"
               variant="primary"
               disabled={busy}
               onClick={() => void run(() => approveRecipient(request.id))}
             >
-              {text.requests.confirmYes}
+              {text.requests.confirmYes[request.kind]}
             </Button>
             <Button size="sm" variant="quiet" disabled={busy} onClick={() => setConfirming(false)}>
               {text.cancel}
@@ -301,15 +306,19 @@ function RequestList({ list, onSaved }: { list: Recipients; onSaved: (list: Reci
 
 function ChangeHolder({
   candidates,
+  taken,
+  direct,
   onChanged,
 }: {
   candidates: readonly Candidate[]
+  taken: readonly (PersonBrief | null)[]
+  direct: boolean
   onChanged: (recovery: Recovery) => void
 }) {
   const [open, setOpen] = useState(false)
   const [personId, setPersonId] = useState<string | null>(null)
   const [state, setState] = useState<'idle' | 'busy' | 'failed'>('idle')
-  const options = useMemo(() => candidatesFor(candidates, []), [candidates])
+  const options = useMemo(() => candidatesFor(candidates, taken), [candidates, taken])
   const [missing, setMissing] = useState(false)
   const close = () => {
     setOpen(false)
@@ -339,7 +348,7 @@ function ChangeHolder({
       <Dialog
         open={open}
         title={text.recovery.changeTitle}
-        description={text.recovery.changeText}
+        description={direct ? text.recovery.changeTextDirect : text.recovery.changeText}
         onClose={close}
       >
         <form className="ls-dialog-form" onSubmit={(event) => void submit(event)}>
@@ -366,7 +375,13 @@ function ChangeHolder({
               {text.recovery.cancel}
             </Button>
             <Button type="submit" variant="primary" disabled={state === 'busy'}>
-              {state === 'busy' ? text.recovery.busy : text.recovery.confirm}
+              {state === 'busy'
+                ? direct
+                  ? text.recovery.busy
+                  : text.recovery.asking
+                : direct
+                  ? text.recovery.confirm
+                  : text.recovery.ask}
             </Button>
           </div>
         </form>
@@ -377,13 +392,19 @@ function ChangeHolder({
 
 export function RecoveryBlock({
   recovery,
+  list,
   candidates,
   onChanged,
 }: {
   recovery: Recovery
+  list: Pick<Recipients, 'requests' | 'addsDirectly'>
   candidates: readonly Candidate[]
   onChanged: (recovery: Recovery) => void
 }) {
+  const taken = useMemo(
+    () => [recovery.holder, ...waitingPeople(list.requests, 'recovery_holder')],
+    [recovery.holder, list.requests],
+  )
   return (
     <section className="ls-settings-card" aria-labelledby="ls-recovery-title">
       <header>
@@ -416,7 +437,14 @@ export function RecoveryBlock({
         <dd>{plural(recovery.key?.uses ?? 0, text.recovery.usesCount)}</dd>
       </dl>
       <div className="ls-recovery-actions">
-        {recovery.canManage ? <ChangeHolder candidates={candidates} onChanged={onChanged} /> : null}
+        {recovery.canManage ? (
+          <ChangeHolder
+            candidates={candidates}
+            taken={taken}
+            direct={list.addsDirectly}
+            onChanged={onChanged}
+          />
+        ) : null}
         {recovery.isHolder ? (
           <>
             <ButtonLink size="sm" to="/listening/recovery/setup">
@@ -546,7 +574,9 @@ export function RecipientsBody({
         )}
       </section>
       <RequestList list={list} onSaved={onSaved} />
-      {recovery ? <RecoveryBlock recovery={recovery} candidates={candidates} onChanged={onRecovery} /> : null}
+      {recovery ? (
+        <RecoveryBlock recovery={recovery} list={list} candidates={candidates} onChanged={onRecovery} />
+      ) : null}
       <History changes={list.changes} />
     </div>
   )
@@ -566,6 +596,14 @@ export function RecipientsPage() {
   const resource = useResource(loadPage)
   const [saved, setSaved] = useState<Recipients | null>(null)
   const [savedRecovery, setSavedRecovery] = useState<Recovery | null>(null)
+  const saveList = (list: Recipients) => {
+    setSaved(list)
+    void loadRecovery().then(setSavedRecovery, () => undefined)
+  }
+  const saveRecovery = (recovery: Recovery) => {
+    setSavedRecovery(recovery)
+    void loadRecipients(new AbortController().signal).then(setSaved, () => undefined)
+  }
   const forbidden =
     resource.status === 'error' && resource.error instanceof ApiError && resource.error.status === 403
   return (
@@ -587,9 +625,9 @@ export function RecipientsPage() {
               <RecipientsBody
                 list={saved ?? data.list}
                 candidates={data.candidates}
-                onSaved={setSaved}
+                onSaved={saveList}
                 recovery={savedRecovery ?? data.recovery}
-                onRecovery={setSavedRecovery}
+                onRecovery={saveRecovery}
               />
             )}
           </ResourceView>

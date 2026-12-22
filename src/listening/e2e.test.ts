@@ -563,7 +563,17 @@ describe.skipIf(!testDatabaseUrl)('the listening channel sealed end to end', () 
     expect(forbidden.status).toBe(403)
   })
 
-  it('lets the people team name a recovery holder who also receives reports, and tells everybody', async () => {
+  const holderRequest = async (personId: string) => {
+    const { body } = await call(people.peopleTeam, 'GET', '/api/listening/recipients')
+    return body.requests.find(
+      (request: { kind: string; person: { id: string } }) =>
+        request.kind === 'recovery_holder' && request.person.id === personId,
+    )
+  }
+  const approveHolder = async (as: string, personId: string) =>
+    call(as, 'POST', `/api/listening/recipients/requests/${(await holderRequest(personId)).id}/approve`)
+
+  it('names a recovery holder with the yes of another recipient, and tells everybody', async () => {
     expect(
       (await call(people.recipient, 'PUT', '/api/listening/recovery/holder', { personId: people.recipient }))
         .status,
@@ -572,7 +582,18 @@ describe.skipIf(!testDatabaseUrl)('the listening channel sealed end to end', () 
       personId: people.recipient,
     })
     expect(set.status).toBe(200)
-    expect(set.body).toMatchObject({ holder: { id: people.recipient }, canManage: true, key: null })
+    expect(set.body).toMatchObject({ holder: null, canManage: true, key: null })
+    expect(noticesTo('renato').at(-1)?.text).toContain(
+      'pediu para Rita guardar o código de recuperação do canal de escuta. Só vale com o seu sim',
+    )
+    expect((await approveHolder(people.recipient, people.recipient)).status).toBe(403)
+    expect((await approveHolder(people.peopleTeam, people.recipient)).status).toBe(403)
+    const approved = await approveHolder(renato, people.recipient)
+    expect(approved.status).toBe(200)
+    expect(approved.body.requests).toEqual([])
+    expect((await call(people.peopleTeam, 'GET', '/api/listening/recovery')).body.holder.id).toBe(
+      people.recipient,
+    )
     expect(noticesTo('renato').at(-1)?.text).toContain('Rita passou a guardar o código de recuperação')
     expect((await call(people.recipient, 'GET', '/api/listening/recovery')).body).toMatchObject({
       isHolder: true,
@@ -729,12 +750,33 @@ describe.skipIf(!testDatabaseUrl)('the listening channel sealed end to end', () 
     expect((await call(renato, 'GET', '/api/listening/keys/me')).body.request).toBeNull()
   })
 
+  it('keeps the holder and the code while the change waits, and when it is refused', async () => {
+    const before = (await call(people.peopleTeam, 'GET', '/api/listening/recovery')).body
+    const asked = await call(people.peopleTeam, 'PUT', '/api/listening/recovery/holder', {
+      personId: people.peopleTeam,
+    })
+    expect(asked.body).toEqual(before)
+    expect(asked.body.key).not.toBeNull()
+    const { id } = await holderRequest(people.peopleTeam)
+    expect((await call(renato, 'DELETE', `/api/listening/recipients/requests/${id}`)).status).toBe(200)
+    expect(noticesTo('lia').at(-1)?.text).toContain('guardar o código de recuperação')
+    expect(noticesTo('lia').at(-1)?.text).toContain('não foi aceito')
+    expect((await call(people.peopleTeam, 'GET', '/api/listening/recovery')).body).toEqual(before)
+    const { rows } = await pool.query(
+      "SELECT 1 FROM person_roles WHERE role = 'listening_recipient' AND person_id = $1",
+      [people.peopleTeam],
+    )
+    expect(rows).toEqual([])
+  })
+
   it('retires the recovery key and its envelopes when the holder changes', async () => {
     const swap = await call(people.peopleTeam, 'PUT', '/api/listening/recovery/holder', {
       personId: people.peopleTeam,
     })
     expect(swap.status).toBe(200)
-    expect(swap.body.key).toBeNull()
+    expect(swap.body.key).not.toBeNull()
+    expect((await approveHolder(people.recipient, people.peopleTeam)).status).toBe(200)
+    expect((await call(people.peopleTeam, 'GET', '/api/listening/recovery')).body.key).toBeNull()
     const left = await pool.query(
       "SELECT count(*)::int AS n FROM listening_envelopes WHERE holder_kind = 'recovery'",
     )

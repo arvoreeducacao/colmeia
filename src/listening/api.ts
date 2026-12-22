@@ -77,7 +77,7 @@ export function createListeningApi(service: ListeningService, keys: ListeningKey
 
   api.get('/recovery', async (c) => c.json(await keys.recovery(c.get('viewer'))))
   api.put('/recovery/holder', async (c) =>
-    c.json(await keys.setRecoveryHolder(c.get('viewer'), await c.req.json())),
+    c.json(await service.askRecoveryHolder(c.get('viewer'), await c.req.json())),
   )
   api.put('/recovery/key', async (c) =>
     c.json(await keys.registerRecoveryKey(c.get('viewer'), await c.req.json())),
