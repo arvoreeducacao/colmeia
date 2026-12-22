@@ -75,6 +75,7 @@ export type FlowSlackKind = {
   reply?: StepReply
   confirm?(request: FlowRequest, step: FlowStep): Promise<StepConfirmation | null>
   followUp?: StepFollowUps
+  review?(request: FlowRequest, step: FlowStep): { text: string; url: string } | null
 }
 
 const FOLLOW_UP = 'after_'
@@ -265,6 +266,7 @@ export class FlowSlack {
     extra: readonly string[],
     confirm: StepConfirmation | null = null,
   ): SlackMessage {
+    const review = pending.step && this.kindOf(request.kind)?.review?.(request, pending.step)
     const lines = [
       `*${escapeText(request.title)}*`,
       pending.approval
@@ -283,13 +285,15 @@ export class FlowSlack {
       {
         type: 'actions',
         block_id: 'flow_step',
-        elements: pending.approval
-          ? [button('Aprovar', ref, 'approve', 'primary'), button('Devolver', ref, 'reject', 'danger')]
-          : [
-              confirm
-                ? button(confirm.button, ref, 'confirm', 'primary', confirm)
-                : button('Feito', ref, 'complete', 'primary'),
-            ],
+        elements: review
+          ? [button(review.text, ref, 'review', 'primary', undefined, review.url)]
+          : pending.approval
+            ? [button('Aprovar', ref, 'approve', 'primary'), button('Devolver', ref, 'reject', 'danger')]
+            : [
+                confirm
+                  ? button(confirm.button, ref, 'confirm', 'primary', confirm)
+                  : button('Feito', ref, 'complete', 'primary'),
+              ],
       },
     ]
     return { text, blocks }

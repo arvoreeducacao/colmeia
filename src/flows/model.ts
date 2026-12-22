@@ -61,6 +61,7 @@ export const flowDocumentSchema = z.object({
   title: z.string().trim().min(1).max(120),
   body: z.string().trim().min(1).max(20000),
 })
+export type FlowDocument = z.infer<typeof flowDocumentSchema>
 
 export const flowDefinitionSchema = z
   .object({
