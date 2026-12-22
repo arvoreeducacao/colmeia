@@ -9,7 +9,7 @@ import { isPeopleTeam } from '../../flows/policy.js'
 import { RecruitingError, viewerReader } from '../context.js'
 import { type AgentClient, AgentError } from './agent.js'
 import { isAgentKey, MAIN_AGENT, MAX_AGENTS } from './agents.js'
-import { type ChallengeStatus, challengeInputSchema } from './challenge.js'
+import { type ChallengeStatus, CODING_FORMATS, CODING_MODELS, challengeInputSchema } from './challenge.js'
 import { CHALLENGE_ZIP_BYTES, ChallengeZipError, challengeZipErrorCodes } from './challenge-zip.js'
 import { codingLocaleSchema } from './locale.js'
 import { prepKitSchema, prepMarks } from './prep.js'
@@ -85,6 +85,9 @@ const planSchema = z.object({
   minutes: z.number().int().min(10).max(600),
   locale: codingLocaleSchema.default('pt'),
   scheduledAt: z.iso.datetime().nullable().default(null),
+  format: z.enum(CODING_FORMATS).default('home'),
+  model: z.enum(CODING_MODELS).nullable().default(null),
+  budgetUsd: z.number().min(0.5).max(50).multipleOf(0.01).nullable().default(null),
 })
 const extendSchema = z.object({ minutes: z.number().int().min(5).max(60) })
 const messageSchema = z.object({ text: z.string().trim().min(1).max(2_000) })

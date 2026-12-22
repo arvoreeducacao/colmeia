@@ -42,6 +42,7 @@ export type CodingSession = {
   candidateId: string
   challengeId: string | null
   locale: CodingLocale
+  model: string | null
   status: SessionStatus
   taskArn: string | null
   sealedTaskArn: string | null
@@ -175,6 +176,7 @@ type SessionRow = {
   candidate_id: string
   challenge_id: string | null
   locale: string | null
+  plan_model: string | null
   status: SessionStatus
   task_arn: string | null
   sealed_task_arn: string | null
@@ -231,6 +233,7 @@ function sessionFromRow(row: SessionRow): CodingSession {
     candidateId: row.candidate_id,
     challengeId: row.challenge_id,
     locale: codingLocaleOf(row.locale),
+    model: row.plan_model,
     status: row.status,
     taskArn: row.task_arn,
     sealedTaskArn: row.sealed_task_arn,
@@ -316,7 +319,10 @@ const remarkRef = (candidateId: string, remarkId: string): SealedRef => ({
   scope: remarkId,
 })
 
-const SESSION_SELECT = `SELECT s.*, a.candidate_id, t.plan->>'locale' AS locale
+export const withModel = (challenge: Challenge, model: string | null | undefined): Challenge =>
+  model ? { ...challenge, model } : challenge
+
+const SESSION_SELECT = `SELECT s.*, a.candidate_id, t.plan->>'locale' AS locale, t.plan->>'model' AS plan_model
   FROM recruiting_coding_sessions s
   JOIN recruiting_trials t ON t.id = s.trial_id
   JOIN recruiting_applications a ON a.id = t.application_id`
@@ -539,8 +545,13 @@ export class CodingStore {
     return rows[0] ? sessionFromRow(rows[0]) : undefined
   }
 
-  async challengeOf(session: Pick<CodingSession, 'challengeId' | 'locale'>): Promise<Challenge | undefined> {
-    return session.challengeId ? this.challenge(session.challengeId) : freePractice(session.locale)
+  async challengeOf(
+    session: Pick<CodingSession, 'challengeId' | 'locale' | 'model'>,
+  ): Promise<Challenge | undefined> {
+    const challenge = session.challengeId
+      ? await this.challenge(session.challengeId)
+      : freePractice(session.locale)
+    return challenge && withModel(challenge, session.model)
   }
 
   async trialOf(

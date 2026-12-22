@@ -470,11 +470,22 @@ export type TranscriptLine = z.infer<typeof interviewTranscriptSchema>['lines'][
 export const codingTrialStatuses = ['invited', 'done', 'failed', 'expired'] as const
 export const maxPlannedChallenges = 10
 export const planMinutes = { min: 10, max: 600 } as const
+export const codingModels = [
+  'anthropic/claude-sonnet-5.5',
+  'anthropic/claude-opus-5.5',
+  'anthropic/claude-haiku-5.5',
+] as const
+export type CodingModel = (typeof codingModels)[number]
+export const codingFormats = ['live', 'home'] as const
+export const planBudget = { min: 0.5, max: 50 } as const
 export const codingPlanSchema = z.object({
   challengeIds: z.array(z.uuid()).min(1).max(maxPlannedChallenges),
   minutes: z.number().int().min(planMinutes.min).max(planMinutes.max),
   locale: z.enum(['pt', 'en']).default('pt'),
   scheduledAt: z.iso.datetime().nullable().default(null),
+  format: z.enum(codingFormats).default('home'),
+  model: z.enum(codingModels).nullable().default(null),
+  budgetUsd: z.number().min(planBudget.min).max(planBudget.max).nullable().default(null),
 })
 export type CodingPlan = z.infer<typeof codingPlanSchema>
 export const codingPlanResultSchema = z.object({ plan: codingPlanSchema })

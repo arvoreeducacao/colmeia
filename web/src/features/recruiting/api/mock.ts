@@ -1730,6 +1730,9 @@ export function createMockRecruitingClient(
                 challengeIds: [...item.codingTrial.plan.challengeIds],
                 minutes: item.codingTrial.plan.minutes,
                 locale: item.codingTrial.plan.locale,
+                format: item.codingTrial.plan.format,
+                model: item.codingTrial.plan.model,
+                budgetUsd: item.codingTrial.plan.budgetUsd,
               },
             ]
           : [],
