@@ -1,4 +1,5 @@
 import type { FlowDefinition, FlowStepDefinition } from '../flows/model.js'
+import { exitEmailDocuments, exitEmailNames } from './email-starter.js'
 
 const step = (input: Partial<FlowStepDefinition> & Pick<FlowStepDefinition, 'key' | 'name' | 'day'>) => ({
   detail: null,
@@ -17,7 +18,7 @@ export const offboardingStarter: FlowDefinition = {
   anchor: 'end_date',
   planApprover: 'people_team',
   board: null,
-  documents: [],
+  documents: exitEmailDocuments.map((document) => ({ ...document })),
   steps: [
     step({
       key: 'exit',
@@ -82,6 +83,15 @@ export const offboardingStarter: FlowDefinition = {
       approval: 'people_team',
     }),
     step({
+      key: 'severance_email',
+      name: exitEmailNames.severance,
+      detail: 'Prazo da rescisão, exame e equipamentos',
+      day: -3,
+      action: 'draft_email',
+      prepares: 'O e-mail com os próximos passos, para o endereço pessoal, depois da conversa',
+      approval: 'people_team',
+    }),
+    step({
       key: 'revoke',
       name: 'Fim dos acessos',
       detail:
@@ -121,6 +131,16 @@ export const offboardingStarter: FlowDefinition = {
       name: 'Devolução de equipamentos',
       day: 0,
       owner: 'people_team',
+    }),
+    step({
+      key: 'questions_email',
+      name: exitEmailNames.questions,
+      detail: 'Plano de saúde, FGTS e holerites',
+      day: 0,
+      until: false,
+      action: 'draft_email',
+      prepares: 'O e-mail com as dúvidas comuns, para o endereço pessoal, na manhã do último dia',
+      approval: 'people_team',
     }),
     step({
       key: 'end',

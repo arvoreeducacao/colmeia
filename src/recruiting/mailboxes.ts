@@ -94,6 +94,10 @@ export class Mailboxes {
     return own && !own.lastError ? own : undefined
   }
 
+  async ready(personId: string): Promise<boolean> {
+    return (await this.senderFor(personId)) !== undefined
+  }
+
   private async guard<T>(mailbox: Mailbox, work: () => Promise<T>): Promise<T> {
     try {
       return await work()

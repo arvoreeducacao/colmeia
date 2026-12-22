@@ -5,6 +5,9 @@ const calendarDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
 
 export const OFFBOARDING_PREFIX = 'offboarding:'
 
+export const askedByLeaver = (request: { requestedBy?: string | null; personId: string | null }) =>
+  request.personId !== null && request.requestedBy === request.personId
+
 export const exitTypes = [
   'Demissão pela empresa',
   'Pedido de demissão',

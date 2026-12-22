@@ -4,6 +4,7 @@ import { z } from 'zod'
 import type { AuthEnv } from '../auth/middleware.js'
 import { FlowError } from '../flows/engine.js'
 import { isPeopleTeam } from '../flows/policy.js'
+import { ExitEmailError, type ExitEmailErrorCode, type ExitEmails, emailApprovalSchema } from './emails.js'
 import type { ExitDesk } from './exit-desk.js'
 import type { LeaverFilesDesk } from './files.js'
 import type { MailRoutes } from './mail-route.js'
@@ -39,18 +40,33 @@ const registerStatus: Record<RegisterErrorCode, ContentfulStatusCode> = {
   closed: 409,
 }
 
-export function createOffboardingApi(
-  service: OffboardingService,
-  register: ExitRegister,
-  mail: MailRoutes,
-  files: LeaverFilesDesk | null,
-  exits: ExitDesk | null = null,
-): Hono<AuthEnv> {
+const emailStatus: Record<ExitEmailErrorCode, ContentfulStatusCode> = {
+  contact_missing: 409,
+  mailbox_missing: 409,
+  unfinished: 422,
+}
+
+export function createOffboardingApi({
+  service,
+  register,
+  emails,
+  mail,
+  files,
+  exits,
+}: {
+  service: OffboardingService
+  register: ExitRegister
+  emails: ExitEmails
+  mail: MailRoutes
+  files: LeaverFilesDesk | null
+  exits: ExitDesk | null
+}): Hono<AuthEnv> {
   const api = new Hono<AuthEnv>()
   api.onError((error, c) => {
     if (error instanceof OffboardingError) return c.json({ error: error.code }, statusOf[error.code])
     if (error instanceof FlowError) return c.json({ error: error.code }, statusOf[error.code])
     if (error instanceof RegisterError) return c.json({ error: error.code }, registerStatus[error.code])
+    if (error instanceof ExitEmailError) return c.json({ error: error.code }, emailStatus[error.code])
     if (error instanceof DuplicateReason)
       return c.json({ error: 'duplicate_name', archived: error.archived }, 409)
     if (error instanceof z.ZodError) return c.json({ error: 'invalid_input' }, 422)
@@ -67,6 +83,7 @@ export function createOffboardingApi(
     return c.json(await register.ask(c.get('viewer'), input), 201)
   })
   api.post('/mine/cancel', async (c) => c.json(await register.cancel(c.get('viewer'))))
+  api.get('/expected', async (c) => c.json({ days: await register.expectedDays(c.get('viewer')) }))
   api.use('/settings', async (c, next) => {
     if (!isPeopleTeam(c.get('viewer'))) return c.json({ error: 'forbidden' }, 403)
     return next()
@@ -103,6 +120,11 @@ export function createOffboardingApi(
     const requestId = c.req.param('requestId')
     await service.correct(c.get('viewer'), requestId, patch)
     return c.json(await service.page(c.get('viewer'), requestId))
+  })
+  api.post('/:requestId/emails/:key/approve', async (c) => {
+    const input = emailApprovalSchema.parse(await c.req.json().catch(() => ({})))
+    await emails.approve(c.get('viewer'), c.req.param('requestId'), c.req.param('key'), input)
+    return c.json({ ok: true })
   })
   api.post('/:requestId/cutoff/:system/retry', async (c) => {
     const system = cutSystemSchema.parse(c.req.param('system'))

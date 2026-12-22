@@ -18,13 +18,16 @@ import {
   requestRef,
 } from '../flows/engine.js'
 import { addDays, type FlowRequest, type FlowStep, finishedStep } from '../flows/model.js'
+import { documentsOutsideEmails } from '../flows/step-document.js'
 import type { Calendar } from '../recruiting/ports.js'
 import { type ExitAsk, isOwn } from './asks.js'
 import type { CutoffAccess, CutoffRunner } from './cutoff.js'
+import { EXIT_EMAIL, withoutDraft } from './emails.js'
 import type { ExitDesk } from './exit-desk.js'
 import type { LeaverFilesDesk } from './files.js'
 import type { MailRoutes } from './mail-route.js'
 import {
+  askedByLeaver,
   type ConversationOutput,
   type CutLine,
   type Cutoff,
@@ -67,13 +70,7 @@ import {
   scriptSchema,
   scriptSystem,
 } from './prompts.js'
-import {
-  askedByLeaver,
-  type ExitRegister,
-  type OpenedExit,
-  planIsWaiting,
-  RegisterError,
-} from './register.js'
+import { type ExitRegister, type OpenedExit, planIsWaiting, RegisterError } from './register.js'
 import type { ExitRegistration, OwnDoor } from './register-model.js'
 import { offboardingStarters } from './starters.js'
 import type { TechBot, TechBotSystem } from './tech-bot.js'
@@ -280,6 +277,11 @@ export class OffboardingService {
           (request.closedAt !== null && steps.every((step) => step.startedAt === null))),
       planApprover: (request, chosen) => (askedByLeaver(request) ? 'people_team' : chosen),
       requesterCancels: planIsWaiting,
+      outputFor: (viewer, step) =>
+        step.definition.action === EXIT_EMAIL &&
+        !viewer.roles.some((role) => role === 'people_team' || role === 'payroll')
+          ? withoutDraft(step.output)
+          : step.output,
       subject: (request) => this.describe(request),
       subjectFor: (viewer, personId) => this.subjectFor(viewer, personId),
       cancelled: (request) => this.cancelled(request),
@@ -531,7 +533,7 @@ export class OffboardingService {
             lastDay: exit.lastDay,
             notice: exit.notice,
             staysUntilLastDay: worksUntilLastDay(exit),
-            documents: ctx.definition.documents,
+            documents: documentsOutsideEmails(ctx.definition),
             feedback: ctx.step.feedback,
             lessons: ctx.lessons,
           }),
@@ -631,7 +633,9 @@ export class OffboardingService {
     if (conversation && !finishedStep(conversation.status)) {
       return {
         status: 'waiting',
-        note: 'Espera a conversa de desligamento para não avisar a pessoa antes da liderança.',
+        note: askedByLeaver(ctx.request)
+          ? 'Espera a conversa com a liderança.'
+          : 'Espera a conversa de desligamento para não avisar a pessoa antes da liderança.',
         wakeAt: new Date(ctx.now.getTime() + HOUR),
       }
     }

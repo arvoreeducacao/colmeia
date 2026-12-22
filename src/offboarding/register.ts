@@ -3,6 +3,7 @@ import type { Person, Viewer } from '../core/types.js'
 import { type FlowEngine, FlowError, localDate } from '../flows/engine.js'
 import { addDays, type FlowRequest, type RequestSource } from '../flows/model.js'
 import { type AskWords, type ExitAsk, type ExitAsks, isOwn } from './asks.js'
+import { askedByLeaver } from './model.js'
 import type { ExitReasons } from './reasons.js'
 import type {
   ExitRegistration,
@@ -52,9 +53,6 @@ const longDate = (date: string) => date.split('-').reverse().join('/')
 export const planIsWaiting = (request: Pick<FlowRequest, 'status'>) =>
   request.status === 'planning' || request.status === 'awaiting_plan_approval'
 
-export const askedByLeaver = (request: Pick<FlowRequest, 'requestedBy' | 'personId'>) =>
-  request.personId !== null && request.requestedBy === request.personId
-
 export class ExitRegister {
   constructor(private readonly deps: ExitRegisterDeps) {}
 
@@ -72,6 +70,12 @@ export class ExitRegister {
 
   openAsks(request: FlowRequest): Promise<ExitAsk[]> {
     return request.personId ? this.deps.asks.openFor(request.id, request.personId) : Promise.resolve([])
+  }
+
+  expectedDays(viewer: Viewer): Promise<Record<string, string>> {
+    if (!viewer.roles.some((role) => role === 'people_team' || role === 'payroll'))
+      throw new FlowError('forbidden', 'only the people team and payroll read the expected days')
+    return this.deps.asks.expectedDays()
   }
 
   async open(

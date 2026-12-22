@@ -13,8 +13,10 @@ import {
   type StepDetail,
   type StepFollowUps,
 } from '../flows/slack.js'
+import { EXIT_EMAIL } from './emails.js'
 import type { MailRoutes } from './mail-route.js'
 import {
+  askedByLeaver,
   type ConversationOutput,
   conversationOutputSchema,
   exitOutputSchema,
@@ -22,7 +24,6 @@ import {
   OFFBOARDING_PREFIX,
   shortDate,
 } from './model.js'
-import { askedByLeaver } from './register.js'
 import type { OffboardingService } from './service.js'
 
 export type OffboardingSlackDeps = {
@@ -86,6 +87,7 @@ export const offboardingSlackText = {
   askMail: (name: string) =>
     `Alguém precisa receber os e-mails que chegarem para ${name}? O time de Gente confirma antes.`,
   mine: 'Eu recebo',
+  readEmail: 'Ler o e-mail',
   someoneElse: 'Outra pessoa',
   nobody: 'Ninguém precisa',
   mailMine: (name: string) =>
@@ -192,7 +194,16 @@ export function offboardingSlack(deps: OffboardingSlackDeps) {
       return choice === 'mine' ? offboardingSlackText.mailMine(name) : offboardingSlackText.mailNobody(name)
     },
   }
-  const kind: FlowSlackKind = { kind: 'offboarding', detail, confirm, followUp }
+  const kind: FlowSlackKind = {
+    kind: 'offboarding',
+    detail,
+    confirm,
+    followUp,
+    review: (request, step) => {
+      const url = step.definition.action === EXIT_EMAIL ? deps.linkTo?.(request.id) : undefined
+      return url ? { text: offboardingSlackText.readEmail, url: `${url}/emails/${step.key}` } : null
+    },
+  }
   const handler = createFlowRequestSlackHandler({
     engine: deps.engine,
     core: deps.core,
