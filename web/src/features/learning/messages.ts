@@ -49,6 +49,12 @@ export const messages = {
     yours: 'Suas trilhas',
     trackProgress: '{done} de {total} lições',
     required: 'obrigatória',
+    team: 'Seu time',
+    teamHelpLabel: 'Quem entra em Seu time',
+    teamHelp:
+      'Pessoas que respondem a você, direto ou por outra liderança. O número mostra quantas concluíram cada trilha.',
+    teamProgress: '{done} de {total}',
+    teamOpen: '{title}: {done} de {total} do seu time concluíram. Ver quem concluiu',
     empty: {
       title: 'Nenhuma trilha para você agora',
       text: 'Quando o time de Gente indicar uma trilha, ela aparece aqui.',
@@ -214,6 +220,7 @@ export const messages = {
   proof: {
     title: 'Quem concluiu',
     back: 'Trilhas',
+    team: 'Só o seu time: quem responde a você, direto ou por outra liderança.',
     loadError: 'Não conseguimos carregar quem concluiu esta trilha.',
     open: 'Ver quem concluiu',
     concluded: { zero: 'concluíram', one: 'concluiu', other: 'concluíram' },

@@ -11,6 +11,8 @@ import {
   lessonExample,
   mineExample,
   overviewExample,
+  teamExample,
+  teamPeopleExample,
   trackPeopleExample,
 } from './example-data.js'
 import { feature } from './feature.js'
@@ -64,6 +66,18 @@ describe('proof of training', () => {
     const empty = inRouter(<TrainingProof data={{ ...trackPeopleExample, people: [] }} />)
     expect(empty).toContain('Ninguém nesta situação.')
     expect(empty).toContain('disabled="">')
+  })
+
+  it('gives leaders the way to their team and says the list is only theirs', () => {
+    const mine = inRouter(<MyTracksView mine={mineExample} requestedId={null} team={teamExample} />)
+    expect(mine).toContain('Seu time')
+    expect(mine).toContain('href="/me/tracks/security/team"')
+    expect(mine).toContain('3 de 5')
+    expect(inRouter(<MyTracksView mine={mineExample} requestedId={null} />)).not.toContain('Seu time')
+    const list = inRouter(<TrainingProof data={teamPeopleExample} />)
+    expect(list).toContain('Só o seu time')
+    expect(list).toContain('href="/me/tracks"')
+    expect(list).toContain('href="/me/tracks/security/team/person-rita-moraes/certificate"')
   })
 
   it('exports the list as a spreadsheet file safe to open', () => {
