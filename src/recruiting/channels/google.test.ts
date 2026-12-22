@@ -27,9 +27,21 @@ const emails: Record<string, string> = { p1: 'otavio@example.com', p2: 'thaliny@
 describe('google calendar channel', () => {
   it('turns on with the service account key', () => {
     expect(loadGoogleCalendarConfig({})).toBeUndefined()
+    expect(loadGoogleCalendarConfig({ GOOGLE_SERVICE_ACCOUNT_KEY: JSON.stringify(key) })).toEqual({ key })
+  })
+
+  it('leaves the stored key alone when the calendar has its own identity', () => {
+    const federation = {
+      provider: 'projects/1/locations/global/workloadIdentityPools/pool/providers/aws',
+      serviceAccount: 'calendar@example.iam.gserviceaccount.com',
+    }
     expect(
-      loadGoogleCalendarConfig({ GOOGLE_SERVICE_ACCOUNT_KEY: JSON.stringify(key) })?.key.client_email,
-    ).toBe(key.client_email)
+      loadGoogleCalendarConfig({
+        GOOGLE_SERVICE_ACCOUNT_KEY: JSON.stringify(key),
+        GOOGLE_CALENDAR_PROVIDER: federation.provider,
+        GOOGLE_CALENDAR_SERVICE_ACCOUNT: federation.serviceAccount,
+      }),
+    ).toEqual({ federation })
   })
 
   it('reads the busy times of the interviewers and books the event as the opening owner with a meeting link', async () => {
