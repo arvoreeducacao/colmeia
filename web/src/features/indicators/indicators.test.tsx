@@ -70,7 +70,7 @@ describe('people indicators', () => {
     expect(html).toContain('A IA manda uma mensagem para Lívia Moraes no Slack.')
     expect(html).toContain('Ver mensagem')
     expect(html).toContain('2 para aprovar')
-    expect(html).toContain('A IA já cobra cada liderança no Slack.')
+    expect(html).toContain('dias sem conversa com a liderança.')
     expect(html).not.toContain('A IA já cuida disso sozinha.')
     expect(html.match(/e-btn-primary/g)).toHaveLength(1)
     expect(renderToStaticMarkup(<WeeklyNote note={null} />)).toContain('A IA escreve a primeira leitura')
