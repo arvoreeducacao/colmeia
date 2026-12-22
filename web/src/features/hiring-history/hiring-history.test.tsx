@@ -55,6 +55,9 @@ describe('hiring history copy', () => {
     expect(resultLabel({ status: 'hired', reason: null })).toBe('Entrou na empresa')
     expect(resultLabel({ status: 'reproved', reason: 'fulfilled_vacancy' })).toBe('Vaga preenchida')
     expect(resultLabel({ status: 'reproved', reason: 'a_new_code' })).toBe('Outro motivo')
+    expect(resultLabel({ status: 'reproved', reason: 'hired_in_another_job' })).toBe(
+      'Entrou em outra vaga da empresa',
+    )
     expect(resultLabel({ status: 'reproved', reason: null })).toBe('Sem motivo registrado')
     expect(resultLabel({ status: 'something', reason: null })).toBe('Sem decisão')
   })
@@ -95,6 +98,7 @@ describe('hiring history screens', () => {
     expect(html).toContain('href="/openings/history/1"')
     expect(html).toContain('1.204')
     expect(html).toContain('Currículo não bate com a vaga')
+    expect(html).toContain('Nenhuma')
     expect(html).toContain('6 vagas')
   })
 
