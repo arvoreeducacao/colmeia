@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Person } from '../core/types.js'
-import { defaultTrackTypeId, type ItemInput, type Track } from './content.js'
+import { builtInTrackTypes, defaultTrackTypeId, type ItemInput, type Track } from './content.js'
 import { InMemoryLearningRepository } from './repository.js'
 import { createLearningRoutes } from './routes.js'
 import { LearningError, LearningService } from './service.js'
@@ -106,6 +106,15 @@ describe('building a track', () => {
     const listed = (await context.service.overview(peopleTeam)).find((track) => track.id === id)
     expect(listed).toMatchObject({ draft: true, order: 'free', people: 0 })
   })
+
+  it.each(builtInTrackTypes.map((type) => type.id))(
+    'creates a draft of the built-in type %s',
+    async (type) => {
+      const context = setup()
+      const { id } = await context.service.createDraft(peopleTeam, { ...details, type })
+      expect(await context.service.build(peopleTeam, id)).toMatchObject({ type, draft: true })
+    },
+  )
 
   it('does not publish an empty track nor empty a published one', async () => {
     const context = setup()
