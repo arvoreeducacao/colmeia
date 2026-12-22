@@ -142,6 +142,7 @@ describe.skipIf(!testDatabaseUrl)('the listening channel', () => {
     await core.upsertPerson(person(people.admin, 'Otto', people.ceo))
     await sessions.grantRole(people.peopleTeam, 'people_team')
     await sessions.grantRole(people.admin, 'admin')
+    await sessions.grantRole(people.ceo, 'admin')
     const threads = new SlackThreads(pool)
     listening = createListeningModule({
       pool,
@@ -204,22 +205,98 @@ describe.skipIf(!testDatabaseUrl)('the listening channel', () => {
     expect((await pool.query('SELECT * FROM flow_slack_threads')).rows).toEqual([])
   })
 
-  it('lets only the people team set who receives, and tells the recipients of every change', async () => {
-    expect((await call(people.analyst, 'GET', '/api/listening/recipients')).status).toBe(403)
-    expect((await call(people.analyst, 'PUT', `/api/listening/recipients/${people.recipient}`)).status).toBe(
-      403,
+  const recipientsPath = '/api/listening/recipients'
+  const listOf = async (as: string) => (await call(as, 'GET', recipientsPath)).body
+  const requestFor = async (personId: string) =>
+    (await listOf(people.peopleTeam)).requests.find(
+      (r: { person: { id: string } }) => r.person.id === personId,
     )
-    await call(people.peopleTeam, 'PUT', `/api/listening/recipients/${people.recipient}`)
-    const added = await call(people.peopleTeam, 'PUT', `/api/listening/recipients/${renato}`)
-    expect(added.body.recipients.map((r: { name: string }) => r.name)).toEqual(['Renato', 'Rita'])
+  const answer = (as: string, id: string, method: 'approve' | 'close') =>
+    method === 'approve'
+      ? call(as, 'POST', `${recipientsPath}/requests/${id}/approve`)
+      : call(as, 'DELETE', `${recipientsPath}/requests/${id}`)
+  const names = (list: { recipients: { name: string }[] }) => list.recipients.map((r) => r.name)
+
+  it('lets the first recipient in only with two administrators', async () => {
+    expect((await call(people.analyst, 'GET', recipientsPath)).status).toBe(403)
+    expect((await call(people.analyst, 'PUT', `${recipientsPath}/${people.recipient}`)).status).toBe(403)
+    const asked = await call(people.peopleTeam, 'PUT', `${recipientsPath}/${people.recipient}`)
+    expect(asked.body.recipients).toEqual([])
+    expect(asked.body.requests).toMatchObject([
+      { person: { name: 'Rita' }, requestedBy: { name: 'Lia' }, adminsFrom: null, canApprove: false },
+    ])
+    expect(noticesTo('otto').at(-1)?.text).toContain('precisa do sim de dois administradores')
+    await call(people.admin, 'PUT', `${recipientsPath}/${people.recipient}`)
+    const { id } = await requestFor(people.recipient)
+    for (const as of [people.peopleTeam, people.recipient, people.analyst])
+      expect((await answer(as, id, 'approve')).status).toBe(403)
+    const first = await answer(people.admin, id, 'approve')
+    expect(first.body).toMatchObject({ recipients: [], requests: [{ canApprove: false }] })
+    expect((await answer(people.admin, id, 'approve')).status).toBe(403)
+    expect(noticesTo('ana').at(-1)?.text).toContain('Falta o sim de outro administrador')
+    const second = await answer(people.ceo, id, 'approve')
+    expect(names(second.body)).toEqual(['Rita'])
+    expect(second.body.requests).toEqual([])
+    expect(second.body.changes[0]).toMatchObject({
+      change: 'added',
+      changedBy: { name: 'Lia' },
+    })
+    expect(second.body.changes[0].approvedBy.map((p: { name: string }) => p.name).sort()).toEqual([
+      'Ana',
+      'Otto',
+    ])
     expect(noticesTo('rita').map((notice) => notice.text)).toEqual([
       `Você passou a receber os relatos do canal de escuta. Cada relato novo chega aqui como aviso, sem o conteúdo: <${config.baseUrl}/listening|abrir na Colmeia>.`,
-      'Renato passou a receber os relatos do canal de escuta.',
     ])
-    const seen = await call(people.recipient, 'GET', '/api/listening/recipients')
-    expect(seen.body).toMatchObject({ canManage: false })
-    expect(seen.body.changes).toHaveLength(2)
-    expect(seen.body.changes[0]).toMatchObject({ change: 'added', changedBy: { id: people.peopleTeam } })
+  })
+
+  it('needs the yes of who already receives, who may also refuse', async () => {
+    await call(people.peopleTeam, 'PUT', `${recipientsPath}/${renato}`)
+    const asked = await requestFor(renato)
+    expect(noticesTo('rita').at(-1)?.text).toContain('Só entra com o seu sim')
+    for (const as of [people.peopleTeam, people.admin, people.ceo, renato])
+      expect((await answer(as, asked.id, 'approve')).status).toBe(403)
+    expect((await answer(renato, asked.id, 'close')).status).toBe(403)
+    expect((await answer(people.recipient, asked.id, 'close')).body.requests).toEqual([])
+    expect(noticesTo('lia').at(-1)?.text).toContain('não foi aceito')
+    expect((await answer(people.recipient, asked.id, 'approve')).status).toBe(404)
+
+    await call(people.peopleTeam, 'PUT', `${recipientsPath}/${renato}`)
+    const again = await requestFor(renato)
+    const seen = await listOf(people.recipient)
+    expect(seen).toMatchObject({ canManage: false, requests: [{ canApprove: true, canRefuse: true }] })
+    const added = await answer(people.recipient, again.id, 'approve')
+    expect(names(added.body)).toEqual(['Renato', 'Rita'])
+    expect(added.body.changes[0]).toMatchObject({
+      change: 'added',
+      changedBy: { id: people.peopleTeam },
+      approvedBy: [{ name: 'Rita' }],
+    })
+    expect(noticesTo('rita').at(-1)?.text).toBe(
+      'Renato passou a receber os relatos do canal de escuta, com o sim de Rita.',
+    )
+  })
+
+  it('opens the way of two administrators after a week without an answer, and never for themselves', async () => {
+    const started = clock
+    await call(people.peopleTeam, 'PUT', `${recipientsPath}/${people.manager}`)
+    await call(people.peopleTeam, 'PUT', `${recipientsPath}/${people.ceo}`)
+    const manager = await requestFor(people.manager)
+    const ceo = await requestFor(people.ceo)
+    expect((await answer(people.admin, manager.id, 'approve')).status).toBe(403)
+    clock = new Date(started.getTime() + 7 * 24 * 60 * 60 * 1000)
+    expect((await answer(people.ceo, ceo.id, 'approve')).status).toBe(403)
+    expect((await answer(people.admin, ceo.id, 'approve')).body.recipients).toHaveLength(2)
+    const both = await Promise.all([
+      answer(people.admin, manager.id, 'approve'),
+      answer(people.ceo, manager.id, 'approve'),
+    ])
+    expect(both.map((result) => result.status)).toEqual([200, 200])
+    expect(names(await listOf(people.peopleTeam))).toEqual(['Marcos', 'Renato', 'Rita'])
+    expect((await listOf(people.peopleTeam)).changes[0].approvedBy).toHaveLength(2)
+    await call(people.peopleTeam, 'DELETE', `${recipientsPath}/${people.manager}`)
+    expect((await answer(people.peopleTeam, ceo.id, 'close')).status).toBe(200)
+    clock = started
   })
 
   it('agrees the verb of the page intro with how many people receive', () => {

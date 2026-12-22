@@ -20,7 +20,7 @@ export function parseRoleGrants(value: string | undefined): Record<string, Grant
   const grants: Record<string, GrantedRole[]> = {}
   for (const entry of (value ?? '').split(',')) {
     const [rawEmail, rawRole] = entry.split(':').map((part) => part.trim().toLowerCase())
-    const role = roleSchema.exclude(['employee']).safeParse(rawRole)
+    const role = roleSchema.exclude(['employee', 'listening_recipient']).safeParse(rawRole)
     if (!rawEmail || !role.success) continue
     grants[rawEmail] = [...new Set([...(grants[rawEmail] ?? []), role.data])]
   }

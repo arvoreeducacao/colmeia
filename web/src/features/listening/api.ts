@@ -130,6 +130,7 @@ const recipientChangeSchema = z.object({
   person: personBriefSchema.nullable(),
   change: z.enum(['added', 'removed']),
   changedBy: personBriefSchema.nullable(),
+  approvedBy: z.array(personBriefSchema.nullable()).default([]),
   changedAt: z.string(),
 })
 export type RecipientChange = z.infer<typeof recipientChangeSchema>
@@ -138,10 +139,25 @@ const recipientSchema = personBriefSchema
   .extend({ key: z.object({ fingerprint: z.string() }).nullable().optional() })
   .nullable()
 
+const recipientRequestSchema = z.object({
+  id: z.string(),
+  person: personBriefSchema.nullable(),
+  requestedBy: personBriefSchema.nullable(),
+  createdAt: z.string(),
+  approvals: z.array(personBriefSchema.nullable()),
+  adminsFrom: z.string().nullable(),
+  canApprove: z.boolean(),
+  canRefuse: z.boolean(),
+  canCancel: z.boolean(),
+})
+export type RecipientRequest = z.infer<typeof recipientRequestSchema>
+
 export const recipientsSchema = z.object({
   recipients: z.array(recipientSchema),
   changes: z.array(recipientChangeSchema),
+  requests: z.array(recipientRequestSchema).default([]),
   canManage: z.boolean(),
+  addsDirectly: z.boolean().default(false),
 })
 export type Recipients = z.infer<typeof recipientsSchema>
 
@@ -154,8 +170,8 @@ export function loadRecipients(signal: AbortSignal): Promise<Recipients> {
   })
 }
 
-async function changeRecipient(method: 'PUT' | 'DELETE', personId: string, fetcher: typeof fetch) {
-  const response = await fetcher(`${recipientsPath}/${encodeURIComponent(personId)}`, {
+async function changeRecipient(method: 'PUT' | 'POST' | 'DELETE', path: string, fetcher: typeof fetch) {
+  const response = await fetcher(`${recipientsPath}/${path}`, {
     method,
     credentials: 'same-origin',
     headers: { accept: 'application/json' },
@@ -168,10 +184,16 @@ async function changeRecipient(method: 'PUT' | 'DELETE', personId: string, fetch
 }
 
 export const addRecipient = (personId: string, fetcher: typeof fetch = fetch) =>
-  changeRecipient('PUT', personId, fetcher)
+  changeRecipient('PUT', encodeURIComponent(personId), fetcher)
 
 export const removeRecipient = (personId: string, fetcher: typeof fetch = fetch) =>
-  changeRecipient('DELETE', personId, fetcher)
+  changeRecipient('DELETE', encodeURIComponent(personId), fetcher)
+
+export const approveRecipient = (requestId: string, fetcher: typeof fetch = fetch) =>
+  changeRecipient('POST', `requests/${encodeURIComponent(requestId)}/approve`, fetcher)
+
+export const closeRecipientRequest = (requestId: string, fetcher: typeof fetch = fetch) =>
+  changeRecipient('DELETE', `requests/${encodeURIComponent(requestId)}`, fetcher)
 
 export const involvedSchema = z.object({ involved: z.array(personBriefSchema) })
 
