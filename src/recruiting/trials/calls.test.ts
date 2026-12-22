@@ -239,7 +239,10 @@ describe('a persona turn with a deadline', () => {
       yield* []
       throw new Error('gateway down')
     })
-    expect(result).toMatchObject({ text: 'Pode repetir?', report: { outcome: 'error', error: 'gateway down' } })
+    expect(result).toMatchObject({
+      text: 'Pode repetir?',
+      report: { outcome: 'error', error: 'gateway down' },
+    })
   })
 
   it('stops waiting for a slow first word and cancels the model call', async () => {
@@ -472,8 +475,31 @@ describe.skipIf(!testDatabaseUrl)('the simulated sales call inside Colmeia', () 
     )
   })
 
+  it('puts the candidates side by side, for the people team only', async () => {
+    expect((await h.call(people.manager, 'GET', '/sales-call/board')).status).toBe(403)
+    const { body } = await h.call(people.peopleTeam, 'GET', '/sales-call/board')
+    expect(body.rows).toHaveLength(1)
+    expect(body.rows[0]).toMatchObject({
+      trialId,
+      applicationId,
+      openingTitle: 'SDR Júnior',
+      state: 'done',
+      calls: [{ title: 'Diretora sem tempo', score: 8, durationSeconds: 240 }],
+      exercise: { score: 10, delivered: true },
+      stepsDone: 2,
+      steps: 2,
+      score: 9,
+      rank: 1,
+      ranked: 1,
+      decision: 'advanced',
+    })
+    expect(JSON.stringify(body)).not.toContain('Oi Marta')
+  })
+
   it('erases everything the candidate left when they ask', async () => {
-    expect((await h.app.request('/public/recruiting/trials/wrong-token/data', { method: 'DELETE' })).status).toBe(404)
+    expect(
+      (await h.app.request('/public/recruiting/trials/wrong-token/data', { method: 'DELETE' })).status,
+    ).toBe(404)
     expect(await (await open('/data')).json()).toEqual({ stored: true })
     expect((await open('/data', 'DELETE')).status).toBe(200)
     expect([...voice.deleted].sort()).toEqual(['conv-1', 'conv-2'])

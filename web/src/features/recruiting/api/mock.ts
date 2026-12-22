@@ -29,6 +29,7 @@ import {
 } from './example-data.js'
 import { exampleInsiders, exampleInternalMatches, exampleTalentPool } from './example-internal.js'
 import { type ExampleLiveSession, exampleBroughtSetup } from './example-live.js'
+import { buildExampleCallBoard, exampleSalesCallIds, exampleTrialExercise } from './example-sales-call.js'
 import {
   type Application,
   type ApprovalDelivery,
@@ -1524,6 +1525,13 @@ export function createMockRecruitingClient(
       const found = data.trialCalls[trialId]
       if (!found) throw new ApiError(404, `/sales-call/trials/${trialId}/calls`)
       return clone(found)
+    },
+    async getTrialExercise(trialId) {
+      if (!data.trialCalls[trialId]) throw new ApiError(404, `/sales-call/trials/${trialId}/exercise`)
+      return trialId === exampleSalesCallIds.discountTrial ? clone(exampleTrialExercise) : null
+    },
+    async getCallBoard() {
+      return clone(buildExampleCallBoard(now()))
     },
     callAudioUrl(trialId, callId) {
       const found = data.trialCalls[trialId]?.steps.flatMap((step) => step.calls).find((c) => c.id === callId)

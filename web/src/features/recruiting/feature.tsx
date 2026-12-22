@@ -4,6 +4,7 @@ import type { Feature } from '../../app/feature.js'
 import { followsHiring, leadsSomeone } from '../../session/session.js'
 import { ApplicationPage } from './application-page.js'
 import { AssessmentsPage } from './assessments-page.js'
+import { CallBoardPage } from './call-board-page.js'
 import { ChallengePage } from './challenge-page.js'
 import { ChallengesPage } from './challenges-page.js'
 import { CodingEnvironmentPage } from './coding-environment-page.js'
@@ -82,7 +83,8 @@ export const feature: Feature = {
       element: <CodingPage mine />,
     },
     { path: 'assessments', element: <AssessmentsPage /> },
-    { path: 'assessments/sales-call', element: <ScenariosPage /> },
+    { path: 'assessments/sales-call', element: <CallBoardPage /> },
+    { path: 'assessments/sales-call/scenarios', element: <ScenariosPage /> },
     { path: 'assessments/writing', element: <WritingLibraryPage /> },
     { path: 'assessments/coding', element: <CodingOverviewPage /> },
     { path: 'assessments/coding/invite', element: <CodingInvitePage /> },

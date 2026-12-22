@@ -62,6 +62,7 @@ import { type SourcingConfig, SourcingService } from './sourcing/service.js'
 import { ProspectStore } from './sourcing/store.js'
 import { RecruitingStore } from './store.js'
 import { createTrialHookRoutes, createTrialPeopleRoutes, createTrialPublicRoutes } from './trials/api.js'
+import { readCallBoard } from './trials/board.js'
 import { CallsService } from './trials/calls.js'
 import { TrialStore } from './trials/store.js'
 import type { VoiceClient, VoiceConfig } from './trials/voice.js'
@@ -355,7 +356,10 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
       .route('/interviews', createInterviewRecordingRoutes(interviewRecorder))
       .route('/referrals', createReferralRoutes(referrals))
       .route('/mine', createLeaderOpeningRoutes(new LeaderOpenings(context, store, deps.core, views)))
-      .route('/sales-call', createTrialPeopleRoutes(calls, trialStore))
+      .route(
+        '/sales-call',
+        createTrialPeopleRoutes(calls, trialStore, () => readCallBoard(deps.pool, trialStore, context.now())),
+      )
       .route('/writing-assessments', createWritingAssessmentRoutes(writing))
       .route('/coding', createCodingPeopleRoutes(coding, codingStore, codingInvites))
       .route('/settings/message-approval', createMessageApprovalRoutes(messageApproval))

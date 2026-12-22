@@ -3,19 +3,29 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
 import { ApiError } from '../../api/fetch-json.js'
 import { isMissing, OutsideTeam } from '../../app/team-scope.js'
-import { interpolate } from '../../i18n/format.js'
+import { interpolate, plural } from '../../i18n/format.js'
 import { followsHiring } from '../../session/session.js'
 import { pageTitle } from '../../shell/page-header.js'
 import { AudioPlayer, type AudioPlayerHandle, clock } from '../../ui/audio-player.js'
 import { ButtonLink } from '../../ui/button.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { FilterTabs } from '../../ui/filter-tabs.js'
-import type { Application, Coaching, Scenario, TrialCall, TrialCalls } from './api/schemas.js'
-import { formatCriterionScore, formatScore } from './format.js'
+import type {
+  Application,
+  CallBoardRow,
+  Coaching,
+  Scenario,
+  TrialCall,
+  TrialCalls,
+  TrialExercise,
+} from './api/schemas.js'
+import { CallExercise } from './call-exercise.js'
+import { Figure } from './coding-overview-page.js'
+import { formatCriterionScore, formatDuration, formatScore } from './format.js'
 import { messages } from './messages.js'
 import { firstName } from './opening-page.js'
 import { ExampleDataTag, LoadError, ReviewLoading, useRecruiting } from './recruiting-context.js'
-import { activeTurn, callTabs, defaultCallTab, parseTranscript } from './sales-call.js'
+import { activeTurn, callTabs, defaultCallTab, parseTranscript, talkShare } from './sales-call.js'
 import { useLoader } from './use-loader.js'
 
 const text = messages.salesCall
@@ -24,6 +34,41 @@ export type SalesCallData = {
   application: Application
   review: TrialCalls
   personas: Record<string, string>
+  exercise: TrialExercise | null
+  row: CallBoardRow | null
+}
+
+const EXERCISE_TAB = 'exercise'
+
+function ResultFigures({ row, review }: { row: CallBoardRow; review: TrialCalls }) {
+  const { figures } = text
+  const talk = talkShare(review)
+  const calls = row.calls.filter((call) => call.durationSeconds !== null)
+  const seconds = calls.reduce((total, call) => total + (call.durationSeconds ?? 0), 0)
+  return (
+    <dl className="rc-board-figures rc-call-figures">
+      <Figure
+        label={figures.score}
+        value={row.score === null ? '—' : formatScore(row.score)}
+        note={row.exercise ? figures.scoreNote : figures.scoreCalls}
+      />
+      {row.rank === null ? null : (
+        <Figure
+          label={figures.rank}
+          value={interpolate(figures.rankValue, { rank: row.rank })}
+          note={plural(row.ranked, figures.ranked)}
+        />
+      )}
+      {talk === null ? null : <Figure label={figures.talk} value={`${talk}%`} note={figures.talkNote} />}
+      {calls.length === 0 ? null : (
+        <Figure
+          label={figures.time}
+          value={formatDuration(seconds)}
+          note={plural(calls.length, figures.timeNote)}
+        />
+      )}
+    </dl>
+  )
 }
 
 function Transcript({
@@ -151,7 +196,7 @@ export function SalesCallView({
   audioUrl: (callId: string) => string | null
   initialCall?: string
 }) {
-  const { application, review, personas } = data
+  const { application, review, personas, exercise, row } = data
   const tabs = callTabs(review)
   const [chosen, setChosen] = useState<string | undefined>(initialCall)
   const tab = tabs.find((item) => item.id === chosen) ?? tabs.find((item) => item.id === defaultCallTab(tabs))
@@ -159,6 +204,24 @@ export function SalesCallView({
   const player = useRef<AudioPlayerHandle>(null)
   const candidateName = firstName(application.candidate.name)
   const { opening } = application
+  const inExercise = exercise !== null && (chosen === EXERCISE_TAB || !tab)
+  const applicationPath = `${base}/${opening.id}/applications/${application.id}`
+  const choices = [
+    ...tabs.map((item) => ({ id: item.id, label: item.label })),
+    ...(exercise ? [{ id: EXERCISE_TAB, label: text.exercise.tab }] : []),
+  ]
+  const switcher =
+    choices.length > 1 ? (
+      <FilterTabs
+        label={text.callsLabel}
+        tabs={choices}
+        value={inExercise ? EXERCISE_TAB : (tab?.id ?? '')}
+        onChange={(id) => {
+          setChosen(id)
+          setPlayingAt(null)
+        }}
+      />
+    ) : null
 
   return (
     <>
@@ -168,31 +231,35 @@ export function SalesCallView({
             {opening.title}
           </Link>
           <CaretRight aria-hidden="true" />
-          <Link className="rc-crumb-link" to={`${base}/${opening.id}/applications/${application.id}`}>
+          <Link className="rc-crumb-link" to={applicationPath}>
             {application.candidate.name}
           </Link>
           <CaretRight aria-hidden="true" />
           <span aria-current="page">{text.title}</span>
         </nav>
         <ExampleDataTag />
+        {row ? (
+          <ButtonLink to={applicationPath} size="sm" className="rc-call-decide">
+            {text.decide}
+          </ButtonLink>
+        ) : null}
       </header>
       <h1 className="e-visually-hidden">
         {text.title} · {application.candidate.name}
       </h1>
-      {tab ? (
+      {row || switcher ? (
+        <div className="rc-call-head">
+          {row ? <ResultFigures row={row} review={review} /> : null}
+          {switcher}
+        </div>
+      ) : null}
+      {inExercise ? (
+        <div className="e-body rc-call">
+          <CallExercise exercise={exercise} />
+        </div>
+      ) : tab ? (
         <div className="e-body rc-call">
           <div className="rc-call-main">
-            {tabs.length > 1 ? (
-              <FilterTabs
-                label={text.callsLabel}
-                tabs={tabs.map((item) => ({ id: item.id, label: item.label }))}
-                value={tab.id}
-                onChange={(id) => {
-                  setChosen(id)
-                  setPlayingAt(null)
-                }}
-              />
-            ) : null}
             <h2 className="rc-call-title">{tabs.length > 1 ? tab.title : `${tab.label} · ${tab.title}`}</h2>
             {text.status[tab.call.status] ? (
               <p className="rc-call-status" role="status">
@@ -255,12 +322,20 @@ export function SalesCallPage({ mine = false }: { mine?: boolean }) {
   const { pathname } = useLocation()
   const { client } = useRecruiting()
   const load = useCallback(async (): Promise<SalesCallData> => {
-    const [application, review, scenarios] = await Promise.all([
+    const [application, review, scenarios, exercise, board] = await Promise.all([
       client.getApplication(applicationId, mine ? 'team' : 'all'),
       client.getTrialCalls(trialId),
       client.listScenarios().catch(() => []),
+      client.getTrialExercise(trialId).catch(() => null),
+      client.getCallBoard().catch(() => []),
     ])
-    return { application, review, personas: personaNames(scenarios) }
+    return {
+      application,
+      review,
+      personas: personaNames(scenarios),
+      exercise,
+      row: board.find((entry) => entry.trialId === trialId) ?? null,
+    }
   }, [client, applicationId, trialId, mine])
   const { state, reload } = useLoader(load)
   const name = state.status === 'ready' ? state.data.application.candidate.name : null

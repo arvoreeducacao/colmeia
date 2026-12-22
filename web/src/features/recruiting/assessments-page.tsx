@@ -14,12 +14,12 @@ import { SearchField, SearchFieldBone } from '../../ui/search-field.js'
 import { Select } from '../../ui/select.js'
 import { type Status, StatusDot } from '../../ui/status-dot.js'
 import type { AssessmentRow } from './api/schemas.js'
+import { CallBoardLink } from './call-nav.js'
 import { ChallengesLink } from './challenges-page.js'
 import { formatMoney, formatNumber, formatScore } from './format.js'
 import { canWriteGuidance } from './guidance.js'
 import { messages } from './messages.js'
 import { ExampleDataTag, LoadError, useRecruiting } from './recruiting-context.js'
-import { ScenariosLink } from './scenarios-page.js'
 import { useLoader } from './use-loader.js'
 import { WritingLibraryLink } from './writing-library-page.js'
 
@@ -264,7 +264,7 @@ function ManageLinks() {
   return (
     <>
       <WritingLibraryLink />
-      <ScenariosLink />
+      <CallBoardLink />
       <ChallengesLink />
     </>
   )

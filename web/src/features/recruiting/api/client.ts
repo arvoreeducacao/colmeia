@@ -17,6 +17,7 @@ import {
   assessmentsListSchema,
   type BroughtSetup,
   broughtSetupResultSchema,
+  type CallBoardRow,
   type CandidateAnswers,
   type Challenge,
   type ChallengeImport,
@@ -40,6 +41,7 @@ import {
   type ContactDecision,
   type ConversationHold,
   type Conversations,
+  callBoardSchema,
   candidateAnswersSchema,
   challengeCreatedSchema,
   challengeImportErrorSchema,
@@ -137,9 +139,11 @@ import {
   type TalentPool,
   type TranscriptLine,
   type TrialCalls,
+  type TrialExercise,
   type TrialKind,
   talentPoolSchema,
   trialCallsSchema,
+  trialExerciseSchema,
   type WaitingFeedback,
   type WatchedDoc,
   type WatchedFile,
@@ -272,6 +276,8 @@ export type RecruitingClient = {
   archiveWritingAssessment(assessmentId: string): Promise<void>
   setWritingAssessment(openingId: string, assessmentId: string | null): Promise<OpeningSetup>
   getTrialCalls(trialId: string): Promise<TrialCalls>
+  getTrialExercise(trialId: string): Promise<TrialExercise | null>
+  getCallBoard(): Promise<CallBoardRow[]>
   callAudioUrl(trialId: string, callId: string): string | null
   getMailbox(): Promise<Mailbox>
   getLinkedIn(): Promise<LinkedInConnection>
@@ -574,6 +580,9 @@ export function createHttpRecruitingClient(
     setWritingAssessment: (openingId, assessmentId) =>
       write(`${setupPath(openingId)}/writing-assessment`, openingSetupSchema, { assessmentId }, 'PUT'),
     getTrialCalls: (trialId) => read(`/sales-call/trials/${id(trialId)}/calls`, trialCallsSchema),
+    getTrialExercise: async (trialId) =>
+      (await read(`/sales-call/trials/${id(trialId)}/exercise`, trialExerciseSchema)).exercise,
+    getCallBoard: async () => (await read('/sales-call/board', callBoardSchema)).rows,
     callAudioUrl: (trialId, callId) =>
       `${basePath}/sales-call/trials/${id(trialId)}/calls/${id(callId)}/audio`,
     getMailbox: () => read('/mailbox', mailboxSchema),

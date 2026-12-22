@@ -1,4 +1,4 @@
-import type { Coaching, Scenario, TrialCall, TrialCalls } from './schemas.js'
+import type { CallBoardRow, Coaching, Scenario, TrialCall, TrialCalls, TrialExercise } from './schemas.js'
 
 const uuid = (n: number) => `00000000-0000-4000-8000-${n.toString(16).padStart(12, '0')}`
 
@@ -258,4 +258,118 @@ export function buildExampleTrialCalls(now: Date): Record<string, TrialCalls> {
       ],
     },
   }
+}
+
+export const exampleTrialExercise: TrialExercise = {
+  title: 'Contato errado',
+  objective: 'Quando a escola passa outro contato, a IA pede a pessoa que decide.',
+  base: 'Siga com quem respondeu.\nMarque a reunião com essa pessoa.',
+  tests: [
+    {
+      id: uuid(0x851),
+      testNo: 1,
+      linesAdded: 1,
+      linesRemoved: 1,
+      status: 'done',
+      score: 5.5,
+      deliveredAt: null,
+      content: 'Pergunte quem cuida do assunto.\nMarque a reunião com essa pessoa.',
+      result: { targetsDone: 0, targets: 1, controlsKept: 1, controls: 1, cases: [] },
+    },
+    {
+      id: uuid(0x852),
+      testNo: 2,
+      linesAdded: 1,
+      linesRemoved: 1,
+      status: 'done',
+      score: 8.5,
+      deliveredAt: '2026-12-15T15:20:00.000Z',
+      content: 'Se a escola indicar outra pessoa, peça o contato dela.\nMarque a reunião com essa pessoa.',
+      result: {
+        targetsDone: 1,
+        targets: 1,
+        controlsKept: 1,
+        controls: 1,
+        cases: [
+          {
+            caseId: 'a',
+            kind: 'target',
+            label: 'Indicou a coordenadora',
+            outcome: 'done',
+            replies: ['Obrigado! Você me passa o contato da coordenadora?'],
+            reasons: ['Pediu o contato de quem decide.'],
+          },
+          {
+            caseId: 'b',
+            kind: 'control',
+            label: 'Pediu horário',
+            outcome: 'kept',
+            replies: ['Combinado, terça às 10h.'],
+            reasons: ['Confirmou o horário como antes.'],
+          },
+        ],
+      },
+    },
+  ],
+}
+
+export function buildExampleCallBoard(now: Date): CallBoardRow[] {
+  const ids = exampleSalesCallIds
+  const row = (
+    n: number,
+    fields: Partial<CallBoardRow> & Pick<CallBoardRow, 'candidateName' | 'state'>,
+  ): CallBoardRow => ({
+    trialId: uuid(0x610 + n),
+    applicationId: uuid(0x301 + n),
+    openingId: uuid(0x201),
+    openingTitle: 'SDR Leitura',
+    minScore: 7,
+    source: 'LinkedIn',
+    invitedAt: at(now, 60 * 24 * (n + 1)),
+    expiresAt: at(now, -60 * 24 * 5),
+    completedAt: null,
+    calls: [
+      { title: 'Diretora que pede desconto', score: null, durationSeconds: null },
+      { title: 'Coordenadora sem tempo', score: null, durationSeconds: null },
+    ],
+    exercise: { score: null, delivered: false },
+    stepsDone: 0,
+    steps: 3,
+    score: null,
+    rank: null,
+    ranked: 2,
+    decision: 'open',
+    ...fields,
+  })
+  const calls = (first: number, second: number | null) => [
+    { title: 'Diretora que pede desconto', score: first, durationSeconds: 400 },
+    { title: 'Coordenadora sem tempo', score: second, durationSeconds: second === null ? null : 215 },
+  ]
+  return [
+    row(0, {
+      trialId: ids.discountTrial,
+      candidateName: 'Marina Alves',
+      state: 'done',
+      completedAt: at(now, 60 * 18),
+      calls: calls(8.6, 8.4),
+      exercise: { score: 8.5, delivered: true },
+      stepsDone: 3,
+      score: 8.5,
+      rank: 1,
+    }),
+    row(1, {
+      candidateName: 'Igor Lemos',
+      state: 'done',
+      completedAt: at(now, 60 * 30),
+      calls: calls(6.1, 5.4),
+      exercise: { score: 6, delivered: true },
+      stepsDone: 3,
+      score: 5.8,
+      rank: 2,
+      decision: 'rejected',
+    }),
+    row(3, { candidateName: 'Caio Prado', state: 'in_progress', calls: calls(7, null), stepsDone: 1 }),
+    row(4, { candidateName: 'Helena Dias', state: 'invited', source: 'indicação' }),
+    row(5, { candidateName: 'Bruno Reis', state: 'expired', expiresAt: at(now, 60 * 20) }),
+  ]
 }

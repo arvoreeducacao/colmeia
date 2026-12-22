@@ -382,6 +382,15 @@ export class TrialStore {
     return rows.map(callFromRow)
   }
 
+  async callsOf(trialIds: string[]): Promise<TrialCall[]> {
+    if (trialIds.length === 0) return []
+    const { rows } = await this.pool.query<CallRow>(
+      'SELECT * FROM recruiting_trial_calls WHERE trial_id = ANY($1) ORDER BY step, started_at, id',
+      [trialIds],
+    )
+    return rows.map(callFromRow)
+  }
+
   async call(id: string): Promise<TrialCall | undefined> {
     const { rows } = await this.pool.query<CallRow>('SELECT * FROM recruiting_trial_calls WHERE id = $1', [
       id,

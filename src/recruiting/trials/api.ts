@@ -8,6 +8,7 @@ import { ModelGatewayError } from '../../agents/gateway.js'
 import type { AuthEnv } from '../../auth/middleware.js'
 import { isPeopleTeam } from '../../flows/policy.js'
 import { RecruitingError, viewerReader } from '../context.js'
+import type { CallBoardRow } from './board.js'
 import { scenarioInputSchema } from './call-prompts.js'
 import type { CallsService } from './calls.js'
 import { exerciseInputSchema } from './exercise-rules.js'
@@ -127,7 +128,11 @@ export function createTrialHookRoutes(calls: CallsService): Hono {
   return api
 }
 
-export function createTrialPeopleRoutes(calls: CallsService, store: TrialStore): Hono<AuthEnv> {
+export function createTrialPeopleRoutes(
+  calls: CallsService,
+  store: TrialStore,
+  board: () => Promise<CallBoardRow[]>,
+): Hono<AuthEnv> {
   const api = new Hono<AuthEnv>()
   api.use('*', bodyLimit({ maxSize: 64 * 1024 }))
   api.onError(onError)
@@ -135,6 +140,7 @@ export function createTrialPeopleRoutes(calls: CallsService, store: TrialStore):
     if (!isPeopleTeam(c.get('viewer'))) return c.json({ error: 'forbidden' }, 403)
     await next()
   })
+  api.get('/board', async (c) => c.json({ rows: await board() }))
   api.get('/scenarios', async (c) => c.json({ scenarios: await store.listScenarios() }))
   api.post('/scenarios', async (c) => {
     const input = scenarioInputSchema.parse(await c.req.json())

@@ -83,7 +83,11 @@ describe('scenario form', () => {
 
 describe('scenarios view', () => {
   it('lists each scenario with its client and a way to remove it', () => {
-    const html = renderToStaticMarkup(<ScenariosView scenarios={scenarios} onAdd={noop} onRemove={noop} />)
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <ScenariosView scenarios={scenarios} onAdd={noop} onRemove={noop} />
+      </MemoryRouter>,
+    )
     expect(html).toContain('Diretora que pede desconto')
     expect(html).toContain('Sônia, diretora · Escola Horizonte')
     expect(html).toContain('Objeção')
@@ -95,7 +99,11 @@ describe('scenarios view', () => {
   })
 
   it('shows an empty state without scenarios', () => {
-    const html = renderToStaticMarkup(<ScenariosView scenarios={[]} onAdd={noop} onRemove={noop} />)
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <ScenariosView scenarios={[]} onAdd={noop} onRemove={noop} />
+      </MemoryRouter>,
+    )
     expect(html).toContain('Nenhum cenário ainda')
   })
 
@@ -114,7 +122,7 @@ describe('scenarios view', () => {
   })
 
   it('opens from the assessments route with a skeleton', () => {
-    const html = renderSignedIn('/assessments/sales-call', fixtureSession, [feature])
+    const html = renderSignedIn('/assessments/sales-call/scenarios', fixtureSession, [feature])
     expect(html).toContain('<div class="rc-card-list-loading" role="status" aria-busy="true">')
     expect(html).toContain('Cenários da ligação simulada')
     expect(html).toContain('e-model-summary-bone')

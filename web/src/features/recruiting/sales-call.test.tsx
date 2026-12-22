@@ -21,7 +21,14 @@ const render = (salesCall: Partial<SalesCallData> = {}, initialCall?: string) =>
   renderToStaticMarkup(
     <MemoryRouter>
       <SalesCallView
-        data={{ application: marina, review, personas: personaNames(data.scenarios), ...salesCall }}
+        data={{
+          application: marina,
+          review,
+          personas: personaNames(data.scenarios),
+          exercise: null,
+          row: null,
+          ...salesCall,
+        }}
         audioUrl={(callId) => `/audio/${callId}`}
         initialCall={initialCall}
       />
