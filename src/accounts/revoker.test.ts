@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { ExecutorFailure } from '../access/ports.js'
 import { person } from '../access/testing.js'
 import { loadAccountsConfig } from './config.js'
+import type { ServiceOrder, ServiceOutcome } from './executor-service.js'
 import { fakeFetch, headerOf } from './fake-fetch.js'
 import { executorsOf } from './index.js'
 import { awsRemover, cloudflareRemover, githubRemover, googleRemover, hubspotRemover } from './removers.js'
@@ -401,5 +402,71 @@ describe('revoke config', () => {
     expect(executorsOf(full, people).map((executor) => executor.systemId)).toEqual(['aws', 'cloudflare'])
     expect(executorsOf(loadAccountsConfig({}), people)).toEqual([])
     expect(() => loadAccountsConfig({ ACCESS_REVOKE_SYSTEMS: 'slack' })).toThrow('ACCESS_REVOKE_SYSTEMS')
+  })
+
+  it('suspends the Google account through the service when that is on, and never falls back', async () => {
+    const env = {
+      ACCESS_REVOKE_SYSTEMS: 'google',
+      GOOGLE_SERVICE_ACCOUNT_KEY: JSON.stringify({ client_email: 'sa@example.com', private_key: pem }),
+      GOOGLE_DIRECTORY_ADMIN: 'admin@example.com',
+      GOOGLE_OFFBOARDING_PROVIDER: federation.provider,
+      GOOGLE_OFFBOARDING_SERVICE_ACCOUNT: federation.serviceAccount,
+      ACCESS_EXECUTOR_URL: 'https://access.example.com',
+      INTERNAL_ACCESS_CLIENT_ID: 'id',
+      INTERNAL_ACCESS_CLIENT_SECRET: 'secret',
+      ACCESS_EXECUTOR_MODE: 'on',
+    }
+    const user = { id: 'g-ana', primaryEmail: ana.workEmail, name: { fullName: 'Ana Prado' } }
+    const run = async (result: ServiceOutcome | Error) => {
+      const orders: ServiceOrder[] = []
+      const { fetcher, calls } = fakeFetch({
+        'https://oauth2.googleapis.com/token': [{ access_token: 'read' }],
+        'https://admin.googleapis.com/': [{ users: [user] }],
+      })
+      const service = {
+        systems: async () => [],
+        accounts: async () => [],
+        order: async (order: ServiceOrder) => {
+          orders.push(order)
+          if (result instanceof Error) throw result
+          return result
+        },
+      }
+      const config = loadAccountsConfig({ ...env, ACCESS_GOOGLE_SUSPEND_BY_SERVICE: 'on' })
+      const [executor] = executorsOf(config, people, fetcher, undefined, service)
+      const answer = await executor?.revoke(ana, grant).catch((error: unknown) => error)
+      expect(calls.filter((call) => call.init?.method === 'PATCH')).toEqual([])
+      return { answer, orders }
+    }
+    const done = await run({ outcome: 'done', detail: null })
+    expect(done.answer).toEqual({ outcome: 'removed' })
+    expect(done.orders).toEqual([
+      {
+        action: 'revoke',
+        system: 'google',
+        email: ana.workEmail.toLowerCase(),
+        name: 'Ana Prado',
+        scope: null,
+        githubLogin: null,
+      },
+    ])
+    expect((await run({ outcome: 'absent', detail: null })).answer).toEqual({ outcome: 'absent' })
+    expect((await run({ outcome: 'needs_person', detail: 'Conta protegida.' })).answer).toMatchObject({
+      code: 'needs_person',
+      message: 'Conta protegida.',
+    })
+    expect((await run(new ExecutorFailure('service_unreachable', 'down'))).answer).toMatchObject({
+      code: 'service_unreachable',
+    })
+    expect(executorsOf(loadAccountsConfig(env), people).map((executor) => executor.systemId)).toEqual([
+      'google',
+    ])
+    expect(() =>
+      loadAccountsConfig({
+        ...env,
+        ACCESS_EXECUTOR_MODE: 'read',
+        ACCESS_GOOGLE_SUSPEND_BY_SERVICE: 'on',
+      }),
+    ).toThrow('ACCESS_EXECUTOR_MODE on')
   })
 })

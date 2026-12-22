@@ -31,7 +31,14 @@ import { createMetabaseReader } from './metabase.js'
 import { createPhotoRoutes, type PhotoPeople } from './photos.js'
 import { createPostHogReader } from './posthog.js'
 import { AccountReadings, readSystemLabels } from './readings.js'
-import { awsRemover, cloudflareRemover, githubRemover, googleRemover, hubspotRemover } from './removers.js'
+import {
+  awsRemover,
+  cloudflareRemover,
+  githubRemover,
+  googleRemover,
+  googleServiceRemover,
+  hubspotRemover,
+} from './removers.js'
 import { type AccountRemover, createAccountRevoker, type RevokerPeople } from './revoker.js'
 import { createSlackReader } from './slack.js'
 import { type AccountReader, executorReadSystemIds, type ReadSystemId, readSystemIds } from './types.js'
@@ -76,11 +83,18 @@ export function readersOf(config: AccountsConfig, fetcher: typeof fetch = fetch)
   return readers
 }
 
-export function removersOf(config: AccountsConfig, fetcher: typeof fetch = fetch): AccountRemover[] {
+export function removersOf(
+  config: AccountsConfig,
+  fetcher: typeof fetch = fetch,
+  service?: ExecutorServiceClient,
+): AccountRemover[] {
   const removers: AccountRemover[] = []
   const { systems, google, awsDisableFunctionArn, cloudflareToken } = config.revoke
+  const byService = config.googleSuspendByService
   for (const system of systems) {
-    if (system === 'google' && config.google && google)
+    if (system === 'google' && config.google && byService && service)
+      removers.push(googleServiceRemover(config.google, service, fetcher))
+    if (system === 'google' && config.google && google && !byService)
       removers.push(googleRemover(config.google, google, fetcher))
     if (system === 'github' && config.github) removers.push(githubRemover(config.github, fetcher))
     if (system === 'aws' && config.aws && awsDisableFunctionArn)
@@ -104,6 +118,7 @@ export function executorsOf(
   people: RevokerPeople | null,
   fetcher: typeof fetch = fetch,
   recoveryEmail?: RecoveryEmail,
+  service?: ExecutorServiceClient,
 ): AccessExecutor[] {
   const executors: AccessExecutor[] = []
   if (config.arvoreExecutor) executors.push(createArvoreExecutor(config.arvoreExecutor, fetcher))
@@ -111,7 +126,7 @@ export function executorsOf(
   const creator =
     googleCreate && google && recoveryEmail ? googleCreator(google, { recoveryEmail, fetcher }) : null
   if (people)
-    for (const remover of removersOf(config, fetcher)) {
+    for (const remover of removersOf(config, fetcher, service)) {
       const executor = createAccountRevoker(remover, people)
       executors.push(executor.systemId === 'google' && creator ? { ...executor, grant: creator } : executor)
     }
@@ -170,7 +185,8 @@ export function createAccountsModule(deps: {
         ? `A Colmeia lê ${name} pelo serviço de acessos, e essa leitura está desligada.`
         : null,
   })
-  const own = deps.executors ?? executorsOf(deps.config, deps.people ?? null, fetch, deps.recoveryEmail)
+  const own =
+    deps.executors ?? executorsOf(deps.config, deps.people ?? null, fetch, deps.recoveryEmail, service)
   const executors = [...own]
   const people = deps.people
   const githubLogin = people ? githubLoginFrom(readings, people) : async () => null

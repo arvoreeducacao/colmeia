@@ -3,6 +3,7 @@ import { InvokeCommand, LambdaClient } from '@aws-sdk/client-lambda'
 import { ExecutorFailure } from '../access/ports.js'
 import { createAwsReader } from './aws.js'
 import { type CloudflareReaderConfig, createCloudflareReader } from './cloudflare.js'
+import type { ExecutorServiceClient } from './executor-service.js'
 import {
   createGitHubReader,
   GITHUB_API,
@@ -52,6 +53,36 @@ export function googleRemover(
           body: JSON.stringify({ suspended: true }),
         },
       )
+    },
+  }
+}
+
+export function googleServiceRemover(
+  config: GoogleDirectoryConfig,
+  service: Pick<ExecutorServiceClient, 'order'>,
+  fetcher: typeof fetch = fetch,
+): AccountRemover {
+  return {
+    reader: createGoogleReader(config, fetcher),
+    async remove(account) {
+      const email = account.emails[0]?.trim().toLowerCase()
+      if (!email) return 'absent'
+      const { outcome, detail } = await service.order({
+        action: 'revoke',
+        system: 'google',
+        email,
+        name: account.name ?? email,
+        scope: null,
+        githubLogin: null,
+      })
+      if (outcome === 'done') return 'removed'
+      if (outcome === 'absent') return 'absent'
+      if (outcome === 'needs_person')
+        throw new ExecutorFailure(
+          'needs_person',
+          detail ?? 'A conta do Google precisa de alguém da engenharia antes.',
+        )
+      throw new ExecutorFailure('unexpected_answer', 'O serviço de acessos respondeu de um jeito inesperado.')
     },
   }
 }

@@ -39,7 +39,10 @@ describe('offboarding from my team', () => {
     expect(html.match(/role="checkbox"/g)?.length).toBe(settled.length)
     expect(html).toContain(`Escolher ${first.name}`)
     expect(html).toContain('aria-checked="true"')
-    expect(html).toContain('mt-card is-pickable is-picked')
+    expect(html).toContain('mt-card is-picking is-pickable is-picked')
+    const row = html.slice(html.indexOf('aria-checked="true"'))
+    expect(row.indexOf('mt-card-pick')).toBeLessThan(row.indexOf('mt-card-text'))
+    expect(html.match(/mt-card-pick/g)?.length).toBe(members.length)
     expect(html).not.toContain('href="/me/team/')
   })
 
