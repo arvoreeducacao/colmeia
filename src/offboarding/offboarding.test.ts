@@ -1050,6 +1050,7 @@ describe.skipIf(!testDatabaseUrl)('offboarding flow', () => {
     const state = {
       answer: { status: 'waiting_ok', approvedAt: null } as ExitAnswer,
       fail: null as ExecutorFailure | null,
+      closed: null as ExecutorFailure | null,
       asks,
       acts,
     }
@@ -1062,6 +1063,7 @@ describe.skipIf(!testDatabaseUrl)('offboarding flow', () => {
       open: async (ask) => {
         if (ask.requestId !== only) throw new ExecutorFailure('service_error', 'Outro desligamento.')
         asks.push(ask)
+        if (state.closed) throw state.closed
         return state.answer
       },
       files: async () => {
@@ -1238,6 +1240,44 @@ describe.skipIf(!testDatabaseUrl)('offboarding flow', () => {
     exit.state.fail = null
     await exit.desk.tick()
     expect(exit.state.acts.filter((act) => act === 'cancel')).toHaveLength(2)
+    await flows.engine.cancel(luana, id, 'Teste do serviço')
+  })
+
+  it('leaves the Slack and the mail by hand at once when the service never acts on the person', async () => {
+    at('2027-02-09T22:00:00Z')
+    const id = await confirmedExit('00000000-0000-4000-8000-0000000000e5', 'Zeca', 'paid', '2027-02-21')
+    const exit = serviceOf(id)
+    await exit.runner.run(id)
+    await exit.mail.choose(viewer(people.manager), id, people.peer)
+    exit.state.closed = new ExecutorFailure('protected', 'Esta conta é protegida.')
+    await exit.desk.tick()
+    await exit.desk.tick()
+    const byHand = { state: 'manual', reason: 'Esta conta é protegida.' }
+    expect((await exit.outputOf(id)).mail).toMatchObject(byHand)
+    expect(exit.notices).toEqual([
+      { personId: people.peopleTeam, text: expect.stringContaining('Passe os e-mails de Zeca para Pedro') },
+    ])
+    at('2027-02-09T23:00:00Z')
+    await exit.runner.tick()
+    expect(await exit.slackOf(id)).toMatchObject(byHand)
+    expect(exit.state.acts).toEqual([])
+    await flows.engine.cancel(luana, id, 'Teste do serviço')
+  })
+
+  it('does not insist on the mail when that step is off in the service', async () => {
+    at('2027-02-09T23:30:00Z')
+    const id = await confirmedExit('00000000-0000-4000-8000-0000000000e6', 'Sol', 'paid', '2027-02-22')
+    const exit = serviceOf(id)
+    await exit.runner.run(id)
+    await exit.mail.choose(viewer(people.manager), id, people.peer)
+    exit.state.answer = { status: 'approved', approvedAt: null }
+    exit.state.fail = new ExecutorFailure('not_enabled', 'Este passo ainda não está ligado.')
+    await exit.desk.tick()
+    expect(exit.state.acts).toEqual(['mail'])
+    expect((await exit.outputOf(id)).mail).toMatchObject({
+      state: 'manual',
+      reason: 'Este passo ainda não está ligado.',
+    })
     await flows.engine.cancel(luana, id, 'Teste do serviço')
   })
 })

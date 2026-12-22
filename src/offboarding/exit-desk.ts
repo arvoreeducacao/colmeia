@@ -55,6 +55,8 @@ export const exitText = {
 }
 
 const isRefusal = (error: unknown, code: string) => error instanceof ExecutorFailure && error.code === code
+const isFinal = (error: unknown): error is ExecutorFailure =>
+  isRefusal(error, 'protected') || isRefusal(error, 'not_enabled')
 const reasonOf = (error: unknown) => (error instanceof ExecutorFailure ? error.message : exitText.failed)
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : error)
 
@@ -103,7 +105,14 @@ export class ExitDesk {
   }
 
   private async follow(requestId: string): Promise<void> {
-    if ((await this.sync(requestId))?.status === 'approved') await this.moveMail(requestId)
+    try {
+      if ((await this.sync(requestId))?.status === 'approved') await this.moveMail(requestId)
+    } catch (error) {
+      if (!isFinal(error)) throw error
+      const mail = await this.deps.mail.of(requestId)
+      if (mail?.to && mail.state === 'asked')
+        await this.deps.mail.leaveByHand(requestId, mail.to, error.message)
+    }
   }
 
   async sync(
@@ -169,6 +178,7 @@ export class ExitDesk {
       return { outcome: outcome === 'done' ? 'removed' : 'absent' }
     } catch (error) {
       if (isRefusal(error, 'not_approved')) return this.withoutApproval(await this.recheck(requestId))
+      if (isFinal(error)) return { outcome: 'by_hand', reason: error.message }
       if (!(error instanceof ExecutorFailure)) console.error('exit slack not closed', messageOf(error))
       return { outcome: 'failed', reason: reasonOf(error) }
     }
@@ -224,7 +234,7 @@ export class ExitDesk {
         return
       }
       if (!(error instanceof ExecutorFailure)) throw error
-      if (mail.attempts + 1 >= MAIL_ATTEMPTS)
+      if (isFinal(error) || mail.attempts + 1 >= MAIL_ATTEMPTS)
         await this.deps.mail.leaveByHand(requestId, mail.to, error.message)
       else
         await this.deps.mail.tryLater(
