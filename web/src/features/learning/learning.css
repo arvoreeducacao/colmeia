@@ -1967,6 +1967,41 @@
   grid-template-columns: repeat(3, minmax(0, 160px));
 }
 
+.lr-parts {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.lr-parts > a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: -1px;
+  padding: 10px 10px 9px;
+  border-bottom: 2px solid transparent;
+  font-size: 13px;
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.lr-parts > a[aria-current="page"] {
+  border-color: var(--ink);
+  font-weight: 550;
+  color: var(--ink);
+}
+
+.lr-hint-other {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  width: fit-content;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ai);
+}
+
 @media (max-width: 900px) {
   .lr-mine {
     grid-template-columns: minmax(0, 1fr);

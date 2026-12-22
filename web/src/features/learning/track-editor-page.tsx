@@ -59,6 +59,7 @@ import {
 } from './emails-api.js'
 import { KindIcon } from './icons.js'
 import { messages } from './messages.js'
+import { securityTrackId } from './track-view.js'
 import { trackPageRoute, tracksRoute } from './tracks-page.js'
 import './emails.css'
 import { Input, Textarea } from '../../ui/input.js'
@@ -87,8 +88,6 @@ export function typedType(types: readonly TrackType[], query: string) {
 
 const savedType = async (value: string) =>
   value.startsWith(newTypePrefix) ? (await createTrackType(value.slice(newTypePrefix.length))).id : value
-
-export const securityTrackId = 'security'
 
 const defaultType = 'development'
 

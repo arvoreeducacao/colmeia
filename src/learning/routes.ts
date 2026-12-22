@@ -1,6 +1,7 @@
 import { type Context, Hono } from 'hono'
 import { z } from 'zod'
 import type { AuthEnv } from '../auth/middleware.js'
+import { maxQuestionLength, type SecurityAssistant } from './assistant/service.js'
 import {
   answerSchema,
   audienceSchema,
@@ -26,6 +27,7 @@ const completeBody = z.object({
   firstTry: z.number().int().min(0).max(100).default(0),
 })
 const visitBody = z.object({ visitId: z.uuid(), seconds: z.number().int().min(0).max(maxVisitSeconds) })
+const questionBody = z.object({ text: z.string().trim().min(1).max(maxQuestionLength) })
 const remindBody = z.object({ personId: z.uuid().optional() })
 const trackBody = z.looseObject({})
 const name = z.string().trim().min(1).max(120)
@@ -61,7 +63,7 @@ const newTrackBody = z.object({
   steps: z.array(emailStepSchema).min(1).max(6),
 })
 
-const statusByCode: Record<LearningErrorCode, 403 | 404 | 409 | 422> = {
+const statusByCode: Record<LearningErrorCode, 403 | 404 | 409 | 422 | 429> = {
   forbidden: 403,
   not_found: 404,
   locked: 409,
@@ -80,6 +82,7 @@ const statusByCode: Record<LearningErrorCode, 403 | 404 | 409 | 422> = {
   linked_track: 422,
   invalid_survey: 422,
   already_answered: 409,
+  too_many_questions: 429,
 }
 
 async function body<T extends z.ZodType>(c: Context<AuthEnv>, schema: T): Promise<z.infer<T> | undefined> {
@@ -93,6 +96,7 @@ export function createLearningRoutes(
   surveys?: SurveyService,
   visits?: VisitService,
   videos?: VideoStore,
+  assistant?: SecurityAssistant,
 ): Hono<AuthEnv> {
   const app = new Hono<AuthEnv>()
 
@@ -188,6 +192,16 @@ export function createLearningRoutes(
   app.get('/tracks/:trackId/preview/lessons/:lessonId', async (c) =>
     c.json(await service.previewLesson(c.get('viewer'), c.req.param('trackId'), c.req.param('lessonId'))),
   )
+
+  if (assistant) {
+    app.post('/me/security-questions', async (c) => {
+      const input = await body(c, questionBody)
+      if (!input) return c.json({ error: 'invalid_body' }, 400)
+      return c.json(await assistant.ask(c.get('viewer'), input.text))
+    })
+
+    app.get('/security-questions', async (c) => c.json(await assistant.questions(c.get('viewer'))))
+  }
 
   if (surveys) {
     const survey = '/tracks/:trackId/surveys/:lessonId'

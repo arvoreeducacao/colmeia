@@ -2,6 +2,8 @@ import { plural } from '../../i18n/format.js'
 import type { MyLearning, PathLesson, PathUnit, TrackOverview, TrackPath, TrackType } from './api.js'
 import { messages } from './messages.js'
 
+export const securityTrackId = 'security'
+
 export function audienceLabel(track: Pick<TrackOverview, 'audience' | 'people' | 'required'>): string {
   const forms =
     track.audience === 'leaders' ? messages.overview.audience.leaders : messages.overview.audience.people

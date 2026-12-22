@@ -50,7 +50,7 @@ import {
   startFlow,
 } from './lesson-flow.js'
 import { messages } from './messages.js'
-import { lessonRoute, trackRoute } from './my-tracks-page.js'
+import { assistantRoute, lessonRoute, trackRoute } from './my-tracks-page.js'
 import { markedText, QuestionView } from './question-view.js'
 import { ReadingLesson } from './reading-lesson.js'
 import { Pin } from './rich-text.js'
@@ -450,7 +450,14 @@ export function LessonRunner({
           checked={checked}
           framing={framing}
         />
-        {checked ? null : <HintPanel question={question} framing={framing} contacts={view.contacts} />}
+        {checked ? null : (
+          <HintPanel
+            question={question}
+            framing={framing}
+            contacts={view.contacts}
+            assistantTo={view.lives === null ? null : assistantRoute(view.track.id)}
+          />
+        )}
       </div>
       <div className={footLook}>
         <div className="lr-foot-inner">

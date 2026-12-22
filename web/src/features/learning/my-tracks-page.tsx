@@ -8,6 +8,7 @@ import {
   Fire,
   FishSimple,
   Flag,
+  Headset,
   Lightning,
   LockSimple,
   Path,
@@ -36,6 +37,7 @@ import {
   type TeamTrack,
   type TrackPath,
 } from './api.js'
+import { assistantMessages } from './assistant-messages.js'
 import { buildMessages } from './build-messages.js'
 import { FreeTrack, freeSummary } from './free-track.js'
 import { UnitIcon } from './icons.js'
@@ -449,6 +451,43 @@ function BaitsBox({ baits }: { baits: SecurityNumbers['baits'] }) {
   )
 }
 
+export const assistantRoute = (trackId: string) => `${myTracksRoute}/${encodeURIComponent(trackId)}/assistant`
+
+export function MyTracksBack() {
+  return (
+    <Link className="lr-proof-back lr-path-back" to={myTracksRoute}>
+      <ArrowLeft aria-hidden="true" />
+      {messages.mine.all}
+    </Link>
+  )
+}
+
+export function SecurityTabs({ trackId, on }: { trackId: string; on: 'path' | 'assistant' }) {
+  const { tabs } = assistantMessages
+  return (
+    <nav className="lr-parts" aria-label={tabs.label}>
+      <Link to={trackRoute(trackId)} aria-current={on === 'path' ? 'page' : undefined}>
+        <Path aria-hidden="true" />
+        {tabs.path}
+      </Link>
+      <Link to={assistantRoute(trackId)} aria-current={on === 'assistant' ? 'page' : undefined}>
+        <Headset aria-hidden="true" />
+        {tabs.assistant}
+      </Link>
+    </nav>
+  )
+}
+
+export function SecuritySide({ days, numbers }: { days: number; numbers: SecurityNumbers }) {
+  return (
+    <>
+      <NumbersBox days={days} numbers={numbers} />
+      <SurpriseBox />
+      <BaitsBox baits={numbers.baits} />
+    </>
+  )
+}
+
 export function MyTracksView({
   mine,
   requestedId,
@@ -512,10 +551,8 @@ export function MyTracksView({
         className="lr-path-area"
         aria-label={interpolate(messages.mine.pathLabel, { title: track.title })}
       >
-        <Link className="lr-proof-back lr-path-back" to={myTracksRoute}>
-          <ArrowLeft aria-hidden="true" />
-          {messages.mine.all}
-        </Link>
+        <MyTracksBack />
+        {security ? <SecurityTabs trackId={track.id} on="path" /> : null}
         <Band track={track} />
         <ol className="lr-path" ref={path}>
           {pathSteps(track).map((step) => (
@@ -545,11 +582,7 @@ export function MyTracksView({
       <aside className="lr-side">
         <div className="lr-side-sticky">
           {security ? (
-            <>
-              <NumbersBox days={mine.streakDays} numbers={security} />
-              <SurpriseBox />
-              <BaitsBox baits={security.baits} />
-            </>
+            <SecuritySide days={mine.streakDays} numbers={security} />
           ) : (
             <StreakBox days={mine.streakDays} />
           )}

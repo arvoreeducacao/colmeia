@@ -1,4 +1,13 @@
-import { CaretRight, EnvelopeSimple, Fish, Path, PencilSimple, Plus, UsersThree } from '@phosphor-icons/react'
+import {
+  CaretRight,
+  ChatsCircle,
+  EnvelopeSimple,
+  Fish,
+  Path,
+  PencilSimple,
+  Plus,
+  UsersThree,
+} from '@phosphor-icons/react'
 import { useState } from 'react'
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router'
 import { useResource } from '../../api/use-resource.js'
@@ -16,6 +25,7 @@ import { ResourceView } from '../../ui/resource-view.js'
 import { SearchField } from '../../ui/search-field.js'
 import { useReloadable } from '../time/use-reloadable.js'
 import { loadOverview, loadTrackTypes, type OverviewStep, type TrackOverview, type TrackType } from './api.js'
+import { assistantMessages } from './assistant-messages.js'
 import { createDraft, onboardingType } from './build-api.js'
 import { buildMessages } from './build-messages.js'
 import { buildRoute } from './build-page.js'
@@ -28,7 +38,7 @@ import { surveyRoute } from './survey-api.js'
 import { surveyMessages } from './survey-messages.js'
 import { EmailsPanel, emailStepTitle, emailTiming } from './track-emails.js'
 import { TrackForm } from './track-form.js'
-import { audienceLabel, audienceName, groupByType } from './track-view.js'
+import { audienceLabel, audienceName, groupByType, securityTrackId } from './track-view.js'
 import { peopleRoute } from './training-page.js'
 import '../recruiting/my-openings.css'
 
@@ -399,10 +409,18 @@ export function TrackView({
           )
         }
         actions={
-          <ButtonLink to={track.order === 'free' ? buildRoute(track.id) : editTrackRoute(track.id)}>
-            <PencilSimple aria-hidden="true" />
-            {emailMessages.editTrack}
-          </ButtonLink>
+          <>
+            {track.id === securityTrackId ? (
+              <ButtonLink to={`${tracksRoute}/${encodeURIComponent(track.id)}/questions`}>
+                <ChatsCircle aria-hidden="true" />
+                {assistantMessages.questions.open}
+              </ButtonLink>
+            ) : null}
+            <ButtonLink to={track.order === 'free' ? buildRoute(track.id) : editTrackRoute(track.id)}>
+              <PencilSimple aria-hidden="true" />
+              {emailMessages.editTrack}
+            </ButtonLink>
+          </>
         }
       />
       <div className="lr-track-page">

@@ -380,7 +380,7 @@ export const loadLesson = (trackId: string, lessonId: string) => (signal: AbortS
     fallback: devOnly(async () => (await examples()).lessonExample),
   })
 
-async function post<Schema extends z.ZodType>(
+export async function post<Schema extends z.ZodType>(
   path: string,
   schema: Schema,
   payload: unknown,

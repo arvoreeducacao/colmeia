@@ -5,6 +5,8 @@ import type { ModelGateway } from '../agents/gateway.js'
 import type { AuthEnv } from '../auth/middleware.js'
 import type { Pool } from '../db/pool.js'
 import type { FieldVault } from '../security/vault.js'
+import { SecurityAssistant } from './assistant/service.js'
+import { createPostgresQuestionStore, InMemoryQuestionStore, type QuestionStore } from './assistant/store.js'
 import type { LearningConfig } from './config.js'
 import { orgFrom, securityTrackId } from './curriculum/index.js'
 import { createS3LessonFiles } from './files.js'
@@ -43,6 +45,7 @@ export type LearningModuleDeps = {
   surveyStore?: SurveyStore
   visitStore?: VisitStore
   gateway?: ModelGateway
+  questionStore?: QuestionStore
   actions?: AgentActionLog
   notify?: (personId: string, text: string) => Promise<boolean>
   baseUrl?: string
@@ -145,7 +148,20 @@ export function createLearningModule(deps: LearningModuleDeps): LearningModule {
     timeZone: config.timeZone ?? 'America/Sao_Paulo',
     now: deps.now,
   })
-  const routes = createLearningRoutes(service, surveys, visits, videos)
+  const assistant = new SecurityAssistant({
+    store:
+      deps.questionStore ??
+      (deps.pool && deps.vault
+        ? createPostgresQuestionStore(deps.pool, deps.vault)
+        : new InMemoryQuestionStore()),
+    orgDomain: org.domain,
+    reportEmail: org.reportEmail || null,
+    reportBait: (personId, token) => phishing.reportOwn(personId, token),
+    gateway: deps.gateway,
+    actions: deps.actions,
+    now: deps.now,
+  })
+  const routes = createLearningRoutes(service, surveys, visits, videos, assistant)
   routes.route('/', createTrackEmailRoutes(phishing))
   let dispatching = false
   const startDispatch = () => {

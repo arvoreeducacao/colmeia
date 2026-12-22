@@ -1,7 +1,8 @@
-import { Lifebuoy, X } from '@phosphor-icons/react'
+import { ArrowUpRight, Lifebuoy, X } from '@phosphor-icons/react'
 import { useId, useState } from 'react'
 import { Button } from '../../ui/button.js'
 import type { Framing, LessonView, Question, Rich } from './api.js'
+import { assistantMessages } from './assistant-messages.js'
 import { followUps } from './feedback.js'
 import { messages } from './messages.js'
 import { plainText, RichText, withKeys } from './rich-text.js'
@@ -19,11 +20,13 @@ export function HintPanel({
   question,
   framing,
   contacts,
+  assistantTo = null,
   initialOpen = false,
 }: {
   question: Question
   framing: Framing
   contacts: LessonView['contacts']
+  assistantTo?: string | null
   initialOpen?: boolean
 }) {
   const [open, setOpen] = useState(initialOpen)
@@ -90,6 +93,13 @@ export function HintPanel({
                 </Button>
               ))}
             </fieldset>
+          ) : null}
+          {assistantTo ? (
+            <a className="lr-hint-other" href={assistantTo} target="_blank" rel="noreferrer">
+              {assistantMessages.fromLesson}
+              <ArrowUpRight aria-hidden="true" />
+              <span className="e-visually-hidden">{assistantMessages.newTab}</span>
+            </a>
           ) : null}
         </section>
       ) : null}
