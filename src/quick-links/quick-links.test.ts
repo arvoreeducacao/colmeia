@@ -90,7 +90,7 @@ describe.skipIf(!testDatabaseUrl)('links at hand', () => {
     await db?.close()
   })
 
-  it('shows each person the links of their contract, and all of them when it is unknown', async () => {
+  it('shows each person the links of their contract, and only the open ones when it is unknown', async () => {
     await team()('POST', '/', input)
     await team()('POST', '/', { ...input, title: 'Contractor guide', contracts: ['pj'] })
     await team()('POST', '/', { ...input, title: 'Family access', contracts: [] })
@@ -102,7 +102,7 @@ describe.skipIf(!testDatabaseUrl)('links at hand', () => {
       contract: 'pj',
       titles: ['Contractor guide', 'Family access'],
     })
-    expect((await titlesOf(people.unknown)).titles).toHaveLength(3)
+    expect(await titlesOf(people.unknown)).toEqual({ contract: null, titles: ['Family access'] })
   })
 
   it('lets the people team change and remove a link', async () => {

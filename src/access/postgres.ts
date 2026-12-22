@@ -1,5 +1,13 @@
 import type { Pool } from '../db/pool.js'
-import type { AccessPackage, AccessSystem, AccessTask, Grant, Outsider, RevocationApproval } from './model.js'
+import type {
+  AccessPackage,
+  AccessSystem,
+  AccessTask,
+  Grant,
+  Outsider,
+  OwnPackage,
+  RevocationApproval,
+} from './model.js'
 import type { AccessRepository } from './repository.js'
 
 type GrantRow = {
@@ -70,6 +78,38 @@ const toTask = (row: TaskRow): AccessTask => ({
   closedBy: row.closed_by,
 })
 
+export async function writePackageItems(db: Pick<Pool, 'query'>, item: AccessPackage): Promise<void> {
+  await db.query(
+    'INSERT INTO access_packages (position_id) VALUES ($1) ON CONFLICT (position_id) DO NOTHING',
+    [item.positionId],
+  )
+  await db.query('DELETE FROM access_package_items WHERE position_id = $1', [item.positionId])
+  if (item.items.length === 0) return
+  await db.query(
+    `INSERT INTO access_package_items (position_id, sort_order, system_id, scope)
+     SELECT $1, ord - 1, system_id, scope
+     FROM unnest($2::text[], $3::text[]) WITH ORDINALITY AS t(system_id, scope, ord)`,
+    [item.positionId, item.items.map((entry) => entry.systemId), item.items.map((entry) => entry.scope)],
+  )
+}
+
+export async function writeOwnPackages(
+  db: Pick<Pool, 'query'>,
+  change: { personIds: readonly string[]; own: readonly OwnPackage[] },
+): Promise<void> {
+  await db.query('DELETE FROM access_own_packages WHERE person_id = ANY($1::uuid[])', [change.personIds])
+  for (const own of change.own)
+    await db.query(
+      `INSERT INTO access_own_packages (person_id, position_id, items) VALUES ($1, $2, $3)
+       ON CONFLICT (person_id) DO UPDATE SET position_id = EXCLUDED.position_id, items = EXCLUDED.items`,
+      [
+        own.personId,
+        own.positionId,
+        JSON.stringify(own.items.map(({ systemId, scope }) => ({ systemId, scope }))),
+      ],
+    )
+}
+
 export function createPostgresAccessRepository(pool: Pool): AccessRepository {
   return {
     async listSystems() {
@@ -108,23 +148,7 @@ export function createPostgresAccessRepository(pool: Pool): AccessRepository {
       const client = await pool.connect()
       try {
         await client.query('BEGIN')
-        await client.query(
-          'INSERT INTO access_packages (position_id) VALUES ($1) ON CONFLICT (position_id) DO NOTHING',
-          [item.positionId],
-        )
-        await client.query('DELETE FROM access_package_items WHERE position_id = $1', [item.positionId])
-        if (item.items.length > 0) {
-          await client.query(
-            `INSERT INTO access_package_items (position_id, sort_order, system_id, scope)
-             SELECT $1, ord - 1, system_id, scope
-             FROM unnest($2::text[], $3::text[]) WITH ORDINALITY AS t(system_id, scope, ord)`,
-            [
-              item.positionId,
-              item.items.map((entry) => entry.systemId),
-              item.items.map((entry) => entry.scope),
-            ],
-          )
-        }
+        await writePackageItems(client, item)
         await client.query('COMMIT')
       } catch (error) {
         await client.query('ROLLBACK')
@@ -132,6 +156,27 @@ export function createPostgresAccessRepository(pool: Pool): AccessRepository {
       } finally {
         client.release()
       }
+    },
+
+    async listOwnPackages() {
+      const { rows } = await pool.query<OwnPackage>(
+        `SELECT person_id AS "personId", position_id AS "positionId", items
+         FROM access_own_packages ORDER BY person_id`,
+      )
+      return rows
+    },
+
+    async saveOwnPackage(own) {
+      await writeOwnPackages(pool, { personIds: [], own: [own] })
+    },
+
+    async dropLeftOwnPackage(personId) {
+      if (!uuidPattern.test(personId)) return
+      await pool.query(
+        `DELETE FROM access_own_packages own USING people p
+         WHERE own.person_id = $1 AND p.id = own.person_id AND p.position_id IS DISTINCT FROM own.position_id`,
+        [personId],
+      )
     },
 
     async listGrants(personId) {

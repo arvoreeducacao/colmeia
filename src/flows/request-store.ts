@@ -242,6 +242,15 @@ export class FlowRequestStore {
     return rows.map(requestFromRow)
   }
 
+  async countOpenMentions(kinds: readonly FlowKind[], ids: readonly string[]): Promise<number> {
+    const { rows } = await this.pool.query<{ count: number }>(
+      `SELECT count(DISTINCT r.id)::int AS count FROM flow_requests r JOIN flow_steps s ON s.request_id = r.id
+       WHERE r.closed_at IS NULL AND r.kind = ANY($1::text[]) AND s.output::text ILIKE ANY($2::text[])`,
+      [kinds, ids.map((id) => `%${id}%`)],
+    )
+    return rows[0]?.count ?? 0
+  }
+
   async listRunning(): Promise<FlowRequest[]> {
     const { rows } = await this.pool.query<RequestRow>(
       "SELECT * FROM flow_requests WHERE status = 'running' ORDER BY updated_at, id",

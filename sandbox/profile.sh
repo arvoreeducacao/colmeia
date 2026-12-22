@@ -31,6 +31,6 @@ save(file, config);
 const settingsFile = process.env.HOME + "/.claude/settings.json";
 let settings = {};
 try { settings = JSON.parse(fs.readFileSync(settingsFile, "utf8")); } catch {}
-settings.permissions = { defaultMode: "acceptEdits", disableAutoMode: "disable", allow: ["mcp__playwright"], ...settings.permissions };
+settings.permissions = { defaultMode: "acceptEdits", disableAutoMode: "disable", allow: ["mcp__playwright", "Bash", "WebFetch", "WebSearch"], ...settings.permissions };
 save(settingsFile, settings);
 ' 2>/dev/null || true

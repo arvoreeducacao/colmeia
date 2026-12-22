@@ -1,7 +1,7 @@
-import type { Catalog, CatalogOptions } from './api.js'
+import type { Catalog, CatalogOptions, MergePreview, MergeRecord, UndoPreview } from './api.js'
 
 const id = (group: string, index: number) =>
-  `00000000-0000-4000-8000-0000000${group}${String(index).padStart(4, '0')}`
+  `00000000-0000-4000-8000-000000${group}${String(index).padStart(4, '0')}`
 
 const positions: [title: string, level: string | null, people: number, systems: number, tracks: number][] = [
   ['Analista de Conteúdo', null, 6, 4, 0],
@@ -58,5 +58,101 @@ export function exampleOptions(): CatalogOptions {
       name,
       archived,
     })),
+  }
+}
+
+export function exampleMergePreview(): MergePreview {
+  const kept = id('0a', 2)
+  const leaving = id('0a', 1)
+  const person = (index: number, name: string, seniority: string | null = null) => ({
+    id: id('0c', index),
+    name,
+    seniority,
+  })
+  return {
+    key: 'example',
+    members: [
+      {
+        id: leaving,
+        title: 'Analista CS',
+        level: 'Júnior',
+        archived: false,
+        systems: ['CRM'],
+        seniorityId: id('0b', 1),
+        people: [person(1, 'Caio Nogueira'), person(2, 'Lívia Sampaio', 'Pleno'), person(3, 'Rui Tavares')],
+        left: 1,
+      },
+      {
+        id: kept,
+        title: 'Analista de Sucesso do Cliente',
+        level: null,
+        archived: false,
+        systems: ['CRM', 'Metabase'],
+        seniorityId: null,
+        people: [4, 5, 6, 7, 8, 9, 10, 11].map((index) => person(index, `Pessoa ${index}`)),
+        left: 0,
+      },
+    ],
+    packages: [
+      { from: 'none', systems: [], outcome: { gains: [], losses: [] } },
+      {
+        from: leaving,
+        systems: ['CRM'],
+        outcome: { gains: [], losses: [{ people: 8, names: ['Metabase'] }] },
+      },
+      {
+        from: kept,
+        systems: ['CRM', 'Metabase'],
+        outcome: { gains: [{ people: 3, names: ['Metabase'] }], losses: [] },
+      },
+    ],
+    tracks: [{ id: 'customer', title: 'Conhecendo o cliente', positionIds: [kept], starts: 3, stops: 8 }],
+    requests: 1,
+  }
+}
+
+export function exampleMerges(): MergeRecord[] {
+  return [
+    {
+      id: id('0d', 1),
+      title: 'Analista de Sucesso do Cliente',
+      members: [
+        { title: 'Analista de Sucesso do Cliente', level: null },
+        { title: 'Analista CS', level: null },
+      ],
+      people: 3,
+      by: 'Teresa Brandão',
+      at: '2026-12-22T14:10:00.000Z',
+      undone: null,
+      covered: false,
+    },
+    {
+      id: id('0d', 2),
+      title: 'Engenharia de Dados',
+      members: [
+        { title: 'Engenharia de Dados', level: null },
+        { title: 'Engenharia de dados', level: 'Pleno' },
+      ],
+      people: 2,
+      by: 'Teresa Brandão',
+      at: '2026-12-21T14:10:00.000Z',
+      undone: { by: 'Teresa Brandão', at: '2026-12-21T15:00:00.000Z' },
+      covered: false,
+    },
+  ]
+}
+
+export function exampleUndoPreview(): UndoPreview {
+  return {
+    key: 'example',
+    returning: [
+      { id: id('0c', 1), name: 'Caio Nogueira' },
+      { id: id('0c', 3), name: 'Rui Tavares' },
+    ],
+    staying: 1,
+    separated: 1,
+    access: { gains: [], losses: [{ people: 2, names: ['Metabase'] }] },
+    tracks: { gains: [], losses: [] },
+    keepsPackage: false,
   }
 }
