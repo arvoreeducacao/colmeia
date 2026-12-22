@@ -129,6 +129,7 @@ export async function openExits() {
   }
   const requestLeave = async (personId: string = people.analyst) => {
     const { reasons } = (await call(people.peopleTeam, 'GET', '/api/offboarding/reasons')).body
+    await call(people.peopleTeam, 'PUT', '/api/offboarding/settings', { ownAsks: true })
     await call(personId, 'POST', '/api/offboarding/mine', {
       lastDay: '2027-02-10',
       reasonId: reasons.find((item: { name: string }) => item.name === asked.reason).id,
