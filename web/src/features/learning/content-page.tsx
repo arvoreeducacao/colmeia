@@ -9,7 +9,7 @@ import { ResourceView } from '../../ui/resource-view.js'
 import { loadTrackContent, type TrackContent } from './baits-api.js'
 import { baitsMessages } from './baits-messages.js'
 import { messages } from './messages.js'
-import './baits.css'
+import './email-board.css'
 
 const t = baitsMessages.content
 
@@ -22,16 +22,16 @@ export function ContentView({ content }: { content: TrackContent }) {
       <p className="lr-proof-note">
         {content.title} · {plural(lessons.length, t.lessons)} · {plural(total, t.questions)}
       </p>
-      <div className="bt-lessons">
+      <div className="eb-lessons">
         {lessons.map((lesson) => (
-          <section key={lesson.id} className="bt-lesson" aria-labelledby={`bt-${lesson.id}`}>
-            <header className="bt-lesson-head">
-              <h2 id={`bt-${lesson.id}`} className="bt-title">
+          <section key={lesson.id} className="eb-lesson" aria-labelledby={`bt-${lesson.id}`}>
+            <header className="eb-lesson-head">
+              <h2 id={`bt-${lesson.id}`} className="eb-title">
                 {lesson.title}
               </h2>
               <span className="e-muted">{lesson.unit}</span>
             </header>
-            <table className="e-tbl bt-questions">
+            <table className="e-tbl eb-questions">
               <thead>
                 <tr>
                   <th scope="col">{t.kind}</th>
