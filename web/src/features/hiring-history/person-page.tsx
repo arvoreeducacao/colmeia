@@ -1,11 +1,14 @@
 import { LinkedinLogo } from '@phosphor-icons/react'
 import { useMemo } from 'react'
+import { useParams } from 'react-router'
 import { useResource } from '../../api/use-resource.js'
-import { ResourceView } from '../../ui/resource-view.js'
-import { Sheet } from '../../ui/sheet.js'
+import { useListSearch } from '../../ui/list-link.js'
+import { ModelHead } from '../../ui/model-head.js'
+import { Skeleton } from '../../ui/skeleton.js'
 import { type HistoryFile, loadFile, type Resume } from './api.js'
 import { educationLine, experiencePeriod, formatMonth, resultLabel, withKeys } from './format.js'
 import { messages } from './messages.js'
+import { type Crumb, HistoryFailure, HistoryHeader, historyPath } from './parts.js'
 
 const text = messages.file
 
@@ -74,54 +77,62 @@ function ResumeSections({ resume }: { resume: Resume }) {
 
 export function FileBody({ file }: { file: HistoryFile }) {
   return (
-    <div className="hh-file">
-      {file.resume ? <ResumeSections resume={file.resume} /> : null}
-      {file.missing ? <p className="hh-missing">{text.missing[file.missing]}</p> : null}
-      <section>
-        <h3>{text.applications}</h3>
-        <ul className="hh-facts">
-          {file.applications.map((application) => (
-            <li key={application.applicationId}>
-              <span>{application.jobName}</span>
-              <p className="e-muted">
-                {joined(
-                  application.status === 'hired' ? null : application.step,
-                  resultLabel(application),
-                  formatMonth(application.appliedAt),
-                )}
-              </p>
-              {application.notes ? <p className="hh-notes">{application.notes}</p> : null}
-            </li>
-          ))}
-        </ul>
-      </section>
+    <div className="hh-person">
+      <div className="hh-file">
+        {file.resume ? <ResumeSections resume={file.resume} /> : null}
+        {file.missing ? <p className="hh-missing">{text.missing[file.missing]}</p> : null}
+      </div>
+      <aside className="hh-file">
+        <section>
+          <h3>{text.applications}</h3>
+          <ul className="hh-facts">
+            {file.applications.map((application) => (
+              <li key={application.applicationId}>
+                <span>{application.jobName}</span>
+                <p className="e-muted">
+                  {joined(
+                    application.status === 'hired' ? null : application.step,
+                    resultLabel(application),
+                    formatMonth(application.appliedAt),
+                  )}
+                </p>
+                {application.notes ? <p className="hh-notes">{application.notes}</p> : null}
+              </li>
+            ))}
+          </ul>
+        </section>
+      </aside>
     </div>
   )
 }
 
-function FileContent({ applicationId }: { applicationId: number }) {
+export function HistoryPersonPage() {
+  const { jobId, applicationId = '' } = useParams()
   const load = useMemo(() => loadFile(applicationId), [applicationId])
   const resource = useResource(load)
+  const search = useListSearch(jobId ? '' : '?tab=people')
+  const file = resource.status === 'ready' ? resource.data : null
+  const name = file ? (file.name ?? text.noName) : text.page
+  const job = file?.applications.find((application) => String(application.jobId) === jobId)
+  const trail: Crumb[] = [
+    ...(jobId ? [{ label: job?.jobName ?? text.job, to: `${historyPath}/${jobId}${search}` }] : []),
+    { label: name },
+  ]
   return (
-    <ResourceView resource={resource} loading={text.loading} shape="detail" error={text.error}>
-      {(file) => <FileBody file={file} />}
-    </ResourceView>
-  )
-}
-
-export type OpenedPerson = { applicationId: number; name: string | null; email: string | null }
-
-export function FileSheet({ person, onClose }: { person: OpenedPerson | null; onClose: () => void }) {
-  if (!person) return null
-  return (
-    <Sheet
-      open
-      className="hh-sheet"
-      title={person.name ?? text.noName}
-      description={person.email ?? undefined}
-      onClose={onClose}
-    >
-      <FileContent key={person.applicationId} applicationId={person.applicationId} />
-    </Sheet>
+    <>
+      <HistoryHeader trail={trail} backTo={jobId ? historyPath : `${historyPath}${search}`} />
+      <div className="e-body">
+        {resource.status === 'error' ? (
+          <HistoryFailure error={resource.error} retry={resource.retry} text={text} />
+        ) : file ? (
+          <>
+            <ModelHead eyebrow={messages.title} title={name} summary={file.email ?? undefined} />
+            <FileBody file={file} />
+          </>
+        ) : (
+          <Skeleton shape="detail" label={text.loading} />
+        )}
+      </div>
+    </>
   )
 }

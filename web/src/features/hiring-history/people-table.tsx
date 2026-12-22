@@ -1,28 +1,25 @@
 import { MagnifyingGlass } from '@phosphor-icons/react'
-import { useState } from 'react'
 import { interpolate } from '../../i18n/format.js'
-import { Button } from '../../ui/button.js'
 import { Pager } from '../../ui/data-table.js'
 import { EmptyState } from '../../ui/empty-state.js'
+import { ListLink } from '../../ui/list-link.js'
 import type { HistoryPeople, HistoryPerson } from './api.js'
-import { FileSheet, type OpenedPerson } from './file-sheet.js'
 import { formatMonth } from './format.js'
 import { messages } from './messages.js'
-import { Result, useCanReadResumes } from './parts.js'
+import { personPath, Result, useCanReadResumes } from './parts.js'
 
 const c = messages.columns
 
-function OpenFile({ person, onOpen }: { person: HistoryPerson; onOpen: (person: OpenedPerson) => void }) {
+function OpenFile({ person, across }: { person: HistoryPerson; across: boolean }) {
   const action = person.hasResume ? messages.file.open : messages.file.openApplications
   return (
-    <Button
-      variant="tertiary"
-      size="sm"
+    <ListLink
+      className="e-btn e-btn-tertiary e-btn-sm"
+      to={personPath(person.applicationId, across ? null : person.jobId)}
       aria-label={interpolate(messages.file.openFor, { action, name: person.name ?? messages.file.noName })}
-      onClick={() => onOpen(person)}
     >
       {action}
-    </Button>
+    </ListLink>
   )
 }
 
@@ -37,7 +34,6 @@ export function PeopleTable({
   empty: { title: string; text: string }
   onPage: (page: number) => void
 }) {
-  const [opened, setOpened] = useState<OpenedPerson | null>(null)
   const canOpen = useCanReadResumes()
   if (!data.people.length) return <EmptyState icon={MagnifyingGlass} title={empty.title} text={empty.text} />
   return (
@@ -84,7 +80,7 @@ export function PeopleTable({
               </td>
               {canOpen ? (
                 <td className="hh-action">
-                  <OpenFile person={person} onOpen={setOpened} />
+                  <OpenFile person={person} across={across} />
                 </td>
               ) : null}
             </tr>
@@ -100,7 +96,6 @@ export function PeopleTable({
           onNext={() => onPage(data.page + 1)}
         />
       ) : null}
-      <FileSheet person={opened} onClose={() => setOpened(null)} />
     </>
   )
 }

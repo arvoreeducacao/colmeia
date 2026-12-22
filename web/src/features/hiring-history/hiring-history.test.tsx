@@ -9,7 +9,6 @@ import { feature as recruiting } from '../recruiting/feature.js'
 import type { HistoryJob } from './api.js'
 import { exampleFile, exampleJob, exampleJobs, examplePeople } from './example.js'
 import { feature } from './feature.js'
-import { FileBody } from './file-sheet.js'
 import {
   educationLine,
   experiencePeriod,
@@ -23,6 +22,7 @@ import { filterJobs, JobsTab } from './history-page.js'
 import { JobRail, JobText } from './job-page.js'
 import { canReadHistory, canReadResumes, HiringHistoryLink } from './parts.js'
 import { PeopleTable } from './people-table.js'
+import { FileBody } from './person-page.js'
 
 const as = (roles: Role[], children: React.ReactNode) =>
   renderToStaticMarkup(
@@ -113,6 +113,7 @@ describe('hiring history screens', () => {
     const people = as(['people_team'], table)
     expect(people).toContain('Ver currículo de Marina Couto')
     expect(people).toContain('Ver candidaturas de Teresa Vilhena')
+    expect(people).toContain('href="/openings/history/1/people/1"')
     expect(as(['admin'], table)).not.toContain('Ver currículo')
   })
 
@@ -124,6 +125,16 @@ describe('hiring history screens', () => {
     expect(html).toContain('Entrou na empresa · mar de 2026')
     expect(html).toContain('A vaga foi pausada antes da última conversa.')
     expect(html).toContain('rel="noreferrer"')
+  })
+
+  it('opens a person on a page of its own, from an opening or from the search', () => {
+    const session = { ...fixtureSession, roles: ['people_team'] as Role[] }
+    const fromJob = renderSignedIn('/openings/history/1/people/1', session, [recruiting, feature])
+    expect(fromJob).toContain('Abrindo o currículo')
+    expect(fromJob).toContain('href="/openings/history/1"')
+    const fromSearch = renderSignedIn('/openings/history/people/1', session, [recruiting, feature])
+    expect(fromSearch).toContain('Abrindo o currículo')
+    expect(fromSearch).toContain('href="/openings/history?tab=people"')
   })
 
   it('says why there is no resume', () => {
