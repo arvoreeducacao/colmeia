@@ -75,11 +75,46 @@ export type MailRoute = z.infer<typeof mailRouteSchema>
 
 export const mailIsRouted = (route: MailRoute) => route.to === null || route.state === 'done'
 
+export const keptFileSchema = z.object({ id: z.string(), title: z.string(), type: z.string() })
+export type KeptFile = z.infer<typeof keptFileSchema>
+
+export const leaverFilesSchema = z.object({
+  readAt: z.string(),
+  count: z.number().int(),
+  suggested: z.array(z.string()),
+  suggestedBy: z.enum(['ai', 'usage']),
+  kept: z.array(keptFileSchema).default([]),
+  folder: z.string().nullable().default(null),
+  chosenAt: z.string().nullable().default(null),
+  chosenBy: z.uuid().nullable().default(null),
+  chosenByName: z.string().nullable().default(null),
+  savedAt: z.string().nullable().default(null),
+  savedBy: z.uuid().nullable().default(null),
+})
+export type LeaverFiles = z.infer<typeof leaverFilesSchema>
+
+export const filesAreSettled = (files: LeaverFiles) =>
+  files.chosenAt !== null && (files.kept.length === 0 || files.savedAt !== null)
+
+export const DAYS_UNTIL_DELETION = 30
+
+export const driveFolderId = (link: string): string | null =>
+  /^https:\/\/drive\.google\.com\/drive\/(?:u\/\d+\/)?folders\/([\w-]{10,})(?:[?#].*)?$/.exec(
+    link.trim(),
+  )?.[1] ?? null
+
+export const filesChoiceSchema = z.object({
+  keep: z.array(z.string().min(1).max(200)).max(2000),
+  folder: z.string().max(500).nullable(),
+})
+export type FilesChoice = z.infer<typeof filesChoiceSchema>
+
 export const conversationOutputSchema = z.object({
   lastDay: calendarDate,
   points: z.array(z.string()),
   cutoff: cutoffSchema.nullable().default(null),
   mail: mailRouteSchema.nullable().default(null),
+  files: leaverFilesSchema.nullable().default(null),
 })
 export type ConversationOutput = z.infer<typeof conversationOutputSchema>
 

@@ -1,5 +1,6 @@
 import type { Feature } from '../../app/feature.js'
 import { canFollowAdmissions } from '../admission/access.js'
+import { LeaverFilesPage } from './files-page.js'
 import { OffboardingPage } from './offboarding-page.js'
 import { OffboardingsPage } from './offboardings-page.js'
 import '../admission/admission.css'
@@ -10,6 +11,7 @@ export const feature: Feature = {
   routes: [
     { path: 'offboardings', element: <OffboardingsPage /> },
     { path: 'offboardings/:requestId', element: <OffboardingPage /> },
+    { path: 'offboardings/:requestId/files', element: <LeaverFilesPage /> },
   ],
   nav: [{ slot: 'offboardings', to: '/offboardings', visible: canFollowAdmissions }],
 }

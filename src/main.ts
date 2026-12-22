@@ -1,6 +1,7 @@
 import { ECSClient } from '@aws-sdk/client-ecs'
 import { serve } from '@hono/node-server'
 import { createAccessModule } from './access/index.js'
+import { createDriveUsage } from './accounts/google-files.js'
 import { createAccountsModule, loadAccountsConfig, SIGN_UP_SYSTEMS } from './accounts/index.js'
 import { createAdmissionModule, slackSignupUrlOf } from './admission/index.js'
 import { createSignatree, loadSignatreeConfig } from './admission/signatree.js'
@@ -371,12 +372,17 @@ const offboarding = createOffboardingModule({
   techBot: techBotConfig
     ? { bot: createSlackTechBot(techBotConfig), githubLogin: (person) => accounts.githubLogin(person) }
     : undefined,
+  files:
+    process.env.GOOGLE_DRIVE_USAGE === 'on' && accountsConfig.google
+      ? createDriveUsage(accountsConfig.google)
+      : undefined,
   timeZone: process.env.TIME_ZONE || undefined,
   maxWorkedNoticeDays: Number(process.env.OFFBOARDING_MAX_WORKED_NOTICE_DAYS) || undefined,
   notify: notifyPerson,
   baseUrl: config.baseUrl,
 })
 backgroundLoops.push(() => offboarding.cutoff?.start())
+backgroundLoops.push(() => offboarding.files?.start())
 const learning = createLearningModule({ people: core, timeline: core, pool, config: loadLearningConfig() })
 async function notifyPerson(personId: string, text: string): Promise<boolean> {
   const person = await core.getPerson(personId)
@@ -419,6 +425,8 @@ const handoff = {
   itBoard: process.env.IT_REQUEST_BOARD || null,
   direct: slackConfig ? createSlackDirect(slackConfig.botToken) : undefined,
   timeZone: process.env.TIME_ZONE || 'America/Sao_Paulo',
+  openBeforeDeletion: offboarding.openBeforeDeletion,
+  linkTo: offboarding.linkTo,
 }
 if (admission) flows.engine.addActions('admission', createHandoffActions(handoff, 'admission'))
 if (admission && handoff.direct) admission.journey.connectSlack(handoff.direct)
