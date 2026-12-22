@@ -48,6 +48,7 @@ import { offboardingSlack } from './offboarding/slack.js'
 import { createSlackTechBot, loadTechBotConfig } from './offboarding/tech-bot.js'
 import { createOrgModule } from './org/module.js'
 import { createPeopleImportRoutes, localDay } from './people-import/routes.js'
+import { createPeopleRequestsApi, peopleRequestsReaderOf } from './people-requests/index.js'
 import { createPoliciesModule } from './policies/index.js'
 import { createPromotionModule } from './promotion/index.js'
 import { promotionSlack } from './promotion/slack.js'
@@ -813,6 +814,10 @@ const app = createApp(
     launches,
     feedback,
     evidenceSources: evidence.routes,
+    peopleRequests: createPeopleRequestsApi({
+      people: core,
+      reader: peopleRequestsReaderOf(accountsConfig.internal.propolis),
+    }),
     agentWork: createAgentWorkApi({ source: new AgentActionLog(pool) }),
     slackConnections,
     theme: {

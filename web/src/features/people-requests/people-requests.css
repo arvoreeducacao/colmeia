@@ -1,0 +1,7 @@
+.pr-what {
+  margin: 0;
+  font-size: var(--cera-text-14);
+  line-height: 1.6;
+  color: var(--ink-2);
+  text-wrap: pretty;
+}
