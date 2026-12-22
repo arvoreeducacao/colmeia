@@ -369,6 +369,7 @@ export function trackOverview(
   track: Track,
   audienceIds: readonly string[],
   doneByPerson: ReadonlyMap<string, ReadonlySet<string>>,
+  openedBy: ReadonlySet<string> = new Set(),
 ): TrackOverview {
   const doneIn = (lessonIds: readonly string[]) =>
     audienceIds.reduce((sum, personId) => {
@@ -380,7 +381,7 @@ export function trackOverview(
   for (const personId of audienceIds) {
     const done = doneByPerson.get(personId)
     const count = done ? allIds.filter((lessonId) => done.has(lessonId)).length : 0
-    stages[stageOf(count, allIds.length)] += 1
+    stages[stageOf(count, allIds.length, openedBy.has(personId))] += 1
   }
   return {
     id: track.id,
@@ -415,9 +416,9 @@ export function trackOverview(
 
 export type TrainingStage = 'done' | 'in_progress' | 'not_started'
 
-function stageOf(done: number, total: number): TrainingStage {
+function stageOf(done: number, total: number, opened = false): TrainingStage {
   if (total > 0 && done === total) return 'done'
-  return done > 0 ? 'in_progress' : 'not_started'
+  return done > 0 || opened ? 'in_progress' : 'not_started'
 }
 
 export type TrainingRecord = {
@@ -492,6 +493,7 @@ export function trainingRecord(
   person: Person,
   completions: readonly LessonCompletion[],
   timeZone: string,
+  opened = false,
 ): TrainingRecord {
   const lessonIds = countedLessons(track).map((lesson) => lesson.id)
   const first = firstDoneAt(
@@ -505,7 +507,7 @@ export function trainingRecord(
     email: person.workEmail,
     done,
     total: lessonIds.length,
-    stage: stageOf(done, lessonIds.length),
+    stage: stageOf(done, lessonIds.length, opened),
     privacyDoneOn: day(allDoneAt(privacyLessonIds(track), first)),
     completedOn: day(allDoneAt(lessonIds, first)),
   }

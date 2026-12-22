@@ -14,7 +14,7 @@ export type SurveyStore = {
   themes(reader: Reader, lesson: SurveyLesson): Promise<StoredThemes | null>
   saveThemes(lesson: SurveyLesson, themes: StoredThemes): Promise<void>
   reminders(lesson: SurveyLesson): Promise<Reminder[]>
-  addReminder(reminder: Reminder, sentBy: string): Promise<void>
+  addReminder(reminder: Reminder, sentBy: string | null): Promise<boolean>
 }
 
 const same = (left: SurveyLesson, right: SurveyLesson) =>
@@ -54,7 +54,12 @@ export class InMemorySurveyStore implements SurveyStore {
   }
 
   async addReminder(reminder: Reminder) {
-    this.sent.push(reminder)
+    const known = this.sent.some(
+      (item) =>
+        same(item, reminder) && item.personId === reminder.personId && item.sentAt === reminder.sentAt,
+    )
+    if (!known) this.sent.push(reminder)
+    return !known
   }
 }
 
@@ -147,11 +152,12 @@ export function createPostgresSurveyStore(pool: Pool, vault: FieldVault): Survey
     },
 
     async addReminder({ personId, trackId, lessonId, sentAt }, sentBy) {
-      await pool.query(
+      const { rowCount } = await pool.query(
         `INSERT INTO learning_reminders (person_id, track_id, lesson_id, sent_by, sent_at)
          VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING`,
         [personId, trackId, lessonId, sentBy, sentAt],
       )
+      return (rowCount ?? 0) > 0
     },
   }
 }
