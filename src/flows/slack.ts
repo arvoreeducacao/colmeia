@@ -229,7 +229,9 @@ export class FlowSlack {
   private async recipients(request: FlowRequest, pending: Pending): Promise<string[]> {
     const { core, roles } = this.deps
     let ids: string[] = []
-    if (pending.to === 'people_team' || pending.to === 'payroll') ids = await roles.holders(pending.to)
+    const hidden = pending.to === 'leader' && this.deps.engine.hiddenFromLeaders(request, [])
+    if (hidden) ids = await roles.holders('people_team')
+    else if (pending.to === 'people_team' || pending.to === 'payroll') ids = await roles.holders(pending.to)
     else if (pending.to === 'person') ids = request.personId ? [request.personId] : []
     else if (pending.to === 'leader') {
       if (!pending.approval && pending.step?.assigneeId) ids = [pending.step.assigneeId]
@@ -502,7 +504,8 @@ export type FlowRequestSlackDeps = {
   requestKind: RequestKind
   prefix: string
   allowSelf: boolean
-  opened(request: FlowRequest, person: Person): string
+  opened(request: FlowRequest, person: Person, viewer: Viewer): string
+  open?(viewer: Viewer, person: Person, text: string): Promise<{ request: FlowRequest; joined: boolean }>
   progress(request: FlowRequest, steps: readonly FlowStep[]): Promise<RequestProgress>
 }
 
@@ -576,17 +579,23 @@ export function createFlowRequestSlackHandler(deps: FlowRequestSlackDeps): Slack
     prefix: deps.prefix,
     async start(viewer, text) {
       const person = await pick(viewer, text)
-      const request = await deps.engine.startFromViewer(viewer, {
-        kind: deps.kind,
-        text,
-        personId: person.id,
-        source: 'slack',
-      })
+      const { request, joined } = deps.open
+        ? await deps.open(viewer, person, text)
+        : {
+            request: await deps.engine.startFromViewer(viewer, {
+              kind: deps.kind,
+              text,
+              personId: person.id,
+              source: 'slack',
+            }),
+            joined: false,
+          }
       const progress = await deps.progress(request, await deps.engine.stepsOf(request.id))
       return {
         subjectRef: request.subjectRef,
         status: progress.status,
-        messages: [{ text: deps.opened(request, person) }],
+        messages: [{ text: deps.opened(request, person, viewer) }],
+        ...(joined ? { forget: true } : {}),
       }
     },
     async reply(_viewer, subjectRef) {

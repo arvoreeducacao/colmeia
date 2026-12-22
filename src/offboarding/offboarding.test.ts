@@ -142,7 +142,8 @@ describe.skipIf(!testDatabaseUrl)('offboarding flow', () => {
     const db = await openTestDatabase()
     pool = db.pool
     close = db.close
-    core = new CoreStore(pool, await createTestVault(pool))
+    const vault = await createTestVault(pool)
+    core = new CoreStore(pool, vault)
     sessions = new SessionStore(pool, () => clock.getTime())
     await core.upsertPerson(person(people.ceo, 'Ana', null))
     await core.upsertPerson(person(people.director, 'Diana', people.ceo))
@@ -185,6 +186,8 @@ describe.skipIf(!testDatabaseUrl)('offboarding flow', () => {
     calendar = createFakeCalendar()
     actions = new AgentActionLog(pool)
     offboarding = createOffboardingModule({
+      pool,
+      vault,
       roles: sessions,
       engine: flows.engine,
       core,

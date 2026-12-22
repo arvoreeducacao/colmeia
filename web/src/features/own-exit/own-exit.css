@@ -1,0 +1,50 @@
+.oe-form {
+  display: grid;
+  gap: var(--cera-space-6);
+  max-width: 560px;
+}
+
+.oe-actions {
+  display: flex;
+}
+
+.oe-status {
+  margin: 0;
+  font-size: var(--cera-text-15);
+  color: var(--ink);
+}
+
+.oe-facts {
+  display: grid;
+  gap: var(--cera-space-6);
+  max-width: 72ch;
+  margin: 0;
+  padding-top: var(--cera-space-6);
+  border-top: 1px solid var(--line);
+}
+
+.oe-facts.is-compact {
+  gap: var(--cera-space-3);
+  padding: var(--cera-space-2) 0;
+  border: 0;
+}
+
+.oe-facts dt {
+  font-size: var(--cera-text-13);
+  color: var(--muted);
+}
+
+.oe-facts dd {
+  margin: 2px 0 0;
+  font-size: var(--cera-text-15);
+  line-height: 1.5;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+}
+
+@media (max-width: 720px) {
+  .oe-actions .e-btn {
+    width: 100%;
+  }
+}

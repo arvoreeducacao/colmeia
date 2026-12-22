@@ -1,5 +1,17 @@
 import { z } from 'zod'
+import {
+  type DecidedBy,
+  type ExitReason,
+  exitReasonSchema,
+  type ReasonPatch,
+  type RegisteredAsk,
+  type RegisteredContact,
+  registeredAskSchema,
+  registeredContactSchema,
+} from '../../../../src/offboarding/register-model.js'
 import { ApiError, fetchJsonOr } from '../../api/fetch-json.js'
+
+export type { DecidedBy, ExitReason, RegisteredAsk, RegisteredContact }
 
 export const offboardingApi = '/api/offboarding'
 
@@ -22,6 +34,8 @@ export const detailsSchema = z.object({
   severance: z.array(z.string()),
   adjust: z.string().nullable().default(null),
   maxWorkedNotice: z.number().int().default(30),
+  asks: z.array(registeredAskSchema).default([]),
+  contact: registeredContactSchema.nullable().default(null),
 })
 export type OffboardingDetails = z.infer<typeof detailsSchema>
 
@@ -66,6 +80,63 @@ export async function correctExit(
   if (!response.ok) throw new Error(`correct exit failed: ${response.status}`)
   return detailsSchema.parse(await response.json())
 }
+
+export class WorkEmailError extends Error {}
+
+export async function confirmContact(
+  requestId: string,
+  email: string,
+  fetcher: typeof fetch = fetch,
+): Promise<void> {
+  const path = `${detailsPath(requestId)}/contact`
+  const response = await fetcher(path, {
+    method: 'PUT',
+    credentials: 'same-origin',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ email }),
+  })
+  if (response.ok) return
+  const answer = (await response.json().catch(() => null)) as { error?: string } | null
+  if (answer?.error === 'work_email') throw new WorkEmailError()
+  throw new ApiError(response.status, path)
+}
+
+const reasonsPath = `${offboardingApi}/reasons`
+
+export const loadReasons = async (signal: AbortSignal): Promise<ExitReason[]> =>
+  (
+    await fetchJsonOr(reasonsPath, z.object({ reasons: z.array(exitReasonSchema) }), {
+      signal,
+      fallback: import.meta.env.DEV
+        ? async () => ({ reasons: (await import('./example.js')).exampleReasons() })
+        : undefined,
+    })
+  ).reasons
+
+export class DuplicateReason extends Error {
+  constructor(readonly archived: boolean) {
+    super('an exit reason with this name already exists')
+  }
+}
+
+async function writeReason(path: string, method: 'POST' | 'PUT', body: unknown, fetcher: typeof fetch) {
+  const response = await fetcher(path, {
+    method,
+    credentials: 'same-origin',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  if (response.ok) return
+  const answer = (await response.json().catch(() => null)) as { error?: string; archived?: boolean } | null
+  if (answer?.error === 'duplicate_name') throw new DuplicateReason(answer.archived === true)
+  throw new ApiError(response.status, path)
+}
+
+export const createReason = (decidedBy: DecidedBy, name: string, fetcher: typeof fetch = fetch) =>
+  writeReason(reasonsPath, 'POST', { decidedBy, name }, fetcher)
+
+export const changeReason = (id: string, patch: ReasonPatch, fetcher: typeof fetch = fetch) =>
+  writeReason(`${reasonsPath}/${encodeURIComponent(id)}`, 'PUT', patch, fetcher)
 
 export type CutCommand = 'retry' | 'done'
 

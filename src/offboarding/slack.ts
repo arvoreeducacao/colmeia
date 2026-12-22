@@ -22,12 +22,14 @@ import {
   OFFBOARDING_PREFIX,
   shortDate,
 } from './model.js'
+import { askedByLeaver } from './register.js'
 import type { OffboardingService } from './service.js'
 
 export type OffboardingSlackDeps = {
   service: OffboardingService
   mail?: MailRoutes
   linkTo?: (requestId: string) => string
+  ownPage?: string
   engine: FlowEngine
   core: CoreStore
   gateway: ModelGateway
@@ -42,10 +44,11 @@ const byAction = (steps: readonly FlowStep[], action: string) =>
   steps.find((step) => step.definition.action === action)
 
 export const offboardingSlackText = {
-  opened: (name: string, self: boolean) =>
+  opened: (name: string, self: boolean, ownPage?: string) =>
     self
-      ? 'Abri o seu pedido de desligamento. Gente confere o plano e o último dia antes de qualquer passo, e eu aviso aqui a cada etapa.'
+      ? `Mandei o seu pedido de saída para o time de Gente, que vai falar com você antes de qualquer passo. ${ownPage ? `Para acompanhar ou cancelar, abra <${ownPage}|a sua página de saída>.` : 'Se você mudar de ideia, fale com o time de Gente.'}`
       : `Abri o pedido de desligamento de ${name}. A IA propõe o último dia e o aviso, Gente confere antes de qualquer passo, e eu aviso aqui a cada etapa. ${name} não fica sabendo pela Colmeia antes da sua conversa.`,
+  ownRequest: (name: string) => `${name} pediu para sair. A liderança só vê depois que você aprovar.`,
   exit: (lastDay: string, notice: string) =>
     `A IA propôs o último dia em ${shortDate(lastDay)}, ${notice}. Gente confere.`,
   approved: (lastDay: string, notice: string) =>
@@ -113,7 +116,9 @@ export async function offboardingProgress(
 
 export function offboardingSlack(deps: OffboardingSlackDeps) {
   const detail: StepDetail = async (request, step, recipient) => {
-    if (!step) return []
+    if (!step) {
+      return askedByLeaver(request) ? [offboardingSlackText.ownRequest(await leaverName(request))] : []
+    }
     if (step.definition.action === 'prepare_conversation') {
       const script = conversationOutputSchema.safeParse(step.output)
       const plan = await deps.service.cutPlan(request.id)
@@ -190,8 +195,9 @@ export function offboardingSlack(deps: OffboardingSlackDeps) {
     requestKind: 'offboarding',
     prefix: OFFBOARDING_PREFIX,
     allowSelf: true,
-    opened: (request, person) =>
-      offboardingSlackText.opened(firstName(person), request.requestedBy === person.id),
+    open: (viewer, person, text) => deps.service.openInSlack(viewer, person.id, text),
+    opened: (_request, person, viewer) =>
+      offboardingSlackText.opened(firstName(person), viewer.personId === person.id, deps.ownPage),
     progress: offboardingProgress,
   })
   return { kind, handler }

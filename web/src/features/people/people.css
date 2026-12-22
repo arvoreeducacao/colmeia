@@ -971,6 +971,10 @@
   color: var(--ink);
 }
 
+.mt-offboard-day {
+  margin-bottom: var(--cera-space-4);
+}
+
 .mt-offboard-sent {
   margin: 0 0 12px;
   color: var(--muted);

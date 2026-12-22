@@ -32,6 +32,7 @@ import {
   canFollowRequest,
   canManageTemplates,
   type RequestSubject,
+  requestShownTo,
 } from './permissions.js'
 import { type PlanCandidate, type PlanChoice, suggestChanges, wholePlan, writePlan } from './planner.js'
 import { isPeopleTeam } from './policy.js'
@@ -92,6 +93,8 @@ export type KindAgent = {
   actions: readonly FlowAction[]
   starters?: readonly { name: string; definition: FlowDefinition }[]
   confidential?: boolean
+  hiddenFromLeaders?(request: FlowRequest, steps: readonly FlowStep[]): boolean
+  requesterCancels?(request: FlowRequest): boolean
   subject?(request: FlowRequest): Promise<string>
   subjectFor?(viewer: Viewer, personId: string | null): Promise<string>
   cancelled?(request: FlowRequest): Promise<void>
@@ -760,6 +763,10 @@ export class FlowEngine {
     return this.deps.flows.listApprovals(requestRef(requestId))
   }
 
+  hiddenFromLeaders(request: FlowRequest, steps: readonly FlowStep[]): boolean {
+    return this.agents.get(request.kind)?.hiddenFromLeaders?.(request, steps) ?? false
+  }
+
   async definitionOfRequest(request: FlowRequest): Promise<FlowDefinition | undefined> {
     if (!request.templateId || !request.templateVersion) return undefined
     return (await this.deps.templates.version(request.templateId, request.templateVersion))?.definition
@@ -869,20 +876,32 @@ export class FlowEngine {
     this.ticker = null
   }
 
-  private async subjectOf(request: FlowRequest): Promise<RequestSubject> {
-    const chain = request.personId ? await this.deps.core.chainAbove(request.personId) : []
+  private subjectWith(
+    request: FlowRequest,
+    leaderChain: readonly string[],
+    steps: readonly FlowStep[],
+  ): RequestSubject {
     return {
       personId: request.personId,
       requestedBy: request.requestedBy,
-      leaderChain: chain.map((p) => p.id),
+      leaderChain,
       confidential: this.agents.get(request.kind)?.confidential ?? false,
+      hiddenFromLeaders: this.hiddenFromLeaders(request, steps),
     }
   }
 
   private async requireRequest(viewer: Viewer, id: string) {
     const request = await this.deps.requests.get(id)
     if (!request) throw new FlowError('not_found', 'request not found')
-    const [subject, steps] = await Promise.all([this.subjectOf(request), this.deps.requests.steps(id)])
+    const [chain, steps] = await Promise.all([
+      request.personId ? this.deps.core.chainAbove(request.personId) : [],
+      this.deps.requests.steps(id),
+    ])
+    const subject = this.subjectWith(
+      request,
+      chain.map((person) => person.id),
+      steps,
+    )
     if (!canFollowRequest(viewer, subject, steps)) throw new FlowError('not_found', 'request not found')
     return { request, subject, steps }
   }
@@ -898,7 +917,7 @@ export class FlowEngine {
     const template = request.templateId ? await this.deps.templates.get(request.templateId) : undefined
     const definition = request.templateId ? await this.definitionOf(request) : undefined
     return {
-      request,
+      request: requestShownTo(viewer, request, subject),
       template:
         template && request.templateVersion
           ? { id: template.id, name: template.name, version: request.templateVersion }
@@ -921,14 +940,10 @@ export class FlowEngine {
     ])
     return all.flatMap((request) => {
       const steps = stepsOf.get(request.id) ?? []
-      const subject: RequestSubject = {
-        personId: request.personId,
-        requestedBy: request.requestedBy,
-        leaderChain: request.personId ? chainAbove(request.personId, lines) : [],
-        confidential: this.agents.get(request.kind)?.confidential ?? false,
-      }
+      const chain = request.personId ? chainAbove(request.personId, lines) : []
+      const subject = this.subjectWith(request, chain, steps)
       if (!isPeopleTeam(viewer) && !canFollowRequest(viewer, subject, steps)) return []
-      return [{ request, subject, steps }]
+      return [{ request: requestShownTo(viewer, request, subject), subject, steps }]
     })
   }
 
@@ -1225,6 +1240,9 @@ export class FlowEngine {
       throw new FlowError('forbidden', 'only the people team or the requester cancels')
     }
     if (request.closedAt) throw new FlowError('invalid_state', 'the request is closed')
+    const requesterCancels = this.agents.get(request.kind)?.requesterCancels?.(request) ?? true
+    if (!isPeopleTeam(viewer) && !requesterCancels)
+      throw new FlowError('invalid_state', 'the people team already took this request')
     const cancelled = await this.serial(id, () =>
       this.deps.requests.update(id, { status: 'cancelled', error: text, closed: true }),
     )

@@ -331,5 +331,6 @@ export const manyRequestSchema = z.object({
     .max(MAX_BATCH)
     .refine((ids) => new Set(ids).size === ids.length),
   text: z.string().trim().min(3).max(4000),
+  lastDay: z.iso.date().nullable().default(null),
 })
 export type ManyRequest = z.infer<typeof manyRequestSchema>

@@ -1,5 +1,5 @@
 import { formatCalendarDate, interpolate, plural } from '../../i18n/format.js'
-import type { Notice } from './api.js'
+import type { Notice, RegisteredAsk } from './api.js'
 import { messages } from './messages.js'
 
 const t = messages.severance
@@ -7,9 +7,21 @@ const t = messages.severance
 export const daysUntil = (from: string, to: string) =>
   Math.round((Date.parse(`${to}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) / 86_400_000)
 
-export function leavingTitle(name: string, lastDay: string | null, today: string): string {
+type WantedDay = Pick<RegisteredAsk, 'own' | 'lastDay' | 'cancelledAt'>
+
+export function leavingTitle(
+  name: string,
+  lastDay: string | null,
+  today: string,
+  asks: readonly WantedDay[] = [],
+): string {
   const p = messages.page.leaves
-  if (!lastDay) return interpolate(p.unknown, { name })
+  if (!lastDay) {
+    const wanted = asks.filter((ask) => ask.lastDay && !ask.cancelledAt)
+    const ask = wanted.find((item) => item.own) ?? wanted[0]
+    if (!ask?.lastDay) return interpolate(p.unknown, { name })
+    return interpolate(ask.own ? p.wanted : p.expected, { name, date: formatCalendarDate(ask.lastDay) })
+  }
   if (lastDay === today) return interpolate(p.today, { name })
   return interpolate(lastDay > today ? p.future : p.past, { name, date: formatCalendarDate(lastDay) })
 }

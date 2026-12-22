@@ -55,6 +55,8 @@ function details(patch: Partial<OffboardingDetails> = {}): OffboardingDetails {
     severance: ['Saldo de salário', 'Férias vencidas e proporcionais com 1/3'],
     adjust: null,
     maxWorkedNotice: 30,
+    asks: [],
+    contact: null,
     ...patch,
   }
 }
@@ -90,6 +92,13 @@ describe('offboarding view helpers', () => {
     expect(leavingTitle('Lucas', '2027-01-16', today)).toMatch(/^Lucas sai em /)
     expect(leavingTitle('Lucas', '2027-01-02', today)).toMatch(/^Lucas saiu em /)
     expect(leavingTitle('Lucas', null, today)).toBe('Lucas ainda sem último dia')
+    const leader = { own: false, lastDay: '2027-01-29', cancelledAt: null }
+    const own = { own: true, lastDay: '2027-01-21', cancelledAt: null }
+    expect(leavingTitle('Lucas', null, today, [leader])).toMatch(/^Lucas tem saída prevista para 29/)
+    expect(leavingTitle('Lucas', null, today, [leader, own])).toMatch(/^Lucas quer sair em 21/)
+    const dropped = { ...own, cancelledAt: '2027-01-02T12:00:00.000Z' }
+    expect(leavingTitle('Lucas', null, today, [dropped])).toBe('Lucas ainda sem último dia')
+    expect(leavingTitle('Lucas', '2027-01-16', today, [own])).toMatch(/^Lucas sai em 16/)
     expect(payByWhen('2027-01-19', today)).toEqual({ when: 'em 7 dias', late: false })
     expect(payByWhen('2027-01-13', today)).toEqual({ when: 'amanhã', late: false })
     expect(payByWhen('2027-01-02', today)).toEqual({ when: 'já passou', late: true })
@@ -187,18 +196,21 @@ function page(d: OffboardingData, peopleTeam = false) {
 }
 
 describe('offboarding page', () => {
-  it('shows the payroll the severance and hides the reason', () => {
+  it('shows the payroll the severance', () => {
     const html = page(data(severanceStep('awaiting_approval')))
     expect(html).toContain('Lucas Andrade sai em')
-    expect(html).toContain('O motivo da saída fica com Gente.')
     expect(html).toContain('DP valida')
     expect(html).toContain('Validar a rescisão')
     expect(html).toContain('href="/offboardings"')
   })
 
-  it('does not tell the people team the reason stays with them', () => {
-    const html = page(data(severanceStep('awaiting_approval')), true)
-    expect(html).not.toContain('O motivo da saída fica com Gente.')
+  it('tells only who does not read the ask that the reason stays with the people team', () => {
+    const step = severanceStep('awaiting_approval')
+    expect(page(data(step))).not.toContain('O motivo da saída fica com Gente.')
+    expect(page(data(step), true)).not.toContain('O motivo da saída fica com Gente.')
+    const leader = page(data(step, null))
+    expect(leader).toContain('O motivo da saída fica com Gente.')
+    expect(leader).not.toContain('O pedido')
   })
 
   it('falls back to the step note when there are no details', () => {
@@ -239,6 +251,7 @@ describe('offboarding page', () => {
   it('registers the routes and the nav slot', () => {
     expect(feature.routes.map((route) => route.path)).toEqual([
       'offboardings',
+      'offboardings/reasons',
       'offboardings/:requestId',
       'offboardings/:requestId/files',
     ])

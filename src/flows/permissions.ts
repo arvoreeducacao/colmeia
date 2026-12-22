@@ -1,5 +1,5 @@
 import type { Viewer } from '../core/types.js'
-import type { FlowApprover, FlowOwner } from './model.js'
+import type { FlowApprover, FlowOwner, FlowRequest } from './model.js'
 import { isPeopleTeam } from './policy.js'
 
 export type RequestSubject = {
@@ -7,6 +7,7 @@ export type RequestSubject = {
   requestedBy: string | null
   leaderChain: readonly string[]
   confidential?: boolean
+  hiddenFromLeaders?: boolean
 }
 
 export function canManageTemplates(viewer: Viewer): boolean {
@@ -42,10 +43,27 @@ export function canFollowRequest(
   if (isPeopleTeam(viewer)) return true
   if (subject.requestedBy === viewer.personId) return true
   if (subject.personId === viewer.personId && !subject.confidential) return true
+  const forPayroll =
+    viewer.roles.includes('payroll') &&
+    steps.some((step) => step.owner === 'payroll' || step.approval === 'payroll')
+  if (forPayroll) return true
+  if (subject.hiddenFromLeaders) return false
   if (subject.leaderChain.includes(viewer.personId)) return true
-  return steps.some(
-    (step) =>
-      step.assigneeId === viewer.personId ||
-      (viewer.roles.includes('payroll') && (step.owner === 'payroll' || step.approval === 'payroll')),
-  )
+  return steps.some((step) => step.assigneeId === viewer.personId)
+}
+
+export function requestShownTo(
+  viewer: Viewer,
+  request: FlowRequest,
+  subject: Pick<RequestSubject, 'confidential'>,
+): FlowRequest {
+  const ownWords =
+    subject.confidential && request.personId !== null && request.requestedBy === request.personId
+  if (!ownWords || request.requestedBy === viewer.personId) return request
+  if (isPeopleTeam(viewer) || viewer.roles.includes('payroll')) return request
+  return {
+    ...request,
+    requestText: '',
+    plan: request.plan ? { ...request.plan, summary: '', missing: [], templateReason: null } : null,
+  }
 }

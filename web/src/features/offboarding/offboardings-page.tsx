@@ -3,6 +3,7 @@ import { useCallback, useState } from 'react'
 import { useResource } from '../../api/use-resource.js'
 import { useSession } from '../../session/session-context.js'
 import { PageHeader } from '../../shell/page-header.js'
+import { ButtonLink } from '../../ui/button.js'
 import { ModelHead } from '../../ui/model-head.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { canRunAdmissions } from '../admission/access.js'
@@ -30,7 +31,14 @@ export function OffboardingsPage() {
       <PageHeader title={text.title} />
       <div className="e-body">
         <div className="e-model">
-          <ModelHead eyebrow={text.eyebrow} title={text.title} summary={meta} />
+          <ModelHead
+            eyebrow={text.eyebrow}
+            title={text.title}
+            summary={meta}
+            actions={
+              people ? <ButtonLink to="/offboardings/reasons">{messages.reasons.open}</ButtonLink> : null
+            }
+          />
           {people ? <BatchApproval onApproved={() => setVersion((value) => value + 1)} /> : null}
           <ResourceView resource={resource} loading={text.loading} shape="table" error={text.failure}>
             {(data) => (

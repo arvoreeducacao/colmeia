@@ -1,17 +1,24 @@
 import type { AgentActionLog } from '../agents/actions.js'
 import type { ModelGateway } from '../agents/gateway.js'
 import type { CoreStore } from '../core/store.js'
+import type { Pool } from '../db/pool.js'
 import type { FlowEngine } from '../flows/engine.js'
 import type { Calendar } from '../recruiting/ports.js'
+import type { FieldVault } from '../security/vault.js'
 import { createOffboardingApi } from './api.js'
+import { ExitAsks } from './asks.js'
 import { CutoffRunner } from './cutoff.js'
 import { ExitDesk, type ExitPowers } from './exit-desk.js'
 import { type FilesUsage, LeaverFilesDesk } from './files.js'
 import { MailRoutes } from './mail-route.js'
 import { filesAreSettled, mailIsRouted } from './model.js'
+import { ExitReasons } from './reasons.js'
+import { ExitRegister } from './register.js'
 import { type AccessState, OffboardingService, type RoleHolders, type TechBotAccess } from './service.js'
 
 export type OffboardingModuleDeps = {
+  pool: Pool
+  vault: FieldVault
   roles?: RoleHolders
   engine: FlowEngine
   core: CoreStore
@@ -45,6 +52,19 @@ export function createOffboardingModule(deps: OffboardingModuleDeps) {
     confirmedElsewhere: deps.exits !== undefined,
   })
   service.attachMail(mail)
+  const register = new ExitRegister({
+    engine: deps.engine,
+    core: deps.core,
+    asks: new ExitAsks(deps.pool, deps.vault),
+    reasons: new ExitReasons(deps.pool),
+    authorize: (viewer, personId) => service.subjectFor(viewer, personId),
+    peopleTeam,
+    notify: deps.notify,
+    linkTo,
+    timeZone: service.timeZone,
+    now: deps.now,
+  })
+  service.attachRegister(register)
   const exits = deps.exits
     ? new ExitDesk({
         engine: deps.engine,
@@ -108,9 +128,11 @@ export function createOffboardingModule(deps: OffboardingModuleDeps) {
     mail,
     files,
     exits,
+    register,
     linkTo,
+    ownPage: baseUrl ? `${baseUrl}/me/exit` : undefined,
     openBeforeDeletion,
-    routes: createOffboardingApi(service, mail, files, exits),
+    routes: createOffboardingApi(service, register, mail, files, exits),
   }
 }
 

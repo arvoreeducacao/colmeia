@@ -371,6 +371,8 @@ if (accountsConfig.executorMode !== 'on')
   )
 const techBotConfig = accountsConfig.executorMode === 'on' ? undefined : loadTechBotConfig()
 const offboarding = createOffboardingModule({
+  pool,
+  vault,
   roles: { holders: (role) => sessions.holders(role) },
   engine: flows.engine,
   core,
@@ -722,6 +724,7 @@ if (slackConfig) {
     service: offboarding.service,
     mail: offboarding.mail,
     linkTo: offboarding.linkTo,
+    ownPage: offboarding.ownPage,
     engine: flows.engine,
     core,
     gateway,

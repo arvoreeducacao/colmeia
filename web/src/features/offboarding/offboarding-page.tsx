@@ -40,6 +40,7 @@ import {
 import { LeaverFilesLine } from './files-line.js'
 import { ChooseReceiver, MailRouteLine } from './mail-route.js'
 import { messages } from './messages.js'
+import { Registration } from './registration.js'
 import { type SeveranceActions, SeverancePanel, severanceActions } from './severance-panel.js'
 import { firstName, leavingTitle } from './view.js'
 
@@ -346,7 +347,7 @@ export function OffboardingView({
           <div className="adm-who">
             <div className="adm-who-text">
               <p className="e-model-eyebrow">{text.eyebrow}</p>
-              <h1 className="e-model-title">{leavingTitle(name, lastDay, today)}</h1>
+              <h1 className="e-model-title">{leavingTitle(name, lastDay, today, details?.asks)}</h1>
               <p className="adm-who-meta">
                 <span className="adm-agent">
                   <AiMark />
@@ -360,10 +361,20 @@ export function OffboardingView({
           </div>
           {open ? null : (
             <p className="adm-closed" role="status">
-              {interpolate(text.closed, { status: admissionMessages.requestStatus[request.status] })}
+              {request.status === 'awaiting_plan_approval'
+                ? text.planWaits
+                : interpolate(text.closed, { status: admissionMessages.requestStatus[request.status] })}
             </p>
           )}
-          {peopleTeam ? null : <p className="adm-follows">{text.reasonWithPeople}</p>}
+          {details || peopleTeam ? null : <p className="adm-follows">{text.reasonWithPeople}</p>}
+          {details ? (
+            <Registration
+              details={details}
+              peopleTeam={peopleTeam}
+              open={open || request.status === 'awaiting_plan_approval'}
+              onChanged={onChanged}
+            />
+          ) : null}
           {phases(view.steps).map((group) => (
             <section key={group.phase} className="adm-group" aria-labelledby={`of-phase-${group.phase}`}>
               <h2 id={`of-phase-${group.phase}`} className="adm-phase">
