@@ -325,11 +325,15 @@ export type RecruitingClient = {
   setCodingPlan(trialId: string, plan: CodingPlan): Promise<CodingPlan>
   listRecentPlans(): Promise<RecentPlan[]>
   previewCodingNotice(applicationId: string): Promise<CodingNotice>
-  sendCodingNotice(applicationId: string): Promise<void>
+  sendCodingNotice(applicationId: string, byEmail?: boolean): Promise<void>
   listCodingInvitable(): Promise<CodingInvitable[]>
   getCodingSetup(trialId: string): Promise<CodingPlan>
   previewCodingInvite(applicationId: string, plan: CodingPlan): Promise<CodingNotice>
-  sendCodingInvites(applicationIds: readonly string[], plan: CodingPlan): Promise<CodingInviteResult[]>
+  sendCodingInvites(
+    applicationIds: readonly string[],
+    plan: CodingPlan,
+    byEmail?: boolean,
+  ): Promise<CodingInviteResult[]>
   getCodingBoard(): Promise<CodingBoard>
   listLiveAttempts(): Promise<LiveAttempt[]>
   getLiveSession(sessionId: string): Promise<LiveSession>
@@ -687,16 +691,16 @@ export function createHttpRecruitingClient(
     listRecentPlans: async () => (await read('/coding/plans', recentPlansSchema)).plans,
     previewCodingNotice: (applicationId) =>
       read(`/applications/${id(applicationId)}/coding-notice`, codingNoticeSchema),
-    sendCodingNotice: async (applicationId) => {
-      await write(`/applications/${id(applicationId)}/coding-notice`, codingNoticeSentSchema, {})
+    sendCodingNotice: async (applicationId, byEmail = false) => {
+      await write(`/applications/${id(applicationId)}/coding-notice`, codingNoticeSentSchema, { byEmail })
     },
     listCodingInvitable: async () => (await read('/coding/invites/people', codingInvitablesSchema)).people,
     getCodingSetup: async (trialId) =>
       (await read(`/coding/trials/${id(trialId)}/plan`, codingPlanResultSchema)).plan,
     previewCodingInvite: (applicationId, plan) =>
       write('/coding/invites/preview', codingNoticeSchema, { applicationId, plan }),
-    sendCodingInvites: async (applicationIds, plan) =>
-      (await write('/coding/invites', codingInviteResultsSchema, { applicationIds, plan })).results,
+    sendCodingInvites: async (applicationIds, plan, byEmail = false) =>
+      (await write('/coding/invites', codingInviteResultsSchema, { applicationIds, plan, byEmail })).results,
     getCodingBoard: () => read('/coding/board', codingBoardSchema),
     listLiveAttempts: async () => (await read('/coding/live', liveAttemptsSchema)).attempts,
     getLiveSession: (sessionId) => read(`/coding/sessions/${id(sessionId)}`, liveSessionSchema),

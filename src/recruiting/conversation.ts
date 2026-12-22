@@ -168,12 +168,14 @@ export class ConversationService {
     trials: TrialProvider,
   ) {
     this.trials = new TrialsService(ctx, trials, {
-      send: async (loaded, text) =>
+      send: async (loaded, text, byEmail) =>
         !(await this.held(loaded)) &&
         this.deliver(
           loaded,
           await ctx.deps.store.listMessages(agentReader('message_candidate'), loaded.application.id),
           text,
+          null,
+          byEmail,
         ),
       advance: async (loaded, stage, reason) => {
         if (await this.held(loaded)) return this.leaveToPerson(loaded, stage, reason)
@@ -202,10 +204,10 @@ export class ConversationService {
     )
   }
 
-  async entered(loaded: LoadedApplication, plan?: TrialPlan): Promise<void> {
+  async entered(loaded: LoadedApplication, plan?: TrialPlan, byEmail = false): Promise<void> {
     if (await this.held(loaded)) return
     if (this.ctx.stageOf(loaded.opening, loaded.application.stage).trial)
-      await this.trials.invite(loaded, plan)
+      await this.trials.invite(loaded, plan, byEmail)
   }
 
   trialText(loaded: LoadedApplication, stage: Stage, trial: PreviewedTrial): string {
@@ -283,19 +285,30 @@ export class ConversationService {
 
   async codingNotice(viewer: Viewer, id: string) {
     this.ctx.requirePeopleTeam(viewer)
-    return this.trials.noticePreview(await this.ctx.requireApplication(viewer, id))
+    const loaded = await this.ctx.requireApplication(viewer, id)
+    const reader = agentReader('message_candidate')
+    const [notice, history, email] = await Promise.all([
+      this.trials.noticePreview(loaded),
+      this.ctx.deps.store.listMessages(reader, id),
+      this.ctx.deps.store.readApplicantContact(reader, id, 'email'),
+    ])
+    return {
+      ...notice,
+      whatsappClosed: loaded.candidate.hasPhone && !whatsappOpen(history),
+      hasEmail: Boolean(email),
+    }
   }
 
-  async sendCodingNotice(viewer: Viewer, id: string): Promise<void> {
+  async sendCodingNotice(viewer: Viewer, id: string, byEmail = false): Promise<void> {
     this.ctx.requirePeopleTeam(viewer)
     const loaded = await this.ctx.requireApplication(viewer, id)
     const history = await this.ctx.deps.store.listMessages(agentReader('message_candidate'), id)
-    if (loaded.candidate.hasPhone && !whatsappOpen(history))
+    if (loaded.candidate.hasPhone && !whatsappOpen(history) && !byEmail)
       throw new RecruitingError('invalid_state', 'the WhatsApp window is closed')
     await this.trials.notify(
       loaded,
       { personId: viewer.personId, name: await this.ctx.nameOf(viewer.personId) },
-      (text) => this.deliver(loaded, history, text, viewer.personId),
+      (text) => this.deliver(loaded, history, text, viewer.personId, byEmail),
     )
   }
 
@@ -585,24 +598,39 @@ export class ConversationService {
     loaded: LoadedApplication,
     history: CandidateMessage[],
     text: Content,
+    sentBy?: null,
+    byEmail?: boolean,
   ): Promise<boolean>
   private async deliver(
     loaded: LoadedApplication,
     history: CandidateMessage[],
     text: string,
     sentBy: string,
+    byEmail?: boolean,
   ): Promise<CandidateMessage>
   private async deliver(
     loaded: LoadedApplication,
     history: CandidateMessage[],
     content: Content,
     sentBy: string | null = null,
+    byEmail = false,
   ): Promise<boolean | CandidateMessage> {
     const { opening, candidate } = loaded
     const text = typeof content === 'string' ? content : content.text
-    const channel = candidate.hasPhone ? 'whatsapp' : 'email'
+    const closed = !whatsappOpen(history)
+    const emailed =
+      byEmail &&
+      closed &&
+      Boolean(
+        await this.ctx.deps.store.readApplicantContact(
+          agentReader('message_candidate'),
+          loaded.application.id,
+          'email',
+        ),
+      )
+    const channel = candidate.hasPhone && !emailed ? 'whatsapp' : 'email'
     const template =
-      channel === 'whatsapp' && !whatsappOpen(history)
+      channel === 'whatsapp' && closed
         ? typeof content === 'string'
           ? firstContact(candidate.name, opening.title, (await currentTheme()).name)
           : content.closedWindow

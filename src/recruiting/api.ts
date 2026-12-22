@@ -777,7 +777,10 @@ export function createRecruitingApi({
   )
 
   api.post('/applications/:id/coding-notice', async (c) => {
-    await services.conversation.sendCodingNotice(viewerOf(c), c.req.param('id'))
+    const { byEmail } = z
+      .object({ byEmail: z.boolean().default(false) })
+      .parse(await c.req.json().catch(() => ({})))
+    await services.conversation.sendCodingNotice(viewerOf(c), c.req.param('id'), byEmail)
     return c.json({ ok: true }, 201)
   })
 

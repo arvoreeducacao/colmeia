@@ -1583,6 +1583,47 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
     expect((await send({ applicationIds: [caio], plan })).body.results[0].outcome).toBe('started')
   })
 
+  it('sends the invitation by e-mail when WhatsApp cannot deliver it, if the team asks', async () => {
+    const opening = await h.openOpening()
+    await h.call(people.manager, 'POST', `/openings/${opening.id}/trials`, { kind: 'coding', minScore: null })
+    const apply = async (email: string, phone: string) => {
+      await h.apply(opening.slug, candidate('Lia Rocha', email, { phone }))
+      return h.applicationIdOf(email)
+    }
+    const waits = await apply('waits@example.com', '+5511988880001')
+    const mailed = await apply('mailed@example.com', '+5511988880002')
+    await h.recruiting.screening.screenPending()
+    const listed = (await h.call(people.peopleTeam, 'GET', '/coding/invites/people')).body.people
+    for (const applicationId of [waits, mailed])
+      expect(listed).toContainEqual(
+        expect.objectContaining({ applicationId, whatsappClosed: true, hasEmail: true }),
+      )
+    const active = (await h.call(people.peopleTeam, 'GET', '/coding/challenges?status=active')).body
+    const plan = { challengeIds: [active.challenges[0].id], minutes: 30 }
+    const send = async (applicationId: string, byEmail?: boolean) =>
+      (
+        await h.call(people.peopleTeam, 'POST', '/coding/invites', {
+          applicationIds: [applicationId],
+          plan,
+          byEmail,
+        })
+      ).body.results[0].outcome
+    expect(await send(waits)).toBe('waiting_reply')
+    expect(h.messenger.sent.at(-1)).toMatchObject({ channel: 'whatsapp' })
+    expect(await send(mailed, true)).toBe('sent')
+    expect(h.messenger.sent.at(-1)).toMatchObject({
+      channel: 'email',
+      to: 'mailed@example.com',
+      body: expect.stringContaining('/public/trial/c_'),
+    })
+    const notice = (method: string, body?: object) =>
+      h.call(people.peopleTeam, method, `/applications/${waits}/coding-notice`, body)
+    expect((await notice('GET')).body).toMatchObject({ whatsappClosed: true, hasEmail: true })
+    expect((await notice('POST')).status).toBe(409)
+    expect((await notice('POST', { byEmail: true })).status).toBe(201)
+    expect(h.messenger.sent.at(-1)).toMatchObject({ channel: 'email', to: 'waits@example.com' })
+  })
+
   it('offers a prep kit and one ungraded practice run before the real attempt', async () => {
     const kit = await h.call(people.peopleTeam, 'GET', '/coding/prep')
     expect(kit.body.kit.practice.enabled).toBe(false)

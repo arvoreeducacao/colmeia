@@ -31,6 +31,7 @@ import {
   totalsOf,
   usePlanDraft,
 } from './coding-plan-form.js'
+import { useWay, WayPicker } from './coding-way.js'
 import { messages } from './messages.js'
 import { CardListBones, LoadError, useRecruiting } from './recruiting-context.js'
 import { useLoader } from './use-loader.js'
@@ -205,6 +206,7 @@ export function InviteForm({
   const draft = usePlanDraft(setup, null, challenges, cap, () => setPhase('idle'))
   const { plan } = draft
   const invited = people.filter((person) => chosen.has(person.applicationId))
+  const way = useWay(invited)
   const preview = useInvitePreview(client, invited[0], plan)
   const each = plan ? (plan.budgetUsd ?? totalsOf(plan.challengeIds, challenges).budgetUsd) : 0
   const ready = plan !== null && invited.length > 0
@@ -215,6 +217,7 @@ export function InviteForm({
       .sendCodingInvites(
         invited.map((person) => person.applicationId),
         plan,
+        way.byEmail,
       )
       .then(onSent, (error: unknown) =>
         setPhase(error instanceof ApiError && error.status === 422 ? 'unpublished' : 'failed'),
@@ -267,6 +270,7 @@ export function InviteForm({
           ) : (
             <p className="rc-plan-hint">{text.noPlan}</p>
           )}
+          <WayPicker state={way} />
           <Button type="submit" variant="primary" disabled={!ready || phase === 'sending'}>
             {phase === 'sending' ? text.sending : plural(invited.length, text.send)}
           </Button>

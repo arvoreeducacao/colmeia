@@ -117,6 +117,7 @@ const invitesSchema = z.object({
     .max(MAX_INVITES)
     .refine((ids) => new Set(ids).size === ids.length, { message: 'a candidate appears twice' }),
   plan: planSchema,
+  byEmail: z.boolean().default(false),
 })
 const extendSchema = z.object({ minutes: z.number().int().min(5).max(60) })
 const messageSchema = z.object({ text: z.string().trim().min(1).max(2_000) })
@@ -588,8 +589,8 @@ export function createCodingPeopleRoutes(
     return c.json(await invites.preview(c.get('viewer'), applicationId, plan))
   })
   api.post('/invites', async (c) => {
-    const { applicationIds, plan } = invitesSchema.parse(await c.req.json())
-    return c.json({ results: await invites.invite(c.get('viewer'), applicationIds, plan) }, 201)
+    const { applicationIds, plan, byEmail } = invitesSchema.parse(await c.req.json())
+    return c.json({ results: await invites.invite(c.get('viewer'), applicationIds, plan, byEmail) }, 201)
   })
   api.get('/trials/:id/plan', async (c) => {
     const id = z.uuid().parse(c.req.param('id'))
