@@ -30,7 +30,20 @@ export function eventText({ kind, count, scenario }: BaitEvent): string {
   return scenario ? `${label}: ${scenario}` : label
 }
 
-function Num({ label, value }: { label: string; value: number }) {
+function Num({ label, value, few = false }: { label: string; value: number | null; few?: boolean }) {
+  if (value === null)
+    return (
+      <td data-label={label} className="bt-num bt-zero">
+        {few ? (
+          t.few.people
+        ) : (
+          <>
+            <span aria-hidden="true">—</span>
+            <span className="e-visually-hidden">{t.few.hidden}</span>
+          </>
+        )}
+      </td>
+    )
   return (
     <td data-label={label} className={value === 0 ? 'e-num bt-num bt-zero' : 'e-num bt-num'}>
       {value}
@@ -39,6 +52,7 @@ function Num({ label, value }: { label: string; value: number }) {
 }
 
 function Totals({ people }: { people: BaitsBoard['people'] }) {
+  if (!people) return <p className="lr-proof-note bt-few">{t.few.totals}</p>
   return (
     <ul className="bt-totals" aria-label={t.totals.label}>
       {(['received', 'fell', 'reported'] as const).map((key) => (
@@ -88,7 +102,7 @@ function Baits({ baits }: { baits: BaitsBoard['baits'] }) {
                 </span>
               </td>
               <td data-label={c.difficulty}>{c.levels[bait.difficulty - 1]}</td>
-              <Num label={c.received} value={bait.received} />
+              <Num label={c.received} value={bait.received} few />
               <Num label={c.opened} value={bait.opened} />
               <Num label={c.submitted} value={bait.submitted} />
               <Num label={c.reported} value={bait.reported} />

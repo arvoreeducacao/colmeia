@@ -48,6 +48,19 @@ const board: BaitsBoard = {
 const render = (node: React.ReactNode) => renderToStaticMarkup(<MemoryRouter>{node}</MemoryRouter>)
 
 describe('baits', () => {
+  it('hides the numbers of a bait that reached fewer than 5 people', () => {
+    const few = { received: null, opened: null, submitted: null, reported: null }
+    const html = render(
+      <BaitsView
+        initial={{ ...board, people: null, baits: board.baits.map((bait) => ({ ...bait, ...few })) }}
+      />,
+    )
+    expect(html).toContain('menos de 5')
+    expect(html.match(/escondido, menos de 5 pessoas/g)).toHaveLength(3)
+    expect(html).toContain('Os números aparecem quando uma isca chega a 5 pessoas.')
+    expect(html).not.toContain('pessoas receberam isca')
+  })
+
   it('shows the totals, the result per bait and asks for a decision only where one is due', () => {
     const html = render(<BaitsView initial={board} />)
     expect(html).toContain('Iscas ligadas')

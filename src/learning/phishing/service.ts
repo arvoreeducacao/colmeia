@@ -28,6 +28,7 @@ import {
   funnelOf,
   type OutcomeKind,
   type PhishingSend,
+  tooFewPeople,
 } from './model.js'
 import { addDays, addMonths, type CampaignPlan, planProblem } from './plan.js'
 import type { PhishingRepository } from './repository.js'
@@ -73,16 +74,16 @@ export type EmailBoard = {
 }
 
 export type BaitRow = ScenarioView & {
-  received: number
-  opened: number
-  submitted: number
-  reported: number
+  received: number | null
+  opened: number | null
+  submitted: number | null
+  reported: number | null
 }
 
 export type BaitsBoard = {
   sending: EmailBoard['sending']
   settings: BaitSettings
-  people: { received: number; fell: number; reported: number }
+  people: { received: number; fell: number; reported: number } | null
   baits: BaitRow[]
   upcoming: {
     total: number
@@ -321,6 +322,8 @@ export class PhishingService {
           .filter((send) => !kinds || kinds.some((kind) => kindsOf.get(send.id)?.has(kind)))
           .map((send) => send.personId),
       ).size
+    const ofBait = (key: string) => received.filter((send) => send.scenarioKey === key)
+    const counted = received.filter((send) => !tooFewPeople(ofBait(send.scenarioKey ?? '')))
     const label = (key: string | null) => (key ? (scenarioByKey(key)?.label ?? key) : null)
     const titles = new Map(tracks.map((track) => [track.id, track.title]))
     const trackOf = new Map(campaigns.map((run) => [run.id, run.trackId]))
@@ -334,13 +337,18 @@ export class PhishingService {
     return {
       sending: this.sendingState(),
       settings,
-      people: {
-        received: countPeople(received),
-        fell: countPeople(received, ['clicked', 'submitted']),
-        reported: countPeople(received, ['reported']),
-      },
+      people:
+        received.length > 0 && counted.length === 0
+          ? null
+          : {
+              received: countPeople(counted),
+              fell: countPeople(counted, ['clicked', 'submitted']),
+              reported: countPeople(counted, ['reported']),
+            },
       baits: this.scenarioViews().map((scenario) => {
-        const own = received.filter((send) => send.scenarioKey === scenario.key)
+        const own = ofBait(scenario.key)
+        if (tooFewPeople(own))
+          return { ...scenario, received: null, opened: null, submitted: null, reported: null }
         return {
           ...scenario,
           received: countPeople(own),

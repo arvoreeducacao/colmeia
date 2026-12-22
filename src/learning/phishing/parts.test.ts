@@ -120,7 +120,11 @@ describe('phishing funnel and config', () => {
       test: false,
     })
     const funnel = funnelOf(
-      [send('a', 'sent'), send('b', 'sent'), send('c', 'canceled'), send('d', 'scheduled')],
+      [
+        ...['a', 'b', 'e', 'f', 'g'].map((id) => send(id, 'sent')),
+        send('c', 'canceled'),
+        send('d', 'scheduled'),
+      ],
       [
         { sendId: 'a', kind: 'clicked', at: '' },
         { sendId: 'a', kind: 'clicked', at: '' },
@@ -128,7 +132,7 @@ describe('phishing funnel and config', () => {
         { sendId: 'z', kind: 'clicked', at: '' },
       ],
     )
-    expect(funnel).toEqual({ planned: 3, sent: 2, clicked: 1, submitted: 0, reported: 1 })
+    expect(funnel).toEqual({ planned: 6, sent: 5, clicked: 1, submitted: 0, reported: 1 })
   })
 
   it('keeps sending off and logs by default, and reads the lists in lower case', () => {

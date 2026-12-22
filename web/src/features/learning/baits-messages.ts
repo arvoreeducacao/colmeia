@@ -24,10 +24,15 @@ export const baitsMessages = {
     fell: { zero: 'caíram', one: 'caiu', other: 'caíram' },
     reported: { zero: 'reportaram', one: 'reportou', other: 'reportaram' },
   },
+  few: {
+    people: 'menos de 5',
+    hidden: 'escondido, menos de 5 pessoas',
+    totals: 'Os números aparecem quando uma isca chega a 5 pessoas.',
+  },
   baits: {
     title: 'Resultado por isca',
     helpLabel: 'Como contamos',
-    help: 'Cada linha é um tipo de isca e conta cada pessoa uma vez. Quem digitou a senha também conta em quem abriu o link.',
+    help: 'Cada linha é um tipo de isca e conta cada pessoa uma vez. Quem digitou a senha também conta em quem abriu o link. Isca que chegou a menos de 5 pessoas fica sem números e fora do total, para ninguém ser identificado.',
     bait: 'Isca',
     difficulty: 'Dificuldade',
     levels: ['Fácil', 'Média', 'Difícil'],

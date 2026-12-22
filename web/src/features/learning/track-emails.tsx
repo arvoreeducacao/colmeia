@@ -77,7 +77,14 @@ function FunnelList({ funnel, logged }: { funnel: Funnel; logged: boolean }) {
       {funnelSteps.map((step) => (
         <div key={step} className={`ph-step ph-${step}`}>
           <dt>{logged && step === 'sent' ? text.panel.logged : text.panel.funnel[step]}</dt>
-          <dd className="e-num">{funnel[step]}</dd>
+          <dd className="e-num">
+            {funnel[step] ?? (
+              <>
+                <span aria-hidden="true">—</span>
+                <span className="e-visually-hidden">{text.panel.hidden}</span>
+              </>
+            )}
+          </dd>
         </div>
       ))}
     </dl>
