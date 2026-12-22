@@ -4,7 +4,8 @@ export const quickLinksMessages = {
   contracts: { clt: 'CLT', pj: 'PJ', internship: 'Estágio' },
   everyone: 'Todo mundo',
   forContract: 'para quem é {contract}',
-  forContracts: 'Para quem é {contracts}',
+  needsContract:
+    'O guia de benefícios depende do seu contrato, e ele ainda não está na Colmeia. Peça ao time de Gente para incluir.',
   and: ' e ',
   benefits: 'Os seus benefícios',
   journey: 'Sempre à mão',
