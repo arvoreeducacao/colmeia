@@ -7,6 +7,7 @@ import { CertificatePage } from './certificate-page.js'
 import { LessonPage } from './lesson-page.js'
 import { MyTracksPage } from './my-tracks-page.js'
 import { PreviewLessonPage, PreviewPage } from './preview-page.js'
+import { SurveyPage } from './survey-page.js'
 import { TrackEditorPage } from './track-editor-page.js'
 import { TrackPage, TracksPage } from './tracks-page.js'
 import { TrainingPage } from './training-page.js'
@@ -30,6 +31,7 @@ export const feature: Feature = {
     { path: 'tracks/:trackId/build', element: <BuildPage /> },
     { path: 'tracks/:trackId/preview', element: <PreviewPage /> },
     { path: 'tracks/:trackId/preview/lessons/:lessonId', element: <PreviewLessonPage /> },
+    { path: 'tracks/:trackId/surveys/:lessonId', element: <SurveyPage /> },
     { path: 'tracks/:trackId/people', element: <TrainingPage /> },
     { path: 'tracks/:trackId/people/:personId/certificate', element: <CertificatePage /> },
     { path: 'me/tracks/:trackId/team', element: <TrainingPage scope="team" /> },

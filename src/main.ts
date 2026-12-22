@@ -384,7 +384,17 @@ const offboarding = createOffboardingModule({
 backgroundLoops.push(() => offboarding.cutoff?.start())
 backgroundLoops.push(() => offboarding.exits?.start())
 backgroundLoops.push(() => offboarding.files?.start())
-const learning = createLearningModule({ people: core, timeline: core, pool, config: loadLearningConfig() })
+const learning = createLearningModule({
+  people: core,
+  timeline: core,
+  pool,
+  vault,
+  gateway,
+  actions: new AgentActionLog(pool),
+  notify: notifyPerson,
+  baseUrl: config.baseUrl,
+  config: loadLearningConfig(),
+})
 async function notifyPerson(personId: string, text: string): Promise<boolean> {
   const person = await core.getPerson(personId)
   if (!slackConfig || !person || person.status === 'offboarded') return false

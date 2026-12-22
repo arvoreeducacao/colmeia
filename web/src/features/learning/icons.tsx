@@ -2,6 +2,7 @@ import {
   Cards,
   ChatCircleDots,
   ChatsCircle,
+  ClipboardText,
   Ear,
   EnvelopeSimple,
   FileText,
@@ -29,6 +30,7 @@ const kindIcons: Record<LessonKind, Icon> = {
   video: MonitorPlay,
   material: FileText,
   track: Path,
+  survey: ClipboardText,
 }
 
 const unitIcons: Record<string, Icon> = {
