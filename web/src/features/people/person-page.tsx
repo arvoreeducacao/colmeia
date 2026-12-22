@@ -397,7 +397,7 @@ function PersonView({ personId, mine = false }: { personId: string; mine?: boole
               ) : null}
               <CareerParts {...parts} />
               <PersonFeedbacks personId={person.id} />
-              <PastRecords personId={person.id} />
+              <PastRecords personId={person.id} mine={mine} />
             </>
           ),
           data: (

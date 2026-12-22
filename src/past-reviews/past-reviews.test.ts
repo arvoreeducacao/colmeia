@@ -378,6 +378,76 @@ describe.skipIf(!testDatabaseUrl)('past reviews on PostgreSQL', () => {
     expect(await (await get(viewers.manager, '/')).json()).toMatchObject({ feedbacks: [], surveys: null })
   })
 
+  describe('in each area of the menu', () => {
+    const peopleTeamLeader = viewer(people.manager, 'people_team')
+    const own = viewer(people.analyst, 'people_team')
+    const listed = async (as: Viewer, scope: string) => {
+      const body = await (await get(as, `/?scope=${scope}`)).json()
+      const ids = (items: { id: number }[]) => items.map((item) => item.id).sort()
+      return { reviews: ids(body.reviews), feedbacks: ids(body.feedbacks), surveys: body.surveys }
+    }
+    const status = async (as: Viewer, path: string) => (await get(as, path)).status
+    const nothing = { reviews: [], feedbacks: [], surveys: null }
+
+    it('lists in the own area only what is about the person, whatever the role', async () => {
+      const mine = { reviews: [1], feedbacks: [1, 2], surveys: null }
+      expect(await listed(viewers.analyst, 'mine')).toEqual(mine)
+      expect(await listed(own, 'mine')).toEqual(mine)
+      expect(await listed(viewers.peopleTeam, 'mine')).toEqual({ ...nothing, reviews: [4] })
+      expect(await listed(viewers.peer, 'mine')).toEqual({ ...nothing, feedbacks: [1, 2, 3] })
+      expect(await listed(viewers.manager, 'mine')).toEqual(nothing)
+      expect(await listed(peopleTeamLeader, 'mine')).toEqual(nothing)
+    })
+
+    it('lists in the team area only the reviews of the people below, without feedbacks', async () => {
+      const team = { ...nothing, reviews: [1, 5] }
+      expect(await listed(viewers.manager, 'team')).toEqual(team)
+      expect(await listed(peopleTeamLeader, 'team')).toEqual(team)
+      expect(await listed(viewers.analyst, 'team')).toEqual(nothing)
+      expect(await listed(viewers.peopleTeam, 'team')).toEqual(nothing)
+    })
+
+    it('keeps the company area as it was', async () => {
+      const everything = await listed(viewers.peopleTeam, 'all')
+      expect(everything).toMatchObject({ reviews: [1, 2, 3, 4, 5], feedbacks: [1, 2, 3, 4] })
+      expect(everything.surveys).toHaveLength(1)
+      expect(await listed(peopleTeamLeader, 'all')).toEqual(everything)
+    })
+
+    it('opens a record only in the area that lists it', async () => {
+      expect(await status(peopleTeamLeader, '/reviews/1?scope=team')).toBe(200)
+      expect(await status(peopleTeamLeader, '/reviews/1?scope=mine')).toBe(404)
+      expect(await status(peopleTeamLeader, '/reviews/2?scope=team')).toBe(404)
+      expect(await status(peopleTeamLeader, '/reviews/2')).toBe(200)
+      expect(await status(own, '/reviews/1?scope=mine')).toBe(200)
+      expect(await status(own, '/reviews/1?scope=team')).toBe(404)
+      expect(await status(own, '/feedbacks/1?scope=mine')).toBe(200)
+      expect(await status(own, '/feedbacks/1?scope=team')).toBe(404)
+      expect(await status(own, '/feedbacks/4?scope=mine')).toBe(404)
+      expect(await status(own, '/surveys/1?scope=mine')).toBe(404)
+      expect(await status(own, '/surveys/1?scope=team')).toBe(404)
+      expect(await status(own, '/surveys/1')).toBe(200)
+    })
+
+    it('never opens more than the viewer already reads', async () => {
+      expect(await status(viewers.peer, '/reviews/5?scope=mine')).toBe(404)
+      expect(await status(viewers.peer, '/reviews/1?scope=team')).toBe(404)
+      expect(await status(viewers.analyst, '/feedbacks/3?scope=mine')).toBe(404)
+    })
+
+    it('hides who wrote a comment in the team area, as for any leader', async () => {
+      expect(await (await get(peopleTeamLeader, '/reviews/1')).text()).toContain('secret-author')
+      expect(await (await get(peopleTeamLeader, '/reviews/1?scope=team')).text()).not.toContain(
+        'secret-author',
+      )
+    })
+
+    it('refuses an unknown area', async () => {
+      expect(await status(viewers.peopleTeam, '/?scope=company')).toBe(400)
+      expect(await status(viewers.peopleTeam, '/reviews/1?scope=company')).toBe(400)
+    })
+  })
+
   it('shows surveys only to the people team and never a group below five', async () => {
     expect(await allowed('/surveys/1')).toEqual(['peopleTeam'])
     expect(await allowed('/surveys/2')).toEqual([])

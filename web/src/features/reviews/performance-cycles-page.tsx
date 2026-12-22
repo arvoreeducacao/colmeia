@@ -156,7 +156,7 @@ export function CyclesPage() {
         meta={<HelpTip label={title} text={peopleTeam ? text.help : text.leaderHelp} side="below" />}
         actions={
           <>
-            <PastReviewsLink />
+            <PastReviewsLink area={scope} />
             {peopleTeam ? (
               <ButtonLink to="/reviews/cycles/new">
                 <Plus aria-hidden="true" />

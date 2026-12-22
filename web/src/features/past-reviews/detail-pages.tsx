@@ -9,6 +9,7 @@ import {
   loadFeedback,
   loadReview,
   loadSurvey,
+  type PastArea,
   type PastFeedbackDetail,
   type PastReviewDetail,
   type PastSurveyDetail,
@@ -59,11 +60,11 @@ export function ReviewCriteria({ criteria }: { criteria: PastReviewDetail['resul
   )
 }
 
-export function PastReviewPage() {
+export function PastReviewPage({ area }: { area: PastArea }) {
   const { id = '' } = useParams()
-  const load = useMemo(() => loadReview(id), [id])
+  const load = useMemo(() => loadReview(id, area), [id, area])
   return (
-    <PastDetail resource={useResource(load)} title={(review) => review.person.name}>
+    <PastDetail area={area} resource={useResource(load)} title={(review) => review.person.name}>
       {(review) => (
         <>
           <ModelHead
@@ -84,11 +85,11 @@ const feedbackTitle = (feedback: PastFeedbackDetail) =>
     receiver: feedback.receiver.name,
   })
 
-export function PastFeedbackPage() {
+export function PastFeedbackPage({ area }: { area: PastArea }) {
   const { id = '' } = useParams()
-  const load = useMemo(() => loadFeedback(id), [id])
+  const load = useMemo(() => loadFeedback(id, area), [id, area])
   return (
-    <PastDetail resource={useResource(load)} title={feedbackTitle}>
+    <PastDetail area={area} resource={useResource(load)} title={feedbackTitle}>
       {(feedback) => (
         <>
           <ModelHead
@@ -147,11 +148,11 @@ export function SurveyQuestions({ questions }: { questions: PastSurveyDetail['qu
   )
 }
 
-export function PastSurveyPage() {
+export function PastSurveyPage({ area }: { area: PastArea }) {
   const { id = '' } = useParams()
-  const load = useMemo(() => loadSurvey(id), [id])
+  const load = useMemo(() => loadSurvey(id, area), [id, area])
   return (
-    <PastDetail resource={useResource(load)} title={(survey) => survey.name}>
+    <PastDetail area={area} resource={useResource(load)} title={(survey) => survey.name}>
       {(survey) => (
         <>
           <ModelHead

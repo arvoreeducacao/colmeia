@@ -1,6 +1,8 @@
 import { z } from 'zod'
 import { fetchJsonOr } from '../../api/fetch-json.js'
 
+export type PastArea = 'all' | 'mine' | 'team'
+
 const nullableText = z.string().nullable()
 const nullableNumber = z.number().nullable()
 
@@ -81,35 +83,39 @@ const dev = import.meta.env.DEV
 const example = <T>(pick: (module: typeof import('./example.js')) => T) =>
   dev ? async () => pick(await import('./example.js')) : undefined
 
-export const loadOverview = (signal: AbortSignal): Promise<PastOverview> =>
-  fetchJsonOr('/api/past-reviews', overviewSchema, {
-    signal,
-    fallback: example((module) => module.exampleOverview),
-  })
+const inArea = (path: string, area: PastArea) => (area === 'all' ? path : `${path}?scope=${area}`)
+
+export const loadOverview =
+  (area: PastArea) =>
+  (signal: AbortSignal): Promise<PastOverview> =>
+    fetchJsonOr(inArea('/api/past-reviews', area), overviewSchema, {
+      signal,
+      fallback: example((module) => module.exampleOverviews[area]),
+    })
 
 export const loadReview =
-  (id: string) =>
+  (id: string, area: PastArea) =>
   (signal: AbortSignal): Promise<PastReviewDetail> =>
     fetchJsonOr(
-      `/api/past-reviews/reviews/${encodeURIComponent(id)}`,
+      inArea(`/api/past-reviews/reviews/${encodeURIComponent(id)}`, area),
       z.object({ review: reviewDetailSchema }),
       { signal, fallback: example((module) => ({ review: module.exampleReview })) },
     ).then((body) => body.review)
 
 export const loadFeedback =
-  (id: string) =>
+  (id: string, area: PastArea) =>
   (signal: AbortSignal): Promise<PastFeedbackDetail> =>
     fetchJsonOr(
-      `/api/past-reviews/feedbacks/${encodeURIComponent(id)}`,
+      inArea(`/api/past-reviews/feedbacks/${encodeURIComponent(id)}`, area),
       z.object({ feedback: feedbackDetailSchema }),
       { signal, fallback: example((module) => ({ feedback: module.exampleFeedback })) },
     ).then((body) => body.feedback)
 
 export const loadSurvey =
-  (id: string) =>
+  (id: string, area: PastArea) =>
   (signal: AbortSignal): Promise<PastSurveyDetail> =>
     fetchJsonOr(
-      `/api/past-reviews/surveys/${encodeURIComponent(id)}`,
+      inArea(`/api/past-reviews/surveys/${encodeURIComponent(id)}`, area),
       z.object({ survey: surveyDetailSchema }),
       { signal, fallback: example((module) => ({ survey: module.exampleSurvey })) },
     ).then((body) => body.survey)

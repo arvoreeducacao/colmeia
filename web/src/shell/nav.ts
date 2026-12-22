@@ -158,11 +158,14 @@ export function matchesPath(to: string, pathname: string): boolean {
 }
 
 export function activeNavItem(nav: Nav, pathname: string): NavItem | undefined {
-  let best: NavItem | undefined
+  let best: { item: NavItem; length: number } | undefined
   for (const item of navItems(nav)) {
-    if (matchesPath(item.to, pathname) && (!best || item.to.length > best.to.length)) best = item
+    for (const path of [item.to, ...(item.also ?? [])]) {
+      if (matchesPath(path, pathname) && (!best || path.length > best.length))
+        best = { item, length: path.length }
+    }
   }
-  return best
+  return best?.item
 }
 
 export function modeHome(nav: Nav, mode: NavMode): string | undefined {

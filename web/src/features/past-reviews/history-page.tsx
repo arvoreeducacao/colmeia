@@ -1,8 +1,8 @@
 import { ClockCounterClockwise, MagnifyingGlass } from '@phosphor-icons/react'
 import { useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { useResource } from '../../api/use-resource.js'
-import { formatCalendarDate, plural } from '../../i18n/format.js'
+import { formatCalendarDate, interpolate, plural } from '../../i18n/format.js'
+import { useSession } from '../../session/session-context.js'
 import { byNumber, byText, DataTable, dataColumns } from '../../ui/data-table.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { FilterBar } from '../../ui/filter-bar.js'
@@ -12,15 +12,9 @@ import { ModelHead } from '../../ui/model-head.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { SearchField } from '../../ui/search-field.js'
 import { Select } from '../../ui/select.js'
-import {
-  loadOverview,
-  type PastFeedback,
-  type PastOverview,
-  type PastReview,
-  type PastSurvey,
-} from './api.js'
+import type { PastArea, PastFeedback, PastOverview, PastReview, PastSurvey } from './api.js'
 import { messages } from './messages.js'
-import { formatRange, isEmpty, PastHeader, pastReviewsPath, reviewState, withYears } from './parts.js'
+import { areas, formatRange, isEmpty, PastHeader, reviewState, useOverview, withYears } from './parts.js'
 
 const c = messages.columns
 const f = messages.filters
@@ -28,14 +22,14 @@ const everything = ''
 
 const reviewWhen = (review: PastReview) => review.cycle.endsOn ?? review.cycle.startsOn ?? ''
 
-function reviewColumns(onlyOwn: boolean) {
+function reviewColumns(area: PastArea) {
   const column = dataColumns<PastReview>()
   const link = (row: PastReview, text: string) => (
-    <Link className="pr-link" to={`${pastReviewsPath}/reviews/${row.id}`}>
+    <Link className="pr-link" to={`${areas[area].path}/reviews/${row.id}`}>
       {text}
     </Link>
   )
-  if (onlyOwn)
+  if (area === 'mine')
     return column.columns([
       column.accessor(reviewWhen, {
         id: 'cycle',
@@ -70,11 +64,11 @@ function reviewColumns(onlyOwn: boolean) {
   ])
 }
 
-export function ReviewsTab({ reviews }: { reviews: PastReview[] }) {
+export function ReviewsTab({ reviews, area }: { reviews: PastReview[]; area: PastArea }) {
   const [query, setQuery] = useState('')
   const [cycle, setCycle] = useState(everything)
-  const onlyOwn = reviews.every((review) => review.own)
-  const columns = useMemo(() => reviewColumns(onlyOwn), [onlyOwn])
+  const onlyOwn = area === 'mine'
+  const columns = useMemo(() => reviewColumns(area), [area])
   const cycles = useMemo(
     () =>
       [...new Map(reviews.map((review) => [review.cycle.id, review])).values()]
@@ -130,30 +124,22 @@ export function ReviewsTab({ reviews }: { reviews: PastReview[] }) {
 
 const giverName = (feedback: PastFeedback) => feedback.giver?.name ?? messages.anonymous
 
-function feedbackColumns() {
+export const ownFeedbackTitle = (feedback: PastFeedback, personId: string) =>
+  feedback.receiver.id === personId
+    ? interpolate(messages.feedback.received, { name: giverName(feedback) })
+    : interpolate(messages.feedback.given, { name: feedback.receiver.name })
+
+function feedbackColumns(area: PastArea, readerId: string) {
   const column = dataColumns<PastFeedback>()
-  return column.columns([
-    column.accessor((row) => row.receiver.name, {
-      id: 'to',
-      header: c.to,
-      sortFn: byText,
-      meta: { label: c.to },
-      cell: ({ row }) =>
-        row.original.hasText ? (
-          <Link className="pr-link" to={`${pastReviewsPath}/feedbacks/${row.original.id}`}>
-            {row.original.receiver.name}
-          </Link>
-        ) : (
-          <b className="pr-name">{row.original.receiver.name}</b>
-        ),
-    }),
-    column.accessor(giverName, {
-      id: 'from',
-      header: c.from,
-      sortFn: byText,
-      meta: { label: c.from },
-      cell: ({ row }) => giverName(row.original),
-    }),
+  const name = (row: PastFeedback, text: string) =>
+    row.hasText ? (
+      <Link className="pr-link" to={`${areas[area].path}/feedbacks/${row.id}`}>
+        {text}
+      </Link>
+    ) : (
+      <b className="pr-name">{text}</b>
+    )
+  const kindAndDate = column.columns([
     column.accessor((row) => messages.kind[row.kind], {
       id: 'kind',
       header: c.kind,
@@ -169,12 +155,48 @@ function feedbackColumns() {
       cell: ({ row }) => <span className="e-muted">{formatCalendarDate(row.original.givenOn, 'long')}</span>,
     }),
   ])
+  if (area === 'mine')
+    return column.columns([
+      column.accessor((row) => ownFeedbackTitle(row, readerId), {
+        id: 'feedback',
+        header: c.feedback,
+        sortFn: byText,
+        meta: { label: c.feedback },
+        cell: ({ row }) => name(row.original, ownFeedbackTitle(row.original, readerId)),
+      }),
+      ...kindAndDate,
+    ])
+  return column.columns([
+    column.accessor((row) => row.receiver.name, {
+      id: 'to',
+      header: c.to,
+      sortFn: byText,
+      meta: { label: c.to },
+      cell: ({ row }) => name(row.original, row.original.receiver.name),
+    }),
+    column.accessor(giverName, {
+      id: 'from',
+      header: c.from,
+      sortFn: byText,
+      meta: { label: c.from },
+      cell: ({ row }) => giverName(row.original),
+    }),
+    ...kindAndDate,
+  ])
 }
 
-export function FeedbacksTab({ feedbacks }: { feedbacks: PastFeedback[] }) {
+export function FeedbacksTab({
+  feedbacks,
+  area,
+  readerId,
+}: {
+  feedbacks: PastFeedback[]
+  area: PastArea
+  readerId: string
+}) {
   const [query, setQuery] = useState('')
   const [kind, setKind] = useState(everything)
-  const columns = useMemo(() => feedbackColumns(), [])
+  const columns = useMemo(() => feedbackColumns(area, readerId), [area, readerId])
   const rows = useMemo(
     () =>
       feedbacks.filter(
@@ -196,7 +218,7 @@ export function FeedbacksTab({ feedbacks }: { feedbacks: PastFeedback[] }) {
           setKind(everything)
         }}
       >
-        <SearchField label={f.person} value={query} onChange={setQuery} />
+        {area === 'mine' ? null : <SearchField label={f.person} value={query} onChange={setQuery} />}
         <Select
           aria-label={f.kind}
           size="sm"
@@ -233,7 +255,7 @@ function surveyColumns() {
       sortFn: byText,
       meta: { label: c.survey },
       cell: ({ row }) => (
-        <Link className="pr-link" to={`${pastReviewsPath}/surveys/${row.original.id}`}>
+        <Link className="pr-link" to={`${areas.all.path}/surveys/${row.original.id}`}>
           {row.original.name}
         </Link>
       ),
@@ -287,7 +309,8 @@ function summaryOf(data: PastOverview): string {
   )
 }
 
-function Tabs({ data }: { data: PastOverview }) {
+function Tabs({ data, area }: { data: PastOverview; area: PastArea }) {
+  const readerId = useSession().person.id
   const [params, setParams] = useSearchParams()
   const tabs = tabsOf(data)
   const tab = tabs.find(({ id }) => id === params.get('tab'))?.id ?? tabs[0]?.id ?? 'reviews'
@@ -299,19 +322,21 @@ function Tabs({ data }: { data: PastOverview }) {
         value={tab}
         onChange={(next) => setParams({ tab: next }, { replace: true })}
       />
-      {tab === 'reviews' ? <ReviewsTab reviews={data.reviews} /> : null}
-      {tab === 'feedbacks' ? <FeedbacksTab feedbacks={data.feedbacks} /> : null}
+      {tab === 'reviews' ? <ReviewsTab reviews={data.reviews} area={area} /> : null}
+      {tab === 'feedbacks' ? (
+        <FeedbacksTab feedbacks={data.feedbacks} area={area} readerId={readerId} />
+      ) : null}
       {tab === 'surveys' ? <SurveysTab surveys={data.surveys ?? []} /> : null}
     </div>
   )
 }
 
-export function PastReviewsPage() {
-  const resource = useResource(loadOverview)
+export function PastReviewsPage({ area }: { area: PastArea }) {
+  const resource = useOverview(area)
   const data = resource.status === 'ready' ? resource.data : null
   return (
     <>
-      <PastHeader />
+      <PastHeader area={area} />
       <div className="e-body">
         <ModelHead
           title={messages.title}
@@ -327,9 +352,9 @@ export function PastReviewsPage() {
         >
           {(ready) =>
             isEmpty(ready) ? (
-              <EmptyState icon={ClockCounterClockwise} {...messages.empty.nothing} />
+              <EmptyState icon={ClockCounterClockwise} {...messages.empty[area]} />
             ) : (
-              <Tabs data={ready} />
+              <Tabs data={ready} area={area} />
             )
           }
         </ResourceView>

@@ -1,4 +1,6 @@
+import { fixtureSession } from '../../session/fixture-session.js'
 import type {
+  PastArea,
   PastFeedbackDetail,
   PastOverview,
   PastReview,
@@ -92,6 +94,23 @@ export const exampleOverview: PastOverview = {
     },
   ],
   surveys: [exampleSurvey],
+}
+
+const self = { id: fixtureSession.person.id, name: 'Marta', left: false }
+
+export const exampleOverviews: Record<PastArea, PastOverview> = {
+  all: exampleOverview,
+  mine: {
+    reviews: [2026, 2023].map((year, index) =>
+      review(index + 11, self.name, year, { person: self, own: true }),
+    ),
+    feedbacks: [
+      { ...exampleFeedback, id: 11, receiver: self },
+      { ...exampleFeedback, id: 12, kind: 'constructive', givenOn: '2026-07-20', giver: self },
+    ],
+    surveys: null,
+  },
+  team: { reviews: exampleReviews.slice(0, 2), feedbacks: [], surveys: null },
 }
 
 export const exampleReview: PastReviewDetail = {

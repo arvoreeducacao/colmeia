@@ -24,6 +24,15 @@ export const pastImporterRoles: readonly Role[] = ['people_team', 'admin']
 
 export const PAST_PURPOSE = 'past_reviews'
 
+export const pastScopes = ['all', 'mine', 'team'] as const
+export type PastScope = (typeof pastScopes)[number]
+
+const readerIn = (viewer: Viewer, scope: PastScope): Viewer =>
+  scope === 'all' ? viewer : { ...viewer, roles: viewer.roles.filter((role) => role !== 'people_team') }
+
+const reviewInScope = (viewer: Viewer, personId: string | null, scope: PastScope) =>
+  scope === 'all' || (personId === viewer.personId) === (scope === 'mine')
+
 type PersonRef = { id: string | null; name: string; left: boolean }
 
 export type ReviewItem = { id: number; cycle: CycleRow; person: PersonRef; own: boolean; released: boolean }
@@ -101,14 +110,15 @@ export class PastReviewService {
     }
   }
 
-  async overview(viewer: Viewer): Promise<PastOverview> {
+  async overview(asking: Viewer, scope: PastScope = 'all'): Promise<PastOverview> {
+    const viewer = readerIn(asking, scope)
     const { store, core } = this.deps
     const [people, lines, cycles, reviews, feedbacks, surveys] = await Promise.all([
       this.people(),
       core.reportingLines(),
       store.cycles(),
       store.reviews(),
-      store.feedbacks(),
+      scope === 'team' ? [] : store.feedbacks(),
       isPeopleTeam(viewer) ? store.surveys() : null,
     ])
     const cycleOf = new Map(cycles.map((cycle) => [cycle.id, cycle]))
@@ -117,7 +127,7 @@ export class PastReviewService {
         const person = this.ref(people, row.personId, row.personName)
         const cycle = cycleOf.get(row.cycleId)
         const access = pastReviewAccess(viewer, { ...row, left: person.left }, lines)
-        if (!access.read || !cycle) return []
+        if (!access.read || !cycle || !reviewInScope(viewer, row.personId, scope)) return []
         return [{ id: row.id, cycle, person, own: row.personId === viewer.personId, released: row.released }]
       }),
       feedbacks: feedbacks.flatMap((row) => {
@@ -149,10 +159,15 @@ export class PastReviewService {
     }
   }
 
-  async review(viewer: Viewer, id: number): Promise<(ReviewItem & { result: VisibleReview }) | null> {
+  async review(
+    asking: Viewer,
+    id: number,
+    scope: PastScope = 'all',
+  ): Promise<(ReviewItem & { result: VisibleReview }) | null> {
+    const viewer = readerIn(asking, scope)
     const { store, core, vault } = this.deps
     const row = await store.review(id)
-    if (!row) return null
+    if (!row || !reviewInScope(viewer, row.personId, scope)) return null
     const [people, lines, cycles] = await Promise.all([this.people(), core.reportingLines(), store.cycles()])
     const person = this.ref(people, row.personId, row.personName)
     const cycle = cycles.find((item) => item.id === row.cycleId)
@@ -171,7 +186,13 @@ export class PastReviewService {
     }
   }
 
-  async feedback(viewer: Viewer, id: number): Promise<(FeedbackItem & { text: string | null }) | null> {
+  async feedback(
+    asking: Viewer,
+    id: number,
+    scope: PastScope = 'all',
+  ): Promise<(FeedbackItem & { text: string | null }) | null> {
+    if (scope === 'team') return null
+    const viewer = readerIn(asking, scope)
     const row = await this.deps.store.feedback(id)
     if (!row) return null
     const people = await this.people()
@@ -226,8 +247,12 @@ export class PastReviewService {
     }
   }
 
-  async survey(viewer: Viewer, id: number): Promise<(SurveyItem & { questions: SurveyQuestion[] }) | null> {
-    if (!isPeopleTeam(viewer)) return null
+  async survey(
+    viewer: Viewer,
+    id: number,
+    scope: PastScope = 'all',
+  ): Promise<(SurveyItem & { questions: SurveyQuestion[] }) | null> {
+    if (!isPeopleTeam(readerIn(viewer, scope))) return null
     const row = await this.deps.store.survey(id)
     if (!row || row.answered < MIN_GROUP_SIZE) return null
     const [content] = await this.deps.vault.read({ personId: viewer.personId, purpose: PAST_PURPOSE }, [
