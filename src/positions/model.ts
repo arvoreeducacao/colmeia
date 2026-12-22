@@ -40,7 +40,12 @@ export const createdSchema = z.object({ id })
 
 export const duplicateSchema = z.object({
   error: z.literal('duplicate_name'),
-  existing: z.object({ id, name: z.string(), archived: z.boolean() }),
+  existing: z.object({
+    id,
+    name: z.string(),
+    archived: z.boolean(),
+    mergedInto: z.string().nullish(),
+  }),
 })
 export type Duplicate = z.infer<typeof duplicateSchema>
 
@@ -71,3 +76,83 @@ export type CorrectionReview = z.infer<typeof correctionReviewSchema>
 
 export const placementSchema = z.object({ positionId: id.nullable(), seniorityId: id.nullable() })
 export type Placement = z.infer<typeof placementSchema>
+
+export const titledSchema = z.object({ positionId: id, seniorityId: id.nullable() })
+
+const systemsLineSchema = z.object({ people: z.number().int().positive(), names: z.array(z.string()) })
+export type EffectLine = z.infer<typeof systemsLineSchema>
+
+export const outcomeSchema = z.object({
+  gains: z.array(systemsLineSchema),
+  losses: z.array(systemsLineSchema),
+})
+export type Outcome = z.infer<typeof outcomeSchema>
+
+export const everyPackage = 'all'
+
+export const mergeMemberSchema = z.object({
+  id,
+  title: z.string(),
+  level: z.string().nullable(),
+  archived: z.boolean(),
+  seniorityId: id.nullable(),
+  people: z.array(z.object({ id, name: z.string(), seniority: z.string().nullable() })),
+  left: z.number().int().nonnegative(),
+})
+export type MergeMember = z.infer<typeof mergeMemberSchema>
+
+export const mergePreviewSchema = z.object({
+  key: z.string(),
+  members: z.array(mergeMemberSchema),
+  packages: z.array(
+    z.object({
+      from: z.union([id, z.literal(everyPackage)]),
+      systems: z.array(z.string()),
+      outcome: outcomeSchema,
+    }),
+  ),
+  tracks: z.array(
+    z.object({
+      id: z.string(),
+      title: z.string(),
+      positionIds: z.array(id),
+      starts: z.number().int().nonnegative(),
+      stops: z.number().int().nonnegative(),
+    }),
+  ),
+  requests: z.number().int().nonnegative(),
+})
+export type MergePreview = z.infer<typeof mergePreviewSchema>
+
+export const mergeInputSchema = z.object({
+  key: z.string().max(100),
+  positionId: id,
+  title: titleSchema,
+  members: z.array(titledSchema).min(1).max(50),
+  packageFrom: z.union([id, z.literal(everyPackage)]).nullable(),
+  tracks: z.array(z.object({ id: z.string().max(200), keep: z.boolean() })).max(200),
+})
+export type MergeInput = z.infer<typeof mergeInputSchema>
+
+export const mergeRecordSchema = z.object({
+  id,
+  title: z.string(),
+  members: z.array(z.object({ title: z.string(), level: z.string().nullable() })),
+  people: z.number().int().nonnegative(),
+  by: z.string().nullable(),
+  at: z.string(),
+  undone: z.object({ by: z.string().nullable(), at: z.string() }).nullable(),
+  covered: z.boolean(),
+})
+export type MergeRecord = z.infer<typeof mergeRecordSchema>
+
+export const undoPreviewSchema = z.object({
+  key: z.string(),
+  returning: z.array(z.object({ id, name: z.string() })),
+  staying: z.number().int().nonnegative(),
+  separated: z.number().int().nonnegative(),
+  access: outcomeSchema,
+  tracks: outcomeSchema,
+  keepsPackage: z.boolean(),
+})
+export type UndoPreview = z.infer<typeof undoPreviewSchema>

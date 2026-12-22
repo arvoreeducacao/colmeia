@@ -178,7 +178,10 @@ export function planTeamGuideImport(
   const nameKey = (title: string, level: string | null) => normalized(`${title}\u0000${level ?? ''}`)
   const currentPositionsByName = uniqueBy(
     current.positions.flatMap((position) =>
-      [{ title: position.title, level: position.level }, ...(position.formerNames ?? [])]
+      [
+        ...(position.mergedInto ? [] : [{ title: position.title, level: position.level }]),
+        ...(position.formerNames ?? []),
+      ]
         .map(({ title, level }) => nameKey(title, level))
         .filter((name, index, names) => names.indexOf(name) === index)
         .map((name) => ({ id: position.id, name })),
@@ -191,9 +194,10 @@ export function planTeamGuideImport(
     const levelId = latest(employee.roleLevelHistory)?.roleLevel ?? null
     const level = levelId === null ? null : (levelNames.get(levelId) ?? null)
     const stable = stableId(importSource, 'position', String(employee.position.id), String(levelId ?? 'none'))
-    const id = currentPositions.has(stable)
+    const found = currentPositions.has(stable)
       ? stable
       : (currentPositionsByName.get(nameKey(employee.position.name, level))?.id ?? stable)
+    const id = currentPositions.get(found)?.mergedInto ?? found
     const leads = !employee.resignated && teamLeaders.has(employee.id)
     const known = positions.get(id)
     positions.set(id, {

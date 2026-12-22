@@ -54,13 +54,21 @@ export async function settlePick(
     return await create(kind, name)
   } catch (error) {
     if (!(error instanceof DuplicateName)) throw error
+    if (error.existing.mergedInto) throw error
     if (error.existing.archived) throw new ArchivedName(error.existing.name)
     return error.existing.id
   }
 }
 
-export const pickProblem = (error: unknown, fallback: string): string =>
-  error instanceof ArchivedName ? interpolate(t.archived, { name: error.entryName }) : fallback
+export function pickProblem(error: unknown, fallback: string): string {
+  if (error instanceof ArchivedName) return interpolate(t.archived, { name: error.entryName })
+  if (error instanceof DuplicateName && error.existing.mergedInto)
+    return interpolate(positionsMessages.dialog.duplicateMerged, {
+      name: error.existing.name,
+      into: error.existing.mergedInto,
+    })
+  return fallback
+}
 
 type FieldProps = {
   value: string | null
@@ -104,8 +112,10 @@ export function SeniorityField({
   label = t.seniority,
   placeholder = t.seniorityPlaceholder,
   hint = t.seniorityHint,
+  hideLabel,
   error,
 }: FieldProps & {
+  hideLabel?: boolean
   seniorities: readonly { id: string; name: string; archived?: boolean }[]
   hint?: string
 }) {
@@ -117,6 +127,7 @@ export function SeniorityField({
   return (
     <Select
       label={label}
+      hideLabel={hideLabel}
       hint={hint}
       placeholder={placeholder}
       searchable

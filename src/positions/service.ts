@@ -62,15 +62,17 @@ export class PositionsService {
     const holders = countBy(people, (person) => person.positionId)
     const own = countBy(people, (person) => person.seniorityId)
     return {
-      positions: positions.map((position) => ({
-        id: position.id,
-        title: position.title,
-        level: position.level,
-        people: holders.get(position.id) ?? 0,
-        systems: uses.access.get(position.id)?.length ?? 0,
-        tracks: uses.tracks.get(position.id)?.length ?? 0,
-        archived: position.archived === true,
-      })),
+      positions: positions
+        .filter((position) => !position.mergedInto)
+        .map((position) => ({
+          id: position.id,
+          title: position.title,
+          level: position.level,
+          people: holders.get(position.id) ?? 0,
+          systems: uses.access.get(position.id)?.length ?? 0,
+          tracks: uses.tracks.get(position.id)?.length ?? 0,
+          archived: position.archived === true,
+        })),
       seniorities: seniorities.map(({ id, name, archived }) => ({
         id,
         name,
@@ -84,11 +86,13 @@ export class PositionsService {
     const { core } = this.deps
     const [positions, seniorities] = await Promise.all([core.listPositions(), core.listSeniorities()])
     return {
-      positions: positions.map((position) => ({
-        id: position.id,
-        title: positionLabel(position),
-        archived: !isSelectable(position),
-      })),
+      positions: positions
+        .filter((position) => !position.mergedInto)
+        .map((position) => ({
+          id: position.id,
+          title: positionLabel(position),
+          archived: !isSelectable(position),
+        })),
       seniorities: seniorities.map(({ id, name, archived }) => ({ id, name, archived })),
     }
   }
@@ -121,7 +125,7 @@ export class PositionsService {
     await catalog.recordCorrection({ personId, from, to, by })
   }
 
-  private async uses(): Promise<PositionUses> {
+  async uses(): Promise<PositionUses> {
     const [access, tracks] = await Promise.all([
       this.deps.access.positionItems(),
       this.deps.learning.positionTracks(),

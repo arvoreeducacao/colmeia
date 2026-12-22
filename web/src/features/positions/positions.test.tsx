@@ -7,15 +7,26 @@ import {
   createEntry,
   DuplicateName,
   editsPositions,
+  MergeChanged,
+  mergePositions,
   NeedsReview,
   orderSeniorities,
   renameEntry,
 } from './api.js'
 import { CorrectForm, EffectsList } from './correct-dialog.js'
-import { exampleCatalog, exampleOptions } from './example.js'
+import {
+  exampleCatalog,
+  exampleMergePreview,
+  exampleMerges,
+  exampleOptions,
+  exampleUndoPreview,
+} from './example.js'
+import { inputOf, MergeForm, problemsOf } from './merge-page.js'
+import { changesFor, firstDraft, outcomeText } from './merge-words.js'
+import { MergedList, UndoView } from './merged-list.js'
 import { nameProblem } from './name-form.js'
 import { createdOption, pickOptions, pickProblem, settlePick } from './pick-fields.js'
-import { CatalogView, moved, rowsOf, searchRows, usesOf } from './positions-page.js'
+import { CatalogView, mergeLink, moved, rowsOf, searchRows, usesOf } from './positions-page.js'
 
 const nothing = () => undefined
 const actions = { rename: nothing, archive: async () => true, order: nothing }
@@ -179,5 +190,108 @@ describe('the requests of the positions page', () => {
     expect(html).toContain('Analista de Conteúdo')
     expect(html).toContain('Pleno')
     expect(html).toContain('sem abrir promoção nem avisar a pessoa')
+  })
+})
+
+describe('merging positions', () => {
+  const preview = exampleMergePreview()
+  const [leaving, kept] = preview.members.map((member) => member.id) as [string, string]
+  const nameOf = (value: string | null) =>
+    exampleOptions().seniorities.find((item) => item.id === value)?.name ?? null
+
+  it('starts from the position with more people and suggests each seniority', () => {
+    const draft = firstDraft(preview)
+    expect(draft).toMatchObject({
+      positionId: kept,
+      title: 'Analista de Sucesso do Cliente',
+      packageFrom: null,
+    })
+    expect(nameOf(draft.seniorities[leaving] ?? null)).toBe('Júnior')
+    expect(firstDraft(preview, { keep: leaving, title: 'Sucesso' })).toMatchObject({
+      positionId: leaving,
+      title: 'Sucesso',
+    })
+  })
+
+  it('shows what changes for each person and keeps the seniority they have', () => {
+    const changes = changesFor(preview.members, firstDraft(preview), nameOf)
+    expect(changes.map((change) => [change.name, change.from, change.to])).toEqual([
+      ['Caio Nogueira', 'Analista CS, Júnior', 'Analista de Sucesso do Cliente, Júnior'],
+      ['Lívia Sampaio', 'Analista CS, Pleno', 'Analista de Sucesso do Cliente, Pleno'],
+      ['Rui Tavares', 'Analista CS, Júnior', 'Analista de Sucesso do Cliente, Júnior'],
+    ])
+  })
+
+  it('asks for the choices that change access and tracks, with nothing picked before', async () => {
+    const draft = firstDraft(preview)
+    expect(Object.keys(problemsOf(preview, draft))).toEqual(['package', 'tracks'])
+    const ready = {
+      ...draft,
+      packageFrom: kept,
+      tracks: { customer: false },
+      seniorities: { [leaving]: 'new:Trainee', [kept]: 'new:Trainee' },
+    }
+    expect(problemsOf(preview, ready)).toEqual({})
+    const settle = vi.fn(async () => 'created')
+    const input = await inputOf(preview, ready, settle)
+    expect(settle).toHaveBeenCalledTimes(1)
+    expect(input.members.map((member) => member.seniorityId)).toEqual(['created', 'created'])
+    expect(input.tracks).toEqual([{ id: 'customer', keep: false }])
+  })
+
+  it('says who gains and who loses access', () => {
+    expect(outcomeText({ gains: [{ people: 3, names: ['CRM', 'Metabase'] }], losses: [] })).toBe(
+      '3 pessoas passam a receber CRM e Metabase. Ninguém perde acesso.',
+    )
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <MergeForm
+          preview={preview}
+          seniorities={exampleOptions().seniorities}
+          title={null}
+          keep={null}
+          save={async () => ''}
+          onDone={nothing}
+          onChanged={nothing}
+        />
+      </MemoryRouter>,
+    )
+    expect(html).toContain('Juntar 2 cargos')
+    expect(html).toContain('8 pessoas deixam de receber Metabase.')
+    expect(html).toContain('1 trilha não é de todos os cargos')
+    expect(html).toContain('1 admissão ou mudança de cargo em andamento')
+  })
+
+  it('sends the merge and tells when something changed', async () => {
+    const input = await inputOf(preview, firstDraft(preview))
+    await expect(mergePositions(input, answering(201, { id: leaving }))).resolves.toBe(leaving)
+    await expect(mergePositions(input, answering(409, { error: 'changed' }))).rejects.toThrow(MergeChanged)
+    const merged = new DuplicateName({
+      id: leaving,
+      name: 'Analista CS',
+      archived: true,
+      mergedInto: 'Analista',
+    })
+    expect(nameProblem(merged)).toBe('“Analista CS” foi juntado em “Analista”. Use esse cargo.')
+    expect(pickProblem(merged, 'other')).toContain('foi juntado em')
+    expect(mergeLink(['a', 'b'])).toBe('/settings/positions/merge?id=a&id=b')
+  })
+
+  it('lists the merges and says what an undo brings back', () => {
+    const list = renderToStaticMarkup(<MergedList merges={exampleMerges()} onUndone={nothing} />)
+    expect(list).toContain('Desfazer a junção de Analista de Sucesso do Cliente')
+    expect(list).toContain('Desfeito por Teresa Brandão, 21 de dezembro de 2026')
+    const undo = renderToStaticMarkup(
+      <UndoView
+        preview={{ ...exampleUndoPreview(), keepsPackage: true }}
+        busy={false}
+        problem={null}
+        onConfirm={nothing}
+        onClose={nothing}
+      />,
+    )
+    expect(undo).toContain('2 pessoas voltam para o cargo de antes: Caio Nogueira e Rui Tavares.')
+    expect(undo).toContain('Metabase: 2 pessoas')
+    expect(undo).toContain('fica como está')
   })
 })

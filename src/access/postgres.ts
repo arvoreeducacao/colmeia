@@ -70,6 +70,21 @@ const toTask = (row: TaskRow): AccessTask => ({
   closedBy: row.closed_by,
 })
 
+export async function writePackageItems(db: Pick<Pool, 'query'>, item: AccessPackage): Promise<void> {
+  await db.query(
+    'INSERT INTO access_packages (position_id) VALUES ($1) ON CONFLICT (position_id) DO NOTHING',
+    [item.positionId],
+  )
+  await db.query('DELETE FROM access_package_items WHERE position_id = $1', [item.positionId])
+  if (item.items.length === 0) return
+  await db.query(
+    `INSERT INTO access_package_items (position_id, sort_order, system_id, scope)
+     SELECT $1, ord - 1, system_id, scope
+     FROM unnest($2::text[], $3::text[]) WITH ORDINALITY AS t(system_id, scope, ord)`,
+    [item.positionId, item.items.map((entry) => entry.systemId), item.items.map((entry) => entry.scope)],
+  )
+}
+
 export function createPostgresAccessRepository(pool: Pool): AccessRepository {
   return {
     async listSystems() {
@@ -108,23 +123,7 @@ export function createPostgresAccessRepository(pool: Pool): AccessRepository {
       const client = await pool.connect()
       try {
         await client.query('BEGIN')
-        await client.query(
-          'INSERT INTO access_packages (position_id) VALUES ($1) ON CONFLICT (position_id) DO NOTHING',
-          [item.positionId],
-        )
-        await client.query('DELETE FROM access_package_items WHERE position_id = $1', [item.positionId])
-        if (item.items.length > 0) {
-          await client.query(
-            `INSERT INTO access_package_items (position_id, sort_order, system_id, scope)
-             SELECT $1, ord - 1, system_id, scope
-             FROM unnest($2::text[], $3::text[]) WITH ORDINALITY AS t(system_id, scope, ord)`,
-            [
-              item.positionId,
-              item.items.map((entry) => entry.systemId),
-              item.items.map((entry) => entry.scope),
-            ],
-          )
-        }
+        await writePackageItems(client, item)
         await client.query('COMMIT')
       } catch (error) {
         await client.query('ROLLBACK')

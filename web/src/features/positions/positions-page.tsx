@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react'
 import { interpolate, normalize, plural } from '../../i18n/format.js'
 import { PageHeader } from '../../shell/page-header.js'
-import { Button } from '../../ui/button.js'
+import { Button, ButtonLink } from '../../ui/button.js'
+import { Checkbox } from '../../ui/checkbox.js'
 import { ConfirmPopover } from '../../ui/confirm-popover.js'
 import { byNumber, byText, DataTable, dataColumns, TableEmpty } from '../../ui/data-table.js'
 import { Dialog } from '../../ui/dialog.js'
@@ -19,17 +20,21 @@ import {
   createEntry,
   type EntryKind,
   loadCatalog,
+  loadMerges,
+  type MergeRecord,
   orderSeniorities,
   type PositionEntry,
   renameEntry,
   type SeniorityEntry,
 } from './api.js'
+import { memberLabel } from './merge-words.js'
+import { MergedList } from './merged-list.js'
 import { positionsMessages } from './messages.js'
 import { NameForm } from './name-form.js'
 
 const t = positionsMessages
 
-export const catalogTabs = ['positions', 'seniorities', 'archived'] as const
+export const catalogTabs = ['positions', 'seniorities', 'archived', 'merged'] as const
 export type CatalogTab = (typeof catalogTabs)[number]
 
 export type Row = {
@@ -64,6 +69,7 @@ const seniorityRow = (entry: SeniorityEntry): Row => ({
 })
 
 export function rowsOf(catalog: Catalog, tab: CatalogTab): Row[] {
+  if (tab === 'merged') return []
   const archived = tab === 'archived'
   return [
     ...(tab === 'seniorities'
@@ -94,7 +100,7 @@ export function moved(ids: readonly string[], id: string, step: 1 | -1): string[
 }
 
 export function summaryOf(catalog: Catalog, tab: CatalogTab): string {
-  if (tab === 'archived') return t.summary.archived
+  if (tab === 'archived' || tab === 'merged') return t.summary[tab]
   const rows = rowsOf(catalog, tab)
   if (tab === 'seniorities') return plural(rows.length, t.summary.seniorities)
   const people = rows.reduce((sum, row) => sum + row.people, 0)
@@ -151,9 +157,20 @@ export type CatalogActions = {
   order: (ids: string[]) => void
 }
 
+export type Picking = { ids: ReadonlySet<string>; toggle: (id: string, on: boolean) => void }
+
+export const mergeLink = (ids: Iterable<string>) =>
+  `/settings/positions/merge?${new URLSearchParams([...ids].map((id) => ['id', id]))}`
+
 const column = dataColumns<Row>()
 
-function columnsOf(tab: CatalogTab, rows: readonly Row[], busy: boolean, actions: CatalogActions) {
+function columnsOf(
+  tab: CatalogTab,
+  rows: readonly Row[],
+  busy: boolean,
+  actions: CatalogActions,
+  picking: Picking,
+) {
   const nameLabel =
     tab === 'positions' ? t.columns.position : tab === 'seniorities' ? t.columns.seniority : t.columns.name
   const ids = rows.map((row) => row.id)
@@ -164,14 +181,29 @@ function columnsOf(tab: CatalogTab, rows: readonly Row[], busy: boolean, actions
       header: nameLabel,
       sortFn: byText,
       meta: { label: nameLabel },
-      cell: ({ row }) => (
-        <span className="po-name">
-          <b>{row.original.name}</b>
-          {row.original.level ? (
-            <span className="e-muted"> {interpolate(t.level, { level: row.original.level })}</span>
-          ) : null}
-        </span>
-      ),
+      cell: ({ row: { original: row } }) => {
+        const name = (
+          <span className="pos-name">
+            <b>{row.name}</b>
+            {row.level ? (
+              <span className="e-muted"> {interpolate(t.level, { level: row.level })}</span>
+            ) : null}
+          </span>
+        )
+        return tab === 'positions' ? (
+          <Checkbox
+            aria-label={interpolate(t.actions.pickNamed, {
+              name: memberLabel({ title: row.name, level: row.level }),
+            })}
+            checked={picking.ids.has(row.id)}
+            onChange={(on) => picking.toggle(row.id, on)}
+          >
+            {name}
+          </Checkbox>
+        ) : (
+          name
+        )
+      },
     }),
     ...(tab === 'archived'
       ? [
@@ -196,7 +228,7 @@ function columnsOf(tab: CatalogTab, rows: readonly Row[], busy: boolean, actions
             header: t.columns.uses,
             sortFn: byText,
             meta: { label: t.columns.uses },
-            cell: ({ row }) => <span className="po-uses e-muted">{row.original.uses}</span>,
+            cell: ({ row }) => <span className="pos-uses e-muted">{row.original.uses}</span>,
           }),
         ]
       : []),
@@ -206,7 +238,7 @@ function columnsOf(tab: CatalogTab, rows: readonly Row[], busy: boolean, actions
       meta: { label: t.columns.actions },
       cell: ({ row: { original: row } }) =>
         tab === 'archived' ? (
-          <span className="po-actions">
+          <span className="pos-actions">
             <Button
               size="sm"
               variant="tertiary"
@@ -218,7 +250,7 @@ function columnsOf(tab: CatalogTab, rows: readonly Row[], busy: boolean, actions
             </Button>
           </span>
         ) : (
-          <span className="po-actions">
+          <span className="pos-actions">
             {tab === 'seniorities' ? (
               <>
                 <Button
@@ -259,30 +291,43 @@ function columnsOf(tab: CatalogTab, rows: readonly Row[], busy: boolean, actions
 
 export function CatalogView({
   catalog,
+  merges = [],
   busy = false,
   failed = false,
   onCreate,
+  onUndone = () => undefined,
   actions,
 }: {
   catalog: Catalog
+  merges?: MergeRecord[]
   busy?: boolean
   failed?: boolean
   onCreate: (kind: EntryKind) => void
+  onUndone?: () => void
   actions: CatalogActions
 }) {
   const [tab, setTab] = useUrlChoice('tab', catalogTabs, 'positions')
   const [query, setQuery] = useUrlValue('q')
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set())
   const all = useMemo(() => rowsOf(catalog, tab), [catalog, tab])
-  const searchable = tab !== 'seniorities'
+  const searchable = tab === 'positions' || tab === 'archived'
+  const chosen = tab === 'positions' ? all.filter((row) => picked.has(row.id)).map((row) => row.id) : []
+  const toggle = (id: string, on: boolean) =>
+    setPicked((current) => {
+      const next = new Set(current)
+      if (on) next.add(id)
+      else next.delete(id)
+      return next
+    })
   const rows = useMemo(() => (searchable ? searchRows(all, query) : all), [all, query, searchable])
   const kind: EntryKind = tab === 'seniorities' ? 'seniority' : 'position'
   return (
-    <div className="po">
+    <div className="pos">
       <ModelHead
         title={t.title}
         summary={summaryOf(catalog, tab)}
         actions={
-          tab === 'archived' ? null : (
+          tab === 'archived' || tab === 'merged' ? null : (
             <Button variant="primary" onClick={() => onCreate(kind)}>
               {t.dialog[kind].create}
             </Button>
@@ -291,34 +336,61 @@ export function CatalogView({
       />
       <FilterTabs
         label={t.tabs.label}
-        tabs={catalogTabs.map((id) => ({ id, label: t.tabs[id], count: rowsOf(catalog, id).length }))}
+        tabs={catalogTabs.map((id) => ({
+          id,
+          label: t.tabs[id],
+          count:
+            id === 'merged' ? merges.filter((merge) => !merge.undone).length : rowsOf(catalog, id).length,
+        }))}
         value={tab}
         onChange={setTab}
       />
       {searchable && all.length > 0 ? (
-        <SearchField
-          label={t.search[tab === 'archived' ? 'archived' : 'positions']}
-          value={query}
-          onChange={setQuery}
-        />
+        <div className="pos-bar">
+          <SearchField
+            label={t.search[tab === 'archived' ? 'archived' : 'positions']}
+            value={query}
+            onChange={setQuery}
+          />
+          {chosen.length > 0 ? (
+            <div className="pos-picked" role="status">
+              <span className="e-muted">
+                {chosen.length === 1 ? t.pickAnother : plural(chosen.length, t.picked)}
+              </span>
+              <Button size="sm" variant="tertiary" onClick={() => setPicked(new Set())}>
+                {t.actions.clear}
+              </Button>
+              {chosen.length > 1 ? (
+                <ButtonLink size="sm" to={mergeLink(chosen)}>
+                  {t.actions.merge}
+                </ButtonLink>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
       ) : null}
       {failed ? (
         <p className="e-field-error" role="alert">
           {t.actions.failed}
         </p>
       ) : null}
-      <DataTable
-        key={tab}
-        className="po-table e-stack"
-        columns={columnsOf(tab, all, busy, actions)}
-        rows={rows}
-        rowId={(row) => row.id}
-        initialSorting={tab === 'seniorities' ? [] : [{ id: 'name', desc: false }]}
-        pageSize={50}
-        empty={
-          <TableEmpty title={searchable && query ? interpolate(t.empty.search, { query }) : t.empty[tab]} />
-        }
-      />
+      {tab === 'merged' ? (
+        <MergedList merges={merges} onUndone={onUndone} />
+      ) : (
+        <DataTable
+          key={tab}
+          className="pos-table e-stack"
+          columns={columnsOf(tab, all, busy, actions, { ids: picked, toggle })}
+          rows={rows}
+          rowId={(row) => row.id}
+          rowClassName={(row) => (picked.has(row.id) ? 'pos-on' : undefined)}
+          initialSorting={tab === 'seniorities' ? [] : [{ id: 'name', desc: false }]}
+          pageSize={50}
+          empty={
+            <TableEmpty title={searchable && query ? interpolate(t.empty.search, { query }) : t.empty[tab]} />
+          }
+        />
+      )}
     </div>
   )
 }
@@ -326,7 +398,9 @@ export function CatalogView({
 type Editing = { kind: EntryKind; row: Row | null }
 
 export function PositionsPage() {
-  const { resource, reload } = useReloadable(() => loadCatalog)
+  const { resource, reload } = useReloadable(
+    () => (signal: AbortSignal) => Promise.all([loadCatalog(signal), loadMerges(signal)]),
+  )
   const [editing, setEditing] = useState<Editing | null>(null)
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
@@ -350,9 +424,11 @@ export function PositionsPage() {
       <SettingsTabs />
       <div className="e-body">
         <ResourceView resource={resource} loading={t.loading} shape="table" error={t.failure}>
-          {(catalog) => (
+          {([catalog, merges]) => (
             <CatalogView
               catalog={catalog}
+              merges={merges}
+              onUndone={reload}
               busy={busy}
               failed={failed}
               onCreate={(kind) => setEditing({ kind, row: null })}
@@ -373,7 +449,7 @@ export function PositionsPage() {
         open={editing !== null}
         onClose={() => setEditing(null)}
         title={editing ? t.dialog[editing.kind][editing.row ? 'rename' : 'create'] : ''}
-        className="po-dialog"
+        className="pos-dialog"
       >
         {editing ? (
           <NameForm

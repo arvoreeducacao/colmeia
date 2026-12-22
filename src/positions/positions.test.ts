@@ -2,6 +2,7 @@ import { Hono } from 'hono'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { AuthEnv } from '../auth/middleware.js'
 import { PositionCatalog } from '../core/catalog.js'
+import { PositionMerges } from '../core/position-merges.js'
 import { positionLabel, positionWithSeniority, seniorityOf } from '../core/positions.js'
 import { CoreStore } from '../core/store.js'
 import type { Person, Viewer } from '../core/types.js'
@@ -79,6 +80,10 @@ describe.skipIf(!testDatabaseUrl)('positions and seniorities', () => {
       catalog: new PositionCatalog(db.pool),
       access: { positionItems: async () => access },
       learning: { positionTracks: async () => new Map() },
+      merges: new PositionMerges(db.pool),
+      openRequests: async () => 0,
+      writePackage: async () => {},
+      writeTrackPositions: async () => {},
     })
     app.route('/', routes)
     return async (method: string, path: string, body?: unknown) => {
