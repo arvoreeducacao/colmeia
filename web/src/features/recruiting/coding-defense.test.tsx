@@ -47,6 +47,19 @@ describe('defense questions', () => {
     expect(html).toContain('Gerar perguntas da defesa</button>')
   })
 
+  it('shows code between backticks as code, with everything else as text', () => {
+    const defense = {
+      ...(answered.defense as NonNullable<CodingAttempt['defense']>),
+      questions: [
+        { question: 'O que `slice(1)` faz?', why: 'Sobrou ` sozinho', goodAnswer: '`<b>` vira texto' },
+      ],
+    }
+    const html = render({ attempts: [{ ...done, defense }] })
+    expect(html).toContain('O que <code class="rc-inline-code">slice(1)</code> faz?')
+    expect(html).toContain('Sobrou ` sozinho')
+    expect(html).toContain('<code class="rc-inline-code">&lt;b&gt;</code> vira texto')
+  })
+
   it('leaves them out of an attempt that was not graded and of the view without review access', () => {
     expect(render({}, exampleCodingIds.firstAttempt)).not.toContain('Perguntas da defesa')
     expect(render({ attempts: [{ ...done, status: 'grading', evaluation: null }] })).not.toContain(

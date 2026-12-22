@@ -16,6 +16,7 @@ import type {
   CodingReviews,
 } from './api/schemas.js'
 import { formatCriterionScore, formatScore, localDate } from './format.js'
+import { InlineCode } from './inline-code.js'
 import { messages } from './messages.js'
 import { firstName } from './opening-page.js'
 
@@ -253,7 +254,7 @@ export function CodingReviewForm({
                       </span>
                       {item.comment ? (
                         <span id={whyId} className="rc-review-why">
-                          {item.comment}
+                          <InlineCode text={item.comment} />
                         </span>
                       ) : null}
                     </label>
