@@ -215,7 +215,18 @@ export class CoreStore {
       'SELECT * FROM timeline_events WHERE person_id = $1 ORDER BY occurred_at DESC',
       [personId],
     )
-    return visibleEvents(viewer, personId, rows.map(eventFromRow), await this.reportingLines())
+    const given = await this.pool.query<{ ref: string }>(
+      `SELECT DISTINCT 'conversation:' || conversation_id AS ref FROM conversation_feedbacks
+       WHERE giver_id = $1 AND receiver_id = $2`,
+      [viewer.personId, personId],
+    )
+    return visibleEvents(
+      viewer,
+      personId,
+      rows.map(eventFromRow),
+      await this.reportingLines(),
+      new Set(given.rows.map((row) => row.ref)),
+    )
   }
 
   async writeField(personId: string, field: string, value: string | null): Promise<void> {
