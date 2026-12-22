@@ -1,4 +1,5 @@
 import type { Stage } from '../flows/types.js'
+import type { PastRejection } from './history.js'
 import type { Opening, OpeningDraft, PastDescription } from './types.js'
 
 export const portugueseOutput =
@@ -69,6 +70,7 @@ export function draftSystem(stages: readonly Stage[]): string {
     'Write the description from the earlier descriptions you receive: keep the tone and the facts that still apply, change what the request changes, and never copy names of people.',
     'Propose the pay as a monthly range in whole BRL. Base it on earlier openings of the same role when there are any and explain the reasoning in payRationale. Use null for pay only when you have no basis at all, and say so.',
     'The profile has the must-have criteria the screening will check, the nice-to-have ones and the deal breakers. Keep must-haves few and testable from a resume and a short written answer.',
+    'When you receive the reasons why applications to similar past openings stopped, they are counts by reason, with no person behind them. Use them only to write clearer and more testable criteria and to say early in the description what usually decides (requirements, level, location, pay). A frequent reason is not a requirement by itself. Never use them to describe the kind of person to hire or to avoid, and never add a criterion the request and the answers do not support.',
     `Write an AI assessment that every candidate answers when applying: one realistic case from the daily work of this job that can be answered in a short written message (default 600 characters and 20 minutes). Candidates may use AI to answer, so the case should reward judgment and context over polished text. The rubric lists the criteria used to grade it from 0 to 10.`,
     `The funnel will run these stages: ${stages.map((stage) => `${stage.name} (${stage.owner})`).join(', ')}.`,
     'Sourcing: list the channels to publish and search, why each one, search queries for active sourcing, and inclusion notes.',
@@ -85,6 +87,7 @@ export function draftPrompt(input: {
   answers: { question: string; answer: string }[]
   previousDraft: OpeningDraft | null
   pastDescriptions: PastDescription[]
+  pastRejections?: PastRejection[]
   teamSize: number | null
   lessons: string[]
   changeRequest: string | null
@@ -102,6 +105,12 @@ export function draftPrompt(input: {
         (d) => `${d.title}${d.teamName ? ` (${d.teamName})` : ''}: ${d.description}`,
       ),
     ),
+    ...(input.pastRejections?.length
+      ? [
+          'Why applications to similar past openings stopped (reason: how many):',
+          list(input.pastRejections.map((entry) => `${entry.reason.replaceAll('_', ' ')}: ${entry.count}`)),
+        ]
+      : []),
     'What the people team corrected in earlier drafts of this opening and its earlier rounds (follow it):',
     list(input.lessons),
     input.changeRequest ? `The people team sent this draft back and asked: """${input.changeRequest}"""` : '',

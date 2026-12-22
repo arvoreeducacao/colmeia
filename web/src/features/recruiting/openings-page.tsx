@@ -15,6 +15,7 @@ import { BusyBar } from '../../ui/resource-view.js'
 import { SearchField } from '../../ui/search-field.js'
 import { Select } from '../../ui/select.js'
 import { StatusDot } from '../../ui/status-dot.js'
+import { HiringHistoryLink } from '../hiring-history/parts.js'
 import type { OpeningRow, OpeningStatus, OpeningsList } from './api/schemas.js'
 import { openingStatuses } from './api/schemas.js'
 import { daysLate, formatDueDate, formatNumber, funnelHeights } from './format.js'
@@ -373,6 +374,7 @@ function OpeningsActions() {
   return (
     <>
       <TalentPoolLink />
+      <HiringHistoryLink />
       <SettingsLink />
       <ButtonLink to="/openings/new" variant="primary" size="sm">
         <Plus aria-hidden="true" />

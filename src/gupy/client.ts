@@ -7,9 +7,62 @@ import {
   gupyJobSchema,
   pageSchema,
 } from './model.js'
+import { type GupyResume, gupyResumeSchema } from './resume.js'
 
 export const GUPY_API_URL = 'https://api.gupy.io/api/v1'
 export const GUPY_PAGE_SIZE = 100
+const REQUEST_TIMEOUT_MS = 60_000
+
+const jobFields = [
+  'id',
+  'code',
+  'name',
+  'status',
+  'type',
+  'numVacancies',
+  'departmentName',
+  'roleName',
+  'branchName',
+  'publicationType',
+  'createdAt',
+  'updatedAt',
+  'publishedAt',
+  'closedAt',
+  'cancelAt',
+  'description',
+  'responsibilities',
+  'prerequisites',
+  'additionalInformation',
+]
+
+const personFields = ['id', 'name', 'lastName', 'email']
+
+const applicationFields = [
+  'id',
+  'status',
+  'createdAt',
+  'updatedAt',
+  'endedAt',
+  'score',
+  'currentStep.name',
+  'disapprovalReason',
+  'disapprovalReasonNotes',
+  ...personFields.map((field) => `candidate.${field}`),
+  ...personFields.map((field) => `manualCandidate.${field}`),
+]
+
+const resumeFields = [
+  'id',
+  'candidate.id',
+  'candidate.linkedinProfileUrl',
+  ...['role', 'companyName', 'activitiesPerformed', 'startMonth', 'startYear', 'endMonth', 'endYear'].map(
+    (field) => `candidate.workExperience.${field}`,
+  ),
+  ...['formation', 'institution', 'course', 'status', 'startYear', 'endYear'].map(
+    (field) => `candidate.academicQualification.${field}`,
+  ),
+  ...['language', 'level'].map((field) => `candidate.languages.${field}`),
+]
 
 export type GupyConfig = { token: string; baseUrl: string }
 
@@ -21,7 +74,7 @@ export function loadGupyConfig(env: NodeJS.ProcessEnv = process.env): GupyConfig
 
 export class GupyError extends Error {
   constructor(
-    readonly code: 'http' | 'rate_limited' | 'invalid_response',
+    readonly code: 'http' | 'rate_limited' | 'invalid_response' | 'unreachable',
     readonly status?: number,
   ) {
     super(status ? `gupy ${code} ${status}` : `gupy ${code}`)
@@ -41,6 +94,7 @@ export type GupyClientOptions = {
 export type GupyClient = {
   listJobs(page: number): Promise<GupyPage<GupyJob>>
   listApplications(jobId: number, page: number): Promise<GupyPage<GupyApplication>>
+  listResumes(jobId: number, page: number): Promise<GupyPage<GupyResume>>
 }
 
 const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
@@ -59,15 +113,26 @@ export function createGupyClient(options: GupyClientOptions): GupyClient {
   const backoffMs = options.backoffMs ?? 2000
   let lastRequestAt = 0
 
-  async function get<T extends z.ZodType>(path: string, schema: T, page: number): Promise<z.infer<T>> {
-    const url = `${baseUrl}${path}?page=${page}&perPage=${GUPY_PAGE_SIZE}`
+  async function get<T extends z.ZodType>(
+    path: string,
+    schema: T,
+    page: number,
+    fields: readonly string[],
+  ): Promise<z.infer<T>> {
+    const url = `${baseUrl}${path}?page=${page}&perPage=${GUPY_PAGE_SIZE}&fields=${fields.join(',')}`
     for (let attempt = 0; ; attempt++) {
       const wait = lastRequestAt + requestDelayMs - Date.now()
       if (wait > 0) await sleep(wait)
       lastRequestAt = Date.now()
       const response = await doFetch(url, {
         headers: { authorization: `Bearer ${options.token}`, accept: 'application/json' },
-      })
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      }).catch(() => null)
+      if (!response) {
+        if (attempt >= maxRetries) throw new GupyError('unreachable')
+        await sleep(backoffMs * 2 ** attempt)
+        continue
+      }
       if (response.status === 429 || response.status >= 500) {
         if (attempt >= maxRetries)
           throw new GupyError(response.status === 429 ? 'rate_limited' : 'http', response.status)
@@ -81,9 +146,13 @@ export function createGupyClient(options: GupyClientOptions): GupyClient {
     }
   }
 
+  const applicationsPath = (jobId: number) => `/jobs/${encodeURIComponent(String(jobId))}/applications`
+
   return {
-    listJobs: (page) => get('/jobs', pageSchema(gupyJobSchema), page),
+    listJobs: (page) => get('/jobs', pageSchema(gupyJobSchema), page, jobFields),
     listApplications: (jobId, page) =>
-      get(`/jobs/${encodeURIComponent(String(jobId))}/applications`, pageSchema(gupyApplicationSchema), page),
+      get(applicationsPath(jobId), pageSchema(gupyApplicationSchema), page, applicationFields),
+    listResumes: (jobId, page) =>
+      get(applicationsPath(jobId), pageSchema(gupyResumeSchema), page, resumeFields),
   }
 }
