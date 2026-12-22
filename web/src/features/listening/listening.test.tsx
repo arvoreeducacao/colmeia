@@ -7,6 +7,8 @@ import type { Session } from '../../session/session.js'
 import { feature as settingsFeature } from '../settings/feature.js'
 import {
   addRecipient,
+  approveRecipient,
+  closeRecipientRequest,
   ListeningRequestError,
   type Recipients,
   recipientsSchema,
@@ -20,7 +22,13 @@ import { exampleRecipientList, exampleReport, exampleReportRows, exampleReports 
 import { feature } from './feature.js'
 import { ReportsTable } from './inbox-page.js'
 import { listeningMessages } from './messages.js'
-import { type Candidate, candidatesFor, RecipientsBody, recipientSince } from './recipients-page.js'
+import {
+  type Candidate,
+  candidatesFor,
+  RecipientsBody,
+  recipientSince,
+  waitingFor,
+} from './recipients-page.js'
 import { detailSituation, groupOpenings, ReportBody } from './report-page.js'
 import { countByFilter, daysSince, filterReports, needsAnswer, situationOf, sortReports } from './view.js'
 
@@ -262,7 +270,8 @@ describe('listening recipients', () => {
     expect(html).toContain('Quem recebe os relatos')
     expect(html).toContain('Marta Quintela')
     expect(html).toContain('20 de novembro de 2026')
-    expect(html).toContain('Adicionar')
+    expect(html).toContain('Pedir entrada')
+    expect(recipientsHtml({ ...exampleRecipientList(), addsDirectly: true })).toContain('Adicionar')
     expect(html).toContain('aria-label="Tirar Cecília Moura da lista"')
     expect(html).toContain('Saiu da lista')
     expect(html).toContain('Glória Sampaio')
@@ -271,12 +280,41 @@ describe('listening recipients', () => {
   it('shows the list without changes to a recipient outside the people team', () => {
     const html = recipientsHtml({ ...exampleRecipientList(), canManage: false })
     expect(html).toContain('Só o time de Gente e quem administra a Colmeia mudam esta lista.')
-    expect(html).not.toContain('Adicionar')
+    expect(html).not.toContain('Pedir entrada')
     expect(html).not.toContain('Tirar')
   })
 
+  it('shows each waiting request with what is missing and only the answers the viewer may give', () => {
+    const list = exampleRecipientList()
+    const [request] = list.requests
+    if (!request) throw new Error('no example request')
+    const html = recipientsHtml(list)
+    expect(html).toContain('Esperando aprovação')
+    expect(html).toContain('Aprovar')
+    expect(html).toContain('Recusar')
+    const outsider = recipientsHtml({
+      ...list,
+      requests: [{ ...request, canApprove: false, canRefuse: false }],
+    })
+    expect(outsider).toContain('Cancelar pedido')
+    expect(outsider).not.toContain('>Aprovar<')
+    const before = new Date('2026-12-15T12:00:00Z')
+    expect(waitingFor(request, before)).toContain('A partir de 21 de dezembro de 2026')
+    expect(waitingFor(request, new Date('2026-12-22T12:00:00Z'))).toContain('ou de dois administradores')
+    expect(waitingFor({ ...request, adminsFrom: null }, before)).toContain('Ninguém recebe hoje')
+    expect(waitingFor({ ...request, approvals: [{ id: 'p', name: 'Otto' }] }, before)).toBe(
+      'Aprovado por Otto. Falta o sim de outro administrador.',
+    )
+  })
+
   it('warns that an empty list closes the channel', () => {
-    const html = recipientsHtml({ recipients: [], changes: [], canManage: true })
+    const html = recipientsHtml({
+      recipients: [],
+      changes: [],
+      requests: [],
+      canManage: true,
+      addsDirectly: false,
+    })
     expect(html).toContain('Ninguém recebe os relatos ainda')
     expect(html).toContain('Nenhuma mudança ainda.')
   })
@@ -286,9 +324,13 @@ describe('listening recipients', () => {
     const list = exampleRecipientList()
     await addRecipient('p 1', answer(200, list))
     await removeRecipient('p-2', answer(200, list))
+    await approveRecipient('r-1', answer(200, list))
+    await closeRecipientRequest('r-2', answer(200, list))
     expect(calls.map((call) => [call.path, call.init?.method])).toEqual([
       ['/api/listening/recipients/p%201', 'PUT'],
       ['/api/listening/recipients/p-2', 'DELETE'],
+      ['/api/listening/recipients/requests/r-1/approve', 'POST'],
+      ['/api/listening/recipients/requests/r-2', 'DELETE'],
     ])
     await expect(addRecipient('gone', answer(404, { error: 'not_found' }))).rejects.toMatchObject({
       status: 404,

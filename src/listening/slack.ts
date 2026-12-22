@@ -68,8 +68,17 @@ export const listeningText = {
   nowRecipient: (url: string) =>
     `Você passou a receber os relatos do canal de escuta. Cada relato novo chega aqui como aviso, sem o conteúdo: <${url}|abrir na Colmeia>.`,
   noLongerRecipient: 'Você deixou de receber os relatos do canal de escuta.',
-  recipientChanged: (name: string, added: boolean) =>
-    `${name} ${added ? 'passou a receber' : 'deixou de receber'} os relatos do canal de escuta.`,
+  recipientLeft: (name: string) => `${name} deixou de receber os relatos do canal de escuta.`,
+  recipientEntered: (name: string, approvers: readonly string[]) =>
+    `${name} passou a receber os relatos do canal de escuta${approvers.length ? `, com o sim de ${approvers.join(' e ')}` : ''}.`,
+  recipientAsked: (requester: string, name: string, url: string) =>
+    `${requester} pediu para ${name} receber os relatos do canal de escuta. Só entra com o seu sim ou o de outra pessoa que já recebe: <${url}|responder na Colmeia>. Se ninguém responder em 7 dias, dois administradores podem decidir juntos.`,
+  recipientAskedAdmins: (requester: string, name: string, url: string) =>
+    `${requester} pediu para ${name} receber os relatos do canal de escuta. Ninguém recebe os relatos hoje, então o pedido precisa do sim de dois administradores: <${url}|responder na Colmeia>.`,
+  recipientHalfApproved: (admin: string, name: string, url: string) =>
+    `${admin}, da administração da Colmeia, aprovou que ${name} receba os relatos do canal de escuta. Falta o sim de outro administrador: <${url}|ver o pedido na Colmeia>.`,
+  recipientRefused: (name: string) =>
+    `O pedido para ${name} receber os relatos do canal de escuta não foi aceito.`,
 }
 
 export function intakeMessage(

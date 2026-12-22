@@ -37,6 +37,7 @@ import {
   statusInputSchema,
 } from './model.js'
 import { createNotifier, type Notifier } from './notify.js'
+import { adminsFrom, type RecipientRequest, type RecipientRequests } from './recipient-requests.js'
 import { type FollowView, followMessage, intakeMessage, LISTENING_PREFIX, listeningText } from './slack.js'
 import type { ListeningStore, MessageRow, ReportRow } from './store.js'
 
@@ -47,13 +48,14 @@ type RecipientRole = Extract<Role, 'listening_recipient'>
 export type RecipientRoles = {
   grantRole(personId: string, role: RecipientRole): Promise<boolean>
   revokeRole(personId: string, role: RecipientRole): Promise<boolean>
-  holders(role: RecipientRole): Promise<string[]>
+  holders(role: RecipientRole | 'admin'): Promise<string[]>
 }
 
 export type ListeningSlack = { direct: SlackDirect; threads: Pick<SlackThreads, 'unlink'> }
 
 export type ListeningDeps = {
   store: ListeningStore
+  requests: RecipientRequests
   e2e: E2eStore
   keys: ListeningKeys
   core: CoreStore
@@ -596,11 +598,12 @@ export class ListeningService {
     const manager = viewer.roles.some((role) => role === 'people_team' || role === 'admin')
     if (!manager && !viewer.roles.includes(ROLE))
       throw new ListeningError('forbidden', 'the viewer does not follow the listening channel')
-    const [recipients, changes, people, keys] = await Promise.all([
+    const [recipients, changes, people, keys, requests] = await Promise.all([
       this.recipientPeople(),
       this.deps.store.recipientChanges(),
       this.deps.core.listPeople(),
       this.deps.e2e.keys(),
+      this.deps.requests.open(),
     ])
     const byId = new Map(people.map((person) => [person.id, person]))
     const keyOf = new Map(keys.map((key) => [key.personId, key]))
@@ -619,45 +622,175 @@ export class ListeningService {
         person: brief(byId.get(change.personId)),
         change: change.change,
         changedBy: brief(byId.get(change.changedBy)),
+        approvedBy: change.approvedBy.map((id) => brief(byId.get(id))),
         changedAt: change.changedAt,
       })),
+      requests: requests.map((request) => ({
+        id: request.id,
+        person: brief(byId.get(request.personId)),
+        requestedBy: brief(byId.get(request.requestedBy)),
+        createdAt: request.createdAt,
+        approvals: request.approvals.map((id) => brief(byId.get(id))),
+        adminsFrom: recipients.length === 0 ? null : adminsFrom(request).toISOString(),
+        canApprove: this.approvalPath(viewer, request, recipients.length) !== null,
+        canRefuse: viewer.roles.includes(ROLE),
+        canCancel: manager,
+      })),
       canManage: manager,
+      addsDirectly: manager && viewer.roles.includes(ROLE),
     }
   }
 
-  private async changeRecipient(viewer: Viewer, personId: string, added: boolean) {
-    this.requireManager(viewer)
+  private approvalPath(
+    viewer: Viewer,
+    request: RecipientRequest,
+    recipientCount: number,
+  ): 'recipient' | 'admin' | null {
+    if (viewer.personId === request.personId) return null
+    if (viewer.roles.includes(ROLE)) return 'recipient'
+    if (!viewer.roles.includes('admin') || request.approvals.includes(viewer.personId)) return null
+    if (recipientCount > 0 && this.now() < adminsFrom(request)) return null
+    return 'admin'
+  }
+
+  private async personForList(personId: string): Promise<Person> {
     const person = await this.deps.core.getPerson(personId)
     if (!person || person.status === 'offboarded') throw new ListeningError('not_found', 'person not found')
-    const changed = added
-      ? await this.deps.roles.grantRole(personId, ROLE)
-      : await this.deps.roles.revokeRole(personId, ROLE)
-    if (changed) {
-      if (!added) await this.deps.keys.dropRecipient(personId)
-      await this.deps.store.recordRecipientChange({
-        id: randomUUID(),
-        personId,
-        change: added ? 'added' : 'removed',
-        changedBy: viewer.personId,
-      })
-      await this.direct(
-        person,
-        added ? listeningText.nowRecipient(`${this.base()}/listening`) : listeningText.noLongerRecipient,
+    return person
+  }
+
+  private async tellAbout(text: string, except: readonly string[], admins: boolean): Promise<void> {
+    const recipients = await this.recipientPeople()
+    const ids = new Set(recipients.map((person) => person.id))
+    if (admins || recipients.length === 0)
+      for (const id of await this.deps.roles.holders('admin')) ids.add(id)
+    for (const id of except) ids.delete(id)
+    for (const id of ids) await this.direct(await this.deps.core.getPerson(id), text)
+  }
+
+  private listUrl(): string {
+    return `${this.base()}/settings/listening`
+  }
+
+  private async enter(person: Person, changedBy: string, approvedBy: string[]): Promise<void> {
+    if (!(await this.deps.roles.grantRole(person.id, ROLE))) return
+    await this.deps.store.recordRecipientChange({
+      id: randomUUID(),
+      personId: person.id,
+      change: 'added',
+      changedBy,
+      approvedBy,
+    })
+    await this.direct(person, listeningText.nowRecipient(`${this.base()}/listening`))
+    const names = await Promise.all(approvedBy.map((id) => this.deps.core.getPerson(id)))
+    const approvers = names.flatMap((approver) => (approver ? [displayName(approver)] : []))
+    await this.tellAbout(
+      listeningText.recipientEntered(displayName(person), approvers),
+      [person.id],
+      approvedBy.length > 1,
+    )
+  }
+
+  async addRecipient(viewer: Viewer, personId: string) {
+    this.requireManager(viewer)
+    const person = await this.personForList(personId)
+    const recipients = await this.recipientPeople()
+    if (recipients.some((recipient) => recipient.id === personId)) return this.recipients(viewer)
+    const waiting = (await this.deps.requests.open()).find((request) => request.personId === personId)
+    if (viewer.roles.includes(ROLE)) {
+      if (waiting) return this.approveRecipient(viewer, waiting.id)
+      await this.enter(person, viewer.personId, [viewer.personId])
+      return this.recipients(viewer)
+    }
+    if (!waiting && (await this.deps.requests.create(personId, viewer.personId, this.now()))) {
+      const requester = await this.deps.core.getPerson(viewer.personId)
+      const names = [requester ? displayName(requester) : '', displayName(person)] as const
+      await this.tellAbout(
+        recipients.length === 0
+          ? listeningText.recipientAskedAdmins(...names, this.listUrl())
+          : listeningText.recipientAsked(...names, this.listUrl()),
+        [viewer.personId, personId],
+        false,
       )
-      for (const other of await this.recipientPeople()) {
-        if (other.id !== personId)
-          await this.direct(other, listeningText.recipientChanged(displayName(person), added))
-      }
     }
     return this.recipients(viewer)
   }
 
-  addRecipient(viewer: Viewer, personId: string) {
-    return this.changeRecipient(viewer, personId, true)
+  private async requireRequest(id: string): Promise<RecipientRequest> {
+    const request = await this.deps.requests.find(id)
+    if (!request) throw new ListeningError('not_found', 'request not found')
+    return request
   }
 
-  removeRecipient(viewer: Viewer, personId: string) {
-    return this.changeRecipient(viewer, personId, false)
+  async approveRecipient(viewer: Viewer, requestId: string) {
+    const request = await this.requireRequest(requestId)
+    const recipients = await this.recipientPeople()
+    const path = this.approvalPath(viewer, request, recipients.length)
+    if (!path) throw new ListeningError('forbidden', 'the viewer does not approve this request')
+    const person = await this.personForList(request.personId)
+    if (path === 'recipient') {
+      if (!(await this.deps.requests.close(requestId, 'approved', viewer.personId, this.now())))
+        throw new ListeningError('invalid_state', 'the request is closed')
+      await this.enter(person, request.requestedBy, [viewer.personId])
+      return this.recipients(viewer)
+    }
+    const admins = (await this.deps.roles.holders('admin')).filter((id) => id !== request.personId)
+    const result = await this.deps.requests.approveAsAdmin(requestId, viewer.personId, admins, this.now())
+    if (!result) throw new ListeningError('invalid_state', 'the request is closed')
+    if (result.approved) await this.enter(person, request.requestedBy, result.approvals)
+    else {
+      const admin = await this.deps.core.getPerson(viewer.personId)
+      await this.tellAbout(
+        listeningText.recipientHalfApproved(
+          admin ? displayName(admin) : '',
+          displayName(person),
+          this.listUrl(),
+        ),
+        [viewer.personId, person.id],
+        true,
+      )
+    }
+    return this.recipients(viewer)
+  }
+
+  async closeRecipientRequest(viewer: Viewer, requestId: string) {
+    const refuses = viewer.roles.includes(ROLE)
+    if (!refuses) this.requireManager(viewer)
+    const request = await this.requireRequest(requestId)
+    const closed = await this.deps.requests.close(
+      requestId,
+      refuses ? 'refused' : 'cancelled',
+      viewer.personId,
+      this.now(),
+    )
+    if (!closed) throw new ListeningError('invalid_state', 'the request is closed')
+    if (request.requestedBy !== viewer.personId) {
+      const [person, requester] = await Promise.all([
+        this.deps.core.getPerson(request.personId),
+        this.deps.core.getPerson(request.requestedBy),
+      ])
+      if (person) await this.direct(requester, listeningText.recipientRefused(displayName(person)))
+    }
+    return this.recipients(viewer)
+  }
+
+  async removeRecipient(viewer: Viewer, personId: string) {
+    this.requireManager(viewer)
+    const person = await this.personForList(personId)
+    if (await this.deps.roles.revokeRole(personId, ROLE)) {
+      await this.deps.keys.dropRecipient(personId)
+      await this.deps.store.recordRecipientChange({
+        id: randomUUID(),
+        personId,
+        change: 'removed',
+        changedBy: viewer.personId,
+        approvedBy: [],
+      })
+      await this.direct(person, listeningText.noLongerRecipient)
+      for (const other of await this.recipientPeople())
+        await this.direct(other, listeningText.recipientLeft(displayName(person)))
+    }
+    return this.recipients(viewer)
   }
 
   private async openIntake(intakeId: string): Promise<Intake | undefined> {

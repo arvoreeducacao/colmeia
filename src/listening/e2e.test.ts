@@ -310,8 +310,7 @@ describe.skipIf(!testDatabaseUrl)('the listening channel sealed end to end', () 
       reporterCost: cost,
     })
     app = createApp({ config, core, sessions, listening })
-    for (const id of [people.recipient, renato, rosa])
-      await call(people.peopleTeam, 'PUT', `/api/listening/recipients/${id}`)
+    for (const id of [people.recipient, renato, rosa]) await sessions.grantRole(id, 'listening_recipient')
   })
 
   afterAll(async () => {
@@ -803,7 +802,7 @@ describe.skipIf(!testDatabaseUrl)('the listening channel sealed end to end', () 
   })
 
   it('converts a report and a reply that the server sealed because nobody who could read had a key', async () => {
-    await call(people.peopleTeam, 'PUT', `/api/listening/recipients/${rui}`)
+    await sessions.grantRole(rui, 'listening_recipient')
     const submitted = await listening.service.submit({
       text: 'Relato guardado só com a chave do servidor.',
       excluded: [people.recipient, renato],
