@@ -21,6 +21,7 @@ import type { InterviewRecording, InterviewRecordingStore } from './recorder/sto
 import type { OpeningRequest } from './requests.js'
 import type { RecruitingServices } from './services.js'
 import { formatLocal } from './slots.js'
+import { sourceLabels } from './sources.js'
 import type { SourcingService } from './sourcing/service.js'
 import type { ProspectStore } from './sourcing/store.js'
 import type { Prospect } from './sourcing/types.js'
@@ -60,8 +61,6 @@ const approvalKinds: Record<string, ApprovalKind> = {
   send_feedback: 'reject_with_feedback',
   offer: 'offer',
 }
-
-const sourceLabels: Record<string, string> = { careers_page: 'página de vagas' }
 
 export const viewStatusOf = (status: OpeningStatus): ViewStatus =>
   status === 'open' ? 'open' : status === 'closed' ? 'closed' : 'draft'
