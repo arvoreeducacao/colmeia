@@ -36,10 +36,74 @@ export const exitOutputSchema = z.object({
 })
 export type ExitOutput = z.infer<typeof exitOutputSchema>
 
+export const cutSystemSchema = z.enum(['google', 'slack'])
+export type CutSystem = z.infer<typeof cutSystemSchema>
+
+export const cutLineSchema = z.object({
+  system: cutSystemSchema,
+  at: z.string(),
+  state: z.enum(['pending', 'done', 'failed', 'manual']),
+  attempts: z.number().int().default(0),
+  nextAt: z.string().nullable().default(null),
+  reason: z.string().nullable().default(null),
+  doneAt: z.string().nullable().default(null),
+  doneBy: z.uuid().nullable().default(null),
+})
+export type CutLine = z.infer<typeof cutLineSchema>
+
+export const cutoffSchema = z.object({
+  confirmedAt: z.string(),
+  confirmedBy: z.uuid(),
+  confirmedByName: z.string(),
+  lines: z.array(cutLineSchema),
+})
+export type Cutoff = z.infer<typeof cutoffSchema>
+
 export const conversationOutputSchema = z.object({
   lastDay: calendarDate,
   points: z.array(z.string()),
+  cutoff: cutoffSchema.nullable().default(null),
 })
+export type ConversationOutput = z.infer<typeof conversationOutputSchema>
+
+export const END_OF_DAY = '18:00'
+export const SLACK_AFTER_EMAIL_MS = 60 * 60 * 1000
+
+export const worksUntilLastDay = (exit: { notice: { kind: NoticeKind }; immediate?: boolean }) =>
+  !exit.immediate && exit.notice.kind !== 'paid'
+
+export function cutTimes(
+  exit: { notice: { kind: NoticeKind }; immediate?: boolean },
+  confirmedAt: Date,
+  endOfLastDay: Date,
+): { google: Date; slack: Date } {
+  const google =
+    worksUntilLastDay(exit) && endOfLastDay.getTime() > confirmedAt.getTime() ? endOfLastDay : confirmedAt
+  return { google, slack: new Date(google.getTime() + SLACK_AFTER_EMAIL_MS) }
+}
+
+export function openCutoff(input: {
+  confirmedAt: Date
+  confirmedBy: string
+  confirmedByName: string
+  times: { google: Date; slack: Date }
+}): Cutoff {
+  return cutoffSchema.parse({
+    confirmedAt: input.confirmedAt.toISOString(),
+    confirmedBy: input.confirmedBy,
+    confirmedByName: input.confirmedByName,
+    lines: cutSystemSchema.options.map((system) => ({
+      system,
+      at: input.times[system].toISOString(),
+      state: 'pending',
+    })),
+  })
+}
+
+export function lineIsDue(line: CutLine, now: Date): boolean {
+  if (line.state === 'pending') return Date.parse(line.at) <= now.getTime()
+  return line.state === 'failed' && (line.nextAt === null || Date.parse(line.nextAt) <= now.getTime())
+}
 
 export const severanceAdjustSchema = z.object({ text: z.string(), corrected: z.boolean() })
 export type SeveranceAdjust = z.infer<typeof severanceAdjustSchema>

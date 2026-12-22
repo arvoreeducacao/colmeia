@@ -44,7 +44,11 @@ export type AccessExecutor = {
     person: Person,
     options: { groups?: string[] },
   ): Promise<{ outcome: 'created' | 'existing'; accountRef: string }>
-  revoke(person: Person, grant: Grant): Promise<{ outcome: 'removed' | 'absent' }>
+  revoke(
+    person: Person,
+    grant: Grant,
+    options?: { leaving?: boolean },
+  ): Promise<{ outcome: 'removed' | 'absent' }>
 }
 
 export class ExecutorFailure extends Error {

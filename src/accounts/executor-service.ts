@@ -278,9 +278,9 @@ export function createServiceExecutor(
           },
         }
       : {}),
-    async revoke(person) {
+    async revoke(person, _grant, options) {
       const latest = (await deps.people.listPeople()).find((item) => item.id === person.id)
-      if (keepsAccessOf(latest ?? person))
+      if (!options?.leaving && keepsAccessOf(latest ?? person))
         throw new ExecutorFailure(
           'still_here',
           'Esta pessoa continua na empresa, então a Colmeia não remove a conta dela.',

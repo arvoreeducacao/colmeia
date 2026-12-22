@@ -2,6 +2,7 @@ import type { Person, Viewer } from '../core/types.js'
 import {
   type Answer,
   type Audience,
+  captionsFileName,
   type EmailPlan,
   type EmailStep,
   emailStepsOf,
@@ -11,10 +12,12 @@ import {
   type Track,
   trackSchema,
   type Unit,
+  videoFileName,
 } from './content.js'
 import {
   type AudienceContext,
   allAnswered,
+  allConfirmed,
   byTrainingProgress,
   type CheckResult,
   canOpen,
@@ -24,7 +27,7 @@ import {
   type LessonCompletion,
   leaderIds,
   localDate,
-  type PublicQuestion,
+  type PublicLesson,
   privacyLessonIds,
   publicLesson,
   streakDays,
@@ -38,7 +41,13 @@ import {
 } from './model.js'
 import { maxEmailsPerPerson, planProblem } from './phishing/plan.js'
 import { scenarioByKey } from './phishing/scenarios.js'
-import type { LearningPeopleSource, TimelineWriter, TrackEmailSummary, TrackEmailsPort } from './ports.js'
+import type {
+  LearningPeopleSource,
+  LessonFiles,
+  TimelineWriter,
+  TrackEmailSummary,
+  TrackEmailsPort,
+} from './ports.js'
 import type { LearningRepository } from './repository.js'
 
 export type LearningErrorCode =
@@ -48,6 +57,7 @@ export type LearningErrorCode =
   | 'not_completed'
   | 'unknown_question'
   | 'wrong_answers'
+  | 'not_confirmed'
   | 'invalid_steps'
   | 'invalid_audience'
   | 'invalid_plan'
@@ -74,9 +84,11 @@ export type Contacts = { report: string | null; privacy: string | null }
 export type LessonView = {
   track: { id: string; title: string }
   unit: { id: string; title: string; number: number; framing: Unit['framing'] }
-  lesson: Omit<Lesson, 'questions'> & { questions: PublicQuestion[] }
+  lesson: PublicLesson
   contacts: Contacts
 }
+
+export type LessonFile = { kind: 'link'; url: string } | { kind: 'captions'; text: string }
 
 export type LessonDone = {
   track: TrackPath
@@ -189,6 +201,7 @@ export class LearningService {
       organization?: string
       securityTrackId?: string
       emails?: TrackEmailsPort
+      files?: LessonFiles
       now?: () => Date
       newId?: () => string
     },
@@ -285,6 +298,21 @@ export class LearningService {
     }
   }
 
+  async file(viewer: Viewer, trackId: string, lessonId: string, name: string): Promise<LessonFile> {
+    const { lesson } = await this.openLesson(viewer, trackId, lessonId)
+    const { files } = this.deps
+    const { video } = lesson
+    if (!files || !video) throw new LearningError('not_found')
+    if (name === captionsFileName) {
+      if (!video.captions) throw new LearningError('not_found')
+      return { kind: 'captions', text: await files.read(video.captions) }
+    }
+    if (name === videoFileName) return { kind: 'link', url: await files.link(video.file) }
+    const material = video.materials.find((item) => item.id === name)
+    if (!material || !('file' in material)) throw new LearningError('not_found')
+    return { kind: 'link', url: await files.link(material.file) }
+  }
+
   async check(
     viewer: Viewer,
     trackId: string,
@@ -302,10 +330,12 @@ export class LearningService {
     trackId: string,
     lessonId: string,
     answers: Record<string, Answer>,
+    confirmed: readonly string[] = [],
   ): Promise<LessonDone> {
     return this.serial(viewer.personId, async () => {
       const { track, lesson, completions } = await this.openLesson(viewer, trackId, lessonId)
       if (!allAnswered(lesson, new Map(Object.entries(answers)))) throw new LearningError('wrong_answers')
+      if (!allConfirmed(lesson, confirmed)) throw new LearningError('not_confirmed')
       const { repository, timeline } = this.deps
       const completion: LessonCompletion = {
         personId: viewer.personId,

@@ -1,15 +1,17 @@
+import { S3Client } from '@aws-sdk/client-s3'
 import type { Hono } from 'hono'
 import type { AuthEnv } from '../auth/middleware.js'
 import type { Pool } from '../db/pool.js'
 import type { LearningConfig } from './config.js'
 import { orgFrom, securityTrackId } from './curriculum/index.js'
+import { createS3LessonFiles } from './files.js'
 import { defaultPhishingConfig, type PhishingConfig } from './phishing/config.js'
 import { createPostgresPhishingRepository } from './phishing/postgres.js'
 import { InMemoryPhishingRepository, type PhishingRepository } from './phishing/repository.js'
 import { createPhishingPublicRoutes, createTrackEmailRoutes } from './phishing/routes.js'
 import { cloudflareProvider, logProvider, type SendProvider } from './phishing/send-provider.js'
 import { PhishingService } from './phishing/service.js'
-import type { LearningPeopleSource, TimelineWriter } from './ports.js'
+import type { LearningPeopleSource, LessonFiles, TimelineWriter } from './ports.js'
 import { createPostgresLearningRepository } from './postgres.js'
 import { InMemoryLearningRepository, type LearningRepository } from './repository.js'
 import { createLearningRoutes } from './routes.js'
@@ -25,6 +27,7 @@ export type LearningModuleDeps = {
   phishing?: Partial<PhishingConfig>
   phishingRepository?: PhishingRepository
   sendProvider?: SendProvider
+  files?: LessonFiles
   now?: () => Date
 }
 
@@ -70,6 +73,11 @@ export function createLearningModule(deps: LearningModuleDeps): LearningModule {
     securityTrackId,
     now: deps.now,
   })
+  const files =
+    deps.files ??
+    (config.filesBucket && config.region
+      ? createS3LessonFiles(config.filesBucket, new S3Client({ region: config.region }))
+      : undefined)
   const service = new LearningService({
     repository,
     people: deps.people,
@@ -78,6 +86,7 @@ export function createLearningModule(deps: LearningModuleDeps): LearningModule {
     contacts: { report: org.reportEmail || null, privacy: org.privacyEmail || null },
     organization: org.name,
     securityTrackId,
+    files,
     emails: {
       summary: (trackId) => phishing.summary(trackId),
       locked: (trackId) => phishing.locked(trackId),

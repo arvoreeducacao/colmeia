@@ -1,0 +1,85 @@
+import { describe, expect, it } from 'vitest'
+import { cutoffNotice, lineAfter } from './cutoff.js'
+import { type CutLine, cutLineSchema, cutTimes, lineIsDue, worksUntilLastDay } from './model.js'
+import { fallbackScript } from './prompts.js'
+
+const now = new Date('2027-01-11T17:42:00Z')
+const endOfLastDay = new Date('2027-01-21T21:00:00Z')
+const line = (patch: Partial<CutLine> = {}): CutLine =>
+  cutLineSchema.parse({ system: 'google', at: now.toISOString(), state: 'pending', ...patch })
+
+describe('when the accounts of who leaves close', () => {
+  it('closes the e-mail at the confirmation and Slack one hour later when the notice is paid', () => {
+    expect(cutTimes({ notice: { kind: 'paid' } }, now, endOfLastDay)).toEqual({
+      google: now,
+      slack: new Date('2027-01-11T18:42:00Z'),
+    })
+  })
+
+  it('waits for the end of the last day of who still works, and never for just cause', () => {
+    for (const kind of ['worked', 'none'] as const) {
+      expect(cutTimes({ notice: { kind } }, now, endOfLastDay)).toEqual({
+        google: endOfLastDay,
+        slack: new Date('2027-01-21T22:00:00Z'),
+      })
+    }
+    expect(worksUntilLastDay({ notice: { kind: 'none' }, immediate: true })).toBe(false)
+    expect(cutTimes({ notice: { kind: 'worked' } }, now, new Date('2027-01-10T21:00:00Z')).google).toEqual(
+      now,
+    )
+  })
+
+  it('knows when a line is due', () => {
+    const before = new Date(now.getTime() - 1)
+    expect(lineIsDue(line(), before)).toBe(false)
+    expect(lineIsDue(line(), now)).toBe(true)
+    expect(lineIsDue(line({ state: 'failed', nextAt: now.toISOString() }), before)).toBe(false)
+    expect(lineIsDue(line({ state: 'failed', nextAt: now.toISOString() }), now)).toBe(true)
+    expect(lineIsDue(line({ state: 'manual' }), now)).toBe(false)
+    expect(lineIsDue(line({ state: 'done' }), now)).toBe(false)
+  })
+})
+
+describe('what happens to an account after each try', () => {
+  it('retries in five minutes for an hour and then every hour', () => {
+    const failed = { outcome: 'failed', reason: 'Não deu para falar com o Google.' } as const
+    expect(lineAfter(line(), failed, now)).toMatchObject({
+      state: 'failed',
+      attempts: 1,
+      nextAt: '2027-01-11T17:47:00.000Z',
+      reason: failed.reason,
+    })
+    expect(lineAfter(line({ state: 'failed', attempts: 11 }), failed, now).nextAt).toBe(
+      '2027-01-11T18:42:00.000Z',
+    )
+  })
+
+  it('counts an account that no longer exists as closed', () => {
+    expect(lineAfter(line(), { outcome: 'absent' }, now)).toMatchObject({
+      state: 'done',
+      doneAt: now.toISOString(),
+      reason: null,
+    })
+  })
+
+  it('writes the notice to the people team without markup from the name', () => {
+    const text = cutoffNotice(
+      line({ system: 'slack', state: 'manual' }),
+      '<!channel> Nina',
+      'America/Sao_Paulo',
+      'https://people.example.com/offboardings/1',
+    )
+    expect(text).toContain('*Encerre o Slack de &lt;!channel&gt; Nina*')
+    expect(text).toContain('<https://people.example.com/offboardings/1|Abrir o desligamento>')
+  })
+})
+
+describe('the script without the AI', () => {
+  it('says when each account closes', () => {
+    const paid = fallbackScript('Nina', '2027-01-21', { kind: 'paid', days: 30 }, false).join(' ')
+    expect(paid).toContain('suspenso logo depois desta conversa')
+    const worked = fallbackScript('Nina', '2027-01-21', { kind: 'worked', days: 30 }, true).join(' ')
+    expect(worked).toContain('às 18h de 21/1')
+    expect(worked).toContain('até as 19h')
+  })
+})

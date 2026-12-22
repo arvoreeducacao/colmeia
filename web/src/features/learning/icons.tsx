@@ -4,10 +4,12 @@ import {
   ChatsCircle,
   Ear,
   EnvelopeSimple,
+  HandHeart,
   type Icon,
   Lightning,
   ListChecks,
   MagnifyingGlass,
+  MonitorPlay,
   Password,
   Path,
   Siren,
@@ -23,6 +25,7 @@ const kindIcons: Record<LessonKind, Icon> = {
   chat: ChatsCircle,
   challenge: Lightning,
   trophy: Trophy,
+  video: MonitorPlay,
 }
 
 const unitIcons: Record<string, Icon> = {
@@ -30,6 +33,7 @@ const unitIcons: Record<string, Icon> = {
   'chats-circle': ChatsCircle,
   ear: Ear,
   'envelope-simple': EnvelopeSimple,
+  'hand-heart': HandHeart,
   password: Password,
   siren: Siren,
   student: Student,

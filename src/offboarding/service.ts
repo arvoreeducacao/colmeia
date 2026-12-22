@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
-import { zonedTime } from '../admission/time.js'
+import { localClock, zonedTime } from '../admission/time.js'
 import { type AgentActionLog, runAgentStep } from '../agents/actions.js'
 import type { ModelGateway } from '../agents/gateway.js'
 import { FieldReadDenied } from '../core/fields.js'
@@ -17,8 +17,14 @@ import {
 } from '../flows/engine.js'
 import { addDays, type FlowRequest, type FlowStep, finishedStep } from '../flows/model.js'
 import type { Calendar } from '../recruiting/ports.js'
+import type { CutoffAccess, CutoffRunner } from './cutoff.js'
 import {
+  type Cutoff,
+  type CutSystem,
+  conversationOutputSchema,
+  cutTimes,
   defaultNotice,
+  END_OF_DAY,
   type ExitOutput,
   type ExitPatch,
   type ExitType,
@@ -31,12 +37,14 @@ import {
   type ManyRequest,
   noticeDays,
   OFFBOARDING_PREFIX,
+  openCutoff,
   payBy,
   proposedLastDay,
   severanceItems,
   severanceOutputSchema,
   shortDate,
   splitNotice,
+  worksUntilLastDay,
 } from './model.js'
 import {
   type ExitReading,
@@ -58,7 +66,7 @@ export type AccessTaskState = {
   error: string | null
 }
 
-export type AccessState = {
+export type AccessState = CutoffAccess & {
   personAccess(
     personId: string,
   ): Promise<{ pending: { name: string }[]; granted: { systemId: string; name: string }[] }>
@@ -143,7 +151,7 @@ type BookedMeeting = z.infer<typeof bookedSchema>['meetings'][number]
 const AGENT = 'offboarding'
 const PURPOSE = 'offboarding'
 const HOUR = 60 * 60 * 1000
-const END_OF_DAY = '18:00'
+const systemNames: Record<CutSystem, string> = { google: 'o e-mail', slack: 'o Slack' }
 
 const firstName = (person: Person) =>
   (person.preferredName ?? person.name).trim().split(/\s+/)[0] ?? person.name
@@ -158,10 +166,15 @@ function eventId(seed: string): string {
 export class OffboardingService {
   readonly timeZone: string
   private readonly maxWorkedNotice: number
+  private cutoff: CutoffRunner | null = null
 
   constructor(private readonly deps: OffboardingDeps) {
     this.timeZone = deps.timeZone ?? 'America/Sao_Paulo'
     this.maxWorkedNotice = deps.maxWorkedNoticeDays ?? MAX_WORKED_NOTICE_DAYS
+  }
+
+  attachCutoff(cutoff: CutoffRunner): void {
+    this.cutoff = cutoff
   }
 
   withRevocationApproval(actions: readonly FlowAction[]): FlowAction[] {
@@ -199,6 +212,8 @@ export class OffboardingService {
           key: 'prepare_conversation',
           name: 'Preparar a conversa da liderança',
           run: (ctx) => this.prepareConversation(ctx),
+          needsConfirmation: this.deps.access !== undefined,
+          completed: (ctx) => this.confirmConversation(ctx),
         },
         {
           key: 'schedule_exit_interview',
@@ -387,6 +402,7 @@ export class OffboardingService {
             firstName: firstName(person),
             lastDay: exit.lastDay,
             notice: exit.notice,
+            staysUntilLastDay: worksUntilLastDay(exit),
             documents: ctx.definition.documents,
             feedback: ctx.step.feedback,
             lessons: ctx.lessons,
@@ -397,13 +413,70 @@ export class OffboardingService {
       })
       points = answer.points
     } catch {
-      points = fallbackScript(firstName(person), exit.lastDay, exit.notice)
+      points = fallbackScript(firstName(person), exit.lastDay, exit.notice, worksUntilLastDay(exit))
     }
     return {
       status: 'done',
-      note: 'Roteiro da conversa pronto. A liderança marca como feito depois de conversar.',
+      note: 'Com a liderança',
       output: { lastDay: exit.lastDay, points },
     }
+  }
+
+  private async confirmConversation(
+    ctx: ActionContext & { completedBy: string },
+  ): Promise<{ note: string; output: unknown } | undefined> {
+    if (!this.deps.access) return undefined
+    const exit = await this.exitOf(ctx.request.id)
+    if (exit?.step.status !== 'done') throw new FlowError('invalid_state', 'the exit is not approved yet')
+    const by = await this.deps.core.getPerson(ctx.completedBy)
+    const name = by?.preferredName ?? by?.name ?? 'A liderança'
+    const before = conversationOutputSchema.safeParse(ctx.step.output)
+    const cutoff = openCutoff({
+      confirmedAt: ctx.now,
+      confirmedBy: ctx.completedBy,
+      confirmedByName: name,
+      times: cutTimes(exit.output, ctx.now, zonedTime(exit.output.lastDay, END_OF_DAY, this.timeZone)),
+    })
+    setImmediate(() => void this.cutoff?.run(ctx.request.id))
+    return {
+      note: `${name} confirmou às ${localClock(ctx.now, this.timeZone)}.`,
+      output: {
+        lastDay: exit.output.lastDay,
+        points: before.success ? before.data.points : [],
+        cutoff,
+      },
+    }
+  }
+
+  async cutPlan(
+    requestId: string,
+  ): Promise<{ name: string; lastDay: string; onLastDay: boolean } | undefined> {
+    if (!this.deps.access) return undefined
+    const [request, exit] = await Promise.all([this.deps.engine.requestOf(requestId), this.exitOf(requestId)])
+    if (!request || !exit) return undefined
+    return {
+      name: firstName(await this.requirePerson(request)),
+      lastDay: exit.output.lastDay,
+      onLastDay: worksUntilLastDay(exit.output),
+    }
+  }
+
+  private async cutoffOf(requestId: string): Promise<Cutoff | null> {
+    const step = byAction(await this.deps.engine.stepsOf(requestId), 'prepare_conversation')
+    return conversationOutputSchema.safeParse(step?.output).data?.cutoff ?? null
+  }
+
+  async retryCut(viewer: Viewer, requestId: string, system: CutSystem): Promise<void> {
+    await this.managedRequest(viewer, requestId, ['people_team'])
+    if (!this.cutoff || !(await this.cutoff.find(requestId)))
+      throw new OffboardingError('invalid_state', 'the conversation is not confirmed yet')
+    await this.cutoff.run(requestId, system)
+  }
+
+  async finishCut(viewer: Viewer, requestId: string, system: CutSystem): Promise<void> {
+    await this.managedRequest(viewer, requestId, ['people_team'])
+    if (!(await this.cutoff?.markDone(requestId, system, viewer.personId)))
+      throw new OffboardingError('invalid_state', 'nothing to finish by hand for this account')
   }
 
   private async freeSlot(hostId: string, date: string, time: string, minutes: number) {
@@ -544,10 +617,21 @@ export class OffboardingService {
         output: endOutputSchema.parse({ offboardedOn, pending: [], ...botOutput }),
       }
     }
+    const cutoff = await this.cutoffOf(ctx.request.id)
+    for (const line of cutoff?.lines ?? []) {
+      if (cutoff && line.state === 'done')
+        await access.settleCut(person.id, line.system, line.doneBy ?? cutoff.confirmedBy)
+    }
+    const uncut = (cutoff?.lines ?? []).filter((line) => line.state !== 'done')
     const state = await access.personAccess(person.id)
     const revokes = (await access.openTasksFor(person.id)).filter((task) => task.action === 'revoke')
     const pending = state.granted.map((item) => item.name)
     if (pending.length === 0 && revokes.length === 0) {
+      if (uncut.length > 0)
+        return waiting(
+          `Vínculo encerrado. Falta fechar ${uncut.map((line) => systemNames[line.system]).join(' e ')}, na etapa da conversa.`,
+          [],
+        )
       if (botWaits) return waiting('Vínculo encerrado e os acessos da Colmeia revogados.', [])
       return {
         status: 'done',

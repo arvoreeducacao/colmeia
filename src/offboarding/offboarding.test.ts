@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import type { AccountCut, RevocationHold } from '../access/index.js'
 import { AgentActionLog } from '../agents/actions.js'
 import { createFakeGateway, type FakeGateway } from '../agents/fake-gateway.js'
 import type { ModelCall } from '../agents/gateway.js'
@@ -64,6 +65,12 @@ let granted: { systemId: string; name: string }[] = [
 let revokeTasks: AccessTaskState[] = []
 const techBotAsks: { email: string; githubLogin: string | null }[] = []
 let techBotSystems: { system: string; state: 'has_access' | 'not_checked' | 'revoked' }[] = []
+type Cut = { personId: string; systemId: string; closedBy: string }
+const cuts: Cut[] = []
+const settled: Cut[] = []
+let cutAnswer: (systemId: string) => AccountCut = () => ({ outcome: 'removed' })
+let hold: RevocationHold = async () => false
+const peopleNotices: { personId: string; text: string }[] = []
 const revocationApprovals: { personId: string; approvedBy: string }[] = []
 
 describe.skipIf(!testDatabaseUrl)('offboarding flow', () => {
@@ -93,6 +100,34 @@ describe.skipIf(!testDatabaseUrl)('offboarding flow', () => {
 
   const stepsOf = async (id: string) =>
     Object.fromEntries((await flows.engine.stepsOf(id)).map((step) => [step.key, step]))
+
+  const confirmedExit = async (
+    id: string,
+    name: string,
+    notice: 'worked' | 'paid',
+    lastDay: string,
+  ): Promise<string> => {
+    await core.upsertPerson(person(id, name, people.manager, '2025-03-03'))
+    gateway.answer('offboarding_exit', {
+      exitType: 'Demissão pela empresa',
+      reason: 'Reestruturação do time',
+      lastDay,
+      notice,
+    })
+    const opened = await call(people.peopleTeam, 'POST', '/api/flows/requests', {
+      kind: 'offboarding',
+      personId: id,
+      text: `Desligamento de ${name}.`,
+    })
+    const requestId = opened.body.request.id as string
+    const luana = viewer(people.peopleTeam, 'people_team')
+    await flows.engine.approvePlan(luana, requestId)
+    await flows.engine.approveStep(luana, requestId, 'exit')
+    await flows.engine.completeStep(viewer(people.manager), requestId, 'conversation', null, {
+      confirmed: true,
+    })
+    return requestId
+  }
 
   beforeAll(async () => {
     const db = await openTestDatabase()
@@ -150,6 +185,16 @@ describe.skipIf(!testDatabaseUrl)('offboarding flow', () => {
       access: {
         personAccess: async () => ({ pending: [], granted }),
         openTasksFor: async () => revokeTasks,
+        cutAccount: async (personId, systemId, closedBy) => {
+          cuts.push({ personId, systemId, closedBy })
+          return cutAnswer(systemId)
+        },
+        settleCut: async (personId, systemId, closedBy) => {
+          settled.push({ personId, systemId, closedBy })
+        },
+        holdRevocations: (next) => {
+          hold = next
+        },
         approveRevocations: async (personId, approvedBy) => {
           revocationApprovals.push({ personId, approvedBy })
           return { done: 0, failed: 0 }
@@ -166,6 +211,11 @@ describe.skipIf(!testDatabaseUrl)('offboarding flow', () => {
         githubLogin: async () => 'lara-dev',
       },
       timeZone: 'America/Sao_Paulo',
+      now: () => clock,
+      baseUrl: 'https://people.example.com',
+      notify: async (personId, text) => {
+        peopleNotices.push({ personId, text })
+      },
     })
     flows.engine.addActions(
       'offboarding',
@@ -283,7 +333,39 @@ describe.skipIf(!testDatabaseUrl)('offboarding flow', () => {
     expect(
       (await call(people.manager, 'POST', `/api/flows/requests/${id}/steps/conversation/complete`, {}))
         .status,
+    ).toBe(400)
+    expect(cuts).toHaveLength(0)
+    expect(
+      (
+        await call(people.manager, 'POST', `/api/flows/requests/${id}/steps/conversation/complete`, {
+          confirmed: true,
+        })
+      ).status,
     ).toBe(200)
+    await offboarding.cutoff?.tick()
+    expect(cuts).toEqual([{ personId: people.analyst, systemId: 'google', closedBy: people.manager }])
+    expect((await stepsOf(id)).conversation).toMatchObject({
+      status: 'done',
+      note: 'Marcos confirmou às 09:00.',
+      output: {
+        cutoff: {
+          confirmedByName: 'Marcos',
+          lines: [
+            { system: 'google', state: 'done', doneAt: '2027-01-11T12:00:00.000Z' },
+            { system: 'slack', state: 'pending', at: '2027-01-11T13:00:00.000Z' },
+          ],
+        },
+      },
+    })
+    expect(await hold(people.analyst, 'slack')).toBe(true)
+    expect(await hold(people.analyst, 'google')).toBe(false)
+    expect(await hold(people.analyst, 'github')).toBe(false)
+    expect((await stepsOf(id)).inform).toMatchObject({ status: 'awaiting_approval' })
+    clock = new Date('2027-01-11T13:00:00Z')
+    await offboarding.cutoff?.tick()
+    await offboarding.cutoff?.tick()
+    expect(cuts.map((cut) => cut.systemId)).toEqual(['google', 'slack'])
+    expect(peopleNotices).toHaveLength(0)
     clock = new Date('2027-01-11T13:30:00Z')
     await flows.engine.tick()
     steps = await stepsOf(id)
@@ -314,6 +396,7 @@ describe.skipIf(!testDatabaseUrl)('offboarding flow', () => {
     const informDraft = JSON.stringify(steps.inform?.output)
     expect(informDraft).toContain('Oi, Lara.')
     expect(informDraft).toContain('Entrevista de saída')
+    expect(informDraft).toContain('Conversa de desligamento com o DP')
     expect(informDraft).not.toContain('Reestruturação')
     expect(informDraft).not.toContain('Demissão')
     await flows.engine.approveStep(viewer(people.peopleTeam, 'people_team'), id, 'inform')
@@ -525,7 +608,9 @@ describe.skipIf(!testDatabaseUrl)('offboarding flow', () => {
       'Sem 13º proporcional, aviso prévio, multa ou saque do FGTS',
     ])
     await call(people.peopleTeam, 'POST', `/api/flows/requests/${requestId}/steps/exit/approve`)
-    await call(people.manager, 'POST', `/api/flows/requests/${requestId}/steps/conversation/complete`, {})
+    await call(people.manager, 'POST', `/api/flows/requests/${requestId}/steps/conversation/complete`, {
+      confirmed: true,
+    })
     await flows.engine.tick()
     expect(await core.getPerson(id)).toMatchObject({ status: 'offboarded', endDate: '2027-02-01' })
     steps = await stepsOf(requestId)
@@ -656,6 +741,10 @@ describe.skipIf(!testDatabaseUrl)('offboarding flow', () => {
     const conversation = direct[3]
     expect(conversation?.userId).toBe('U-marcos@example.com')
     expect(conversation?.message.text).toContain('Roteiro para a conversa:')
+    expect(conversation?.message.text).toContain('Confirme aqui só depois de conversar.')
+    expect(conversation?.message.text).toContain('às 18h de 5/3')
+    expect(JSON.stringify(conversation?.message.blocks)).toContain('"text":"A conversa aconteceu"')
+    expect(JSON.stringify(conversation?.message.blocks)).toContain('"text":"Ainda não"')
     expect(direct.slice(4).map((item) => item.message.text)).toEqual([
       expect.stringContaining(
         'Com você: Documentos do desligamento.\nCarta de aviso, exame demissional e termo de rescisão\nPrazo: 4/3.',
@@ -663,8 +752,108 @@ describe.skipIf(!testDatabaseUrl)('offboarding flow', () => {
       expect.stringContaining('Com você: Devolução de equipamentos.\nPrazo: 5/3.'),
     ])
     const conversationRef = `flowstep:${id}:conversation:1:${people.manager}`
-    expect(await steps.choose(manager, conversationRef, 'complete')).toMatchObject({ status: 'closed' })
+    const asked = await steps.choose(manager, conversationRef, 'complete')
+    expect(asked).toMatchObject({ status: 'asked' })
+    expect(JSON.stringify(asked.replace?.blocks)).toContain('A conversa aconteceu')
+    expect((await flows.engine.stepsOf(id)).find((step) => step.key === 'conversation')?.status).toBe(
+      'waiting',
+    )
+    expect(await steps.choose(manager, conversationRef, 'confirm')).toMatchObject({
+      status: 'closed',
+      replace: {
+        text: expect.stringContaining(
+          'O e-mail da Árvore é suspenso às 18:00 de 5/3, e o Slack fica aberto até as 19:00.',
+        ),
+      },
+    })
     expect((await flows.engine.stepsOf(id)).find((step) => step.key === 'conversation')?.status).toBe('done')
     expect(await steps.update(conversationRef, 'asked')).toMatchObject({ status: 'closed' })
+  })
+
+  it('keeps the accounts of who works the notice until the end of the last day', async () => {
+    clock = new Date('2027-02-03T12:00:00Z')
+    cuts.length = 0
+    const leaving = '00000000-0000-4000-8000-0000000000d1'
+    const systems = () => cuts.filter((cut) => cut.personId === leaving).map((cut) => cut.systemId)
+    const id = await confirmedExit(leaving, 'Nina', 'worked', '2027-03-05')
+    await offboarding.cutoff?.tick()
+    expect(cuts).toHaveLength(0)
+    expect(await hold(leaving, 'google')).toBe(true)
+    clock = new Date('2027-03-05T21:00:00Z')
+    await offboarding.cutoff?.tick()
+    expect(systems()).toEqual(['google'])
+    clock = new Date('2027-03-05T22:00:00Z')
+    await offboarding.cutoff?.tick()
+    expect(systems()).toEqual(['google', 'slack'])
+    await flows.engine.cancel(viewer(people.peopleTeam, 'people_team'), id, 'Teste do aviso trabalhado')
+  })
+
+  it('tells the people team once when an account stays open, tries again and lets them finish by hand', async () => {
+    clock = new Date('2027-02-04T12:00:00Z')
+    cuts.length = 0
+    settled.length = 0
+    peopleNotices.length = 0
+    const leaving = '00000000-0000-4000-8000-0000000000d2'
+    cutAnswer = (systemId) =>
+      systemId === 'google'
+        ? { outcome: 'failed', reason: 'Não deu para falar com o Google.' }
+        : { outcome: 'by_hand', reason: null }
+    const id = await confirmedExit(leaving, 'Otto', 'paid', '2027-02-11')
+    await offboarding.cutoff?.tick()
+    await offboarding.cutoff?.tick()
+    expect(cuts).toHaveLength(1)
+    expect(peopleNotices).toHaveLength(1)
+    expect(peopleNotices[0]).toMatchObject({ personId: people.peopleTeam })
+    expect(peopleNotices[0]?.text).toContain('O e-mail de Otto ainda está aberto')
+    expect(peopleNotices[0]?.text).toContain('tenta de novo às 09:05')
+    expect(peopleNotices[0]?.text).toContain(`https://people.example.com/offboardings/${id}`)
+    clock = new Date('2027-02-04T12:05:00Z')
+    await offboarding.cutoff?.tick()
+    expect(cuts).toHaveLength(2)
+    expect(peopleNotices).toHaveLength(1)
+
+    const act = (as: string, system: string, verb: string) =>
+      call(as, 'POST', `/api/offboarding/${id}/cutoff/${system}/${verb}`)
+    expect((await act(people.manager, 'google', 'retry')).status).toBe(403)
+    expect((await act(people.manager, 'google', 'done')).status).toBe(403)
+    expect((await act(people.peopleTeam, 'github', 'retry')).status).toBe(422)
+    expect((await act(people.peopleTeam, 'slack', 'done')).status).toBe(409)
+    cutAnswer = (systemId) =>
+      systemId === 'google' ? { outcome: 'removed' } : { outcome: 'by_hand', reason: null }
+    expect((await act(people.peopleTeam, 'google', 'retry')).status).toBe(200)
+    expect(cuts).toHaveLength(3)
+    expect((await act(people.peopleTeam, 'google', 'done')).status).toBe(409)
+
+    clock = new Date('2027-02-04T13:00:00Z')
+    await offboarding.cutoff?.tick()
+    expect(peopleNotices).toHaveLength(2)
+    expect(peopleNotices[1]?.text).toContain('Encerre o Slack de Otto')
+    await offboarding.cutoff?.tick()
+    expect(cuts).toHaveLength(4)
+    expect((await act(people.peopleTeam, 'slack', 'done')).status).toBe(200)
+    expect(settled).toEqual([{ personId: leaving, systemId: 'slack', closedBy: people.peopleTeam }])
+    expect((await stepsOf(id)).conversation?.output).toMatchObject({
+      cutoff: {
+        lines: [
+          { system: 'google', state: 'done', attempts: 3, doneBy: null },
+          { system: 'slack', state: 'done', doneBy: people.peopleTeam },
+        ],
+      },
+    })
+    cutAnswer = () => ({ outcome: 'removed' })
+    await flows.engine.cancel(viewer(people.peopleTeam, 'people_team'), id, 'Teste de conta aberta')
+  })
+
+  it('stops the removals when the people team cancels the offboarding within the hour', async () => {
+    clock = new Date('2027-02-05T12:00:00Z')
+    cuts.length = 0
+    const leaving = '00000000-0000-4000-8000-0000000000d3'
+    const id = await confirmedExit(leaving, 'Ivo', 'paid', '2027-02-12')
+    await offboarding.cutoff?.tick()
+    await flows.engine.cancel(viewer(people.peopleTeam, 'people_team'), id, 'A pessoa fica')
+    clock = new Date('2027-02-05T14:00:00Z')
+    await offboarding.cutoff?.tick()
+    expect(cuts.map((cut) => cut.systemId)).toEqual(['google'])
+    expect(await hold(leaving, 'slack')).toBe(false)
   })
 })

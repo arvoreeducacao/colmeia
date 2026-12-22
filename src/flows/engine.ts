@@ -83,6 +83,8 @@ export type FlowAction = {
   name: string
   run(ctx: ActionContext): Promise<ActionResult>
   approved?(ctx: ActionContext & { approverId: string }): Promise<Partial<ActionResult> | undefined>
+  needsConfirmation?: boolean
+  completed?(ctx: ActionContext & { completedBy: string }): Promise<StepNotePatch | undefined>
 }
 
 export type KindAgent = {
@@ -1102,7 +1104,13 @@ export class FlowEngine {
     return (await this.deps.requests.get(id)) as FlowRequest
   }
 
-  async completeStep(viewer: Viewer, id: string, key: string, note: string | null): Promise<FlowRequest> {
+  async completeStep(
+    viewer: Viewer,
+    id: string,
+    key: string,
+    note: string | null,
+    options: { confirmed?: boolean } = {},
+  ): Promise<FlowRequest> {
     await this.serial(id, async () => {
       const { request, subject, steps } = await this.requireRequest(viewer, id)
       const step = this.requireStep(steps, key)
@@ -1122,10 +1130,29 @@ export class FlowEngine {
       } else if (!canDoStep(viewer, step.owner, subject, step.assigneeId)) {
         throw new FlowError('forbidden', 'not the owner of the step')
       }
+      if (!this.finishedSeen.has(id))
+        this.finishedSeen.set(id, steps.filter((item) => finishedStep(item.status)).length)
       const awaiting = step.owner !== 'agent' && step.approval !== null
+      const action = this.agents.get(request.kind)?.actions.find((a) => a.key === step.definition.action)
+      if (action?.needsConfirmation && !options.confirmed)
+        throw new FlowError('invalid_input', 'this step needs an explicit confirmation')
+      const now = this.now()
+      const patch =
+        !awaiting && action?.completed
+          ? await action.completed({
+              request,
+              step,
+              definition: await this.definitionOf(request),
+              lessons: [],
+              now,
+              today: localDate(now, this.timeZone),
+              completedBy: viewer.personId,
+            })
+          : undefined
       await this.deps.requests.updateStep(step.id, {
         status: awaiting ? 'awaiting_approval' : 'done',
-        note: note?.trim() || step.note,
+        note: note?.trim() || (patch?.note ?? step.note),
+        ...(patch?.output !== undefined ? { output: patch.output } : {}),
         finished: !awaiting,
       })
       await this.noteCard(id, `${step.definition.name}: feito${note ? ` (${note.trim()})` : ''}.`)

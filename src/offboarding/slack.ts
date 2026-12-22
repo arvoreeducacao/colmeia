@@ -1,3 +1,4 @@
+import { localClock } from '../admission/time.js'
 import type { AgentActionLog } from '../agents/actions.js'
 import type { ModelGateway } from '../agents/gateway.js'
 import type { CoreStore } from '../core/store.js'
@@ -8,9 +9,11 @@ import {
   createFlowRequestSlackHandler,
   type FlowSlackKind,
   type RequestProgress,
+  type StepConfirmation,
   type StepDetail,
 } from '../flows/slack.js'
 import {
+  type ConversationOutput,
   conversationOutputSchema,
   exitOutputSchema,
   noticeText,
@@ -44,6 +47,28 @@ export const offboardingSlackText = {
   approved: (lastDay: string, notice: string) =>
     `Gente aprovou: último dia em ${shortDate(lastDay)}, ${notice}.`,
   ended: (lastDay: string) => `Vínculo encerrado em ${shortDate(lastDay)}. Os acessos estão sendo revogados.`,
+  confirmAfterTalk: (plan: { lastDay: string; onLastDay: boolean }) =>
+    plan.onLastDay
+      ? `Confirme aqui só depois de conversar. O e-mail da Árvore é suspenso às 18h de ${shortDate(plan.lastDay)}, e o Slack fica aberto até as 19h.`
+      : 'Confirme aqui só depois de conversar: o e-mail da Árvore é suspenso na hora, e o Slack fica aberto por mais uma hora.',
+  confirmation: (plan: { name: string; lastDay: string; onLastDay: boolean }) => ({
+    button: 'A conversa aconteceu',
+    title: 'A conversa já aconteceu?',
+    text: plan.onLastDay
+      ? `O e-mail da Árvore de ${plan.name} é suspenso às 18h de ${shortDate(plan.lastDay)}. O Slack fica aberto até as 19h.`
+      : `O e-mail da Árvore de ${plan.name} é suspenso agora. O Slack fica aberto por mais uma hora, para as despedidas.`,
+    yes: plan.onLastDay ? 'Sim, aconteceu' : 'Sim, suspender o e-mail',
+    no: 'Ainda não',
+  }),
+  confirmed: (cutoff: NonNullable<ConversationOutput['cutoff']>, lastDay: string, timeZone: string) => {
+    const at = (system: 'google' | 'slack') =>
+      new Date(cutoff.lines.find((line) => line.system === system)?.at ?? cutoff.confirmedAt)
+    const now = at('google').toISOString() === cutoff.confirmedAt
+    const talk = `Você confirmou a conversa às ${localClock(new Date(cutoff.confirmedAt), timeZone)}.`
+    return now
+      ? `${talk}\nO e-mail da Árvore está sendo suspenso. O Slack fica aberto até as ${localClock(at('slack'), timeZone)}.`
+      : `${talk}\nO e-mail da Árvore é suspenso às ${localClock(at('google'), timeZone)} de ${shortDate(lastDay)}, e o Slack fica aberto até as ${localClock(at('slack'), timeZone)}.`
+  },
   done: 'Desligamento concluído.',
   cancelled: 'Gente cancelou o pedido de desligamento.',
   failed: 'O pedido parou numa etapa e Gente foi avisada.',
@@ -79,9 +104,13 @@ export function offboardingSlack(deps: OffboardingSlackDeps) {
     if (!step) return []
     if (step.definition.action === 'prepare_conversation') {
       const script = conversationOutputSchema.safeParse(step.output)
-      return script.success
-        ? ['Roteiro para a conversa:', ...script.data.points.map((point) => `• ${point}`)]
-        : []
+      const plan = await deps.service.cutPlan(request.id)
+      return [
+        ...(script.success
+          ? ['Roteiro para a conversa:', ...script.data.points.map((point) => `• ${point}`)]
+          : []),
+        ...(plan ? [offboardingSlackText.confirmAfterTalk(plan)] : []),
+      ]
     }
     const viewer = await deps.viewerOf(recipient.id)
     if (!viewer) return []
@@ -99,7 +128,21 @@ export function offboardingSlack(deps: OffboardingSlackDeps) {
     }
     return []
   }
-  const kind: FlowSlackKind = { kind: 'offboarding', detail }
+  const confirm = async (request: FlowRequest, step: FlowStep): Promise<StepConfirmation | null> => {
+    if (step.definition.action !== 'prepare_conversation') return null
+    const plan = await deps.service.cutPlan(request.id)
+    if (!plan) return null
+    return {
+      ...offboardingSlackText.confirmation(plan),
+      done: (_request, done) => {
+        const output = conversationOutputSchema.safeParse(done.output).data
+        return output?.cutoff
+          ? offboardingSlackText.confirmed(output.cutoff, output.lastDay, deps.service.timeZone)
+          : 'Você confirmou a conversa.'
+      },
+    }
+  }
+  const kind: FlowSlackKind = { kind: 'offboarding', detail, confirm }
   const handler = createFlowRequestSlackHandler({
     engine: deps.engine,
     core: deps.core,

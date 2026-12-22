@@ -2,7 +2,7 @@ import { Hono } from 'hono'
 import type { ContentfulStatusCode } from 'hono/utils/http-status'
 import { z } from 'zod'
 import type { AuthEnv } from '../auth/middleware.js'
-import { exitPatchSchema, manyRequestSchema } from './model.js'
+import { cutSystemSchema, exitPatchSchema, manyRequestSchema } from './model.js'
 import { OffboardingError, type OffboardingService } from './service.js'
 
 const statusOf: Record<OffboardingError['code'], ContentfulStatusCode> = {
@@ -29,6 +29,16 @@ export function createOffboardingApi(service: OffboardingService): Hono<AuthEnv>
   api.put('/:requestId/exit', async (c) => {
     const patch = exitPatchSchema.parse(await c.req.json().catch(() => null))
     return c.json(await service.correct(c.get('viewer'), c.req.param('requestId'), patch))
+  })
+  api.post('/:requestId/cutoff/:system/retry', async (c) => {
+    const system = cutSystemSchema.parse(c.req.param('system'))
+    await service.retryCut(c.get('viewer'), c.req.param('requestId'), system)
+    return c.json({ ok: true })
+  })
+  api.post('/:requestId/cutoff/:system/done', async (c) => {
+    const system = cutSystemSchema.parse(c.req.param('system'))
+    await service.finishCut(c.get('viewer'), c.req.param('requestId'), system)
+    return c.json({ ok: true })
   })
   return api
 }

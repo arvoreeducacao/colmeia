@@ -101,7 +101,7 @@ const settingsLesson = z.object({
   kind: z.literal('lesson'),
   id: z.string(),
   title: z.string(),
-  lessonKind: z.enum(['judge', 'spot', 'choice', 'chat', 'challenge', 'trophy']),
+  lessonKind: z.enum(['judge', 'spot', 'choice', 'chat', 'challenge', 'trophy', 'video']),
   cases: z.number(),
 })
 export type SettingsLesson = z.infer<typeof settingsLesson>

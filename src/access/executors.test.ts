@@ -364,3 +364,67 @@ describe('access executors', () => {
     expect(await access.approveRevocations(ids.bruno, ids.peopleLead)).toEqual({ done: 0, failed: 0 })
   })
 })
+
+describe('closing one account when the exit talk is confirmed', () => {
+  const setupLeaving = async () => {
+    const google = fakeExecutor('arvore')
+    const slack = fakeExecutor('slack')
+    const ctx = await setup([google.executor, slack.executor])
+    return { ctx, google, slack }
+  }
+
+  it('removes the account of a person who is still active, marked as leaving', async () => {
+    const leaving: (boolean | undefined)[] = []
+    const ctx = await setup([
+      {
+        systemId: 'arvore',
+        removesWholeAccount: true,
+        async revoke(_person, _grant, options) {
+          leaving.push(options?.leaving)
+          return { outcome: 'removed' }
+        },
+      },
+    ])
+    expect(await ctx.service.cutAccount(ids.bruno, 'arvore', ids.peopleLead)).toEqual({ outcome: 'removed' })
+    expect(leaving).toEqual([true])
+    expect(await ctx.repository.listTasks({ personId: ids.bruno, status: 'open' })).toEqual([
+      expect.objectContaining({ systemId: 'arvore', action: 'grant' }),
+      expect.objectContaining({ systemId: 'slack', action: 'grant' }),
+    ])
+  })
+
+  it('says a person has to do it when no executor reaches the system or the account is in doubt', async () => {
+    const { ctx, google } = await setupLeaving()
+    expect(await ctx.service.cutAccount(ids.bruno, 'github', ids.peopleLead)).toEqual({
+      outcome: 'by_hand',
+      reason: null,
+    })
+    google.executor.revoke = async () => {
+      throw new ExecutorFailure('check_by_hand', 'Confira à mão.')
+    }
+    expect(await ctx.service.cutAccount(ids.bruno, 'arvore', ids.peopleLead)).toEqual({
+      outcome: 'by_hand',
+      reason: 'Confira à mão.',
+    })
+    google.executor.revoke = async () => {
+      throw new Error('socket hang up with secret details')
+    }
+    const failed = await ctx.service.cutAccount(ids.bruno, 'arvore', ids.peopleLead)
+    expect(failed.outcome).toBe('failed')
+    expect(JSON.stringify(failed)).not.toContain('secret')
+  })
+
+  it('leaves a held system out of the removals of the last day and closes its task later', async () => {
+    const { ctx, google, slack } = await setupLeaving()
+    for (const systemId of ['arvore', 'slack'])
+      await ctx.service.completeTask(peopleTeam, await taskOf(ctx, systemId))
+    ctx.service.holdRevocations(async (_personId, systemId) => systemId === 'slack')
+    await leave(ctx)
+    expect(await ctx.service.approveRevocations(ids.bruno, ids.peopleLead)).toEqual({ done: 1, failed: 0 })
+    expect(google.calls.revoke).toHaveLength(1)
+    expect(slack.calls.revoke).toHaveLength(0)
+    expect(await ctx.service.cutAccount(ids.bruno, 'slack', ids.peopleLead)).toEqual({ outcome: 'removed' })
+    expect(slack.calls.revoke).toHaveLength(1)
+    expect(await ctx.repository.listTasks({ personId: ids.bruno, status: 'open' })).toEqual([])
+  })
+})
