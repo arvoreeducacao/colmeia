@@ -98,6 +98,7 @@ export const journeysMessages = {
     conversationDetail: 'Com {name} e com a liderança, pelo Slack',
     conversationStatus: {
       scheduled: 'Até {date}',
+      held: 'Parada, falta aprovar as perguntas',
       askingNone: 'Esperando as duas respostas',
       askingPerson: 'Falta a resposta da liderança',
       askingLeader: 'Falta a resposta de {name}',
@@ -118,6 +119,8 @@ export const journeysMessages = {
     next: 'Próximo passo',
     nextText:
       'Conversa de {day} dias até {date}. As perguntas chegam a {name} e à liderança pelo Slack, 10 dias antes.',
+    heldText:
+      'Conversa de {day} dias até {date}. Ela só sai no Slack depois que o time de Gente aprovar as perguntas, em Experiência.',
     decide: 'A conversa de {day} dias espera a decisão da liderança e do time de Gente.',
     done: 'Nada marcado daqui para a frente.',
     loading: 'Carregando a leitura',

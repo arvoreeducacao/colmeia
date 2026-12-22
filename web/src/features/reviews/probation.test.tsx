@@ -60,8 +60,11 @@ describe('probation screens', () => {
   })
 
   it('names the situation of each period', () => {
-    expect(situationOf(diego)).toEqual({ status: 'risk', label: 'Risco na leitura' })
-    expect(situationOf(nina)).toEqual({ status: 'info', label: 'Esperando respostas' })
+    expect(situationOf(diego)).toEqual({ status: 'risk', label: 'Pede atenção' })
+    expect(situationOf(nina)).toEqual({ status: 'warn', label: 'Conversa parada, falta aprovar' })
+    expect(
+      situationOf({ ...nina, current: { day: 45, dueOn: '2026-12-19', status: 'asking', held: false } }),
+    ).toEqual({ status: 'info', label: 'Esperando respostas' })
     expect(situationOf(pedro)).toEqual({ status: 'ok', label: 'Efetivada' })
     expect(situationOf({ ...diego, risk: false })).toEqual({ status: 'warn', label: 'Esperando decisão' })
   })
@@ -140,7 +143,15 @@ describe('probation screens', () => {
   it('waits for answers without a reading, and says who has not answered yet', () => {
     const html = card(nina)
     expect(html).toContain('A leitura sai quando as duas pessoas responderem')
-    expect(html).toContain('Ainda não respondeu')
+    expect(html).toContain('Parada, falta aprovar')
+    const [now, ...later] = nina.checkpoints
+    if (!now) throw new Error('missing checkpoint')
+    const asked = {
+      ...now,
+      held: false,
+      checkins: now.checkins.map((item) => ({ ...item, askedAt: '2026-12-09T12:00:00.000Z' })),
+    }
+    expect(card({ ...nina, checkpoints: [asked, ...later] })).toContain('Ainda não respondeu')
     expect(html).toContain('Sem dados da seleção')
     expect(html).toContain('>Seguir na experiência<')
   })

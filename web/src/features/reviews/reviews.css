@@ -515,71 +515,192 @@ a.pb-row-title:focus-visible {
   }
 }
 
-.e-dialog-center.pb-extra-dialog {
-  --dialog-width: 560px;
-}
-
-.pb-extra {
-  display: grid;
-  justify-items: start;
-  gap: var(--cera-space-4);
-  padding-top: var(--cera-space-4);
-}
-
-.pb-extra-none,
-.pb-extra-group,
-.pb-extra-list {
-  margin: 0;
-}
-
-.pb-extra-none {
-  font-size: var(--cera-text-15);
-  color: var(--muted);
-}
-
-.pb-extra-draft {
+.pq-line {
   display: flex;
-  align-items: baseline;
-  gap: var(--cera-space-2);
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cera-space-4);
+  min-height: 57px;
+  padding: var(--cera-space-3) 0;
+  border-block: 1px solid var(--line-2);
+}
+
+.pq-line-title {
   margin: 0;
   font-size: var(--cera-text-15);
+  font-weight: 600;
   color: var(--ink);
 }
 
-.pb-extra-buttons {
+.pq-line.is-quiet .pq-line-title {
+  font-weight: 500;
+  color: var(--ink-2);
+}
+
+.pq-state {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cera-space-2);
+  font-size: var(--cera-text-13);
+  color: var(--ink);
+}
+
+.pq-line.is-quiet .pq-state {
+  color: var(--muted);
+}
+
+.pq-line-text {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
+  gap: 2px var(--cera-space-4);
+}
+
+.pq-line > .e-btn {
+  flex: none;
+}
+
+.pq {
+  max-width: 760px;
+}
+
+.pq-group-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--cera-space-4);
+}
+
+.pq-group-head > div:first-child {
+  display: grid;
+  gap: var(--cera-space-1);
+  min-width: 0;
+}
+
+.pq-group-head .pq-group-text {
+  margin: 0;
+}
+
+.pq-group-actions {
+  display: flex;
+  flex: none;
   gap: var(--cera-space-2);
 }
 
-.pb-extra-group {
-  margin-bottom: var(--cera-space-1);
+.pq-group + .pq-group,
+.pq-off {
+  padding-top: var(--cera-space-8);
+  border-top: 1px solid var(--line-2);
+}
+
+.pq-status:empty {
+  display: none;
+}
+
+.pq-status {
+  margin: 0;
+  font-size: var(--cera-text-13);
+  color: var(--muted);
+}
+
+.pq-status.is-error {
+  color: var(--st-risk-ink);
+}
+
+@media (max-width: 640px) {
+  .pq .e-model-actions,
+  .pq-group-actions {
+    width: 100%;
+  }
+
+  .pq .e-model-actions > .e-btn,
+  .pq-group-actions > .e-btn {
+    flex: 1 1 auto;
+  }
+
+  .pq-group-head {
+    flex-direction: column;
+  }
+
+  .pq-group-actions {
+    flex-wrap: wrap;
+  }
+
+  .pq-group-actions > .e-btn-primary {
+    flex-basis: 100%;
+  }
+
+  .pq-line-text {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+.pq-group {
+  display: grid;
+  gap: var(--cera-space-4);
+}
+
+.pq-group-title {
+  margin: 0;
+  font-size: var(--cera-text-16);
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.pq-group-text {
+  margin: var(--cera-space-1) 0 0;
+  font-size: var(--cera-text-13);
+  color: var(--muted);
+}
+
+.e-dialog-center.pq-dialog {
+  --dialog-width: 620px;
+}
+
+.pq-messages {
+  display: grid;
+  gap: var(--cera-space-6);
+}
+
+.pq-message {
+  display: grid;
+  gap: var(--cera-space-2);
+  margin: 0;
+}
+
+.pq-message figcaption {
   font-size: var(--cera-text-13);
   font-weight: 500;
   color: var(--muted);
 }
 
-.pb-extra-readers {
-  margin: 0 0 var(--cera-space-2);
-  font-size: var(--cera-text-13);
-  color: var(--muted);
+.pq-message-card {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  gap: var(--cera-space-1) var(--cera-space-3);
+  padding: var(--cera-space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
 }
 
-.pb-extra-list {
-  display: grid;
-  gap: var(--cera-space-1);
-  padding-left: var(--cera-space-4);
+.pq-message-card > svg {
+  grid-row: span 2;
+  width: 32px;
+  height: 32px;
+}
+
+.pq-message-app {
+  margin: 0;
   font-size: var(--cera-text-15);
+  font-weight: 600;
   color: var(--ink);
 }
 
-.pb-extra-form {
-  display: grid;
-  gap: var(--cera-space-8);
-}
-
-.pb-extra-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--cera-space-2);
+.pq-message-text {
+  margin: 0;
+  font-size: var(--cera-text-15);
+  line-height: 1.5;
+  white-space: pre-line;
+  color: var(--ink);
 }
