@@ -515,3 +515,7 @@
 .ph-confirm-text:focus {
   outline: none;
 }
+
+.ph-due {
+  max-width: 220px;
+}

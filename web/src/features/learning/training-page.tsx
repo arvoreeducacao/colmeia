@@ -15,7 +15,7 @@ import { StatusDot } from '../../ui/status-dot.js'
 import { loadTrackPeople, type TrackPeople, type TrainingRecord, type TrainingStage } from './api.js'
 import { messages } from './messages.js'
 import { RemindButton } from './remind-button.js'
-import { progressPercent } from './track-view.js'
+import { dueText, progressPercent } from './track-view.js'
 import { downloadText, trainingCsv } from './training-csv.js'
 import {
   loadTrackWatch,
@@ -72,7 +72,15 @@ function Day({ value }: { value: string | null }) {
   return value ? <time dateTime={value}>{formatDay(value)}</time> : <span className="e-muted">—</span>
 }
 
-function Summary({ people, hasPrivacy }: { people: readonly TrainingRecord[]; hasPrivacy: boolean }) {
+function Summary({
+  people,
+  hasPrivacy,
+  dueOn,
+}: {
+  people: readonly TrainingRecord[]
+  hasPrivacy: boolean
+  dueOn: string | null
+}) {
   const counts = stageCounts(people)
   const total = people.length
   const privacyDone = people.filter((person) => person.privacyDoneOn).length
@@ -87,6 +95,7 @@ function Summary({ people, hasPrivacy }: { people: readonly TrainingRecord[]; ha
         })}
         <HelpTip label={messages.proof.helpLabel} text={messages.proof.help} />
       </h2>
+      {dueOn ? <p className="lr-proof-due">{dueText(dueOn)}</p> : null}
       <span className="lr-proof-bar" aria-hidden="true">
         <i className="lr-proof-done" style={{ width: share(counts.done) }} />
         <i className="lr-proof-going" style={{ width: share(counts.in_progress) }} />
@@ -295,7 +304,7 @@ export function TrainingProof({
           {scope === 'team' ? messages.proof.back : track.title}
         </Link>
         {scope === 'team' ? <p className="lr-proof-note">{messages.proof.team}</p> : null}
-        <Summary people={people} hasPrivacy={track.hasPrivacy} />
+        <Summary people={people} hasPrivacy={track.hasPrivacy} dueOn={track.dueOn} />
         <FilterTabs
           label={messages.proof.filters.label}
           value={filter}

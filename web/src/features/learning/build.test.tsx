@@ -134,6 +134,7 @@ describe('the forms', () => {
     expect(html).toContain('Os dias contam a partir da data de início de cada pessoa.')
     expect(html).toContain('Criar um tipo')
     expect(html).toContain('Criar e montar')
+    expect(html).toContain('Prazo (opcional)')
     expect(html).toContain('href="/tracks/new"')
   })
 
@@ -142,6 +143,7 @@ describe('the forms', () => {
       title: ' ',
       type: 'onboarding',
       required: true,
+      dueOn: null,
       audience: { kind: 'everyone' as const },
     }
     expect(Object.keys(detailsProblems(details, null))).toEqual(['title'])

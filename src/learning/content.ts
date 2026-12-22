@@ -455,6 +455,7 @@ export const trackSchema = z
     title: title(120),
     type: typeId.default(defaultTrackTypeId),
     required: z.boolean().default(false),
+    dueOn: z.iso.date().nullable().optional(),
     audience: audienceSchema,
     emailPlan: emailPlanSchema.default(defaultEmailPlan),
     emailReview: z.boolean().optional(),

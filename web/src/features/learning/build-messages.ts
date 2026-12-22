@@ -54,6 +54,8 @@ export const buildMessages = {
     noTeams: 'Nenhum time cadastrado.',
     noPositions: 'Nenhum cargo cadastrado.',
     required: 'Trilha obrigatória',
+    due: 'Prazo (opcional)',
+    dueHint: 'A pessoa vê a data na trilha. Nenhum aviso é enviado.',
     create: 'Criar e montar',
     creating: 'Criando',
     save: 'Salvar',

@@ -123,6 +123,7 @@ export const settingsSchema = z.object({
   title: z.string(),
   type: z.string(),
   required: z.boolean(),
+  dueOn: z.string().nullable().default(null),
   audience: audienceSchema,
   emailPlan: emailPlanSchema,
   hasLessons: z.boolean(),
@@ -213,6 +214,7 @@ export type SettingsInput = {
   title: string
   type: string
   required: boolean
+  dueOn: string | null
   audience: TrackAudience
   emailPlan: EmailPlan
   units: { id: string; steps: ({ kind: 'lesson'; id: string } | EmailStep)[] }[]

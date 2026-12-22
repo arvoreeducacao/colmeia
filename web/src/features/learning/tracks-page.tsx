@@ -41,7 +41,7 @@ import { surveyRoute } from './survey-api.js'
 import { surveyMessages } from './survey-messages.js'
 import { EmailsPanel, emailStepTitle, emailTiming } from './track-emails.js'
 import { TrackForm } from './track-form.js'
-import { audienceLabel, audienceName, groupByType, securityTrackId } from './track-view.js'
+import { audienceLabel, audienceName, groupByType, securityTrackId, withDue } from './track-view.js'
 import { peopleRoute } from './training-page.js'
 import '../recruiting/my-openings.css'
 
@@ -162,7 +162,7 @@ function contentsOf(track: TrackOverview): string {
     track.order === 'free' ? buildMessages.contents : messages.lessons,
   )
   if (track.draft) return interpolate(buildMessages.draftRow, { contents: lessons.toLowerCase() })
-  return track.required ? `${messages.requiredTrack} · ${lessons}` : lessons
+  return withDue(track.required ? `${messages.requiredTrack} · ${lessons}` : lessons, track.dueOn)
 }
 
 function Progress({ track }: { track: TrackOverview }) {

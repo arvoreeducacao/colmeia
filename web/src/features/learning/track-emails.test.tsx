@@ -347,7 +347,7 @@ describe('track e-mails api', () => {
       steps: [],
     }
     await createTrack(input)
-    await saveSettings('pilot', { ...input, required: false, units: [] })
+    await saveSettings('pilot', { ...input, type: 'development', required: false, dueOn: null, units: [] })
     await runEmails('pilot', 'start')
     await sendTest('billing-overdue')
     const calls = call.mock.calls as unknown as [string, RequestInit][]

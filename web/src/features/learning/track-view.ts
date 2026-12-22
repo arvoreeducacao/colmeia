@@ -1,8 +1,13 @@
-import { plural } from '../../i18n/format.js'
+import { formatCalendarDate, interpolate, plural } from '../../i18n/format.js'
 import type { MyLearning, PathLesson, PathUnit, TrackOverview, TrackPath, TrackType } from './api.js'
 import { messages } from './messages.js'
 
 export const securityTrackId = 'security'
+
+export const dueText = (dueOn: string) =>
+  interpolate(messages.due, { date: formatCalendarDate(dueOn, 'long') })
+
+export const withDue = (text: string, dueOn: string | null) => (dueOn ? `${text} · ${dueText(dueOn)}` : text)
 
 export function audienceLabel(track: Pick<TrackOverview, 'audience' | 'people' | 'required'>): string {
   const forms =

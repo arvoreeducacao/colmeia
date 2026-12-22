@@ -101,6 +101,29 @@ describe('track types', () => {
     expect(await reason(service.createTrackType(employee, { name: 'Outro' }))).toBe('forbidden')
   })
 
+  it('keeps an optional due date that the person and the people team see, and clears it', async () => {
+    const { service } = setup()
+    const { units, ...rest } = await service.settings(peopleTeam, 'basics')
+    expect(rest.dueOn).toBeNull()
+    const input = {
+      ...rest,
+      units: units.map((unit) => ({
+        id: unit.id,
+        steps: unit.steps.map((step) =>
+          step.kind === 'lesson' ? { kind: 'lesson' as const, id: step.id } : step,
+        ),
+      })),
+    }
+    await service.saveSettings(peopleTeam, 'basics', { ...input, dueOn: '2027-01-08' })
+    await service.saveSettings(peopleTeam, 'basics', { ...input, dueOn: undefined })
+    expect((await service.settings(peopleTeam, 'basics')).dueOn).toBe('2027-01-08')
+    expect((await service.mine(employee)).tracks[0]?.dueOn).toBe('2027-01-08')
+    expect((await service.overview(peopleTeam))[0]?.dueOn).toBe('2027-01-08')
+    expect((await service.people(peopleTeam, 'basics')).track.dueOn).toBe('2027-01-08')
+    await service.saveSettings(peopleTeam, 'basics', { ...input, dueOn: null })
+    expect((await service.mine(employee)).tracks[0]?.dueOn).toBeNull()
+  })
+
   it('moves a track to another type, even while its e-mails run, and refuses an unknown type', async () => {
     const { service, lock } = setup()
     const settings = await service.settings(peopleTeam, 'basics')
@@ -308,7 +331,13 @@ describe('learning service', () => {
     await service.complete(ana, 'basics', 'three', { a: risky })
     await service.complete(employee, 'basics', 'one', right)
     const list = await service.people(peopleTeam, 'basics')
-    expect(list.track).toEqual({ id: 'basics', title: 'Básico', required: false, hasPrivacy: true })
+    expect(list.track).toEqual({
+      id: 'basics',
+      title: 'Básico',
+      required: false,
+      dueOn: null,
+      hasPrivacy: true,
+    })
     expect(list.people).toEqual([
       {
         personId: ids.ana,

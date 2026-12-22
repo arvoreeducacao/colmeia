@@ -6,6 +6,7 @@ import { ModelHead } from '../../ui/model-head.js'
 import type { PathLesson, TrackPath } from './api.js'
 import { buildMessages } from './build-messages.js'
 import { ContentList } from './content-list.js'
+import { withDue } from './track-view.js'
 import '../recruiting/my-openings.css'
 
 const t = buildMessages.mine
@@ -40,7 +41,12 @@ export function FreeTrack({
 }) {
   return (
     <>
-      <ModelHead eyebrow={eyebrow} title={track.title} summary={freeSummary(track)} actions={actions} />
+      <ModelHead
+        eyebrow={eyebrow}
+        title={track.title}
+        summary={withDue(freeSummary(track), track.completed ? null : track.dueOn)}
+        actions={actions}
+      />
       {note ? <p className="lr-time-note">{note}</p> : null}
       <div className="lr-types">
         <ContentList

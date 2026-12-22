@@ -23,6 +23,7 @@ export const trackBuildSchema = z.object({
   title: z.string(),
   type: z.string(),
   required: z.boolean(),
+  dueOn: z.string().nullable().default(null),
   audience: audienceSchema,
   draft: z.boolean(),
   uploads: z.boolean().default(false),
@@ -32,7 +33,13 @@ export const trackBuildSchema = z.object({
 })
 export type TrackBuild = z.infer<typeof trackBuildSchema>
 
-export type TrackDetails = { title: string; type: string; required: boolean; audience: TrackAudience }
+export type TrackDetails = {
+  title: string
+  type: string
+  required: boolean
+  dueOn: string | null
+  audience: TrackAudience
+}
 
 type ItemBase = { required: boolean; day?: number }
 export type ItemInput =

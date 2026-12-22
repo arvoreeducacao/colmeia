@@ -15,6 +15,7 @@ import { interpolate, normalize, plural } from '../../i18n/format.js'
 import { PageHeader } from '../../shell/page-header.js'
 import { Button, ButtonLink } from '../../ui/button.js'
 import { Checkbox } from '../../ui/checkbox.js'
+import { DatePicker } from '../../ui/date-picker.js'
 import { HelpTip } from '../../ui/help-tip.js'
 import { RadioGroup } from '../../ui/radio-group.js'
 import { ResourceView } from '../../ui/resource-view.js'
@@ -97,6 +98,7 @@ export function initialState(settings: TrackSettings | null): EditorState {
       title: settings.title,
       type: settings.type,
       required: settings.required,
+      dueOn: settings.dueOn,
       audience: settings.audience,
       plan: settings.emailPlan,
       units: settings.units,
@@ -107,6 +109,7 @@ export function initialState(settings: TrackSettings | null): EditorState {
     title: '',
     type: defaultType,
     required: false,
+    dueOn: null,
     audience: { kind: 'everyone' },
     plan: defaultEmailPlan,
     units: [{ ...unit, steps: [newEmailStep([unit], 'plain', [])] }],
@@ -595,6 +598,7 @@ export function TrackEditor({
             title,
             type,
             required: state.required,
+            dueOn: state.dueOn,
             audience: state.audience,
             emailPlan: state.plan,
             units: state.units.map((unit) => ({
@@ -719,6 +723,16 @@ export function TrackEditor({
             >
               {text.required}
             </Checkbox>
+          </Row>
+        ) : null}
+        {hasLessons ? (
+          <Row label={text.rows.due.label} hint={text.rows.due.hint}>
+            <DatePicker
+              className="ph-due"
+              aria-label={text.rows.due.label}
+              value={state.dueOn}
+              onChange={(dueOn) => setState((current) => ({ ...current, dueOn }))}
+            />
           </Row>
         ) : null}
         <Row label={text.rows.steps.label} hint={text.rows.steps.hint}>

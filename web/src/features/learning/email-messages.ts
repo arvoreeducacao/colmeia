@@ -73,6 +73,7 @@ export const emailMessages = {
       },
       audience: { label: 'Quem faz', hint: 'Os e-mails vão só para pessoas ativas e com e-mail.' },
       required: { label: 'Obrigatória', hint: 'A trilha aparece primeiro para quem precisa fazer.' },
+      due: { label: 'Prazo', hint: 'Opcional. A pessoa vê a data na trilha. Nenhum aviso é enviado.' },
       steps: {
         label: 'Passos',
         hint: 'Os passos seguem esta ordem. Os e-mails chegam na caixa de entrada e não aparecem na trilha.',

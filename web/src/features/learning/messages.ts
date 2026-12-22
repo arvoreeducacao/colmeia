@@ -16,6 +16,7 @@ export const messages = {
   cases: { zero: '0 casos', one: '1 caso', other: '{count} casos' },
   lessons: { zero: '0 lições', one: '1 lição', other: '{count} lições' },
   requiredTrack: 'Obrigatória',
+  due: 'Prazo: {date}',
   minutes: { zero: '0 min', one: '1 min', other: '{count} min' },
   overview: {
     eyebrow: 'Desenvolvimento',

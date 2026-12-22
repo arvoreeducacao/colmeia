@@ -17,6 +17,7 @@ export type EditorState = {
   title: string
   type: string
   required: boolean
+  dueOn: string | null
   audience: TrackAudience
   plan: EmailPlan
   units: EditorUnit[]

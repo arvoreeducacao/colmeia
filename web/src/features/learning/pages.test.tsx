@@ -100,6 +100,13 @@ describe('learning pages', () => {
     expect(html).toContain('Seu time')
     const [track] = mineExample.tracks
     if (!track) throw new Error('missing example')
+    const dated = { ...track, dueOn: '2027-01-08' }
+    const due = 'Prazo: 8 de janeiro de 2027'
+    expect(html).not.toContain('Prazo:')
+    expect(inRouter(<MyTracksHome mine={{ ...mineExample, tracks: [dated] }} />)).toContain(due)
+    expect(
+      inRouter(<MyTracksHome mine={{ ...mineExample, tracks: [{ ...dated, completed: true }] }} />),
+    ).not.toContain(due)
     const done = inRouter(
       <MyTracksHome
         mine={{
