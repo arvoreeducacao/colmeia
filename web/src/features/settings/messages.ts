@@ -244,7 +244,7 @@ export const messages = {
     writing: 'Escrevendo o exemplo',
     exampleTitle: 'Exemplo com uma pessoa inventada',
     replaced:
-      'A IA falou de valores, então a Colmeia trocou pelo roteiro fixo. Confira se o texto pede isso.',
+      'A IA não seguiu as regras fixas, então a Colmeia trocou pelo roteiro fixo. Confira o que o texto pede.',
     close: 'Fechar o exemplo',
     empty: 'Escreva o texto ou volte ao padrão.',
     failed: 'A IA não respondeu. Tente de novo.',
