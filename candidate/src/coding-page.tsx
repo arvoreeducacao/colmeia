@@ -60,14 +60,14 @@ function Prep({
       {prep.sections.length ? (
         <p className="c-muted" role="status">
           {say(
-            `${readCount} de ${prep.sections.length} seções lidas`,
-            `${readCount} of ${prep.sections.length} sections read`,
+            `${readCount} de ${prep.sections.length} seções lidas. O time vê o que você marcou e se você treinou.`,
+            `${readCount} of ${prep.sections.length} sections read. The team sees what you marked and whether you practiced.`,
           )}
         </p>
       ) : null}
-      {prep.sections.map((section) => (
+      {prep.sections.map((section, index) => (
         <div key={section.title} className="c-prep-section">
-          <h3>{section.title}</h3>
+          <h3 id={`prep-${index}`}>{section.title}</h3>
           {section.body ? <Brief text={section.body} /> : null}
           {section.links.length ? (
             <ul className="c-rules">
@@ -85,7 +85,7 @@ function Prep({
             type="button"
             className="e-btn c-prep-read"
             aria-pressed={read.includes(section.title)}
-            aria-label={say(`Li: ${section.title}`, `Read: ${section.title}`)}
+            aria-describedby={`prep-${index}`}
             onClick={() => void mark(section.title, !read.includes(section.title))}
           >
             <Check size={14} weight="bold" aria-hidden="true" />

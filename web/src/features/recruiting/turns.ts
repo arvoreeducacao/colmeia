@@ -1,7 +1,9 @@
 import { callKind } from '../../../../src/recruiting/coding/call-kind.js'
 import type { CodingAiCall } from './api/schemas.js'
+import { messages } from './messages.js'
 
 export const MAIN_AGENT = 'main'
+const BROWSER_TOOL = messages.live.requests.browserTool
 
 export type Turn = {
   id: string
@@ -14,6 +16,15 @@ export type Turn = {
   costUsd: number
   steps: number
   failed: number
+}
+
+export function toolNames(tools: readonly string[]): string[] {
+  const shown = tools
+    .filter((tool) => tool !== 'ToolSearch')
+    .map((tool) =>
+      tool.startsWith('mcp__playwright__') ? BROWSER_TOOL : tool.replace(/^mcp__(.+?)__/, '$1: '),
+    )
+  return [...new Set(shown)]
 }
 
 export function groupTurns(calls: readonly CodingAiCall[]): { turns: Turn[]; internal: CodingAiCall[] } {

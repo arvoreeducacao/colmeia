@@ -81,7 +81,7 @@ export function PrepSection({ prep }: { prep: CodingPrepReport | null }) {
             <>
               <b className="e-num">
                 {interpolate(copy.practised, {
-                  minutes: practice.minutes,
+                  time: plural(practice.minutes, copy.minutes),
                   prompts: plural(practice.prompts, messages.live.agents.prompts),
                 })}
               </b>

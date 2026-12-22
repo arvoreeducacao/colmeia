@@ -3823,6 +3823,10 @@
   color: var(--ink);
 }
 
+.rc-replay > .e-seg {
+  align-self: flex-start;
+}
+
 .rc-report-title {
   display: flex;
   align-items: baseline;
