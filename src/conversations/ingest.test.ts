@@ -9,6 +9,7 @@ import { CoreStore } from '../core/store.js'
 import type { Person } from '../core/types.js'
 import type { Pool } from '../db/pool.js'
 import { openTestDatabase, testDatabaseUrl } from '../db/test-database.js'
+import { fixedLaunches } from '../launches/store.js'
 import { createTestVault } from '../security/testing.js'
 import { createFakeSlackDirect, type FakeSlackDirect } from '../slack/testing.js'
 import { type ConversationsModule, createConversationsModule, loadKeepAudio } from './index.js'
@@ -118,6 +119,7 @@ describe.skipIf(!testDatabaseUrl)('meeting ingest', () => {
     })
     slack = createFakeSlackDirect()
     const base = {
+      launches: fixedLaunches({ feedback_confirmation: { enabled: false } }),
       pool,
       core,
       vault,

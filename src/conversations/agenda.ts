@@ -1,6 +1,6 @@
 export type AgendaFacts = {
   plan: { actionsTotal: number; actionsDone: number; nextDueOn: string | null } | null
-  sharedFeedback: number
+  recentFeedback: number
 }
 
 export type AgendaSource = { agendaOf(personId: string): Promise<string[]> }
@@ -16,11 +16,11 @@ export function agendaLines(facts: AgendaFacts): string[] {
       `PDI: ${open} de ${facts.plan.actionsTotal} ${open === 1 ? 'ação aberta' : 'ações abertas'}${next}`,
     )
   } else if (!facts.plan) lines.push('PDI: ainda não há um plano ativo; vale combinar os próximos passos')
-  if (facts.sharedFeedback > 0)
+  if (facts.recentFeedback > 0)
     lines.push(
-      facts.sharedFeedback === 1
-        ? 'Um feedback recente que a pessoa compartilhou com você'
-        : `${facts.sharedFeedback} feedbacks recentes que a pessoa compartilhou com você`,
+      facts.recentFeedback === 1
+        ? 'Um feedback recente que a pessoa recebeu'
+        : `${facts.recentFeedback} feedbacks recentes que a pessoa recebeu`,
     )
   lines.push('Como está a carga de trabalho e o que pode ajudar')
   return lines

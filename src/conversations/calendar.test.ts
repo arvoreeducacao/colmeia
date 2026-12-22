@@ -96,17 +96,17 @@ describe('the suggested agenda', () => {
     expect(
       agendaLines({
         plan: { actionsTotal: 4, actionsDone: 1, nextDueOn: '2027-04-10' },
-        sharedFeedback: 2,
+        recentFeedback: 2,
       }),
     ).toEqual([
       'PDI: 3 de 4 ações abertas, a próxima vence em 10/04',
-      '2 feedbacks recentes que a pessoa compartilhou com você',
+      '2 feedbacks recentes que a pessoa recebeu',
       'Como está a carga de trabalho e o que pode ajudar',
     ])
   })
 
   it('suggests a plan when there is none', () => {
-    expect(agendaLines({ plan: null, sharedFeedback: 0 })).toEqual([
+    expect(agendaLines({ plan: null, recentFeedback: 0 })).toEqual([
       'PDI: ainda não há um plano ativo; vale combinar os próximos passos',
       'Como está a carga de trabalho e o que pode ajudar',
     ])

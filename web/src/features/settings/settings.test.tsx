@@ -318,8 +318,9 @@ describe('agent launches', () => {
     expect(html).toContain('Feedback entre pessoas')
     expect(html).toContain('Check-in semanal')
     expect(html).toContain('Leitura do clima por outros sinais')
-    expect(html).toContain('Cada parte começa desligada.')
-    expect(html.match(/>Desligado</g)).toHaveLength(4)
+    expect(html).toContain('nas partes que o time de Gente liga aqui.')
+    expect(html).toContain('Quem deu o feedback confirma antes')
+    expect(html.match(/>Desligado</g)).toHaveLength(5)
     expect(html).not.toContain('Mensagens diretas no clima')
     const on = exampleLaunches().map((launch) => ({
       ...launch,

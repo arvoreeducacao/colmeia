@@ -483,11 +483,11 @@ const conversations = createConversationsModule({
   calendar: calendarConfig ? createMeetingCalendar(calendarConfig.key) : null,
   agenda: {
     async agendaOf(personId) {
-      const [plan, sharedFeedback] = await Promise.all([
+      const [plan, recentFeedback] = await Promise.all([
         development.activePlanOf(personId),
-        feedback.service.sharedCount(personId),
+        feedback.service.recentCount(personId),
       ])
-      return agendaLines({ plan, sharedFeedback })
+      return agendaLines({ plan, recentFeedback })
     },
   },
   cases: complianceConfig ? new ComplianceStore(pool) : null,
@@ -548,8 +548,6 @@ recruiting.internal.connect({
     lastReview: (personId) => reviews.performance.lastSigned(personId),
     aims: (personId) => development.service.aims(personId),
     probation: (personId) => reviews.lastProbation(personId),
-    feedback: (personId) =>
-      feedback.service.sharedNotes(personId, { agent: 'recruiting', purpose: 'internal_application' }),
   },
   direct: slackConfig ? createSlackDirect(slackConfig.botToken) : null,
 })
@@ -579,6 +577,7 @@ const pulse = createPulseModule({
   personBrief: (personId) => memory.brief(personId),
 })
 const feedback = createFeedbackModule({
+  heard: conversations.heard,
   pool,
   core,
   vault,

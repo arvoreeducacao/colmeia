@@ -2,6 +2,7 @@ import type { Pool } from '../db/pool.js'
 
 export const launchKeys = [
   'one_on_one_nudges',
+  'feedback_confirmation',
   'peer_feedback',
   'weekly_checkin',
   'climate_signals',
@@ -9,7 +10,7 @@ export const launchKeys = [
 ] as const
 export type LaunchKey = (typeof launchKeys)[number]
 
-export const onByDefault: ReadonlySet<LaunchKey> = new Set(['slack_direct_climate'])
+export const onByDefault: ReadonlySet<LaunchKey> = new Set(['feedback_confirmation', 'slack_direct_climate'])
 
 export type Launch = {
   key: LaunchKey

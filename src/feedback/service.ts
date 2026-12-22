@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { type AgentActionLog, runAgentStep } from '../agents/actions.js'
 import type { ModelGateway } from '../agents/gateway.js'
+import type { HeardFeedback, HeardFeedbacks, HeardWhere } from '../conversations/feedbacks.js'
 import type { CoreStore } from '../core/store.js'
 import type { Person, Viewer } from '../core/types.js'
 import type { Launches } from '../launches/store.js'
@@ -21,7 +22,7 @@ const MAX_NOTES = 6000
 const DAY = 24 * 60 * 60 * 1000
 const AGENT = 'peer_feedback'
 
-export type FeedbackErrorCode = 'not_found' | 'forbidden' | 'invalid_input' | 'not_launched'
+export type FeedbackErrorCode = 'not_found' | 'forbidden' | 'invalid_input' | 'not_launched' | 'too_late'
 
 export class FeedbackError extends Error {
   constructor(
@@ -55,7 +56,6 @@ const intentSchema = z.object({
 
 const askSchema = z.object({ giverId: z.uuid(), topic: z.string().trim().max(200).nullish() })
 const offerSchema = z.object({ receiverId: z.uuid(), topic: z.string().trim().max(200).nullish() })
-const shareSchema = z.object({ shared: z.boolean() })
 const decideSchema = z.object({
   choice: z.enum(['send', 'discard', 'restore']),
   sbi: z
@@ -97,12 +97,12 @@ const about = (topic: string | null) => (topic ? ` sobre ${topic}` : '')
 
 export const feedbackText = {
   ask: (giver: string, receiver: string, topic: string | null) =>
-    `Oi, ${giver}! ${receiver} pediu um feedback seu${about(topic)}. Conte aqui, do seu jeito, uma situação em que vocês trabalharam juntos: o que aconteceu, o que ${receiver} fez e o efeito disso. Eu organizo o texto e mostro para você aprovar antes de entregar.`,
+    `Oi, ${giver}! ${receiver} pediu um feedback seu${about(topic)}. Conte aqui, do seu jeito, uma situação em que vocês trabalharam juntos: o que aconteceu, o que ${receiver} fez e o efeito disso. Eu organizo o texto e mostro para você aprovar antes de entregar. Quem lê: ${receiver} e a liderança direta.`,
   offer: (giver: string, receiver: string, topic: string | null) =>
-    `Oi, ${giver}! Vamos escrever o seu feedback para ${receiver}${about(topic)}. Conte aqui o que aconteceu, o que ${receiver} fez e o efeito disso. Eu organizo o texto e mostro para você aprovar antes de entregar.`,
+    `Oi, ${giver}! Vamos escrever o seu feedback para ${receiver}${about(topic)}. Conte aqui o que aconteceu, o que ${receiver} fez e o efeito disso. Eu organizo o texto e mostro para você aprovar antes de entregar. Quem lê: ${receiver} e a liderança direta.`,
   preview: (receiver: string, sbi: Sbi) =>
     [
-      `Organizei assim. ${receiver} recebe este texto só depois do seu ok:`,
+      `Organizei assim. ${receiver} e a liderança direta leem este texto só depois do seu ok:`,
       `*Situação:* ${sbi.situation}`,
       `*Comportamento:* ${sbi.behavior}`,
       `*Impacto:* ${sbi.impact}`,
@@ -111,16 +111,16 @@ export const feedbackText = {
   send: (receiver: string) => `Entregar para ${receiver}`,
   discard: 'Descartar',
   delivered: (receiver: string) =>
-    `Entregue. ${receiver} lê o feedback na Colmeia e decide se compartilha com a liderança. Obrigado!`,
+    `Entregue. ${receiver} lê o feedback na Colmeia, e a liderança direta também. Obrigado!`,
   discarded: 'Descartado. Nada foi entregue.',
   arrived: (giver: string, url: string) =>
-    `Chegou um feedback de ${giver} para você. Ele fica só com você, até você decidir compartilhar com a sua liderança: <${url}|ler na Colmeia>.`,
+    `Chegou um feedback de ${giver} para você. Você e a sua liderança direta leem: <${url}|ver na Colmeia>.`,
   suggest: (url: string) =>
     'A sua liderança registrou uma conversa de desenvolvimento com você. Quer pedir feedback a alguém que trabalhou com você nas últimas semanas? Eu converso com a pessoa e trago o texto pronto: ' +
     `<${url}|pedir na Colmeia>, ou me diga aqui "quero feedback de" e o nome.`,
   asked: (giver: string) => `Pedi para ${giver}. Quando o feedback chegar, aviso você.`,
   give: (receiver: string) =>
-    `Vamos lá. Conte aqui o que aconteceu, o que ${receiver} fez e o efeito disso. Eu organizo o texto e mostro para você aprovar antes de entregar.`,
+    `Vamos lá. Conte aqui o que aconteceu, o que ${receiver} fez e o efeito disso. Eu organizo o texto e mostro para você aprovar antes de entregar. Quem lê: ${receiver} e a liderança direta.`,
   off: 'O feedback entre pessoas ainda não está ligado na Colmeia. O time de Gente liga em Configurações.',
   neither:
     'Não comecei nenhum feedback. Para pedir um, escreva "quero feedback de" e o nome. Para dar um, escreva "quero dar feedback para" e o nome.',
@@ -131,9 +131,29 @@ export const feedbackText = {
   failed: 'Não consegui organizar o texto agora. Tente de novo em alguns minutos.',
 }
 
+export type PersonName = { id: string; name: string }
+
+export type FeedbackItem = {
+  id: string
+  source: 'heard' | 'written'
+  giver: PersonName
+  receiver: PersonName
+  leader: PersonName | null
+  at: string
+  where: HeardWhere | 'written'
+  topic: string | null
+  conversationId: string | null
+  text: string | null
+  sbi: Sbi | null
+  suggestion: string | null
+}
+
 export type FeedbackSlack = { direct: SlackDirect; threads: Pick<SlackThreads, 'link'> }
 
+export type HeardSource = Pick<HeardFeedbacks, 'mine' | 'decide' | 'recentCount' | 'waitingCount'>
+
 export type FeedbackDeps = {
+  heard: HeardSource
   store: PeerFeedbackStore
   core: Pick<CoreStore, 'listPeople' | 'getPerson'>
   vault: FieldVault
@@ -147,6 +167,9 @@ export type FeedbackDeps = {
 
 const present = (person: Person | undefined): person is Person =>
   person !== undefined && (person.status === 'active' || person.status === 'onboarding')
+
+type OpenStatus = 'pending' | 'asked' | 'unreachable'
+const openStatuses: ReadonlySet<FeedbackStatus> = new Set<OpenStatus>(['pending', 'asked', 'unreachable'])
 
 const talking: FeedbackStatus[] = ['asked', 'confirming']
 
@@ -229,10 +252,10 @@ export class FeedbackService {
     return this.mine(viewer)
   }
 
-  async share(viewer: Viewer, id: string, raw: unknown) {
-    const { shared } = shareSchema.parse(raw)
-    if (!(await this.deps.store.share(id, viewer.personId, shared)))
-      throw new FeedbackError('not_found', 'feedback not found')
+  async decideHeard(viewer: Viewer, id: string, raw: unknown) {
+    const decision = await this.deps.heard.decide(viewer, id, raw)
+    if (decision === 'not_found') throw new FeedbackError('not_found', 'feedback not found')
+    if (decision === 'too_late') throw new FeedbackError('too_late', 'this feedback was already decided')
     return this.mine(viewer)
   }
 
@@ -537,17 +560,21 @@ export class FeedbackService {
     return this.deps.store.eraseDiscarded(new Date(this.now().getTime() - ERASE_DISCARDED_AFTER_MS))
   }
 
-  async sharedNotes(personId: string, reader: Reader, sinceDays = 365): Promise<Sbi[]> {
-    const since = this.now().getTime() - sinceDays * DAY
-    const rows = (await this.deps.store.sharedOf([personId])).filter(
-      (row) => row.deliveredAt !== null && Date.parse(row.deliveredAt) >= since,
-    )
-    return (await this.openSbi(reader, rows)).filter((sbi): sbi is Sbi => sbi !== null)
+  async waitingCount(viewer: Viewer): Promise<number> {
+    const [written, heard] = await Promise.all([
+      this.deps.store.countToReview(viewer.personId),
+      this.deps.heard.waitingCount(viewer),
+    ])
+    return written + heard
   }
 
-  async sharedCount(personId: string): Promise<number> {
+  async recentCount(personId: string): Promise<number> {
     const since = new Date(this.now().getTime() - AGENDA_FEEDBACK_DAYS * DAY).toISOString()
-    return this.deps.store.countShared(personId, since)
+    const [written, heard] = await Promise.all([
+      this.deps.store.countDelivered(personId, since),
+      this.deps.heard.recentCount(personId, since),
+    ])
+    return written + heard
   }
 
   private async openSbi(reader: Reader, rows: readonly FeedbackRow[]): Promise<(Sbi | null)[]> {
@@ -563,92 +590,94 @@ export class FeedbackService {
   }
 
   async mine(viewer: Viewer) {
-    const [enabled, rows, people] = await Promise.all([
+    const [enabled, rows, people, heard] = await Promise.all([
       this.enabled(),
       this.deps.store.ofPerson(viewer.personId),
       this.deps.core.listPeople(),
+      this.deps.heard.mine(viewer),
     ])
     const byId = new Map(people.map((person) => [person.id, person]))
-    const who = (id: string) => {
+    const who = (id: string): PersonName => {
       const person = byId.get(id)
       return { id, name: person ? (person.preferredName ?? person.name) : '' }
     }
-    const received = rows.filter((row) => row.receiverId === viewer.personId && row.status === 'delivered')
-    const receivedSbi = await this.openSbi({ personId: viewer.personId, purpose: 'peer_feedback' }, received)
-    const reviewing = rows.filter((row) => row.giverId === viewer.personId && row.status === 'confirming')
-    const reviewingSbi = await this.openSbi(
-      { personId: viewer.personId, purpose: 'peer_feedback_review' },
-      reviewing,
-    )
-    const reviewOf = new Map(reviewing.map((row, index) => [row.id, reviewingSbi[index] ?? null]))
-    const leaderId = byId.get(viewer.personId)?.leaderId ?? null
+    const leaderOf = (id: string) => {
+      const leaderId = byId.get(id)?.leaderId
+      return leaderId && leaderId !== viewer.personId ? who(leaderId) : null
+    }
     const reports = people.filter((person) => person.leaderId === viewer.personId).map((person) => person.id)
-    const shared = await this.deps.store.sharedOf(reports)
-    const sharedSbi = await this.openSbi(
-      { personId: viewer.personId, purpose: 'peer_feedback_shared' },
-      shared,
-    )
+    const received = rows.filter((row) => row.receiverId === viewer.personId && row.status === 'delivered')
+    const reviewing = rows.filter((row) => row.giverId === viewer.personId && row.status === 'confirming')
+    const given = rows.filter((row) => row.giverId === viewer.personId && row.status === 'delivered')
+    const ofTeam = await this.deps.store.deliveredTo(reports)
+    const written = async (list: readonly FeedbackRow[], purpose: string): Promise<FeedbackItem[]> => {
+      const opened = await this.openSbi({ personId: viewer.personId, purpose }, list)
+      return list.flatMap((row, index) => {
+        const sbi = opened[index]
+        if (!sbi) return []
+        return [
+          {
+            id: row.id,
+            source: 'written' as const,
+            giver: who(row.giverId),
+            receiver: who(row.receiverId),
+            leader: leaderOf(row.receiverId),
+            at: row.deliveredAt ?? row.createdAt,
+            where: 'written' as const,
+            topic: row.topic,
+            conversationId: null,
+            text: null,
+            sbi,
+            suggestion: null,
+          },
+        ]
+      })
+    }
+    const spoken = (item: HeardFeedback): FeedbackItem => ({
+      id: item.id,
+      source: 'heard',
+      giver: who(item.giverId),
+      receiver: who(item.receiverId),
+      leader: leaderOf(item.receiverId),
+      at: item.givenAt,
+      where: item.where,
+      topic: null,
+      conversationId: item.conversationId,
+      text: item.text,
+      sbi: null,
+      suggestion: item.suggestion,
+    })
+    const [toReview, writtenToMe, writtenByMe, writtenToTeam] = await Promise.all([
+      written(reviewing, 'peer_feedback_review'),
+      written(received, 'peer_feedback'),
+      written(given, 'peer_feedback_given'),
+      written(ofTeam, 'peer_feedback_team'),
+    ])
+    const latest = (items: FeedbackItem[]) => items.sort((a, b) => b.at.localeCompare(a.at))
     return {
       enabled,
-      leader: leaderId ? who(leaderId) : null,
+      leads: reports.length > 0,
       people: people
         .filter((person) => present(person) && person.id !== viewer.personId)
         .map((person) => who(person.id))
         .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')),
-      received: received.flatMap((row, index) => {
-        const sbi = receivedSbi[index]
-        return sbi
-          ? [
-              {
-                id: row.id,
-                giver: who(row.giverId),
-                topic: row.topic,
-                deliveredAt: row.deliveredAt,
-                sharedWithLeader: row.sharedWithLeader,
-                sbi,
-              },
-            ]
-          : []
-      }),
-      requested: rows
-        .filter(
-          (row) =>
-            row.receiverId === viewer.personId &&
-            row.startedBy === viewer.personId &&
-            row.status !== 'delivered',
-        )
-        .map((row) => ({
-          id: row.id,
-          giver: who(row.giverId),
-          topic: row.topic,
-          status: row.status,
-          createdAt: row.createdAt,
-        })),
-      given: rows
-        .filter((row) => row.giverId === viewer.personId)
-        .map((row) => ({
-          id: row.id,
-          receiver: who(row.receiverId),
-          topic: row.topic,
-          status: row.status,
-          requested: row.startedBy === row.receiverId,
-          createdAt: row.createdAt,
-          sbi: reviewOf.get(row.id) ?? null,
-        })),
-      team: shared.flatMap((row, index) => {
-        const sbi = sharedSbi[index]
-        return sbi
-          ? [
-              {
-                id: row.id,
-                receiver: who(row.receiverId),
-                giver: who(row.giverId),
-                topic: row.topic,
-                deliveredAt: row.deliveredAt,
-                sbi,
-              },
-            ]
-          : []
+      waiting: latest([...heard.waiting.map(spoken), ...toReview]),
+      received: latest([...heard.received.map(spoken), ...writtenToMe]),
+      given: latest([...heard.given.map(spoken), ...writtenByMe]),
+      team: latest([...heard.team.map(spoken), ...writtenToTeam]),
+      open: rows.flatMap((row) => {
+        const mineToFollow = row.startedBy === viewer.personId || row.giverId === viewer.personId
+        const underReview = row.status === 'confirming' && row.giverId !== viewer.personId
+        if (!mineToFollow || !(underReview || openStatuses.has(row.status))) return []
+        return [
+          {
+            id: row.id,
+            giver: who(row.giverId),
+            receiver: who(row.receiverId),
+            topic: row.topic,
+            status: (underReview ? 'asked' : row.status) as OpenStatus,
+          },
+        ]
       }),
     }
   }

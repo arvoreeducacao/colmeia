@@ -139,7 +139,13 @@ export function AgentsBody({
   launches: Launch[]
   onSaved: (launches: Launch[]) => void
 }) {
-  const order: LaunchKey[] = ['one_on_one_nudges', 'peer_feedback', 'weekly_checkin', 'climate_signals']
+  const order: LaunchKey[] = [
+    'one_on_one_nudges',
+    'feedback_confirmation',
+    'peer_feedback',
+    'weekly_checkin',
+    'climate_signals',
+  ]
   return (
     <section className="sg-agents" aria-labelledby="sg-agents-title">
       <header>

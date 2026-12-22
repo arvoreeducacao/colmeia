@@ -8,6 +8,7 @@ import { CoreStore } from '../core/store.js'
 import type { Person } from '../core/types.js'
 import type { Pool } from '../db/pool.js'
 import { openTestDatabase, testDatabaseUrl } from '../db/test-database.js'
+import { fixedLaunches } from '../launches/store.js'
 import { ReadAudit } from '../security/audit.js'
 import { createTestVault } from '../security/testing.js'
 import { createApp } from '../server/app.js'
@@ -186,6 +187,7 @@ describe.skipIf(!testDatabaseUrl)('conversation signals', () => {
       vault: await createTestVault(pool),
       gateway,
       inboundToken: token,
+      launches: fixedLaunches({ feedback_confirmation: { enabled: false } }),
       calendar: {
         lastMeetings: async () => new Map(),
         oneOnOnes: async () => calendarItems,
