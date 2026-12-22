@@ -685,6 +685,7 @@ export class CodingService {
         HTTPS_PROXY: network.proxyUrl,
         http_proxy: network.proxyUrl,
         https_proxy: network.proxyUrl,
+        NODE_USE_ENV_PROXY: '1',
         NO_PROXY: `localhost,127.0.0.1,${gatewayHost}`,
         no_proxy: `localhost,127.0.0.1,${gatewayHost}`,
       },
