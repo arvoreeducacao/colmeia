@@ -9151,7 +9151,7 @@ ol.rc-msg-list {
 .rc-board-row {
   position: relative;
   display: grid;
-  grid-template-columns: auto minmax(0, 1.1fr) minmax(0, 1.2fr) 10em 11em auto;
+  grid-template-columns: auto minmax(0, 1.1fr) minmax(0, 1.2fr) 10em 11em 64px;
   align-items: center;
   gap: 14px;
   padding: 12px 0;
@@ -9159,6 +9159,10 @@ ol.rc-msg-list {
 
 .rc-board-row + .rc-board-row {
   border-top: 1px solid var(--line);
+}
+
+.rc-board-row > .e-btn {
+  justify-self: end;
 }
 
 .rc-board-who {

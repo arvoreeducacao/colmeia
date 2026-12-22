@@ -513,14 +513,12 @@ export function ChallengesView({
         title={messages.codingBoard.nav.places.challenges}
         summary={`${plural(challenges.length, text.summary)}. ${text.intro}`}
         actions={
-          <>
-            {adding ? null : (
-              <Button variant="primary" onClick={() => setAdding(true)}>
-                <Plus aria-hidden="true" />
-                {text.add}
-              </Button>
-            )}
-          </>
+          adding ? null : (
+            <Button variant="primary" onClick={() => setAdding(true)}>
+              <Plus aria-hidden="true" />
+              {text.add}
+            </Button>
+          )
         }
       />
       <CodingNav place="challenges" />

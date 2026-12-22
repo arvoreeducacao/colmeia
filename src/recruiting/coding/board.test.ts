@@ -53,12 +53,19 @@ describe('coding board', () => {
   })
 
   it('adds up time, AI and tests of the whole set, unless the plan says otherwise', () => {
-    expect(row()).toMatchObject({ challenges: ['Estoque', 'Pedidos'], minutes: 90, budgetUsd: 3, spentUsd: 0 })
-    expect(row({ plan: { challengeIds: ['one'], minutes: 45, budgetUsd: 8, format: 'live' } })).toMatchObject({
-      minutes: 45,
-      budgetUsd: 8,
-      format: 'live',
+    expect(row()).toMatchObject({
+      challenges: ['Estoque', 'Pedidos'],
+      minutes: 90,
+      budgetUsd: 3,
+      spentUsd: 0,
     })
+    expect(row({ plan: { challengeIds: ['one'], minutes: 45, budgetUsd: 8, format: 'live' } })).toMatchObject(
+      {
+        minutes: 45,
+        budgetUsd: 8,
+        format: 'live',
+      },
+    )
     expect(
       row({ attempts: [attempt({ reviewers: [me] }), attempt({ position: 1, reviewers: [me, 'other'] })] }),
     ).toMatchObject({ passed: 6, checks: 8, spentUsd: 1, position: 1, reviewed: 2, reviewedByMe: true })
