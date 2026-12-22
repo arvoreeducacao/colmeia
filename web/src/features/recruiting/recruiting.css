@@ -9041,6 +9041,7 @@ ol.rc-msg-list {
 }
 
 .rc-coding-nav {
+  position: relative;
   display: flex;
   gap: 4px;
   overflow-x: auto;
@@ -9098,6 +9099,9 @@ ol.rc-msg-list {
 }
 
 .rc-board-figure dt {
+  display: flex;
+  align-items: center;
+  height: 20px;
   color: var(--ink-2);
   font-size: 12.5px;
 }
@@ -9400,6 +9404,22 @@ ol.rc-msg-list {
 
 @media (max-width: 1200px) {
   .rc-challenge-reader {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.rc-prep-share {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.rc-board-figures.rc-environment {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+@media (max-width: 720px) {
+  .rc-board-figures.rc-environment {
     grid-template-columns: minmax(0, 1fr);
   }
 }

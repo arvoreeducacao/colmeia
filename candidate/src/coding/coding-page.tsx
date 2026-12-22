@@ -55,7 +55,8 @@ function Before({
   const flush = useRef<(() => Promise<void>) | null>(null)
   const setup = useCandidateSetup(token)
   const brought = broughtItems(setup.setup)
-  const canBring = setup.setup ? setupShown(setup.setup) : !setup.failed
+  const closed = overview.prep.opensAt !== null
+  const canBring = closed ? false : setup.setup ? setupShown(setup.setup) : !setup.failed
   const { prep } = overview
   const steps = prepSteps({
     sections: prep.sections.map((section) => section.title),
@@ -68,7 +69,7 @@ function Before({
   const percent = prepPercent(steps)
   const wanted = steps.find((step) => step.id === view.step)?.id
   const active = wanted ?? firstOpenStep(steps)
-  const page = overview.attempt ? 'interview' : view.page
+  const page = overview.attempt || closed ? 'interview' : view.page
 
   const leave = async (next: CodingView) => {
     try {
@@ -94,7 +95,7 @@ function Before({
     <CodingShell
       title={overview.openingTitle}
       nav={
-        overview.attempt
+        overview.attempt || closed
           ? undefined
           : { page, percent, onGo: (next) => (next === 'prep' ? prepare() : interview()) }
       }

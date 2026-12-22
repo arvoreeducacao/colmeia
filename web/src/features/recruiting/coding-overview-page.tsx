@@ -8,6 +8,7 @@ import { Avatar } from '../../ui/avatar.js'
 import { ButtonLink } from '../../ui/button.js'
 import { Chip } from '../../ui/chip.js'
 import { EmptyState } from '../../ui/empty-state.js'
+import { HelpTip } from '../../ui/help-tip.js'
 import { ModelHead } from '../../ui/model-head.js'
 import type { CodingBoard, CodingBoardRow, CodingBoardSet } from './api/schemas.js'
 import { LiveNowSection } from './challenges-page.js'
@@ -32,10 +33,23 @@ const text = messages.codingBoard
 const MAX_WAITING = 6
 const MAX_SETS = 6
 
-function Figure({ label, value, note }: { label: string; value: string; note: string }) {
+export function Figure({
+  label,
+  value,
+  note,
+  help,
+}: {
+  label: string
+  value: string
+  note: string
+  help?: string
+}) {
   return (
     <div className="rc-board-figure">
-      <dt>{label}</dt>
+      <dt>
+        {label}
+        {help ? <HelpTip label={label} text={help} /> : null}
+      </dt>
       <dd>
         <b className="e-num">{value}</b>
         <span>{note}</span>

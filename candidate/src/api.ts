@@ -180,6 +180,7 @@ export type CodingOverview = {
   available: boolean
   aiOffAt: string | null
   prep: {
+    opensAt: string | null
     howWeWork: string
     sections: { title: string; body: string; links: { title: string; url: string; why: string }[] }[]
     read: string[]

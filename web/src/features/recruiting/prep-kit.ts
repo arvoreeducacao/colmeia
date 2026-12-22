@@ -1,8 +1,17 @@
-import { isHttpUrl, type PrepKit, type PrepLink, type PrepSection, prepLimits } from './api/schemas.js'
+import {
+  isHttpUrl,
+  type PrepKit,
+  type PrepLink,
+  type PrepSection,
+  prepKitSchema,
+  prepLimits,
+} from './api/schemas.js'
 
 export const prepPath = '/assessments/coding/prep'
 
 export const defaultPractice = { minutes: 20, budgetUsd: 1 } as const
+
+export const defaultOpensDays = 7
 
 export type LinkRow = PrepLink & { key: string }
 export type SectionRow = Omit<PrepSection, 'links'> & { key: string; links: LinkRow[] }
@@ -16,6 +25,8 @@ export type PrepForm = {
   budgetUsd: string
   bring: PrepKit['bring']
   monthlyAiUsd: string
+  opensEarly: boolean
+  opensDays: string
 }
 
 export type PrepErrorCode =
@@ -25,6 +36,7 @@ export type PrepErrorCode =
   | 'minutes'
   | 'budget'
   | 'monthlyAi'
+  | 'opensDays'
   | 'challenge'
   | 'tooManySections'
   | 'tooManyLinks'
@@ -54,6 +66,8 @@ export function formOf(kit: PrepKit): PrepForm {
     budgetUsd: String(kit.practice.budgetUsd).replace('.', ','),
     bring: kit.bring,
     monthlyAiUsd: String(kit.monthlyAiUsd).replace('.', ','),
+    opensEarly: kit.opensDaysBefore === null,
+    opensDays: String(kit.opensDaysBefore ?? defaultOpensDays),
   }
 }
 
@@ -120,6 +134,16 @@ export function validatePrep(
     monthlyAiUsd > prepLimits.monthlyAi.max
   )
     errors.monthlyAiUsd = 'monthlyAi'
+  const opensDays = parseNumber(form.opensDays)
+  if (
+    !form.opensEarly &&
+    !(
+      Number.isInteger(opensDays) &&
+      opensDays >= prepLimits.opensDays.min &&
+      opensDays <= prepLimits.opensDays.max
+    )
+  )
+    errors.opensDays = 'opensDays'
   if (form.enabled && form.mode === 'challenge' && (!form.challengeId || !activeIds.has(form.challengeId)))
     errors.challengeId = 'challenge'
   if (Object.values(errors).some(Boolean)) return { errors }
@@ -136,7 +160,21 @@ export function validatePrep(
       },
       bring: form.bring,
       monthlyAiUsd,
+      opensDaysBefore: form.opensEarly ? null : opensDays,
     },
+  }
+}
+
+export const exportedKit = (kit: PrepKit) => `${JSON.stringify({ version: 1, ...kit }, null, 2)}\n`
+
+export function importedKit(source: string): PrepKit | null {
+  try {
+    const parsed = prepKitSchema.safeParse(JSON.parse(source))
+    if (!parsed.success) return null
+    const { howWeWork, sections } = parsed.data
+    return howWeWork.trim() || sections.length > 0 ? parsed.data : null
+  } catch {
+    return null
   }
 }
 

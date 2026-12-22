@@ -11,6 +11,7 @@ import {
   type RecruitingClient,
 } from './client.js'
 import {
+  buildExampleActivity,
   buildExamplePrepKit,
   buildExamplePrepReport,
   exampleRecording,
@@ -1676,7 +1677,14 @@ export function createMockRecruitingClient(
       return 38.2
     },
     async getPrepKit() {
-      return clone(prepKit)
+      return clone({ kit: prepKit, standard: buildExamplePrepKit() })
+    },
+    async getCodingEnvironment() {
+      const last = { at: new Date(now().getTime() - 4 * 60_000).toISOString(), ok: true }
+      return { ready: true, open: data.liveSessions.length, ai: { last, spentUsd: 38.2, limitUsd: 200 } }
+    },
+    async listCodingActivity() {
+      return buildExampleActivity(now(), holder.name)
     },
     async savePrepKit(kit) {
       const parsed = prepKitSchema.safeParse(kit)
