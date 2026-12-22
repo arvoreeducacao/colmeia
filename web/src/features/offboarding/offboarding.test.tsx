@@ -275,6 +275,7 @@ function departure(options: {
   mail?: MailRoute
   files?: LeaverFiles
   approval?: ExitApproval['status']
+  stopped?: boolean
 }): OffboardingData {
   const lastDay = options.lastDay ?? today
   const exit = stepOf('draft_exit', {
@@ -310,6 +311,9 @@ function departure(options: {
             mailTo: options.mail?.to ?? null,
             askedAt: talkedAt.toISOString(),
             approvedAt: null,
+            lastDay,
+            renewals: options.stopped ? 2 : 0,
+            stoppedAt: options.stopped ? talkedAt.toISOString() : null,
           }
         : null,
     },
@@ -435,6 +439,7 @@ describe('who gets the mail of who left', () => {
   const screen = (options: {
     mail?: MailRoute
     approval?: ExitApproval['status']
+    stopped?: boolean
     status?: StepView['status']
     people?: boolean
     canAct?: boolean
@@ -444,6 +449,7 @@ describe('who gets the mail of who left', () => {
         lines,
         mail: options.mail,
         approval: options.approval,
+        stopped: options.stopped,
         canAct: options.canAct ?? true,
         extra: [access(options.status ?? 'awaiting_approval')],
       }),
@@ -500,15 +506,31 @@ describe('who gets the mail of who left', () => {
     expect(refused).toContain('Pedir o ok de novo')
     expect(refused).toContain('>Confirmar<')
     expect(screen({ mail: route(), approval: 'expired' })).not.toContain('Pedir o ok de novo')
+    const expired = screen({ mail: route(), people: true, status: 'done', approval: 'expired' })
+    expect(expired).toContain('A Colmeia pede de novo sozinha, uma vez por dia.')
+    const stopped = screen({
+      mail: route(),
+      people: true,
+      status: 'done',
+      approval: 'expired',
+      stopped: true,
+    })
+    expect(stopped).toContain('A Colmeia pediu durante 3 dias e parou.')
+    expect(stopped).toContain('Pedir o ok de novo')
     const slack = line('slack', 'pending')
-    expect(
-      lineText(slack, minutes(61), {
-        status: 'waiting_ok',
-        mailTo: null,
-        askedAt: talkedAt.toISOString(),
-        approvedAt: null,
-      }),
-    ).toBe('espera o ok do time de Gente')
+    const asked = {
+      mailTo: null,
+      askedAt: talkedAt.toISOString(),
+      approvedAt: null,
+      lastDay: null,
+      renewals: 0,
+      stoppedAt: null,
+    }
+    const waits = 'espera o ok do time de Gente'
+    expect(lineText(slack, minutes(61), { ...asked, status: 'waiting_ok' })).toBe(waits)
+    expect(lineText(slack, minutes(61), { ...asked, status: 'expired' })).toBe(waits)
+    const over = { ...asked, status: 'expired' as const, stoppedAt: talkedAt.toISOString() }
+    expect(lineText(slack, minutes(61), over)).not.toBe(waits)
   })
 
   it('offers everyone but who left, with the viewer first', () => {

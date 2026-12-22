@@ -83,6 +83,9 @@ export const exitApprovalSchema = z.object({
   mailTo: z.uuid().nullable(),
   askedAt: z.string(),
   approvedAt: z.string().nullable().default(null),
+  lastDay: calendarDate.nullable().default(null),
+  renewals: z.number().int().default(0),
+  stoppedAt: z.string().nullable().default(null),
 })
 export type ExitApproval = z.infer<typeof exitApprovalSchema>
 

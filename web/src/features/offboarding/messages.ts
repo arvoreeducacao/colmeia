@@ -173,6 +173,10 @@ export const messages = {
     expired: 'O pedido de ok venceu',
     closedText:
       'Sem o ok, a Colmeia não encerra o Slack, não passa os e-mails e não lê os arquivos do Drive.',
+    expiredText:
+      'A Colmeia pede de novo sozinha, uma vez por dia. Enquanto isso, o Slack segue aberto e os e-mails não passam.',
+    stoppedText:
+      'A Colmeia pediu durante 3 dias e parou. Peça o ok de novo, ou encerre o Slack e passe os e-mails à mão.',
     again: 'Pedir o ok de novo',
     failed: 'Não conseguimos pedir agora. Tente de novo.',
   },
