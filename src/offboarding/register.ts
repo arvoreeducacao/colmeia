@@ -5,6 +5,7 @@ import { addDays, type FlowRequest, type RequestSource } from '../flows/model.js
 import { type AskWords, type ExitAsk, type ExitAsks, isOwn } from './asks.js'
 import type { ExitReasons } from './reasons.js'
 import type { ExitRegistration, OwnAskInput, OwnExit, RegisterErrorCode } from './register-model.js'
+import { reminderIsDue } from './reminder.js'
 
 const PURPOSE = 'offboarding'
 export const NOTICE_DAYS = 30
@@ -28,6 +29,8 @@ export type ExitRegisterDeps = {
   peopleTeam?: () => Promise<string[]>
   notify?: (personId: string, text: string) => Promise<unknown>
   linkTo?: (requestId: string) => string
+  asked?: () => void
+  daysOff?: () => Promise<string[]>
   timeZone: string
   now?: () => Date
 }
@@ -103,16 +106,8 @@ export class ExitRegister {
     return { request, joined }
   }
 
-  async openInSlack(viewer: Viewer, personId: string, text: string): Promise<OpenedExit> {
-    const own = viewer.personId === personId ? await this.ownFlow(personId) : null
-    if (own) return { request: own.request, joined: !askedByLeaver(own.request) }
-    return this.open(viewer, {
-      personId,
-      text,
-      source: 'slack',
-      lastDay: null,
-      words: { reason: null, comment: text },
-    })
+  async hasOwnAsk(personId: string): Promise<boolean> {
+    return (await this.ownFlow(personId)) !== null
   }
 
   async mine(viewer: Viewer): Promise<OwnExit> {
@@ -178,7 +173,33 @@ export class ExitRegister {
       by: personId,
       at: this.now(),
     })
+    this.deps.asked?.()
     return this.mine(viewer)
+  }
+
+  async remind(): Promise<number> {
+    const { asks, engine, timeZone } = this.deps
+    const waiting = await asks.waitingOwn()
+    if (waiting.length === 0) return 0
+    const now = this.now()
+    const daysOff = (await this.deps.daysOff?.()) ?? []
+    let sent = 0
+    for (const ask of waiting) {
+      if (!reminderIsDue(ask, now, timeZone, daysOff)) continue
+      const request = await engine.requestOf(ask.requestId)
+      if (!request?.personId || !planIsWaiting(request)) continue
+      if (!(await asks.claimReminder(ask.id, this.today()))) continue
+      const since = longDate(localDate(ask.askedAt, timeZone))
+      await this.tellPeople(request.personId, request.id, ({ name }) => [
+        `*O pedido de saída de ${name} ainda espera resposta*`,
+        `${name} pediu em ${since}. Só o time de Gente e o DP sabem.`,
+        askedByLeaver(request)
+          ? 'A liderança só vê depois que o time de Gente aceitar.'
+          : 'Já havia um desligamento aberto. Os dois estão na mesma página.',
+      ])
+      sent += 1
+    }
+    return sent
   }
 
   async cancel(viewer: Viewer): Promise<OwnExit> {

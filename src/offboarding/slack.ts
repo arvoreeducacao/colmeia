@@ -43,12 +43,18 @@ const firstName = (person: Pick<Person, 'name' | 'preferredName'>) =>
 const byAction = (steps: readonly FlowStep[], action: string) =>
   steps.find((step) => step.definition.action === action)
 
+const pageLink = (ownPage?: string) =>
+  ownPage ? `<${ownPage}|a sua página de saída>` : 'a sua página de saída na Colmeia'
+
 export const offboardingSlackText = {
-  opened: (name: string, self: boolean, ownPage?: string) =>
-    self
-      ? `Mandei o seu pedido de saída para o time de Gente, que vai falar com você antes de qualquer passo. ${ownPage ? `Para acompanhar ou cancelar, abra <${ownPage}|a sua página de saída>.` : 'Se você mudar de ideia, fale com o time de Gente.'}`
-      : `Abri o pedido de desligamento de ${name}. A IA propõe o último dia e o aviso, Gente confere antes de qualquer passo, e eu aviso aqui a cada etapa. ${name} não fica sabendo pela Colmeia antes da sua conversa.`,
-  ownRequest: (name: string) => `${name} pediu para sair. A liderança só vê depois que você aprovar.`,
+  askOnPage: (ownPage?: string) =>
+    `Ainda não enviei nada. Para pedir a saída, abra ${pageLink(ownPage)}.\nO time de Gente e o DP leem o pedido na hora. A sua liderança só fica sabendo depois que o time de Gente aceitar.`,
+  alreadyAsked: (ownPage?: string) =>
+    `O seu pedido de saída já está com o time de Gente. Para acompanhar ou cancelar, abra ${pageLink(ownPage)}.`,
+  opened: (name: string) =>
+    `Abri o pedido de desligamento de ${name}. A IA propõe o último dia e o aviso, Gente confere antes de qualquer passo, e eu aviso aqui a cada etapa. ${name} não fica sabendo pela Colmeia antes da sua conversa.`,
+  ownRequest: (name: string) =>
+    `${name} pediu para sair. Só o time de Gente e o DP sabem. A liderança só vê depois que você aprovar.`,
   exit: (lastDay: string, notice: string) =>
     `A IA propôs o último dia em ${shortDate(lastDay)}, ${notice}. Gente confere.`,
   approved: (lastDay: string, notice: string) =>
@@ -196,8 +202,13 @@ export function offboardingSlack(deps: OffboardingSlackDeps) {
     prefix: OFFBOARDING_PREFIX,
     allowSelf: true,
     open: (viewer, person, text) => deps.service.openInSlack(viewer, person.id, text),
-    opened: (_request, person, viewer) =>
-      offboardingSlackText.opened(firstName(person), viewer.personId === person.id, deps.ownPage),
+    instead: async (viewer, person) => {
+      if (viewer.personId !== person.id) return null
+      return (await deps.service.hasOwnAsk(person.id))
+        ? offboardingSlackText.alreadyAsked(deps.ownPage)
+        : offboardingSlackText.askOnPage(deps.ownPage)
+    },
+    opened: (_request, person) => offboardingSlackText.opened(firstName(person)),
     progress: offboardingProgress,
   })
   return { kind, handler }

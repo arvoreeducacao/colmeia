@@ -46,7 +46,9 @@ const person = (id: string, name: string, leaderId: string | null): Person => ({
 
 const viewer = (personId: string, ...roles: Role[]): Viewer => ({ personId, roles: ['employee', ...roles] })
 const luana = viewer(people.peopleTeam, 'people_team')
-const clock = new Date('2027-01-11T12:00:00Z')
+const opening = new Date('2027-01-11T12:00:00Z')
+let clock = opening
+let asked = 0
 const SECRET = 'Recebi uma proposta que não dá para recusar'
 
 describe.skipIf(!testDatabaseUrl)('the exit register', () => {
@@ -136,6 +138,9 @@ describe.skipIf(!testDatabaseUrl)('the exit register', () => {
       timeZone: 'America/Sao_Paulo',
       now: () => clock,
       baseUrl: 'https://people.example.com',
+      asked: () => {
+        asked += 1
+      },
       notify: async (personId, text) => {
         notices.push({ personId, text })
       },
@@ -162,6 +167,8 @@ describe.skipIf(!testDatabaseUrl)('the exit register', () => {
     const open = await openRequest()
     if (open) await flows.engine.cancel(luana, open.id, 'Fim do teste')
     notices.length = 0
+    clock = opening
+    asked = 0
   })
 
   afterAll(async () => {
@@ -343,8 +350,14 @@ describe.skipIf(!testDatabaseUrl)('the exit register', () => {
     const lara = viewer(people.analyst)
     const marcos = viewer(people.manager)
     const own = await slack.handler.start(lara, 'Quero pedir demissão.')
-    expect(own.forget).toBeUndefined()
+    expect(own.forget).toBe(true)
+    expect(own.messages[0]?.text).toContain('Ainda não enviei nada.')
     expect(own.messages[0]?.text).toContain('https://people.example.com/me/exit')
+    expect(own.messages[0]?.text).toContain('só fica sabendo depois que o time de Gente aceitar')
+    expect(await openRequest()).toBeUndefined()
+    await ask()
+    const again = await slack.handler.start(lara, 'Quero pedir demissão.')
+    expect(again.messages[0]?.text).toContain('já está com o time de Gente')
     const led = await slack.handler.start(marcos, 'Quero desligar a Lara.')
     expect(led.forget).toBe(true)
     expect(led.messages[0]?.text).toContain('Abri o pedido de desligamento de Lara')
@@ -356,6 +369,39 @@ describe.skipIf(!testDatabaseUrl)('the exit register', () => {
     const late = await slack.handler.start(lara, 'Quero pedir demissão.')
     expect(late.forget).toBe(true)
     expect(late.messages).toEqual(own.messages)
+  })
+
+  it('tells the people team at once and reminds it after one business day, until someone takes it', async () => {
+    await ask()
+    expect(asked).toBe(1)
+    const id = (await openRequest())?.id as string
+    expect(await offboarding.register.remind()).toBe(0)
+    clock = new Date('2027-01-12T12:30:00Z')
+    expect(await offboarding.register.remind()).toBe(1)
+    expect(notices).toEqual([
+      {
+        personId: people.peopleTeam,
+        text: expect.stringContaining('*O pedido de saída de Lara ainda espera resposta*'),
+      },
+    ])
+    expect(notices[0]?.text).toContain('pediu em 11/01/2027')
+    expect(await offboarding.register.remind()).toBe(0)
+    clock = new Date('2027-01-13T12:30:00Z')
+    expect(await offboarding.register.remind()).toBe(1)
+    await flows.engine.approvePlan(luana, id)
+    clock = new Date('2027-01-14T12:30:00Z')
+    expect(await offboarding.register.remind()).toBe(0)
+  })
+
+  it('waits for the people team even when the template skips the approval of the plan', async () => {
+    await ask()
+    const request = await openRequest()
+    if (!request) throw new Error('no request')
+    expect(flows.engine.planApproverOf(request, { planApprover: null })).toBe('people_team')
+    expect(flows.engine.planApproverOf(request, { planApprover: 'leader' })).toBe('people_team')
+    expect(
+      flows.engine.planApproverOf({ ...request, requestedBy: people.manager }, { planApprover: 'leader' }),
+    ).toBe('leader')
   })
 
   it('has the people team confirm the personal address when the leader registered', async () => {

@@ -157,6 +157,35 @@ export class ExitAsks {
     )
   }
 
+  async waitingOwn(): Promise<{ id: string; requestId: string; askedAt: Date; remindedOn: string | null }[]> {
+    const { rows } = await this.pool.query<{
+      id: string
+      request_id: string
+      asked_at: Date
+      reminded_on: string | null
+    }>(
+      `SELECT a.id, a.request_id, a.asked_at, a.reminded_on
+       FROM exit_asks a JOIN flow_requests r ON r.id = a.request_id
+       WHERE a.asked_by = a.person_id AND a.cancelled_at IS NULL AND r.closed_at IS NULL
+       ORDER BY a.asked_at, a.id`,
+    )
+    return rows.map((row) => ({
+      id: row.id,
+      requestId: row.request_id,
+      askedAt: row.asked_at,
+      remindedOn: row.reminded_on,
+    }))
+  }
+
+  async claimReminder(id: string, day: string): Promise<boolean> {
+    const { rowCount } = await this.pool.query(
+      `UPDATE exit_asks SET reminded_on = $2
+       WHERE id = $1 AND cancelled_at IS NULL AND (reminded_on IS NULL OR reminded_on < $2)`,
+      [id, day],
+    )
+    return rowCount === 1
+  }
+
   async cancel(id: string, at: Date): Promise<void> {
     await this.pool.query('UPDATE exit_asks SET cancelled_at = $2 WHERE id = $1 AND cancelled_at IS NULL', [
       id,

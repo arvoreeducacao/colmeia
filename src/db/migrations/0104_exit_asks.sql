@@ -37,6 +37,7 @@ CREATE TABLE exit_asks (
   comment text,
   asked_at timestamptz NOT NULL,
   cancelled_at timestamptz,
+  reminded_on date,
   UNIQUE (request_id, asked_by)
 );
 

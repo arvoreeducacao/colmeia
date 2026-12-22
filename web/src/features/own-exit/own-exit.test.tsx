@@ -17,7 +17,7 @@ describe('the page of who wants to leave', () => {
     const html = renderToStaticMarkup(
       <OwnExitForm exit={exampleOwnExit()} send={nothing} onSent={() => undefined} />,
     )
-    expect(html).toContain('A sua liderança vê depois que Gente aceitar.')
+    expect(html).toContain('A sua liderança só fica sabendo depois que o time de Gente aceitar.')
     expect(html).toContain('value="10/02/2027"')
     expect(html).toContain('Só o time de Gente e o DP leem.')
   })

@@ -14,6 +14,7 @@ import { MailRoutes } from './mail-route.js'
 import { filesAreSettled, mailIsRouted } from './model.js'
 import { ExitReasons } from './reasons.js'
 import { ExitRegister } from './register.js'
+import { AskReminder } from './reminder.js'
 import { type AccessState, OffboardingService, type RoleHolders, type TechBotAccess } from './service.js'
 
 export type OffboardingModuleDeps = {
@@ -33,6 +34,8 @@ export type OffboardingModuleDeps = {
   maxWorkedNoticeDays?: number
   notify?: (personId: string, text: string) => Promise<unknown>
   baseUrl?: string
+  asked?: () => void
+  daysOff?: () => Promise<string[]>
   now?: () => Date
 }
 
@@ -61,6 +64,8 @@ export function createOffboardingModule(deps: OffboardingModuleDeps) {
     peopleTeam,
     notify: deps.notify,
     linkTo,
+    asked: deps.asked,
+    daysOff: deps.daysOff,
     timeZone: service.timeZone,
     now: deps.now,
   })
@@ -129,6 +134,7 @@ export function createOffboardingModule(deps: OffboardingModuleDeps) {
     files,
     exits,
     register,
+    reminder: new AskReminder(() => register.remind()),
     linkTo,
     ownPage: baseUrl ? `${baseUrl}/me/exit` : undefined,
     openBeforeDeletion,

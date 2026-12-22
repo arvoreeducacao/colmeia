@@ -278,6 +278,7 @@ export class OffboardingService {
         askedByLeaver(request) &&
         (planIsWaiting(request) ||
           (request.closedAt !== null && steps.every((step) => step.startedAt === null))),
+      planApprover: (request, chosen) => (askedByLeaver(request) ? 'people_team' : chosen),
       requesterCancels: planIsWaiting,
       subject: (request) => this.describe(request),
       subjectFor: (viewer, personId) => this.subjectFor(viewer, personId),
@@ -332,7 +333,19 @@ export class OffboardingService {
   }
 
   openInSlack(viewer: Viewer, personId: string, text: string): Promise<OpenedExit> {
-    return this.asks.openInSlack(viewer, personId, text)
+    if (viewer.personId === personId)
+      throw new FlowError('forbidden', 'the person asks on their own page, after reading who sees it')
+    return this.asks.open(viewer, {
+      personId,
+      text,
+      source: 'slack',
+      lastDay: null,
+      words: { reason: null, comment: text },
+    })
+  }
+
+  hasOwnAsk(personId: string): Promise<boolean> {
+    return this.asks.hasOwnAsk(personId)
   }
 
   async subjectFor(viewer: Viewer, personId: string | null): Promise<string> {

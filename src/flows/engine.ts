@@ -94,6 +94,7 @@ export type KindAgent = {
   starters?: readonly { name: string; definition: FlowDefinition }[]
   confidential?: boolean
   hiddenFromLeaders?(request: FlowRequest, steps: readonly FlowStep[]): boolean
+  planApprover?(request: FlowRequest, chosen: FlowApprover | null): FlowApprover | null
   requesterCancels?(request: FlowRequest): boolean
   subject?(request: FlowRequest): Promise<string>
   subjectFor?(viewer: Viewer, personId: string | null): Promise<string>
@@ -484,7 +485,7 @@ export class FlowEngine {
       templateId: chosen.template.id,
       templateVersion: chosen.version.version,
       plan,
-      status: definition.planApprover ? 'awaiting_plan_approval' : 'running',
+      status: this.planApproverOf(request, definition) ? 'awaiting_plan_approval' : 'running',
     })
   }
 
@@ -767,6 +768,26 @@ export class FlowEngine {
     return this.agents.get(request.kind)?.hiddenFromLeaders?.(request, steps) ?? false
   }
 
+  planApproverOf(
+    request: FlowRequest,
+    definition: Pick<FlowDefinition, 'planApprover'> | null | undefined,
+  ): FlowApprover | null {
+    if (!definition) return null
+    const chosen = definition.planApprover
+    const agent = this.agents.get(request.kind)
+    return agent?.planApprover ? agent.planApprover(request, chosen) : chosen
+  }
+
+  private canDecidePlan(
+    viewer: Viewer,
+    request: FlowRequest,
+    definition: FlowDefinition | null | undefined,
+    subject: RequestSubject,
+  ): boolean {
+    const approver = this.planApproverOf(request, definition)
+    return approver !== null && canDecide(viewer, approver, subject)
+  }
+
   async definitionOfRequest(request: FlowRequest): Promise<FlowDefinition | undefined> {
     if (!request.templateId || !request.templateVersion) return undefined
     return (await this.deps.templates.version(request.templateId, request.templateVersion))?.definition
@@ -928,7 +949,7 @@ export class FlowEngine {
         canDecide: step.approval ? canDecide(viewer, step.approval, subject) : false,
       })),
       approvals: await this.deps.flows.listApprovals(requestRef(id)),
-      canDecidePlan: definition?.planApprover ? canDecide(viewer, definition.planApprover, subject) : false,
+      canDecidePlan: this.canDecidePlan(viewer, request, definition, subject),
     }
   }
 
@@ -986,9 +1007,7 @@ export class FlowEngine {
             canAct: canDoStep(viewer, step.owner, subject, step.assigneeId),
             canDecide: step.approval ? canDecide(viewer, step.approval, subject) : false,
           })),
-          canDecidePlan: definition?.planApprover
-            ? canDecide(viewer, definition.planApprover, subject)
-            : false,
+          canDecidePlan: this.canDecidePlan(viewer, request, definition, subject),
         }
       }),
     )
@@ -999,7 +1018,7 @@ export class FlowEngine {
     if (request.status !== 'awaiting_plan_approval')
       throw new FlowError('invalid_state', 'the plan is not waiting')
     const definition = await this.definitionOf(request)
-    if (!definition.planApprover || !canDecide(viewer, definition.planApprover, subject)) {
+    if (!this.canDecidePlan(viewer, request, definition, subject)) {
       throw new FlowError('forbidden', 'only the approver of the plan decides it')
     }
     await this.deps.flows.recordApproval({
@@ -1023,7 +1042,7 @@ export class FlowEngine {
     if (request.status !== 'awaiting_plan_approval')
       throw new FlowError('invalid_state', 'the plan is not waiting')
     const definition = await this.definitionOf(request)
-    if (!definition.planApprover || !canDecide(viewer, definition.planApprover, subject)) {
+    if (!this.canDecidePlan(viewer, request, definition, subject)) {
       throw new FlowError('forbidden', 'only the approver of the plan decides it')
     }
     await this.deps.flows.recordApproval({

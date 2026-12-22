@@ -10,7 +10,8 @@ export const ownExitMessages = {
   link: 'Pedir para sair da empresa',
   form: {
     title: 'Pedir para sair da empresa',
-    summary: 'O pedido vai só para o time de Gente. A sua liderança vê depois que Gente aceitar.',
+    summary:
+      'O time de Gente e o DP leem o pedido na hora. A sua liderança só fica sabendo depois que o time de Gente aceitar.',
     lastDay: 'Último dia que você quer trabalhar',
     lastDayHint: 'Começamos com 30 dias de aviso. O time de Gente combina a data final com você.',
     reason: 'Motivo',
@@ -31,14 +32,14 @@ export const ownExitMessages = {
   },
   confirm: {
     title: 'Enviar o seu pedido de saída?',
-    text: 'Seu e-mail e seus acessos continuam iguais. O time de Gente fala com você antes de qualquer passo.',
+    text: 'O time de Gente e o DP leem agora. A sua liderança só fica sabendo depois que o time de Gente aceitar. Seu e-mail e seus acessos continuam iguais.',
     yes: 'Enviar pedido',
     no: 'Voltar',
     sending: 'Enviando',
   },
   waiting: {
     title: 'O seu pedido está com o time de Gente',
-    summary: 'Enviado em {date}. Alguém do time vai falar com você.',
+    summary: 'Enviado em {date}. Alguém do time vai falar com você. A sua liderança ainda não sabe.',
     cancel: 'Cancelar o pedido',
     question: 'Cancelar o pedido de saída?',
     questionText: 'O time de Gente fica sabendo que você mudou de ideia.',
