@@ -10,7 +10,8 @@ import { renderSignedIn } from '../../app/test-render.js'
 import { fixtureSession } from '../../session/fixture-session.js'
 import { feature } from './feature.js'
 import { tenure } from './format.js'
-import { fieldValue, PersonContent, statusChips } from './person-page.js'
+import { PersonContent, type PersonTab, statusChips, tabsOf } from './person-page.js'
+import { fieldValue } from './personal-tab.js'
 
 const today = '2026-12-15'
 const id = (key: string) => examplePeopleIds[key] as string
@@ -26,17 +27,19 @@ async function profileOf(subject: string, viewer: string, roles: Role[] = ['empl
   return profile
 }
 
-const render = (profile: Profile) =>
+const render = (profile: Profile, tab?: PersonTab) =>
   renderToStaticMarkup(
     <MemoryRouter>
-      <PersonContent profile={profile} today={today} />
+      <PersonContent profile={profile} today={today} tab={tab} />
     </MemoryRouter>,
   )
 
 describe('person page', () => {
   it('shows the name, position and team, with a path back to Pessoas', async () => {
     const html = render(await profileOf('lara', 'diego'))
-    expect(html).toContain('<p class="e-model-eyebrow">Base · Pessoa</p><h1 class="e-model-title">Lara Seixas</h1>')
+    expect(html).toContain(
+      '<p class="e-model-eyebrow">Base · Pessoa</p><h1 class="e-model-title">Lara Seixas</h1>',
+    )
     expect(html).toContain('<p class="pp-hero-meta"><span>Engenheira de Software · Engenharia</span></p>')
     expect(html).toContain('href="/people" data-discover="true">Pessoas</a>')
     expect(html).toContain('<span aria-current="page">Lara Seixas</span>')
@@ -50,16 +53,30 @@ describe('person page', () => {
     expect(html).toContain('<dt>Tempo de casa</dt><dd>2 anos e 10 meses</dd>')
   })
 
-  it('hides sensitive sections from a colleague and shows only general history', async () => {
+  it('shows a colleague one plain page, with no tab and only general history', async () => {
     const html = render(await profileOf('lara', 'diego'))
+    expect(html).not.toContain('role="tab"')
     expect(html).not.toContain('Dados pessoais')
     expect(html).not.toContain('Remuneração')
     expect(html).not.toContain('desenvolvimento')
     expect(html).toContain('Folga de 1 dia aprovada')
   })
 
+  it('gives each viewer the tabs they can open', async () => {
+    expect(tabsOf(await profileOf('lara', 'diego'))).toEqual([])
+    expect(tabsOf(await profileOf('lara', 'igor'))).toEqual(['summary', 'journey'])
+    expect(tabsOf(await profileOf('lara', 'marta', ['employee', 'people_team']))).toEqual([
+      'summary',
+      'journey',
+      'data',
+    ])
+    const everything = ['summary', 'journey', 'data', 'pay']
+    expect(tabsOf(await profileOf('lara', 'joana', ['employee', 'payroll']))).toEqual(everything)
+    expect(tabsOf(await profileOf('lara', 'lara'))).toEqual(everything)
+  })
+
   it('gives the leader the development history and marks the relation', async () => {
-    const html = render(await profileOf('lara', 'igor'))
+    const html = render(await profileOf('lara', 'igor'), 'journey')
     expect(html).toContain('<span class="pp-relation">Você lidera</span>')
     expect(html).toContain(
       '1:1 com o Igor, com resultado e combinado<span class="pp-tier">desenvolvimento</span>',
@@ -67,22 +84,16 @@ describe('person page', () => {
     expect(html).not.toContain('Dados pessoais')
   })
 
-  it('shows the people team personal data with who sees it, and marks missing values', async () => {
-    const html = render(await profileOf('hugo', 'marta', ['employee', 'people_team']))
-    expect(html).toContain('Dados pessoais')
-    expect(html).toContain('Só a pessoa, Gente e DP e a folha veem estes dados.')
-    expect(html).toContain('<dt>Nascimento</dt><dd>27 de janeiro de 1991</dd>')
-    expect(html).toContain('<dt>Endereço</dt><dd><span class="e-muted">Não informado</span></dd>')
-    expect(html).not.toContain('Salário')
-    expect(html).toContain(
-      '<span class="pp-state"><span class="e-dot warn" aria-hidden="true"></span>Em afastamento</span>',
-    )
+  it('opens the summary when the address asks for a tab the viewer does not have', async () => {
+    const html = render(await profileOf('lara', 'igor'), 'pay')
+    expect(html).toContain('<dt>Tempo de casa</dt>')
+    expect(html).not.toContain('Remuneração')
   })
 
-  it('shows a person their own pay', async () => {
-    const html = render(await profileOf('lara', 'lara'))
-    expect(html).toContain('<dt>Salário</dt><dd>R$ 11.500,00</dd>')
-    expect(html).toContain('<span class="pp-relation">Você</span>')
+  it('shows the people team that the person is on leave', async () => {
+    expect(render(await profileOf('hugo', 'marta', ['employee', 'people_team']))).toContain(
+      '<span class="pp-state"><span class="e-dot warn" aria-hidden="true"></span>Em afastamento</span>',
+    )
   })
 
   it('lists the leaders above and the team below with links', async () => {
@@ -103,28 +114,18 @@ describe('person page', () => {
   })
 
   it('formats birth dates and Brazilian phones and leaves other values as they are', () => {
-    expect(fieldValue({ field: 'birth_date', tier: 'personal', value: '1997-09-03' })).toBe(
-      '3 de setembro de 1997',
-    )
-    expect(fieldValue({ field: 'phone', tier: 'personal', value: null })).toBeNull()
-    expect(fieldValue({ field: 'phone', tier: 'personal', value: '+5511900000201' })).toBe(
-      '+55 (11) 90000-0201',
-    )
-    expect(fieldValue({ field: 'phone', tier: 'personal', value: '+551133330201' })).toBe(
-      '+55 (11) 3333-0201',
-    )
-    expect(fieldValue({ field: 'phone', tier: 'personal', value: '+14155550100' })).toBe('+14155550100')
-    expect(fieldValue({ field: 'phone', tier: 'personal', value: '(11) 90000-0201' })).toBe(
-      '+55 (11) 90000-0201',
-    )
-    expect(fieldValue({ field: 'phone', tier: 'personal', value: '11900000201' })).toBe('+55 (11) 90000-0201')
-    expect(fieldValue({ field: 'phone', tier: 'personal', value: '5511900000201' })).toBe(
-      '+55 (11) 90000-0201',
-    )
-    expect(fieldValue({ field: 'phone', tier: 'personal', value: '55912345678' })).toBe('+55 (55) 91234-5678')
-    expect(fieldValue({ field: 'phone', tier: 'personal', value: '12345' })).toBe('12345')
-    expect(fieldValue({ field: 'phone', tier: 'personal', value: '01187654321' })).toBe('01187654321')
-    expect(fieldValue({ field: 'phone', tier: 'personal', value: '(00) 12345-6789' })).toBe('(00) 12345-6789')
+    expect(fieldValue({ field: 'birth_date', value: '1997-09-03' })).toBe('3 de setembro de 1997')
+    expect(fieldValue({ field: 'phone', value: null })).toBeNull()
+    expect(fieldValue({ field: 'phone', value: '+5511900000201' })).toBe('+55 (11) 90000-0201')
+    expect(fieldValue({ field: 'phone', value: '+551133330201' })).toBe('+55 (11) 3333-0201')
+    expect(fieldValue({ field: 'phone', value: '+14155550100' })).toBe('+14155550100')
+    expect(fieldValue({ field: 'phone', value: '(11) 90000-0201' })).toBe('+55 (11) 90000-0201')
+    expect(fieldValue({ field: 'phone', value: '11900000201' })).toBe('+55 (11) 90000-0201')
+    expect(fieldValue({ field: 'phone', value: '5511900000201' })).toBe('+55 (11) 90000-0201')
+    expect(fieldValue({ field: 'phone', value: '55912345678' })).toBe('+55 (55) 91234-5678')
+    expect(fieldValue({ field: 'phone', value: '12345' })).toBe('12345')
+    expect(fieldValue({ field: 'phone', value: '01187654321' })).toBe('01187654321')
+    expect(fieldValue({ field: 'phone', value: '(00) 12345-6789' })).toBe('(00) 12345-6789')
   })
 
   it('opens at /people/:personId', () => {

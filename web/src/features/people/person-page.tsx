@@ -1,6 +1,6 @@
 import { CaretRight, UserCircleDashed } from '@phosphor-icons/react'
 import { type ReactNode, useCallback, useEffect } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useParams, useSearchParams } from 'react-router'
 import { historyRules } from '../../../../src/profile/history.js'
 import type { PersonRef, Profile } from '../../../../src/profile/profile.js'
 import { ApiError } from '../../api/fetch-json.js'
@@ -12,25 +12,43 @@ import { pageTitle } from '../../shell/page-header.js'
 import { Avatar } from '../../ui/avatar.js'
 import { ButtonLink } from '../../ui/button.js'
 import { EmptyState } from '../../ui/empty-state.js'
-import { HelpTip } from '../../ui/help-tip.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { type Status, StatusDot } from '../../ui/status-dot.js'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../ui/tabs.js'
 import { PersonMemorySection } from '../memory/memory-page.js'
 import { loadProbationOf } from '../reviews/probation-api.js'
 import { ProbationSection } from '../reviews/probation-panel.js'
-import { formatPhone, localToday, tenure } from './format.js'
-import { LeaderParts } from './leader-view.js'
+import { localToday, tenure } from './format.js'
+import { AbsenceParts, CareerParts } from './leader-view.js'
 import { loadPerson } from './load.js'
 import { messages as peopleMessages } from './messages.js'
+import { PayTab } from './pay-tab.js'
 import { PersonPageLoading } from './person-loading.js'
+import { PersonalTab } from './personal-tab.js'
+import { messages as recordsMessages } from './records-messages.js'
 
 const text = peopleMessages.person
-const tierOrder = ['personal', 'pay'] as const
 const partTypes = new Set<string>([...historyRules.positions.types, ...historyRules.reviews.types])
 
-type Field = Profile['fields'][number]
+export const personTabs = ['summary', 'journey', 'data', 'pay'] as const
+export type PersonTab = (typeof personTabs)[number]
 
-function Crumb({ name }: { name?: string }) {
+export function tabsOf(profile: Pick<Profile, 'relation' | 'readable'>): PersonTab[] {
+  const { relation, readable } = profile
+  if (relation === 'other' && readable.length === 0) return []
+  return personTabs.filter(
+    (tab) => tab === 'summary' || tab === 'journey' || readable.includes(tab === 'data' ? 'personal' : 'pay'),
+  )
+}
+
+function Crumb({ name, mine = false }: { name?: string; mine?: boolean }) {
+  if (mine) {
+    return (
+      <header className="e-top">
+        <p className="pp-crumb">{text.mine}</p>
+      </header>
+    )
+  }
   return (
     <header className="e-top">
       <nav aria-label={text.breadcrumb} className="pp-crumb">
@@ -87,12 +105,6 @@ export function stateTone(profile: Profile): Status | null {
   return null
 }
 
-export function fieldValue(field: Field): string | null {
-  if (field.value && field.field === 'birth_date') return formatCalendarDate(field.value, 'long')
-  if (field.value && field.field === 'phone') return formatPhone(field.value)
-  return field.value
-}
-
 function Fact({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="pp-fact">
@@ -106,140 +118,184 @@ function Missing() {
   return <span className="e-muted">{text.notInformed}</span>
 }
 
-export function PersonContent({
-  profile,
-  today,
-  leaderParts,
-  journey,
-  memory,
-}: {
-  profile: Profile
-  today: string
-  leaderParts?: ReactNode
-  journey?: ReactNode
-  memory?: ReactNode
-}) {
+function Hero({ profile, mine }: { profile: Profile; mine: boolean }) {
   const { person } = profile
-  useEffect(() => {
-    document.title = pageTitle(person.name)
-  }, [person.name])
   const meta = [person.positionTitle, person.teamName].filter(Boolean).join(' · ')
   const chips = statusChips(profile)
   const tone = stateTone(profile)
   const [state, ...relation] = tone ? chips : [null, ...chips]
-  const tiers = tierOrder
-    .map((tier) => ({ tier, fields: profile.fields.filter((field) => field.tier === tier) }))
-    .filter((group) => group.fields.length > 0)
-  const events = leaderParts ? profile.events.filter((event) => !partTypes.has(event.type)) : profile.events
+  const beside = relation.filter((item) => !mine || item !== text.relation.self)
+  return (
+    <div className="pp-hero">
+      <Avatar name={person.name} personId={person.id} size="lg" />
+      <div className="pp-hero-text">
+        <p className="e-model-eyebrow">{mine ? text.mineEyebrow : text.eyebrow}</p>
+        <h1 className="e-model-title">{person.name}</h1>
+        {meta || state || beside.length > 0 ? (
+          <p className="pp-hero-meta">
+            {meta ? <span>{meta}</span> : null}
+            {state && tone ? (
+              <span className="pp-state">
+                <StatusDot status={tone} />
+                {state}
+              </span>
+            ) : null}
+            {beside.map((item) => (
+              <span key={item} className="pp-relation">
+                {item}
+              </span>
+            ))}
+          </p>
+        ) : null}
+      </div>
+    </div>
+  )
+}
+
+function About({ profile, today }: { profile: Profile; today: string }) {
+  const { person } = profile
+  return (
+    <section className="pp-section" aria-labelledby="pp-about">
+      <h2 className="pp-h" id="pp-about">
+        {text.about}
+      </h2>
+      <dl className="pp-facts">
+        <Fact label={text.facts.position}>{person.positionTitle ?? <Missing />}</Fact>
+        <Fact label={text.facts.level}>{person.level ?? <Missing />}</Fact>
+        <Fact label={text.facts.team}>{person.teamName ?? <Missing />}</Fact>
+        <Fact label={text.facts.leader}>
+          {profile.leader ? (
+            <Link className="pp-link" to={`/people/${profile.leader.id}`}>
+              {profile.leader.name}
+            </Link>
+          ) : (
+            <span className="e-muted">{text.noLeader}</span>
+          )}
+        </Fact>
+        <Fact label={text.facts.email}>
+          <a className="pp-link" href={`mailto:${person.workEmail}`}>
+            {person.workEmail}
+          </a>
+        </Fact>
+        <Fact label={text.facts.startDate}>
+          {person.startDate ? formatCalendarDate(person.startDate, 'long') : <Missing />}
+        </Fact>
+        {person.startDate && !person.arriving && person.status !== 'offboarded' ? (
+          <Fact label={text.facts.tenure}>{tenure(person.startDate, today)}</Fact>
+        ) : null}
+        {person.endDate ? (
+          <Fact label={text.facts.endDate}>{formatCalendarDate(person.endDate, 'long')}</Fact>
+        ) : null}
+      </dl>
+    </section>
+  )
+}
+
+function EventHistory({ events }: { events: Profile['events'] }) {
+  return (
+    <section className="pp-section" aria-labelledby="pp-history">
+      <h2 className="pp-h" id="pp-history">
+        {text.history}
+      </h2>
+      {events.length === 0 ? (
+        <p className="pp-note">{text.historyEmpty}</p>
+      ) : (
+        <ol className="pp-timeline">
+          {events.map((event) => (
+            <li key={event.id}>
+              <time className="e-num" dateTime={event.occurredAt}>
+                {formatCalendarDate(event.occurredAt.slice(0, 10), 'long')}
+              </time>
+              <p>
+                {event.summary}
+                {event.tier === 'general' ? null : (
+                  <span className="pp-tier">{text.eventTiers[event.tier]}</span>
+                )}
+              </p>
+            </li>
+          ))}
+        </ol>
+      )}
+    </section>
+  )
+}
+
+export type PersonPanels = {
+  journey?: ReactNode
+  memory?: ReactNode
+  absences?: ReactNode
+  career?: ReactNode
+  data?: ReactNode
+  pay?: ReactNode
+}
+
+export function PersonContent({
+  profile,
+  today,
+  tab,
+  onTab,
+  mine = false,
+  panels = {},
+}: {
+  profile: Profile
+  today: string
+  tab?: PersonTab
+  onTab?: (tab: PersonTab) => void
+  mine?: boolean
+  panels?: PersonPanels
+}) {
+  const { person } = profile
+  useEffect(() => {
+    document.title = pageTitle(mine ? text.mine : person.name)
+  }, [mine, person.name])
+  const tabs = tabsOf(profile)
+  const current = tab && tabs.includes(tab) ? tab : 'summary'
+  const about = <About profile={profile} today={today} />
+  const content: Record<PersonTab, ReactNode> = {
+    summary: (
+      <>
+        {panels.journey}
+        {about}
+        {panels.memory}
+        {panels.absences}
+      </>
+    ),
+    journey: (
+      <>
+        {panels.career}
+        <EventHistory events={profile.events.filter((event) => !partTypes.has(event.type))} />
+      </>
+    ),
+    data: panels.data,
+    pay: panels.pay,
+  }
   return (
     <>
-      <Crumb name={person.name} />
+      <Crumb name={person.name} mine={mine} />
       <div className="pp-page">
         <div className="pp-main">
-          <div className="pp-hero">
-            <Avatar name={person.name} personId={person.id} size="lg" />
-            <div className="pp-hero-text">
-              <p className="e-model-eyebrow">{text.eyebrow}</p>
-              <h1 className="e-model-title">{person.name}</h1>
-              {meta || chips.length > 0 ? (
-                <p className="pp-hero-meta">
-                  {meta ? <span>{meta}</span> : null}
-                  {state && tone ? (
-                    <span className="pp-state">
-                      <StatusDot status={tone} />
-                      {state}
-                    </span>
-                  ) : null}
-                  {relation.map((item) => (
-                    <span key={item} className="pp-relation">
-                      {item}
-                    </span>
-                  ))}
-                </p>
-              ) : null}
-            </div>
-          </div>
-
-          {journey}
-
-          <section className="pp-section" aria-labelledby="pp-about">
-            <h2 className="pp-h" id="pp-about">
-              {text.about}
-            </h2>
-            <dl className="pp-facts">
-              <Fact label={text.facts.position}>{person.positionTitle ?? <Missing />}</Fact>
-              <Fact label={text.facts.level}>{person.level ?? <Missing />}</Fact>
-              <Fact label={text.facts.team}>{person.teamName ?? <Missing />}</Fact>
-              <Fact label={text.facts.leader}>
-                {profile.leader ? (
-                  <Link className="pp-link" to={`/people/${profile.leader.id}`}>
-                    {profile.leader.name}
-                  </Link>
-                ) : (
-                  <span className="e-muted">{text.noLeader}</span>
-                )}
-              </Fact>
-              <Fact label={text.facts.email}>
-                <a className="pp-link" href={`mailto:${person.workEmail}`}>
-                  {person.workEmail}
-                </a>
-              </Fact>
-              <Fact label={text.facts.startDate}>
-                {person.startDate ? formatCalendarDate(person.startDate, 'long') : <Missing />}
-              </Fact>
-              {person.startDate && !person.arriving && person.status !== 'offboarded' ? (
-                <Fact label={text.facts.tenure}>{tenure(person.startDate, today)}</Fact>
-              ) : null}
-              {person.endDate ? (
-                <Fact label={text.facts.endDate}>{formatCalendarDate(person.endDate, 'long')}</Fact>
-              ) : null}
-            </dl>
-          </section>
-
-          {memory}
-
-          {leaderParts}
-
-          {tiers.map(({ tier, fields }) => (
-            <section key={tier} className="pp-section" aria-labelledby={`pp-${tier}`}>
-              <h2 className="pp-h" id={`pp-${tier}`}>
-                {text.tiers[tier].title}
-                <HelpTip label={text.whoSees} text={text.tiers[tier].whoSees} />
-              </h2>
-              <dl className="pp-facts">
-                {fields.map((field) => (
-                  <Fact key={field.field} label={text.fields[field.field]}>
-                    {fieldValue(field) ?? <Missing />}
-                  </Fact>
+          <Hero profile={profile} mine={mine} />
+          {tabs.length === 0 ? (
+            <>
+              {about}
+              <EventHistory events={profile.events} />
+            </>
+          ) : (
+            <Tabs className="pp-tabs" value={current} onValueChange={(next) => onTab?.(next as PersonTab)}>
+              <TabsList aria-label={recordsMessages.tabs.label}>
+                {tabs.map((item) => (
+                  <TabsTrigger key={item} value={item}>
+                    {recordsMessages.tabs[item]}
+                  </TabsTrigger>
                 ))}
-              </dl>
-            </section>
-          ))}
-
-          <section className="pp-section" aria-labelledby="pp-history">
-            <h2 className="pp-h" id="pp-history">
-              {text.history}
-            </h2>
-            {events.length === 0 ? (
-              <p className="pp-note">{text.historyEmpty}</p>
-            ) : (
-              <ol className="pp-timeline">
-                {events.map((event) => (
-                  <li key={event.id}>
-                    <time className="e-num" dateTime={event.occurredAt}>
-                      {formatCalendarDate(event.occurredAt.slice(0, 10), 'long')}
-                    </time>
-                    <p>
-                      {event.summary}
-                      {event.tier === 'general' ? null : (
-                        <span className="pp-tier">{text.eventTiers[event.tier]}</span>
-                      )}
-                    </p>
-                  </li>
-                ))}
-              </ol>
-            )}
-          </section>
+              </TabsList>
+              {tabs.map((item) => (
+                <TabsContent key={item} value={item} className="pp-panel">
+                  {content[item]}
+                </TabsContent>
+              ))}
+            </Tabs>
+          )}
         </div>
 
         <aside className="pp-side">
@@ -283,9 +339,21 @@ export function PersonContent({
 export const readsProbation = (profile: Profile, session: Session) =>
   profile.relation === 'leader' || (profile.relation === 'other' && session.roles.includes('people_team'))
 
+export function MyDataPage() {
+  const session = useSession()
+  return <PersonView personId={session.person.id} mine />
+}
+
 export function PersonPage() {
   const { personId = '' } = useParams()
+  return <PersonView personId={personId} />
+}
+
+function PersonView({ personId, mine = false }: { personId: string; mine?: boolean }) {
   const session = useSession()
+  const [params, setParams] = useSearchParams()
+  const asked = params.get('tab')
+  const tab = personTabs.find((item) => item === asked) ?? (mine ? 'data' : 'summary')
   const load = useCallback(
     (signal: AbortSignal) => loadPerson(personId, session, signal),
     [personId, session],
@@ -298,25 +366,32 @@ export function PersonPage() {
   const probation = useResource(loadJourney)
   const reads = profile.status === 'ready' && readsProbation(profile.data, session)
   if (profile.status === 'ready' && !(reads && probation.status === 'loading')) {
-    const leads = profile.data.relation === 'leader'
+    const { person, relation, readable } = profile.data
+    const parts = { personId: person.id, session, relation }
     return (
       <PersonContent
         profile={profile.data}
         today={localToday()}
-        leaderParts={leads ? <LeaderParts personId={profile.data.person.id} session={session} /> : undefined}
-        journey={reads ? <ProbationSection resource={probation} /> : undefined}
-        memory={
-          session.roles.includes('people_team') ? (
-            <PersonMemorySection personId={profile.data.person.id} />
-          ) : undefined
-        }
+        mine={mine}
+        tab={tab}
+        onTab={(next) => setParams({ tab: next }, { replace: true })}
+        panels={{
+          journey: reads ? <ProbationSection resource={probation} /> : null,
+          memory: session.roles.includes('people_team') ? <PersonMemorySection personId={person.id} /> : null,
+          absences: <AbsenceParts {...parts} />,
+          career: <CareerParts {...parts} />,
+          data: (
+            <PersonalTab personId={person.id} session={session} self={readable.includes('self_declared')} />
+          ),
+          pay: <PayTab personId={person.id} session={session} />,
+        }}
       />
     )
   }
   if (profile.status !== 'error') {
     return (
       <>
-        <Crumb />
+        <Crumb mine={mine} />
         <PersonPageLoading />
       </>
     )
@@ -325,7 +400,7 @@ export function PersonPage() {
     profile.status === 'error' && profile.error instanceof ApiError && profile.error.status === 404
   return (
     <>
-      <Crumb />
+      <Crumb mine={mine} />
       <div className="e-body">
         {notFound ? (
           <EmptyState

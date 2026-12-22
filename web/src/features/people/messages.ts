@@ -122,6 +122,8 @@ export const messages = {
   person: {
     eyebrow: 'Base · Pessoa',
     breadcrumb: 'Caminho',
+    mine: 'Meus dados',
+    mineEyebrow: 'Eu',
     about: 'Sobre',
     facts: {
       position: 'Cargo',
@@ -139,8 +141,7 @@ export const messages = {
       lessThanAMonth: 'menos de 1 mês',
     },
     tiers: {
-      personal: { title: 'Dados pessoais', whoSees: 'Só a pessoa, Gente e DP e a folha veem estes dados.' },
-      pay: { title: 'Remuneração', whoSees: 'Só a pessoa e a folha veem estes dados.' },
+      personal: { whoSees: 'Só a pessoa, Gente e DP e a folha veem estes dados.' },
     },
     whoSees: 'Quem vê',
     fields: {
@@ -148,7 +149,6 @@ export const messages = {
       birth_date: 'Nascimento',
       address: 'Endereço',
       emergency_contact: 'Contato de emergência',
-      salary: 'Salário',
     },
     notInformed: 'Não informado',
     history: 'Histórico',
@@ -216,6 +216,7 @@ export const messages = {
     hours: {
       title: 'Banco de horas',
       notRequired: 'Esta pessoa não bate ponto.',
+      notRequiredSelf: 'Você não bate ponto.',
       mirror: 'Ver o espelho do mês',
       loading: 'Carregando o banco de horas',
       error: {

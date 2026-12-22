@@ -1,5 +1,6 @@
 import type { Tier, TimelineEvent, TimelineEventType } from '../core/types.js'
 import { exampleOrg, examplePeopleIds } from '../org/fixtures.js'
+import type { SalaryReason } from './pay.js'
 import type { FieldValue, ProfileData } from './source.js'
 
 type EventRow = [
@@ -116,20 +117,86 @@ export const exampleEvents: TimelineEvent[] = eventRows.map(
   }),
 )
 
+const recordId = (key: string) => `00000000-0000-4000-8000-eeee0000${key}`
+const salary = (key: string, effectiveDate: string, amount: string, reason: SalaryReason) => ({
+  id: recordId(key),
+  effectiveDate,
+  amount,
+  reason,
+})
+
 const fieldRows: [person: string, field: string, value: string][] = [
   ['marta', 'phone', '(11) 90000-0101'],
   ['marta', 'birth_date', '1986-04-12'],
   ['marta', 'address', 'Rua das Abelhas, 100, São Paulo'],
   ['marta', 'emergency_contact', 'Rosa, mãe, (11) 90000-0102'],
-  ['marta', 'salary', 'R$ 18.000,00'],
+  ['marta', 'salary', '18000.00'],
+  [
+    'marta',
+    'salary_history',
+    JSON.stringify([
+      salary('0001', '2024-02-01', '16500.00', 'hired'),
+      salary('0002', '2025-03-01', '18000.00', 'adjustment'),
+    ]),
+  ],
+  [
+    'marta',
+    'education',
+    JSON.stringify([
+      {
+        id: recordId('0101'),
+        level: 'undergraduate',
+        course: 'Psicologia',
+        institution: 'Universidade do Vale',
+        status: 'completed',
+        endYear: 2008,
+      },
+    ]),
+  ],
+  [
+    'marta',
+    'self_declaration',
+    JSON.stringify({ raceColor: 'brown', genderIdentity: null, disability: 'prefer_not_to_say' }),
+  ],
   ['lara', 'phone', '(11) 90000-0201'],
   ['lara', 'birth_date', '1997-09-03'],
   ['lara', 'address', 'Rua do Favo, 25, Campinas'],
-  ['lara', 'salary', 'R$ 11.500,00'],
+  ['lara', 'salary', '11500.00'],
+  [
+    'lara',
+    'salary_history',
+    JSON.stringify([
+      salary('0011', '2024-02-01', '9000.00', 'hired'),
+      salary('0012', '2025-03-01', '9500.00', 'adjustment'),
+      salary('0013', '2025-08-01', '11500.00', 'promotion'),
+    ]),
+  ],
+  [
+    'lara',
+    'education',
+    JSON.stringify([
+      {
+        id: recordId('0111'),
+        level: 'undergraduate',
+        course: 'Ciência da Computação',
+        institution: 'Universidade do Vale',
+        status: 'completed',
+        endYear: 2019,
+      },
+      {
+        id: recordId('0112'),
+        level: 'specialization',
+        course: 'Engenharia de Dados',
+        institution: 'Instituto Serra Azul',
+        status: 'in_progress',
+        endYear: null,
+      },
+    ]),
+  ],
   ['hugo', 'phone', '(11) 90000-0301'],
   ['hugo', 'birth_date', '1991-01-27'],
   ['hugo', 'emergency_contact', 'Paulo, irmão, (11) 90000-0302'],
-  ['hugo', 'salary', 'R$ 8.200,00'],
+  ['hugo', 'salary', '8200.00'],
   ['diego', 'phone', '(11) 90000-0401'],
 ]
 

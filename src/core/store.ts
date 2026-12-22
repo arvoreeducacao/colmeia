@@ -219,20 +219,7 @@ export class CoreStore {
   }
 
   async writeField(personId: string, field: string, value: string | null): Promise<void> {
-    const ref = this.fieldRef(personId, field)
-    if (value === null) {
-      await this.pool.query('DELETE FROM person_fields WHERE person_id = $1 AND field = $2', [
-        personId,
-        field,
-      ])
-      return
-    }
-    const sealed = await this.requireVault().sealBytes(ref, value)
-    await this.pool.query(
-      `INSERT INTO person_fields (person_id, field, tier, key_id, ciphertext) VALUES ($1, $2, $3, $4, $5)
-       ON CONFLICT (person_id, field) DO UPDATE SET tier = $3, key_id = $4, ciphertext = $5, updated_at = now()`,
-      [personId, field, ref.tier, envelopeKeyId(sealed), sealed],
-    )
+    await this.storeField(this.pool, this.fieldRef(personId, field), personId, value)
   }
 
   async readField(viewer: Viewer, personId: string, field: string, purpose: string): Promise<string | null> {
@@ -248,6 +235,43 @@ export class CoreStore {
       [personId, field],
     )
     return rows[0] ? vault.readOne(reader, { ...ref, sealed: rows[0].ciphertext }) : null
+  }
+
+  async reviseField(
+    viewer: Viewer,
+    personId: string,
+    field: string,
+    purpose: string,
+    revise: (current: string | null) => string | null,
+  ): Promise<string | null> {
+    const ref = this.fieldRef(personId, field)
+    const vault = this.requireVault()
+    const reader = { personId: viewer.personId, purpose }
+    if (!canRead(viewer, personId, ref.tier, await this.reportingLines())) {
+      await vault.denied(reader, ref)
+      throw new FieldReadDenied(field)
+    }
+    const client = await this.pool.connect()
+    try {
+      await client.query('BEGIN')
+      await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [
+        `person_fields:${personId}:${field}`,
+      ])
+      const { rows } = await client.query<{ ciphertext: Buffer }>(
+        'SELECT ciphertext FROM person_fields WHERE person_id = $1 AND field = $2',
+        [personId, field],
+      )
+      const current = rows[0] ? await vault.readOne(reader, { ...ref, sealed: rows[0].ciphertext }) : null
+      const next = revise(current)
+      if (next !== current) await this.storeField(client, ref, personId, next)
+      await client.query('COMMIT')
+      return next
+    } catch (error) {
+      await client.query('ROLLBACK')
+      throw error
+    } finally {
+      client.release()
+    }
   }
 
   async readFieldOfMany(
@@ -335,6 +359,24 @@ export class CoreStore {
       values.set(row.person_id, opened[index] ?? null)
     })
     return values
+  }
+
+  private async storeField(
+    db: Pick<Pool, 'query'>,
+    ref: SealedRef,
+    personId: string,
+    value: string | null,
+  ): Promise<void> {
+    if (value === null) {
+      await db.query('DELETE FROM person_fields WHERE person_id = $1 AND field = $2', [personId, ref.field])
+      return
+    }
+    const sealed = await this.requireVault().sealBytes(ref, value)
+    await db.query(
+      `INSERT INTO person_fields (person_id, field, tier, key_id, ciphertext) VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT (person_id, field) DO UPDATE SET tier = $3, key_id = $4, ciphertext = $5, updated_at = now()`,
+      [personId, ref.field, ref.tier, envelopeKeyId(sealed), sealed],
+    )
   }
 
   private fieldRef(personId: string, field: string): SealedRef {

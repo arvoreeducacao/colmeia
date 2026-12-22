@@ -40,3 +40,17 @@ export function formatPhone(value: string): string {
   const [, area, first, last] = brazil
   return `+55 (${area}) ${first}-${last}`
 }
+
+const money = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })
+const percent = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1, signDisplay: 'exceptZero' })
+
+export const formatMoney = (amount: string): string => money.format(Number(amount)).replace(/\u00a0/g, ' ')
+
+export const formatPercent = (value: number): string => `${percent.format(value)}%`
+
+export function parseMoney(typed: string): string | null {
+  const match = /^(?:R\$)?(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d{1,2}))?$/.exec(typed.replace(/\s/g, ''))
+  if (!match?.[1]) return null
+  const amount = `${Number(match[1].replaceAll('.', ''))}.${(match[2] ?? '').padEnd(2, '0')}`
+  return Number(amount) >= 100 && Number(amount) < 10_000_000 ? amount : null
+}
