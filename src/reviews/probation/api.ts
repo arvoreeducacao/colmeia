@@ -41,9 +41,12 @@ export function createProbationApi(service: ProbationService): Hono<AuthEnv> {
   )
   api.post('/', async (c) => c.json(await service.start(c.get('viewer'), await c.req.json()), 201))
   api.get('/candidates', async (c) => c.json(await service.candidates(c.get('viewer'))))
-  api.get('/questions', async (c) => c.json(await service.extraQuestions(c.get('viewer'))))
+  api.get('/questions', async (c) => c.json(await service.questions(c.get('viewer'))))
   api.put('/questions', async (c) =>
-    c.json(await service.saveExtraQuestions(c.get('viewer'), await c.req.json())),
+    c.json(await service.approveQuestions(c.get('viewer'), await c.req.json())),
+  )
+  api.put('/questions/draft', async (c) =>
+    c.json(await service.saveQuestionDraft(c.get('viewer'), await c.req.json())),
   )
   api.get('/:id', async (c) =>
     c.json(await service.detail(c.get('viewer'), idSchema.parse(c.req.param('id')))),

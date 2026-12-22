@@ -36,6 +36,12 @@
   grid-template-columns: minmax(0, 1fr) 150px auto;
 }
 
+.e-textarea.qr-text {
+  min-height: 0;
+  overflow: hidden;
+  resize: none;
+}
+
 .qr-add {
   justify-self: start;
 }

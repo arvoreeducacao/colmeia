@@ -186,9 +186,17 @@ export const techBotSystemSchema = z.object({
   state: z.enum(['has_access', 'likely', 'not_checked', 'clean', 'revoked', 'failed']),
 })
 
+export const endFailuresSchema = z.object({
+  toldAt: z.string().nullable(),
+  nextTryAt: z.string(),
+  byHand: z.array(z.string()),
+})
+export type EndFailures = z.infer<typeof endFailuresSchema>
+
 export const endOutputSchema = z.object({
   offboardedOn: calendarDate,
   pending: z.array(z.string()),
+  failures: endFailuresSchema.nullable().default(null),
   techBotThread: z.string().nullable().default(null),
   techBotAskedAt: z.string().nullable().default(null),
   techBot: z.array(techBotSystemSchema).default([]),

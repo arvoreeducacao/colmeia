@@ -9,6 +9,7 @@ import type {
   ProbationCandidate,
   ProbationDetail,
   ProbationSummary,
+  QuestionsState,
 } from './probation-api.js'
 
 const person = (key: string, positionTitle: string, teamName: string) => {
@@ -302,3 +303,23 @@ export function exampleCandidates(session: Session): ProbationCandidate[] {
 }
 
 export const probationExamples = { diego, nina, pedro }
+
+export const exampleQuestions = (): QuestionsState => ({
+  person: [],
+  leader: [],
+  draft: {
+    suggested: true,
+    person: [
+      'O trabalho do dia a dia é o que você esperava quando entrou? O que está diferente?',
+      'Você sabe o que se espera de você e como o seu trabalho é avaliado?',
+      'Como está a sua relação com a liderança e com o time?',
+      'Do que você precisa para os próximos três meses: conhecimento, ferramenta, acesso ou tempo?',
+    ],
+    leader: [
+      'O que a pessoa já faz sem ajuda e em que ainda precisa de apoio?',
+      'O que vocês combinaram na chegada aconteceu? O que ficou para trás?',
+      'Como a pessoa recebe feedback e trabalha com o time?',
+      'Você recomenda que a pessoa continue depois dos 90 dias? Por quê?',
+    ],
+  },
+})

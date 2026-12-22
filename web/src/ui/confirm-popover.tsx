@@ -14,6 +14,7 @@ export function ConfirmPopover({
   error = null,
   aside,
   tone,
+  align = 'end',
   onConfirm,
 }: {
   open: boolean
@@ -27,6 +28,7 @@ export function ConfirmPopover({
   error?: string | null
   aside?: string
   tone?: 'danger'
+  align?: 'start' | 'end'
   onConfirm: () => void
 }) {
   const titleId = useId()
@@ -46,7 +48,7 @@ export function ConfirmPopover({
           role="alertdialog"
           aria-labelledby={titleId}
           aria-describedby={textId}
-          align="end"
+          align={align}
           sideOffset={6}
           collisionPadding={8}
           className="e-pop e-confirm"

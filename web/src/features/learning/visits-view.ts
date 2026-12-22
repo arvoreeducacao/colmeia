@@ -96,8 +96,11 @@ export function watched(content: ContentWatch): { text: string; share: number | 
 export function viewsSummary(views: PersonViews, own: boolean): string {
   const words = own ? t.mine : t.person
   const track = views.track.title
-  if (views.contents.every((content) => content.opens === 0))
-    return interpolate(views.completed ? words.noRecord : words.nothing, { track })
+  if (views.contents.every((content) => content.opens === 0)) {
+    const started = views.contents.some((content) => content.state === 'done')
+    const text = started ? words.partBefore : words.nothing
+    return interpolate(views.completed ? words.noRecord : text, { track })
+  }
   const time = duration(views.seconds)
   const summary = interpolate(t.person.summary, {
     time: time.charAt(0).toUpperCase() + time.slice(1),
