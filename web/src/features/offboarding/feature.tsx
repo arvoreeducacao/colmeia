@@ -11,7 +11,7 @@ export const feature: Feature = {
   id: 'offboarding',
   routes: [
     { path: 'offboardings', element: <OffboardingsPage /> },
-    { path: 'offboardings/reasons', element: <ExitReasonsPage /> },
+    { path: 'offboardings/settings', element: <ExitReasonsPage /> },
     { path: 'offboardings/:requestId', element: <OffboardingPage /> },
     { path: 'offboardings/:requestId/files', element: <LeaverFilesPage /> },
   ],

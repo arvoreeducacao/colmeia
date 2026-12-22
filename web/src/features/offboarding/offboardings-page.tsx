@@ -36,7 +36,7 @@ export function OffboardingsPage() {
             title={text.title}
             summary={meta}
             actions={
-              people ? <ButtonLink to="/offboardings/reasons">{messages.reasons.open}</ButtonLink> : null
+              people ? <ButtonLink to="/offboardings/settings">{messages.reasons.open}</ButtonLink> : null
             }
           />
           {people ? <BatchApproval onApproved={() => setVersion((value) => value + 1)} /> : null}
