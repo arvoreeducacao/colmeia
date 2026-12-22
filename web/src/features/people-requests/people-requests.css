@@ -5,3 +5,21 @@
   color: var(--ink-2);
   text-wrap: pretty;
 }
+
+.pr-exit {
+  margin: 0;
+  font-size: var(--cera-text-14);
+}
+
+.pr-exit-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--muted);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.pr-exit-link:hover {
+  color: var(--ink);
+}

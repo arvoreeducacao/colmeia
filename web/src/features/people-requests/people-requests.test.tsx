@@ -1,4 +1,6 @@
+import type { ComponentProps } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
+import { MemoryRouter } from 'react-router'
 import { describe, expect, it } from 'vitest'
 import { fixtureSession } from '../../session/fixture-session.js'
 import { buildNav, navItems } from '../../shell/nav.js'
@@ -8,8 +10,13 @@ import { feature, showsBenefits, showsRequests } from './feature.js'
 import { PeopleRequestsView } from './people-requests-page.js'
 
 const data = examplePeopleRequests()
-const render = (requests = data.requests) =>
-  renderToStaticMarkup(<PeopleRequestsView data={{ ...data, requests }} />)
+const page = (props: ComponentProps<typeof PeopleRequestsView>) =>
+  renderToStaticMarkup(
+    <MemoryRouter>
+      <PeopleRequestsView {...props} />
+    </MemoryRouter>,
+  )
+const render = (requests = data.requests) => page({ data: { ...data, requests } })
 
 describe('requests to the people team', () => {
   it('puts first what waits on the person, with the link of each request', () => {
@@ -55,7 +62,7 @@ describe('requests to the people team', () => {
   })
 
   it('puts the benefits of the contract above the requests', () => {
-    const html = renderToStaticMarkup(<PeopleRequestsView data={data} links={exampleOwnLinks()} />)
+    const html = page({ data, links: exampleOwnLinks() })
     expect(html).toContain('Os seus benefícios')
     expect(html).toContain('para quem é CLT')
     expect(html).toContain('href="https://docs.example.com/clt"')
@@ -65,9 +72,11 @@ describe('requests to the people team', () => {
 
   it('shows the benefits even when the board is off', () => {
     const off = { board: null, requests: [] }
-    const html = renderToStaticMarkup(<PeopleRequestsView data={off} links={exampleOwnLinks()} />)
+    const html = page({ data: off, links: exampleOwnLinks() })
     expect(html).toContain('Árvore para Minha Família')
     expect(html).not.toContain('Fazer um pedido')
+    expect(html).not.toContain('href="/me/exit"')
+    expect(page({ data: off, links: exampleOwnLinks(), exit: true })).toContain('href="/me/exit"')
     expect(showsBenefits({ status: 'ready', data: exampleOwnLinks() })).toBe(true)
     expect(showsBenefits({ status: 'ready', data: { contract: null, links: [] } })).toBe(false)
   })

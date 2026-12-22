@@ -545,3 +545,118 @@
     min-height: 44px;
   }
 }
+
+.of-register {
+  display: grid;
+  gap: var(--cera-space-6);
+  padding-top: var(--cera-space-2);
+}
+
+.of-said,
+.of-contact {
+  display: grid;
+  justify-items: start;
+  gap: var(--cera-space-2);
+  max-width: 72ch;
+}
+
+.of-said-who {
+  margin: 0;
+  font-size: var(--cera-text-15);
+  font-weight: 550;
+  color: var(--ink);
+}
+
+.of-said.is-cancelled .of-said-who {
+  color: var(--muted);
+}
+
+.of-facts .of-said-value {
+  font-weight: 400;
+  line-height: 1.5;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.of-contact-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: last baseline;
+  gap: var(--cera-space-1) var(--cera-space-3);
+}
+
+.of-contact-form {
+  display: grid;
+  gap: var(--cera-space-3);
+  width: 100%;
+  max-width: 420px;
+}
+
+.e-dialog-center.of-reason-dialog {
+  --dialog-width: 440px;
+}
+
+.of-reason-form {
+  display: grid;
+  gap: var(--cera-space-6);
+}
+
+.of-reason-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--cera-space-2);
+}
+
+.of-reasons-title {
+  margin: 0;
+  padding-bottom: var(--cera-space-3);
+  border-bottom: 1px solid var(--line);
+  font-size: var(--cera-text-15);
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.of-reasons {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.of-reason {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cera-space-3);
+  padding: var(--cera-space-2) 0;
+  border-bottom: 1px solid var(--line-2);
+}
+
+.of-reason-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--cera-text-15);
+  color: var(--ink);
+}
+
+.of-own-asks .of-reason-name {
+  display: flex;
+  align-items: baseline;
+  gap: var(--cera-space-2);
+}
+
+.of-own-asks .e-dot,
+.of-own-asks .e-btn {
+  flex: none;
+}
+
+.of-reason-buttons {
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+
+.of-reasons-none {
+  padding: var(--cera-space-4) 0;
+  font-size: var(--cera-text-13);
+  color: var(--muted);
+}

@@ -147,13 +147,14 @@ const mailbox =
 const gateway = gatewayConfig ? createModelGateway(gatewayConfig) : createUnconfiguredGateway()
 const boardConfig = loadRequestBoardConfig()
 const requestBoard = boardConfig ? createMcpRequestBoard(boardConfig) : undefined
+const daysOff = async () =>
+  (await pool.query<{ date: string }>('SELECT date FROM time_off_holidays')).rows.map((row) => row.date)
 const flows = createFlowsModule({
   pool,
   core,
   gateway,
   board: requestBoard,
-  daysOff: async () =>
-    (await pool.query<{ date: string }>('SELECT date FROM time_off_holidays')).rows.map((row) => row.date),
+  daysOff,
   timeZone: process.env.TIME_ZONE || undefined,
 })
 if (!boardConfig)
@@ -370,7 +371,10 @@ if (accountsConfig.executorMode !== 'on')
     'ACCESS_EXECUTOR_MODE is not on: the approval removes only from the systems the Colmeia reaches',
   )
 const techBotConfig = accountsConfig.executorMode === 'on' ? undefined : loadTechBotConfig()
+let sendFlowMessages: () => void = () => undefined
 const offboarding = createOffboardingModule({
+  pool,
+  vault,
   roles: { holders: (role) => sessions.holders(role) },
   engine: flows.engine,
   core,
@@ -386,7 +390,10 @@ const offboarding = createOffboardingModule({
   maxWorkedNoticeDays: Number(process.env.OFFBOARDING_MAX_WORKED_NOTICE_DAYS) || undefined,
   notify: notifyPerson,
   baseUrl: config.baseUrl,
+  asked: () => sendFlowMessages(),
+  daysOff,
 })
+backgroundLoops.push(() => offboarding.reminder.start())
 backgroundLoops.push(() => offboarding.cutoff?.start())
 backgroundLoops.push(() => offboarding.exits?.start())
 backgroundLoops.push(() => offboarding.files?.start())
@@ -722,6 +729,7 @@ if (slackConfig) {
     service: offboarding.service,
     mail: offboarding.mail,
     linkTo: offboarding.linkTo,
+    ownPage: offboarding.ownPage,
     engine: flows.engine,
     core,
     gateway,
@@ -744,6 +752,7 @@ if (slackConfig) {
     roles: sessions,
     kinds: [offboardingDoor.kind, promotionDoor.kind],
   })
+  sendFlowMessages = () => flowSlack.soon()
   backgroundLoops.push(() => flowSlack.start())
   const openingApproval = recruiting.approvalSlack({
     direct: createSlackDirect(slackConfig.botToken),
