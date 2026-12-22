@@ -282,7 +282,7 @@ export function createCodingPublicRoutes(coding: CodingService): Hono {
     )
   })
   api.post('/:token/setup/mcp', async (c) => {
-    const servers = pastedMcpServers(fileSchema.parse(await c.req.json()).content)
+    const servers = pastedMcpServers(fileSchema.parse(await c.req.json()).content, coding.remoteMcp)
     return c.json(
       await coding.changeSetup(c.req.param('token'), 'mcpServers', (before) =>
         withMcpServers(before, servers),

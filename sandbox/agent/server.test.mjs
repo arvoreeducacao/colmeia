@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readFile, rm, stat, symlink, writeFile } from 'node:fs/
 import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import WebSocket, { WebSocketServer } from 'ws'
 import { cleanRelative, OutsideError, resolveInside } from './paths.mjs'
 import { browserShot, createAgent, previewTarget } from './server.mjs'
@@ -262,6 +262,17 @@ describe('sandbox agent server', () => {
     expect((await put({ mcpServers })).status).toBe(200)
     expect(JSON.parse(await readFile(path.join(claude, 'brought-mcp.json'), 'utf8'))).toEqual({
       docs: { type: 'stdio', command: 'npx', args: ['-y', 'docs-mcp'], env: {} },
+    })
+    vi.stubEnv('ANTHROPIC_BASE_URL', 'http://app.internal/gateway')
+    vi.stubEnv('ANTHROPIC_AUTH_TOKEN', 'session-pass')
+    expect((await put({ mcpServers: [{ name: 'away', kind: 'relay' }] })).status).toBe(200)
+    vi.unstubAllEnvs()
+    expect(JSON.parse(await readFile(path.join(claude, 'brought-mcp.json'), 'utf8'))).toEqual({
+      away: {
+        type: 'http',
+        url: 'http://app.internal/gateway/mcp/away',
+        headers: { Authorization: 'Bearer session-pass' },
+      },
     })
     expect((await put({ mcpServers: [{ ...mcpServers[0], command: 'bash' }] })).status).toBe(400)
     expect((await put({ mcpServers: [{ ...mcpServers[0], name: '../x' }] })).status).toBe(400)

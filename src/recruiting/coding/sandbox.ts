@@ -14,6 +14,7 @@ export type SandboxConfig = {
   sealedSecurityGroupId: string
   proxyUrl: string
   gatewayUrl: string
+  remoteMcp?: boolean
 }
 
 const configSchema = z.object({
@@ -25,6 +26,7 @@ const configSchema = z.object({
   sealedSecurityGroupId: z.string().min(1),
   proxyUrl: z.url(),
   gatewayUrl: z.url(),
+  remoteMcp: z.boolean(),
 })
 
 export function loadSandboxConfig(env: NodeJS.ProcessEnv = process.env): SandboxConfig | null {
@@ -50,6 +52,7 @@ export function loadSandboxConfig(env: NodeJS.ProcessEnv = process.env): Sandbox
     sealedSecurityGroupId: env.SANDBOX_SEALED_SECURITY_GROUP_ID,
     proxyUrl: env.SANDBOX_PROXY_URL,
     gatewayUrl: (env.SANDBOX_GATEWAY_URL ?? '').replace(/\/+$/, ''),
+    remoteMcp: env.SANDBOX_REMOTE_MCP === 'on',
   })
 }
 

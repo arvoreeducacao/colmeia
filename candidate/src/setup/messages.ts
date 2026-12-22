@@ -33,8 +33,11 @@ const pt = {
   notSaved: 'Não salvou',
   mcp: 'Servidores MCP',
   mcpHint: 'Os que você abre com npx ou uvx. Eles são instalados dentro do seu ambiente.',
+  mcpRemoteHint: 'Os que você abre com npx ou uvx, e os que ficam em um endereço https.',
   mcpPaste: 'Colar a configuração',
   mcpBody: 'Configuração dos servidores',
+  mcpRemoteBodyHint:
+    'O bloco mcpServers do seu .mcp.json. A chave de um endereço vai nos headers: ela fica fora do ambiente, o time não vê, e nós apagamos no fim.',
   mcpBodyHint: 'O bloco mcpServers do seu .mcp.json ou do ~/.claude.json, sem chave nem senha.',
   installed: 'A sua configuração',
   installedTitle: 'Instalado neste ambiente',
@@ -71,8 +74,11 @@ const en: typeof pt = {
   notSaved: 'Not saved',
   mcp: 'MCP servers',
   mcpHint: 'The ones you open with npx or uvx. They are installed inside your environment.',
+  mcpRemoteHint: 'The ones you open with npx or uvx, and the ones at an https address.',
   mcpPaste: 'Paste the configuration',
   mcpBody: 'Server configuration',
+  mcpRemoteBodyHint:
+    'The mcpServers block of your .mcp.json. The key of an address goes in the headers: it stays out of the environment, the team does not see it, and we delete it at the end.',
   mcpBodyHint: 'The mcpServers block of your .mcp.json or ~/.claude.json, with no key or password.',
   installed: 'Your setup',
   installedTitle: 'Installed in this environment',
@@ -157,6 +163,21 @@ const failures: Record<string, (item: string) => string> = {
     say(
       `“${item}” fica em um endereço da internet. Só aceitamos servidores que rodam com npx ou uvx.`,
       `“${item}” is at an internet address. We only accept servers that run with npx or uvx.`,
+    ),
+  mcp_address: (item) =>
+    say(
+      `O endereço de “${item}” não é aceito. Use https, sem porta nem senha no endereço.`,
+      `The address of “${item}” is not accepted. Use https, with no port or password in the address.`,
+    ),
+  mcp_header: (item) =>
+    say(
+      `Os headers de “${item}” não são aceitos. Use até 10, cada um com um texto simples.`,
+      `The headers of “${item}” are not accepted. Use up to 10, each with plain text.`,
+    ),
+  mcp_sse: (item) =>
+    say(
+      `“${item}” usa um tipo antigo de conexão. Use o endereço do tipo http dele.`,
+      `“${item}” uses an old kind of connection. Use its http address.`,
     ),
   mcp_command: (item) =>
     say(
