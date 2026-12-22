@@ -15,7 +15,12 @@ const lead = person('lead@example.com', { team: sales })
 const ana = person('ana@example.com', { team: sales, leader: lead })
 const gone = person('gone@example.com', { team: sales, status: 'offboarded' })
 const source = sourceOf([lead, ana, gone], [sales])
-const config = { baseUrl: 'https://polen.example.com/gateway', apiKey: 'write-1', accessHeaders: {} }
+const config = {
+  baseUrl: 'https://polen.example.com/gateway',
+  apiKey: 'write-1',
+  accessHeaders: {},
+  groupingTeams: ['Institucional'],
+}
 const quiet = { log: () => undefined, error: () => undefined }
 
 describe('directoryPushConfigOf', () => {
@@ -33,7 +38,16 @@ describe('directoryPushConfigOf', () => {
       baseUrl: 'https://polen.example.com/gateway',
       apiKey: 'write-1',
       accessHeaders: { 'cf-access-client-id': 'id-1', 'cf-access-client-secret': 'secret-1' },
+      groupingTeams: ['Institucional'],
     })
+  })
+
+  it('reads the grouping teams from a list, and an empty one turns them off', () => {
+    const env = { POLEN_COLMEIA_URL: 'https://polen.example.com', POLEN_DIRECTORY_KEY: 'write-1' }
+    expect(
+      directoryPushConfigOf({ ...env, POLEN_GROUPING_TEAMS: 'Corporate, Shared ' })?.groupingTeams,
+    ).toEqual(['Corporate', 'Shared'])
+    expect(directoryPushConfigOf({ ...env, POLEN_GROUPING_TEAMS: '' })?.groupingTeams).toEqual([])
   })
 
   it('refuses an address that is not https', () => {
@@ -44,6 +58,23 @@ describe('directoryPushConfigOf', () => {
 })
 
 describe('pushDirectory', () => {
+  it('sends the team below a grouping team as the area', async () => {
+    const { fetcher, calls } = fakeFetch({
+      'https://polen.example.com/gateway/internal/colmeia/directory': [{}],
+    })
+    const board = team('Board')
+    const support = team('Support', team('Institucional', board))
+    const parent = { ...team('Institucional', board), id: support.parentId ?? '' }
+    await pushDirectory(
+      config,
+      sourceOf([person('eva@example.com', { team: support })], [board, parent, support]),
+      fetcher,
+    )
+    expect(JSON.parse(String(calls[0]?.init?.body))).toEqual({
+      people: [{ email: 'eva@example.com', area: 'Support', managerEmail: null }],
+    })
+  })
+
   it('puts the whole list with the write key', async () => {
     const { fetcher, calls } = fakeFetch({
       'https://polen.example.com/gateway/internal/colmeia/directory': [{}],

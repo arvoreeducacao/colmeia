@@ -6,13 +6,28 @@ export const PUSH_DELAY_MS = 120_000
 export const PUSH_TIMEOUT_MS = 20_000
 export const PUSH_INTERVAL_MS = 3_600_000
 
-export type DirectoryPushConfig = { baseUrl: string; apiKey: string; accessHeaders: Record<string, string> }
+export const DEFAULT_GROUPING_TEAMS = 'Institucional'
+
+export type DirectoryPushConfig = {
+  baseUrl: string
+  apiKey: string
+  accessHeaders: Record<string, string>
+  groupingTeams: string[]
+}
 
 export function directoryPushConfigOf(env: NodeJS.ProcessEnv): DirectoryPushConfig | null {
   const url = env.POLEN_COLMEIA_URL
   const apiKey = env.POLEN_DIRECTORY_KEY
   if (!url || !apiKey) return null
-  return { baseUrl: httpsBase(url, 'POLEN_COLMEIA_URL'), apiKey, accessHeaders: accessHeadersOf(env) }
+  return {
+    baseUrl: httpsBase(url, 'POLEN_COLMEIA_URL'),
+    apiKey,
+    accessHeaders: accessHeadersOf(env),
+    groupingTeams: (env.POLEN_GROUPING_TEAMS ?? DEFAULT_GROUPING_TEAMS)
+      .split(',')
+      .map((name) => name.trim())
+      .filter(Boolean),
+  }
 }
 
 export async function pushDirectory(
@@ -21,7 +36,7 @@ export async function pushDirectory(
   fetcher: typeof fetch = fetch,
 ): Promise<number> {
   const [people, teams] = await Promise.all([source.listPeople(), source.listTeams()])
-  const entries = directoryEntries(people, teams)
+  const entries = directoryEntries(people, teams, config.groupingTeams)
   const response = await fetcher(`${config.baseUrl}/internal/colmeia/directory`, {
     method: 'PUT',
     headers: {
