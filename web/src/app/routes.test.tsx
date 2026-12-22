@@ -61,14 +61,14 @@ describe('signed in shell', () => {
     expect(html).toContain('aria-pressed="true" class="on">Gente e DP</button>')
     expect(html).toContain('aria-pressed="false">Eu</button>')
     expect(html).toContain('Marta · Gente')
-    expect(html).toContain('aria-label="Sair"')
+    expect(html).toMatch(/aria-haspopup="menu"[^>]*class="sb-me"/)
     expect(html).toContain('<h2 class="sb-grp" id="nav-group-base">Base</h2>')
   })
 
   it('switches the menu to Eu on a page of the Eu menu', () => {
     const html = renderSignedIn('/me/data', peopleTeam, features)
     expect(html).toContain('aria-pressed="true" class="on">Eu</button>')
-    expect(html).toContain('href="/me/data"')
+    expect(html).toContain('class="sb-me on"')
     expect(html).not.toContain('href="/people"')
     expect(html).toContain('Marta Quintela')
   })

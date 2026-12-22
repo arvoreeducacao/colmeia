@@ -2,7 +2,7 @@ import { CaretRight, Check, Minus } from '@phosphor-icons/react'
 import { type ReactNode, useEffect, useId, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { interpolate } from '../../i18n/format.js'
-import { pageTitle } from '../../shell/page-header.js'
+import { PageTitle, pageTitle } from '../../shell/page-header.js'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../../ui/tooltip.js'
 import type { Contact, FeedbackCriterion, PeriodKey } from './api.js'
 import { periodKeys } from './api.js'
@@ -77,10 +77,12 @@ export function TopBar({
           <h1 aria-current="page">{title}</h1>
         </nav>
       ) : (
-        <div className="ld-title">
-          <h1>{title}</h1>
-          {help}
-        </div>
+        <PageTitle title={title}>
+          <div className="ld-title">
+            <h1>{title}</h1>
+            {help}
+          </div>
+        </PageTitle>
       )}
       {meta ? <p className="e-top-meta">{meta}</p> : null}
       {actions ? <div className="e-top-actions">{actions}</div> : null}

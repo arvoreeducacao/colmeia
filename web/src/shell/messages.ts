@@ -12,6 +12,7 @@ export const messages = {
   seeInPeopleOps: 'Ver em Gente e DP',
   peopleOpsSuffix: { people_team: 'Gente', payroll: 'DP' },
   signOut: 'Sair',
+  account: 'Sua conta',
   nav: {
     meWithTeam: 'Eu',
     groups: {
@@ -22,7 +23,22 @@ export const messages = {
       base: 'Base',
       my_team: 'Meu time',
       me: null,
+      account: null,
       footer: null,
+    },
+    bundles: {
+      team_people: 'Pessoas',
+      team_growth: 'Avaliações e PDIs',
+      my_time: 'Ponto e férias',
+      my_talks: 'Conversas e feedback',
+      my_growth: 'Meu desenvolvimento',
+    },
+    tabs: {
+      my_reviews: 'Avaliações',
+      my_development: 'PDI',
+    },
+    notices: {
+      my_slack: { closed: 'Slack não conectado', open: 'Não conectado' },
     },
     slots: {
       decide: 'Para decidir',
@@ -67,7 +83,7 @@ export const messages = {
       my_tracks: 'Trilhas',
       my_reviews: 'Minhas avaliações',
       my_development: 'Meu PDI',
-      my_referrals: 'Minhas indicações',
+      my_referrals: 'Indicações',
       my_policies: 'Regras e políticas',
       my_data: 'Meus dados',
       my_memory: 'O que a Colmeia sabe',

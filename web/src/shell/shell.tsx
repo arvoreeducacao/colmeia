@@ -10,8 +10,18 @@ import { signInHref, useSessionEnded } from '../session/session-end.js'
 import { Button } from '../ui/button.js'
 import { BrandMark } from './brand-mark.js'
 import { messages } from './messages.js'
-import { activeNavItem, availableModes, buildNav, defaultMode, modeHome, type NavMode } from './nav.js'
+import {
+  accountItems,
+  activeNavItem,
+  availableModes,
+  buildNav,
+  defaultMode,
+  modeHome,
+  type NavMode,
+  navItems,
+} from './nav.js'
 import { NavProvider } from './nav-context.js'
+import { NavCountsProvider } from './nav-counts.js'
 import { Sidebar } from './sidebar.js'
 
 const sidebarId = 'colmeia-sidebar'
@@ -25,6 +35,7 @@ export function Shell({ features }: { features: readonly Feature[] }) {
   const [chosenMode, setChosenMode] = useState<NavMode>(active?.mode ?? defaultMode(session))
   const [menuOpen, setMenuOpen] = useState(false)
   const mode = active?.mode ?? chosenMode
+  const counted = useMemo(() => [...new Set([...navItems(nav, mode), ...accountItems(nav)])], [nav, mode])
   const landing = availableModes(session).some((candidate) => modeHome(nav, candidate) === pathname)
 
   useEffect(() => {
@@ -38,7 +49,7 @@ export function Shell({ features }: { features: readonly Feature[] }) {
   useEffect(() => {
     if (!menuOpen) return
     const close = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setMenuOpen(false)
+      if (event.key === 'Escape' && !event.defaultPrevented) setMenuOpen(false)
     }
     window.addEventListener('keydown', close)
     return () => window.removeEventListener('keydown', close)
@@ -56,49 +67,51 @@ export function Shell({ features }: { features: readonly Feature[] }) {
 
   return (
     <NavProvider nav={nav}>
-      <div className="app" data-menu={menuOpen ? 'open' : 'closed'}>
-        <a className="skip-link" href="#content">
-          {messages.skipToContent}
-        </a>
-        <header className="app-top">
-          <span className="sb-ws">
-            <BrandMark />
-            {messages.brand}
-          </span>
+      <NavCountsProvider items={counted}>
+        <div className="app" data-menu={menuOpen ? 'open' : 'closed'}>
+          <a className="skip-link" href="#content">
+            {messages.skipToContent}
+          </a>
+          <header className="app-top">
+            <span className="sb-ws">
+              <BrandMark />
+              {messages.brand}
+            </span>
+            <button
+              type="button"
+              className="e-btn e-btn-quiet app-menu-button"
+              aria-expanded={menuOpen}
+              aria-controls={sidebarId}
+              aria-label={menuOpen ? messages.closeMenu : messages.openMenu}
+              onClick={() => setMenuOpen((open) => !open)}
+            >
+              {menuOpen ? <X aria-hidden="true" /> : <List aria-hidden="true" />}
+            </button>
+          </header>
+          <Sidebar
+            id={sidebarId}
+            nav={nav}
+            mode={mode}
+            active={active}
+            session={session}
+            onModeChange={changeMode}
+            onSignOut={leave}
+          />
           <button
             type="button"
-            className="e-btn e-btn-quiet app-menu-button"
-            aria-expanded={menuOpen}
-            aria-controls={sidebarId}
-            aria-label={menuOpen ? messages.closeMenu : messages.openMenu}
-            onClick={() => setMenuOpen((open) => !open)}
-          >
-            {menuOpen ? <X aria-hidden="true" /> : <List aria-hidden="true" />}
-          </button>
-        </header>
-        <Sidebar
-          id={sidebarId}
-          nav={nav}
-          mode={mode}
-          active={active}
-          session={session}
-          onModeChange={changeMode}
-          onSignOut={leave}
-        />
-        <button
-          type="button"
-          className="app-scrim"
-          tabIndex={-1}
-          aria-hidden="true"
-          onClick={() => setMenuOpen(false)}
-        />
-        <main id="content" className="main" tabIndex={-1}>
-          <SessionEndedNotice />
-          <NewVersionNotice />
-          {landing ? <HomeNotices features={features} /> : null}
-          <Outlet key={pathname} />
-        </main>
-      </div>
+            className="app-scrim"
+            tabIndex={-1}
+            aria-hidden="true"
+            onClick={() => setMenuOpen(false)}
+          />
+          <main id="content" className="main" tabIndex={-1}>
+            <SessionEndedNotice />
+            <NewVersionNotice />
+            {landing ? <HomeNotices features={features} /> : null}
+            <Outlet key={pathname} />
+          </main>
+        </div>
+      </NavCountsProvider>
     </NavProvider>
   )
 }
