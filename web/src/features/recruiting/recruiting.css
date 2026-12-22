@@ -3765,10 +3765,6 @@
   font-size: 12.5px;
 }
 
-.rc-coding-brief {
-  white-space: pre-line;
-}
-
 .rc-scenario-detail .rc-coding-paths {
   display: flex;
   flex-wrap: wrap;
