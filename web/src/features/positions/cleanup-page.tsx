@@ -54,18 +54,22 @@ const useDesk = () => useContext(DeskContext) as Desk
 function KeptCell({ group }: { group: CleanupGroup }) {
   const { busy, left, problems, pick } = useDesk()
   const problem = problems[group.positionId]
+  if (group.choice)
+    return (
+      <span className="pos-choice pos-unpicked">
+        <b>{group.title}</b>
+        <small>{t.choices[group.choice]}</small>
+      </span>
+    )
   return (
     <span className="pos-kept">
       <Checkbox
         aria-label={interpolate(t.pickNamed, { name: group.title })}
-        checked={group.choice === null && !left.has(group.positionId)}
-        disabled={busy || group.choice !== null}
+        checked={!left.has(group.positionId)}
+        disabled={busy}
         onChange={(on) => pick(group.positionId, on)}
       >
-        <span className="pos-choice">
-          <b>{group.title}</b>
-          {group.choice ? <small>{t.choices[group.choice]}</small> : null}
-        </span>
+        <b>{group.title}</b>
       </Checkbox>
       {problem ? (
         <span className="e-field-error" role="alert">
@@ -233,16 +237,16 @@ export function CleanupView({
         }
       />
       {outcome ? (
-        <p className="pos-note" role="status">
+        <div className="pos-picked" role="status">
+          <span>
+            {[plural(outcome.done, t.done), plural(outcome.missed, t.missed)].filter(Boolean).join(' ')}
+          </span>
           {outcome.done > 0 ? (
-            <>
-              {plural(outcome.done, t.done)} <Link to="/settings/positions?tab=merged">
-                {t.seeMerged}
-              </Link>{' '}
-            </>
+            <ButtonLink size="sm" to="/settings/positions?tab=merged">
+              {t.seeMerged}
+            </ButtonLink>
           ) : null}
-          {plural(outcome.missed, t.missed)}
-        </p>
+        </div>
       ) : null}
       {groups.length > 0 ? (
         <div className="pos-bar">
