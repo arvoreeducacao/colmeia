@@ -1,6 +1,6 @@
 import { ArrowLeft, DownloadSimple, MagnifyingGlass, UsersThree } from '@phosphor-icons/react'
 import { useMemo, useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useParams, useSearchParams } from 'react-router'
 import { useResource } from '../../api/use-resource.js'
 import { formatCalendarDate, interpolate, normalize, plural } from '../../i18n/format.js'
 import { useSession } from '../../session/session-context.js'
@@ -72,9 +72,10 @@ function Day({ value }: { value: string | null }) {
   return value ? <time dateTime={value}>{formatDay(value)}</time> : <span className="e-muted">—</span>
 }
 
-function Summary({ people }: { people: readonly TrainingRecord[] }) {
+function Summary({ people, hasPrivacy }: { people: readonly TrainingRecord[]; hasPrivacy: boolean }) {
   const counts = stageCounts(people)
   const total = people.length
+  const privacyDone = people.filter((person) => person.privacyDoneOn).length
   const share = (count: number) => `${total === 0 ? 0 : (100 * count) / total}%`
   return (
     <section className="lr-proof-summary" aria-labelledby="lr-proof-summary-title">
@@ -98,6 +99,15 @@ function Summary({ people }: { people: readonly TrainingRecord[] }) {
           </li>
         ))}
       </ul>
+      {hasPrivacy ? (
+        <p className="lr-proof-privacy">
+          {interpolate(messages.proof.privacySummary, {
+            done: privacyDone,
+            total,
+            verb: plural(privacyDone, messages.proof.concluded),
+          })}
+        </p>
+      ) : null}
     </section>
   )
 }
@@ -285,7 +295,7 @@ export function TrainingProof({
           {scope === 'team' ? messages.proof.back : track.title}
         </Link>
         {scope === 'team' ? <p className="lr-proof-note">{messages.proof.team}</p> : null}
-        <Summary people={people} />
+        <Summary people={people} hasPrivacy={track.hasPrivacy} />
         <FilterTabs
           label={messages.proof.filters.label}
           value={filter}
@@ -369,6 +379,8 @@ export function TrainingProof({
 
 export function TrainingPage({ scope = 'everyone' }: { scope?: TrackPeople['scope'] }) {
   const { trackId = '' } = useParams()
+  const [params] = useSearchParams()
+  const asked = filters.find((id) => id === params.get('filter'))
   const watches = useSession().roles.includes('people_team') && scope === 'everyone'
   const load = useMemo(() => {
     const people = loadTrackPeople(trackId, scope)
@@ -383,6 +395,7 @@ export function TrainingPage({ scope = 'everyone' }: { scope?: TrackPeople['scop
     return (
       <TrainingProof
         data={resource.data.data}
+        initialFilter={asked}
         watch={resource.data.watch}
         onRemind={() => remindTrack(trackId)}
       />

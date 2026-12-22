@@ -68,6 +68,7 @@ export const emailMessages = {
     fixed: [
       { label: 'Começa com', value: 'uma pessoa clicando em Iniciar envios' },
       { label: 'Temas da isca', value: 'nunca salário, saúde ou desligamento' },
+      { label: 'Dificuldade', value: 'sobe para quem reporta e volta para quem cai' },
       { label: 'Recebe', value: 'só quem o servidor libera' },
       { label: 'Resultados', value: 'só totais, sem nomes' },
     ],

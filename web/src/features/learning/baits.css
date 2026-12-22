@@ -1,0 +1,143 @@
+.lr-proof-body.bt-body {
+  gap: 24px;
+}
+
+.bt-body > .lr-proof-back + .lr-proof-note {
+  margin-top: -14px;
+}
+
+.bt-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+section > .bt-title {
+  margin-bottom: 8px;
+}
+
+.bt-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px 24px;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.bt-state-text {
+  flex: 1 1 320px;
+}
+
+.bt-state-text > .bt-title {
+  margin-bottom: 4px;
+}
+
+.bt-state-actions,
+.bt-review,
+.bt-decision {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.bt-state-actions {
+  flex-wrap: wrap;
+  gap: 12px 20px;
+}
+
+.bt-totals {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  list-style: none;
+}
+
+.bt-totals li {
+  padding: 14px 18px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.bt-totals li + li {
+  border-left: 1px solid var(--line);
+}
+
+.bt-totals b {
+  display: block;
+  font-size: 24px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.bt-table th.bt-num,
+.bt-table td.bt-num {
+  text-align: right;
+}
+
+.bt-table td.bt-zero {
+  color: var(--muted);
+}
+
+.bt-name {
+  font-weight: 550;
+}
+
+.bt-more {
+  margin-top: 10px;
+}
+
+.bt-lessons {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(420px, 100%), 1fr));
+  align-items: start;
+  gap: 14px;
+}
+
+.bt-lesson {
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.bt-lesson-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 12px;
+  font-size: 12.5px;
+}
+
+.bt-questions td {
+  vertical-align: top;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.bt-questions td:first-child {
+  white-space: nowrap;
+}
+
+.bt-questions td:last-child {
+  width: 100%;
+}
+
+.bt-questions tr:last-child td {
+  border-bottom: none;
+}
+
+@media (max-width: 760px) {
+  .bt-totals li {
+    padding: 12px;
+  }
+}

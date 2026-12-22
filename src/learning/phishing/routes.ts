@@ -9,6 +9,12 @@ const testBody = z.object({ scenarioKey: key })
 const tokenSchema = z.string().regex(/^[A-Za-z0-9_-]{16,64}$/)
 const actionSchema = z.enum(['start', 'pause', 'resume', 'finish'])
 
+const decisionSchema = z.enum(['approve', 'reject'])
+const settingsBody = z
+  .object({ paused: z.boolean(), review: z.boolean() })
+  .partial()
+  .refine((value) => Object.keys(value).length > 0)
+
 const statusByCode: Record<PhishingErrorCode, 403 | 404 | 409 | 422> = {
   forbidden: 403,
   not_found: 404,
@@ -34,6 +40,20 @@ export function createTrackEmailRoutes(service: PhishingService): Hono<AuthEnv> 
   })
 
   app.get('/emails', async (c) => c.json(await service.board(c.get('viewer'))))
+
+  app.get('/baits', async (c) => c.json(await service.baits(c.get('viewer'))))
+
+  app.put('/baits/settings', async (c) => {
+    const input = await body(c, settingsBody)
+    if (!input) return c.json({ error: 'invalid_body' }, 400)
+    return c.json(await service.changeSettings(c.get('viewer'), input))
+  })
+
+  app.post('/baits/sends/:sendId/:decision', async (c) => {
+    const decision = decisionSchema.safeParse(c.req.param('decision'))
+    if (!decision.success) return c.json({ error: 'not_found' }, 404)
+    return c.json(await service.review(c.get('viewer'), c.req.param('sendId'), decision.data))
+  })
 
   app.post('/emails/test', async (c) => {
     const input = await body(c, testBody)

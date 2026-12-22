@@ -3,8 +3,10 @@ import type { Feature } from '../../app/feature.js'
 import type { Session } from '../../session/session.js'
 import { loadMine } from './api.js'
 import { AssistantPage } from './assistant-page.js'
+import { BaitsPage } from './baits-page.js'
 import { BuildPage } from './build-page.js'
 import { CertificatePage } from './certificate-page.js'
+import { ContentPage } from './content-page.js'
 import { LessonPage } from './lesson-page.js'
 import { MyTracksPage } from './my-tracks-page.js'
 import { PreviewLessonPage, PreviewPage } from './preview-page.js'
@@ -36,6 +38,8 @@ export const feature: Feature = {
     { path: 'tracks/:trackId/preview/lessons/:lessonId', element: <PreviewLessonPage /> },
     { path: 'tracks/:trackId/surveys/:lessonId', element: <SurveyPage /> },
     { path: 'tracks/:trackId/questions', element: <SecurityQuestionsPage /> },
+    { path: 'tracks/:trackId/baits', element: <BaitsPage /> },
+    { path: 'tracks/:trackId/content', element: <ContentPage /> },
     { path: 'tracks/:trackId/people', element: <TrainingPage /> },
     { path: 'tracks/:trackId/people/:personId', element: <PersonViewsPage /> },
     { path: 'tracks/:trackId/people/:personId/certificate', element: <CertificatePage /> },

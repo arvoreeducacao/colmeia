@@ -3,6 +3,7 @@ import {
   ChatsCircle,
   EnvelopeSimple,
   Fish,
+  ListChecks,
   Path,
   PencilSimple,
   Plus,
@@ -26,6 +27,7 @@ import { SearchField } from '../../ui/search-field.js'
 import { useReloadable } from '../time/use-reloadable.js'
 import { loadOverview, loadTrackTypes, type OverviewStep, type TrackOverview, type TrackType } from './api.js'
 import { assistantMessages } from './assistant-messages.js'
+import { baitsMessages } from './baits-messages.js'
 import { createDraft, onboardingType } from './build-api.js'
 import { buildMessages } from './build-messages.js'
 import { buildRoute } from './build-page.js'
@@ -47,7 +49,7 @@ export const tracksRoute = '/tracks'
 export const trackPageRoute = (trackId: string) => `${tracksRoute}/${encodeURIComponent(trackId)}`
 
 function Completion({ track }: { track: TrackOverview }) {
-  const { done } = track.stages
+  const { done, not_started: notStarted } = track.stages
   return (
     <div className="lr-proof-strip">
       <p className="lr-proof-strip-text">
@@ -58,9 +60,16 @@ function Completion({ track }: { track: TrackOverview }) {
           verb: plural(done, messages.proof.concluded),
         })}
       </p>
-      <Link className="lr-proof-link" to={peopleRoute(track.id)}>
-        {messages.proof.open}
-      </Link>
+      <span className="lr-proof-strip-links">
+        {notStarted > 0 ? (
+          <Link className="lr-proof-link" to={`${peopleRoute(track.id)}?filter=not_started`}>
+            {plural(notStarted, messages.proof.legend.not_started)}
+          </Link>
+        ) : null}
+        <Link className="lr-proof-link" to={peopleRoute(track.id)}>
+          {messages.proof.open}
+        </Link>
+      </span>
     </div>
   )
 }
@@ -411,10 +420,20 @@ export function TrackView({
         actions={
           <>
             {track.id === securityTrackId ? (
-              <ButtonLink to={`${tracksRoute}/${encodeURIComponent(track.id)}/questions`}>
-                <ChatsCircle aria-hidden="true" />
-                {assistantMessages.questions.open}
-              </ButtonLink>
+              <>
+                <ButtonLink to={`${trackPageRoute(track.id)}/baits`}>
+                  <Fish aria-hidden="true" />
+                  {baitsMessages.title}
+                </ButtonLink>
+                <ButtonLink to={`${trackPageRoute(track.id)}/questions`}>
+                  <ChatsCircle aria-hidden="true" />
+                  {assistantMessages.questions.open}
+                </ButtonLink>
+                <ButtonLink to={`${trackPageRoute(track.id)}/content`}>
+                  <ListChecks aria-hidden="true" />
+                  {baitsMessages.content.open}
+                </ButtonLink>
+              </>
             ) : null}
             <ButtonLink to={track.order === 'free' ? buildRoute(track.id) : editTrackRoute(track.id)}>
               <PencilSimple aria-hidden="true" />

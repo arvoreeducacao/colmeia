@@ -38,6 +38,36 @@ export type PhishingSend = {
   state: SendState
   sentAt: string | null
   test: boolean
+  review?: 'pending' | 'approved' | null
+}
+
+export type BaitSettings = { paused: boolean; review: boolean }
+
+export type BaitEventKind =
+  | 'started'
+  | 'paused'
+  | 'resumed'
+  | 'finished'
+  | 'all_paused'
+  | 'all_resumed'
+  | 'review_on'
+  | 'review_off'
+  | 'scheduled'
+  | 'held'
+  | 'skipped'
+  | 'sent'
+  | 'failed'
+  | 'approved'
+  | 'rejected'
+
+export type BaitEvent = {
+  id: string
+  at: string
+  kind: BaitEventKind
+  trackId: string | null
+  scenarioKey: string | null
+  actorId: string | null
+  count: number | null
 }
 
 export type OutcomeKind = 'clicked' | 'submitted' | 'reported'

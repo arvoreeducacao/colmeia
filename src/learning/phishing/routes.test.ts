@@ -234,4 +234,24 @@ describe('track e-mail routes', () => {
     expect(await repository.listTrackCompletions(securityTrackId)).toHaveLength(1)
     expect(await repository.listTrackCompletions()).toHaveLength(2)
   })
+
+  it('serves the baits, the switches and the questions of a track only to the people team', async () => {
+    const { as } = setup()
+    const put = (body: unknown) => ({
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+    for (const path of ['/baits', `/tracks/${securityTrackId}/content`])
+      expect((await as(employee).request(path)).status).toBe(403)
+    expect((await as(employee).request('/baits/settings', put({ paused: true }))).status).toBe(403)
+    expect((await as().request('/baits/settings', put({}))).status).toBe(400)
+    const changed = await (await as().request('/baits/settings', put({ review: true }))).json()
+    expect(changed.settings).toEqual({ paused: false, review: true })
+    expect((await as().request('/baits/sends/nope/approve', { method: 'POST' })).status).toBe(404)
+    expect((await as().request('/baits/sends/nope/burn', { method: 'POST' })).status).toBe(404)
+    const content = await (await as().request(`/tracks/${securityTrackId}/content`)).json()
+    expect(content.lessons).toHaveLength(28)
+    expect(Object.keys(content.lessons[0].questions[0])).toEqual(['id', 'kind', 'prompt'])
+  })
 })
