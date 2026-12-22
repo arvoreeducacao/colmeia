@@ -83,8 +83,16 @@ describe('grouping', () => {
 
   it('drops the result of a question fewer than five people answered and of every open question', () => {
     expect(groupedQuestion(question)).toEqual(question)
-    expect(groupedQuestion({ ...question, answered: 4 })).toMatchObject({ score: null, options: [] })
-    expect(groupedQuestion({ ...question, kind: 'open' })).toMatchObject({ score: null, options: [] })
+    expect(groupedQuestion({ ...question, answered: 4 })).toMatchObject({
+      answered: 0,
+      score: null,
+      options: [],
+    })
+    expect(groupedQuestion({ ...question, kind: 'open' })).toMatchObject({
+      answered: 5,
+      score: null,
+      options: [],
+    })
   })
 
   it('drops the author and the order of the comments', () => {
@@ -328,7 +336,7 @@ describe.skipIf(!testDatabaseUrl)('past reviews on PostgreSQL', () => {
     expect(await allowed('/surveys/1')).toEqual(['peopleTeam'])
     expect(await allowed('/surveys/2')).toEqual([])
     const { survey } = await (await get(viewers.peopleTeam, '/surveys/1')).json()
-    expect(survey.questions).toMatchObject([{ score: 4 }, { score: null, options: [] }])
+    expect(survey.questions).toMatchObject([{ score: 4 }, { answered: 0, score: null, options: [] }])
     expect(survey).not.toHaveProperty('content')
     for (const name of names.filter((item) => item !== 'peopleTeam'))
       expect((await (await get(viewers[name], '/')).json()).surveys).toBeNull()

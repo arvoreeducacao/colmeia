@@ -127,8 +127,9 @@ export function visibleReview(review: StoredReview, showAuthors: boolean): Visib
 }
 
 export function groupedQuestion(question: SurveyQuestion): SurveyQuestion {
-  if (question.kind !== 'open' && question.answered >= MIN_GROUP_SIZE) return question
-  return { ...question, score: null, options: [] }
+  const answered = question.answered >= MIN_GROUP_SIZE ? question.answered : 0
+  if (answered && question.kind !== 'open') return question
+  return { ...question, answered, score: null, options: [] }
 }
 
 export const isEmptyResult = (result: PastImport['reviews'][number]['result']) =>

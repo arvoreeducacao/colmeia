@@ -193,6 +193,16 @@ Every request to the people team (an opening, an admission, a promotion, time of
 - `GET /api/reviews/performance/mine` gives the person their closed reviews: each criterion with name, level, text and evidence (quotes only of conversations they were in), `strongest` and `toDevelop`. The placement never reaches the person.
 - The draft, the content and the placement are sealed (tier `development`, subject the person). The cycle, its model, statuses and dates stay `general`. The tables `review_cycles` and `performance_reviews` belong to reviews.
 
+## What past reviews offers
+
+- The reviews, feedbacks and surveys of the system the company used before Colmeia, read only. `/api/past-reviews/*` runs behind `requireViewer`, and every rule below is applied on the server.
+- Reviews: the person reads their own once it was released to them, the leaders above read the ones of the people below them, and the people team reads all. Only the people team reads the review of someone who left, or of someone Colmeia does not know. Only the people team sees who wrote a comment, and not in their own review; for everyone else the comments come without the author and in alphabetical order.
+- Feedbacks: who gave, who received and the people team. Leaders do not read them. An anonymous giver is shown only to the people team and to who gave it.
+- Surveys: only the people team, always as the total of the company, never per person or per team. A survey fewer than `MIN_GROUP_SIZE` people answered is not stored; a question below the minimum keeps neither the result nor the count, and a written answer keeps only the count.
+- Admin alone reads nothing beyond their own and their team's. `GET /` lists what the viewer may read (`reviews`, `feedbacks` and `surveys`, null for who is not in the people team) without any content; `GET /reviews/:id`, `GET /feedbacks/:id` and `GET /surveys/:id` open one and answer 404 when it does not exist or the viewer may not read it.
+- `POST /import` (people team and admin) takes the format of `pastImportSchema` in `src/past-reviews/model.ts` and answers only counts: what is ready, without a person in Colmeia, empty or below the minimum. It writes only with `?write=true`, and a second run updates the same rows.
+- The review and the feedback text are sealed (tier `development`, subject the person who received it, fields `past_review` and `past_feedback`), and so is the survey (subject the survey, field `past_survey`); each opening is in `read_audit`. The tables `past_review_cycles`, `past_reviews`, `past_feedbacks` and `past_surveys` belong to past reviews.
+
 ## What pulse offers
 
 - Climate (#97, decision 20): the people team runs a long survey twice a year and short pulses. A survey has a `kind` (`survey` or `pulse`), a `name`, the `questions` (`key`, `text`, `kind` `scale` 1 to 5, `nps` 0 to 10 or `open`, and a `topic`), an optional audience `teamIds` (each with its subtree; empty is everyone), `opensOn` and `closesOn`. A pulse has at most five questions. Without questions the survey takes the starter set at `GET /api/pulse/surveys/model?kind=` (an example until the people team brings its own).
