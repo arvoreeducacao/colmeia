@@ -23,7 +23,7 @@ One Node 22 process, TypeScript, [Hono](https://hono.dev) for HTTP, React with V
 | Listening | `src/listening` | The listening channel for reports |
 | MCP | `src/mcp` | MCP server for company assistants |
 | Org | `src/org` | Org chart and office map read models |
-| Profile | `src/profile` | The person page and the leader view of a person |
+| Profile | `src/profile` | The person page and the leader view of a person, with education, salary history and self-declared data |
 | Time | `src/time` | Time clock sync from the certified provider, time off |
 | Access | `src/access` | System access per person and access packages per position |
 | Learning | `src/learning` | Training tracks and progress |

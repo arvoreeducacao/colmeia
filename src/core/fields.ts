@@ -12,7 +12,10 @@ export const personFieldTiers = {
   bank_account: 'personal',
   exit_type: 'personal',
   exit_reason: 'personal',
+  education: 'personal',
   salary: 'pay',
+  salary_history: 'pay',
+  self_declaration: 'self_declared',
 } as const satisfies Record<string, SealedTier>
 
 export type PersonFieldName = keyof typeof personFieldTiers

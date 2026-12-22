@@ -904,7 +904,7 @@
   min-height: 0;
 }
 
-.pp-form {
+.pp .pp-form {
   display: flex;
   flex-direction: column;
   padding: 24px 32px 0;
@@ -912,17 +912,17 @@
   overflow-y: auto;
 }
 
-.pp-form > .e-model-head {
+.pp .pp-form > .e-model-head {
   padding-bottom: 20px;
 }
 
-.pp-note {
+.pp .pp-note {
   margin: 0 0 12px;
   font-size: 13px;
   color: var(--muted);
 }
 
-.pp-section {
+.pp .pp-section {
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -930,7 +930,7 @@
   border-top: 1px solid var(--line);
 }
 
-.pp-section h2 {
+.pp .pp-section h2 {
   margin: 0;
   font-size: 11.5px;
   font-weight: 550;
@@ -1384,7 +1384,7 @@
     overflow-y: auto;
   }
 
-  .pp-form {
+  .pp .pp-form {
     padding: 16px 16px 0;
     border-right: 0;
     overflow: visible;
@@ -1427,7 +1427,7 @@
   }
 }
 
-.pp-form .e-seg {
+.pp .pp-form .e-seg {
   justify-self: start;
   align-self: flex-start;
   width: fit-content;

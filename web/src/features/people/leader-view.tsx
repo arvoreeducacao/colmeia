@@ -3,6 +3,7 @@ import { type ReactNode, useCallback } from 'react'
 import { Link } from 'react-router'
 import type { TimelineEvent } from '../../../../src/core/types.js'
 import type { HistoryPart } from '../../../../src/profile/history.js'
+import type { Profile } from '../../../../src/profile/profile.js'
 import type { Resource } from '../../api/use-resource.js'
 import { useResource } from '../../api/use-resource.js'
 import { formatCalendarDate, interpolate, plural } from '../../i18n/format.js'
@@ -77,9 +78,9 @@ function balanceHelp(periods: PersonTimeOff['periods']): string {
   return periods.some((period) => period.estimated) ? `${base} ${t.balanceHelpEstimated}` : base
 }
 
-export function TimeOffContent({ data }: { data: PersonTimeOff }) {
+export function TimeOffContent({ data, decides = true }: { data: PersonTimeOff; decides?: boolean }) {
   const t = text.timeOff
-  const pending = data.requests.some((request) => request.status === 'pending')
+  const pending = decides && data.requests.some((request) => request.status === 'pending')
   return (
     <>
       {data.requests.length === 0 ? (
@@ -134,10 +135,10 @@ export function TimeOffContent({ data }: { data: PersonTimeOff }) {
   )
 }
 
-export function HoursContent({ data }: { data: PersonMonth }) {
+export function HoursContent({ data, self = false }: { data: PersonMonth; self?: boolean }) {
   const t = text.hours
   if (!data.required && data.days.every((day) => day.punches.length === 0)) {
-    return <p className="pp-note">{t.notRequired}</p>
+    return <p className="pp-note">{self ? t.notRequiredSelf : t.notRequired}</p>
   }
   if (data.days.every((day) => day.punches.length === 0)) return <p className="pp-note">{t.empty}</p>
   const missing = plural(data.totals.incompleteDays, t.missing)
@@ -206,7 +207,9 @@ function HistorySection({
   )
 }
 
-export function LeaderParts({ personId, session }: { personId: string; session: Session }) {
+type PartsProps = { personId: string; session: Session; relation: Profile['relation'] }
+
+export function AbsenceParts({ personId, session, relation }: PartsProps) {
   const loadTimeOff = useCallback(
     (signal: AbortSignal) => loadPersonTimeOff(personId, session)(signal),
     [personId, session],
@@ -220,7 +223,7 @@ export function LeaderParts({ personId, session }: { personId: string; session: 
   return (
     <>
       <Part id="time-off" copy={text.timeOff} resource={timeOff} shape="list" rows={3}>
-        {(data) => <TimeOffContent data={data} />}
+        {(data) => <TimeOffContent data={data} decides={relation === 'leader'} />}
       </Part>
       <Part
         id="hours"
@@ -229,10 +232,19 @@ export function LeaderParts({ personId, session }: { personId: string; session: 
         resource={month}
         shape="stat"
       >
-        {(data) => <HoursContent data={data} />}
+        {(data) => <HoursContent data={data} self={relation === 'self'} />}
       </Part>
+    </>
+  )
+}
+
+export function CareerParts({ personId, session, relation }: PartsProps) {
+  return (
+    <>
       <HistorySection personId={personId} part="positions" session={session} />
-      <HistorySection personId={personId} part="reviews" session={session} />
+      {relation !== 'other' || session.roles.includes('people_team') ? (
+        <HistorySection personId={personId} part="reviews" session={session} />
+      ) : null}
     </>
   )
 }

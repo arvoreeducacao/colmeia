@@ -312,6 +312,16 @@ describe.skipIf(!testDatabaseUrl)('promotion flow', () => {
     expect(await core.readField(viewer(people.payroll, 'payroll'), people.analyst, 'salary', 'test')).toBe(
       '9500.00',
     )
+    const kept = await core.readField(
+      viewer(people.payroll, 'payroll'),
+      people.analyst,
+      'salary_history',
+      'test',
+    )
+    expect(JSON.parse(kept ?? '[]')).toMatchObject([
+      { amount: '7000.00' },
+      { amount: '9500.00', reason: 'promotion' },
+    ])
     steps = await stepsOf(id)
     expect(steps.pay?.status).toBe('done')
     expect(

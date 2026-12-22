@@ -13,8 +13,15 @@ import { personMonthExample as monthExample } from '../time/clock-examples.js'
 import { examplePersonTimeOff } from './example-data.js'
 import { dateRange } from './format.js'
 import { loadHistory, loadPersonMonth, loadPersonTimeOff } from './leader-load.js'
-import { HistoryContent, HoursContent, LeaderParts, Part, TimeOffContent } from './leader-view.js'
-import { PersonContent } from './person-page.js'
+import {
+  AbsenceParts,
+  CareerParts,
+  HistoryContent,
+  HoursContent,
+  Part,
+  TimeOffContent,
+} from './leader-view.js'
+import { PersonContent, type PersonTab } from './person-page.js'
 
 const today = '2026-12-15'
 const id = (key: string) => examplePeopleIds[key] as string
@@ -41,24 +48,40 @@ describe('leader parts on the person page', () => {
       today,
     })
     if (!profile) throw new Error('missing profile')
-    const html = inRouter(
-      <SessionProvider session={marta}>
-        <PersonContent
-          profile={profile}
-          today={today}
-          leaderParts={<LeaderParts personId={id('joana')} session={marta} />}
-        />
-      </SessionProvider>,
-    )
-    for (const title of ['Férias e folgas', 'Banco de horas', 'Cargos e times', 'Avaliações']) {
-      expect(html).toContain(title)
+    const parts = { personId: id('joana'), session: marta, relation: profile.relation }
+    const page = (tab: PersonTab) =>
+      inRouter(
+        <SessionProvider session={marta}>
+          <PersonContent
+            profile={profile}
+            today={today}
+            tab={tab}
+            panels={{ absences: <AbsenceParts {...parts} />, career: <CareerParts {...parts} /> }}
+          />
+        </SessionProvider>,
+      )
+    const summary = page('summary')
+    expect(summary).toContain('Férias e folgas')
+    expect(summary).toContain('Banco de horas')
+    expect(summary.match(/class="sk sk-list-wrap"/g)).toHaveLength(1)
+    expect(summary).toContain('sk sk-stat-wrap')
+    const journey = page('journey')
+    expect(journey).toContain('Cargos e times')
+    expect(journey).toContain('Avaliações')
+    expect(journey.match(/class="sk sk-list-wrap"/g)).toHaveLength(2)
+    expect(journey).toContain('1:1 com a Marta, com resultado e combinado')
+    expect(journey).not.toContain('Contratação aceita para Assistente de DP')
+    for (const html of [summary, journey]) {
+      expect(html).not.toContain('Remuneração')
+      expect(html).not.toContain('Salário ajustado')
     }
-    expect(html.match(/class="sk sk-list-wrap"/g)).toHaveLength(3)
-    expect(html).toContain('sk sk-stat-wrap')
-    expect(html).not.toContain('Remuneração')
-    expect(html).not.toContain('Salário ajustado')
-    expect(html).not.toContain('Contratação aceita para Assistente de DP')
-    expect(html).toContain('1:1 com a Marta, com resultado e combinado')
+  })
+
+  it('keeps the reviews from payroll, who has no access to them', () => {
+    const joana = sessionOf('joana', ['employee', 'payroll'])
+    const html = inRouter(<CareerParts personId={id('lara')} session={joana} relation="other" />)
+    expect(html).toContain('Cargos e times')
+    expect(html).not.toContain('Avaliações')
   })
 })
 
@@ -70,6 +93,9 @@ describe('time off part', () => {
     expect(html).toContain('Folga, 1 dia<span class="e-chip">aprovado</span>')
     expect(html).toContain('15 dias até 1 de maio de 2027')
     expect(html).toContain('href="/me/time-off"')
+    expect(inRouter(<TimeOffContent data={examplePersonTimeOff} decides={false} />)).not.toContain(
+      'href="/me/time-off"',
+    )
   })
 
   it('marks an estimated balance and drops the deadline of a contractor', () => {
