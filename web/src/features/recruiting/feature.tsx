@@ -22,6 +22,7 @@ import { RejectionsPage } from './rejections-page.js'
 import { SalesCallPage } from './sales-call-page.js'
 import { ScenariosPage } from './scenarios-page.js'
 import { SetupPage } from './setup-page.js'
+import { SharePage } from './share-page.js'
 import { TalentPoolPage } from './talent-pool-page.js'
 import { useLoader } from './use-loader.js'
 import { WritingLibraryPage } from './writing-library-page.js'
@@ -53,6 +54,7 @@ export const feature: Feature = {
     { path: 'openings/talent-pool', element: <TalentPoolPage /> },
     { path: 'openings/:openingId', element: <OpeningPage /> },
     { path: 'openings/:openingId/text', element: <OpeningTextPage /> },
+    { path: 'openings/:openingId/share', element: <SharePage /> },
     { path: 'openings/:openingId/setup', element: <SetupPage /> },
     { path: 'openings/:openingId/rejections', element: <RejectionsPage /> },
     { path: 'openings/:openingId/rejections/review', element: <FeedbackReviewPage /> },

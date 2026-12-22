@@ -4,6 +4,7 @@ import {
   Check,
   CheckCircle,
   MagnifyingGlass,
+  Megaphone,
   PencilSimple,
   ProhibitInset,
   SlidersHorizontal,
@@ -41,6 +42,7 @@ import type {
   StageActor,
 } from './api/schemas.js'
 import { AskAgent } from './ask-agent.js'
+import { ClosedPeopleSection } from './closed-people.js'
 import { DraftLeader, type LeaderHandlers } from './draft-leader.js'
 import {
   daysSince,
@@ -51,7 +53,6 @@ import {
   formatPay,
   localDate,
 } from './format.js'
-import { ClosedPeopleSection } from './closed-people.js'
 import { InternalMatchesSection } from './internal-matches.js'
 import { MailboxNotice, MailboxPrompt } from './mailbox.js'
 import { messages } from './messages.js'
@@ -60,6 +61,7 @@ import { openingTextPath } from './opening-text-page.js'
 import { OutreachReview } from './outreach-review.js'
 import { AgentMark, ExampleDataTag, LoadError, Loading, useRecruiting } from './recruiting-context.js'
 import { canReviewRejections, feedbackReviewPath, rejectionsPath } from './rejections-page.js'
+import { sharePath } from './share-page.js'
 import { useLoader } from './use-loader.js'
 
 const text = messages.opening
@@ -861,6 +863,12 @@ export function OpeningView({
             <ButtonLink to={openingTextPath(opening.id)}>
               <PencilSimple aria-hidden="true" />
               {text.editText}
+            </ButtonLink>
+          ) : null}
+          {canEditText && opening.publicSlug ? (
+            <ButtonLink to={sharePath(opening.id)}>
+              <Megaphone aria-hidden="true" />
+              {messages.share.action}
             </ButtonLink>
           ) : null}
           {showRejections ? (

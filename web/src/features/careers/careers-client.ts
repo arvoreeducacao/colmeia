@@ -3,6 +3,7 @@ import { exampleContent, exampleOpenings } from '../../../../src/careers/fixture
 import { jobPostingJsonLd, sortForPage, toCard } from '../../../../src/careers/openings.js'
 import { type CareersPage, careersPageSchema, publishedOpeningSchema } from '../../../../src/careers/types.js'
 import { ApiError, fetchJson } from '../../api/fetch-json.js'
+import { type ApplicationSource, careersPageSource } from './application-source.js'
 
 export const publicOpeningSchema = z.object({
   opening: publishedOpeningSchema,
@@ -73,13 +74,12 @@ export type CareersClient = {
   getBrand(): Promise<PublicBrand | null>
   getOpening(slug: string): Promise<PublicOpening>
   getAssessment(slug: string): Promise<OpeningAssessment>
-  apply(slug: string, input: ApplicationInput): Promise<void>
+  apply(slug: string, input: ApplicationInput, source?: ApplicationSource): Promise<void>
 }
 
 export const careersApiPath = '/public/careers'
 export const brandApiPath = '/public/theme'
 export const applicationsApiPath = '/public/recruiting'
-export const applicationSource = 'careers_page'
 
 export function createHttpCareersClient(
   fetcher: typeof fetch = (input, init) => fetch(input, init),
@@ -96,13 +96,13 @@ export function createHttpCareersClient(
     getOpening: (slug) => fetchJson(`${basePath}${opening(slug)}`, publicOpeningSchema, {}, fetcher),
     getAssessment: (slug) =>
       fetchJson(`${applyPath}${opening(slug)}/assessment`, openingAssessmentSchema, {}, fetcher),
-    async apply(slug, input) {
+    async apply(slug, input, source = careersPageSource) {
       const path = `${applyPath}${opening(slug)}/applications`
       const response = await fetcher(path, {
         method: 'POST',
         credentials: 'same-origin',
         headers: { accept: 'application/json', 'content-type': 'application/json' },
-        body: JSON.stringify({ ...input, source: applicationSource }),
+        body: JSON.stringify({ ...input, source }),
       })
       if (!response.ok) throw new ApiError(response.status, path)
     },

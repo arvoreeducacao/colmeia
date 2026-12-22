@@ -29,6 +29,7 @@ import { RadioGroup } from '../../ui/radio-group.js'
 import { Select } from '../../ui/select.js'
 import { formatPay } from '../recruiting/format.js'
 import { useLoader } from '../recruiting/use-loader.js'
+import { applicationSource } from './application-source.js'
 import {
   type ApplicationInput,
   type ApplicationQuestion,
@@ -699,6 +700,7 @@ export function ApplyPage() {
   const { search } = useLocation()
   const { client, example } = useCareers()
   const token = useMemo(() => referralToken(slug, search), [slug, search])
+  const source = useMemo(() => applicationSource(slug, search), [slug, search])
   const load = useCallback(
     () =>
       Promise.all([
@@ -745,7 +747,7 @@ export function ApplyPage() {
       assessment={assessment}
       responseDays={page.content.responseDays}
       example={example}
-      onSubmit={(input) => client.apply(slug, input)}
+      onSubmit={(input) => client.apply(slug, input, source)}
     />
   )
 }

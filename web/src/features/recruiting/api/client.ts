@@ -72,11 +72,12 @@ import {
   messageApprovalSavedSchema,
   type NewTrial,
   type OpeningDetail,
-  type OpeningPerson,
   type OpeningDraft,
   type OpeningGuidance,
+  type OpeningPerson,
   type OpeningRequest,
   type OpeningSetup,
+  type OpeningSources,
   type OpeningStatus,
   type OpeningsList,
   type OpeningText,
@@ -85,7 +86,9 @@ import {
   openingDetailSchema,
   openingDraftSchema,
   openingGuidanceSchema,
+  openingPeopleSchema,
   openingSetupSchema,
+  openingSourcesSchema,
   openingsListSchema,
   openingTextDetailSchema,
   type PrepKit,
@@ -98,7 +101,6 @@ import {
   prospectUpdatedSchema,
   type RejectionsReview,
   type RequestedOpening,
-  openingPeopleSchema,
   rejectionsReviewSchema,
   requestedOpeningSchema,
   type Scenario,
@@ -161,6 +163,7 @@ export type RecruitingClient = {
   changeManager(openingId: string, managerId: string): Promise<OpeningDetail>
   getOpeningText(openingId: string): Promise<OpeningTextDetail>
   saveOpeningText(openingId: string, text: OpeningText): Promise<OpeningTextDetail>
+  getOpeningSources(openingId: string): Promise<OpeningSources>
   decide(decisionId: string, optionId: string): Promise<void>
   undoActivity(activityId: string): Promise<void>
   askAgent(openingId: string, text: string): Promise<OpeningRequest | null>
@@ -367,6 +370,7 @@ export function createHttpRecruitingClient(
       (await read(`/openings/${id(openingId)}/draft`, openingTextDetailSchema)).opening,
     saveOpeningText: async (openingId, text) =>
       (await write(`/openings/${id(openingId)}/text`, openingTextDetailSchema, text, 'PUT')).opening,
+    getOpeningSources: (openingId) => read(`/openings/${id(openingId)}/sources`, openingSourcesSchema),
     decide: (decisionId, optionId) => send(`/decisions/${id(decisionId)}`, { optionId }),
     undoActivity: (activityId) => send(`/activities/${id(activityId)}/undo`, {}, 'POST', true),
     askAgent: async (openingId, text) =>

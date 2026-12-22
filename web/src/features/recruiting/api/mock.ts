@@ -48,6 +48,7 @@ import {
   type OpeningRequest,
   type OpeningRow,
   type OpeningSetup,
+  type OpeningSources,
   type OpeningText,
   type OpeningTextDetail,
   openingRequestMaxLength,
@@ -257,6 +258,16 @@ export const exampleRequestedOpening: {
 }
 
 const exampleApprovalId = '00000000-0000-4000-8000-000000000772'
+
+const exampleSources: OpeningSources = {
+  total: 412,
+  sources: [
+    { source: 'linkedin', count: 214 },
+    { source: 'careers_page', count: 121 },
+    { source: 'indeed', count: 58 },
+    { source: 'referral', count: 19 },
+  ],
+}
 
 const exampleTexts: Record<'open' | 'waiting', NonNullable<OpeningTextDetail['draft']>> = {
   open: {
@@ -830,6 +841,9 @@ export function createMockRecruitingClient(
     },
     async getOpeningText(openingId) {
       return clone(openingText(openingId))
+    },
+    async getOpeningSources(openingId) {
+      return opening(openingId).status === 'draft' ? { total: 0, sources: [] } : clone(exampleSources)
     },
     async saveOpeningText(openingId, text: OpeningText) {
       const path = `/openings/${openingId}/text`
