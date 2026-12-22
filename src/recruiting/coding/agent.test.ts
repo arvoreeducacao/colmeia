@@ -29,8 +29,19 @@ describe('the replies of the sandbox agent', () => {
     agent.browser(),
     agent.terminals(),
     agent.recording(),
+    agent.recording('agent-2'),
+    agent.snapshot(),
     agent.exec('true', 1_000),
     agent.exportWorkspace().then((body) => new Response(body).arrayBuffer()),
+  ]
+
+  const writes = (agent: ReturnType<typeof createAgentClient>) => [
+    agent.writeFiles([{ path: 'a.txt', content: 'a' }]),
+    agent.writeFile('a.txt', 'a'),
+    agent.installSetup({ skills: [], claudeMd: null }),
+    agent.restore(new Uint8Array([1])),
+    agent.importWorkspace(new Response('packed').body as ReadableStream<Uint8Array>),
+    agent.endTerminal('agent-2'),
   ]
 
   it('stay inside the sandbox address', async () => {
@@ -40,20 +51,20 @@ describe('the replies of the sandbox agent', () => {
       res.end('{}')
     })
     const host = await serve((_req, res) => {
-      res.writeHead(302, { location: `http://${other}/` })
+      res.writeHead(307, { location: `http://${other}/` })
       res.end()
     })
     const refused: unknown[] = []
     const agent = createAgentClient(host, 'token', fetch, replyLimits, 's1', (refusal) =>
       refused.push(refusal),
     )
-    await Promise.allSettled(reads(agent)).then((results) => {
+    await Promise.allSettled([...reads(agent), ...writes(agent)]).then((results) => {
       expect(elsewhere).toBe(0)
       for (const result of results)
-        expect(result).toMatchObject({ status: 'rejected', reason: { status: 302 } })
+        expect(result).toMatchObject({ status: 'rejected', reason: { status: 307 } })
     })
     expect(await agent.health()).toBe(false)
-    expect(refused).toHaveLength(9)
+    expect(refused).toHaveLength(17)
     expect(refused[0]).toEqual({ kind: 'redirect', step: '/files', scope: 's1' })
     expect(JSON.stringify(refused)).not.toContain('a.txt')
   })
@@ -70,7 +81,7 @@ describe('the replies of the sandbox agent', () => {
         status: 'rejected',
         reason: { message: 'sandbox agent sent too much' },
       })
-    expect(refused.map((refusal) => refusal.kind)).toEqual(Array(8).fill('too_large'))
+    expect(refused.map((refusal) => refusal.kind)).toEqual(Array(10).fill('too_large'))
   })
 
   it('come whole under the limit', async () => {

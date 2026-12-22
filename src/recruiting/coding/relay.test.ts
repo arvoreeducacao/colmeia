@@ -177,34 +177,67 @@ describe('the terminal relay', () => {
     expect(await closed).toBe(4000)
   })
 
-  it('records an agent that answers with a redirect, and goes nowhere', async () => {
-    let elsewhere = 0
-    const other = http.createServer((_req, res) => {
-      elsewhere++
-      res.end()
-    })
-    const otherPort = await listen(other)
-    const redirecting = http.createServer()
-    redirecting.on('upgrade', (_req, socket) =>
-      socket.end(`HTTP/1.1 302 Found\r\nlocation: http://127.0.0.1:${otherPort}/\r\n\r\n`),
+  it.each(['terminal', 'browser'])(
+    'records a %s that answers with a redirect, and goes nowhere',
+    async (screen) => {
+      let elsewhere = 0
+      const other = http.createServer((_req, res) => {
+        elsewhere++
+        res.end()
+      })
+      const otherPort = await listen(other)
+      const redirecting = http.createServer()
+      redirecting.on('upgrade', (_req, socket) =>
+        socket.end(`HTTP/1.1 302 Found\r\nlocation: http://127.0.0.1:${otherPort}/\r\n\r\n`),
+      )
+      const port = await listen(redirecting)
+      servers.push(other, redirecting)
+      const refused: unknown[] = []
+      const ctx = await setup(
+        async () =>
+          ({
+            session: { id: 's1', deadlineAt: new Date(Date.now() + 60_000).toISOString() },
+            agent: {
+              terminalUrl: () => `ws://127.0.0.1:${port}/terminal?mode=launch`,
+              browserUrl: () => `ws://127.0.0.1:${port}/browser/live`,
+              token: 'task-token',
+            },
+          }) as never,
+        {},
+        undefined,
+        (refusal) => refused.push(refusal),
+      )
+      const path = `/public/recruiting/coding/c_token1234567/${screen}`
+      expect((await connect(ctx.appPort, path)).status).toBe(502)
+      const step = screen === 'terminal' ? '/terminal' : '/browser/live'
+      expect(refused).toEqual([{ kind: 'redirect', step, scope: 's1' }])
+      expect(elsewhere).toBe(0)
+    },
+  )
+
+  it.each(['terminal', 'browser'])('closes a %s that sends more than the limit', async (screen) => {
+    const flood = http.createServer()
+    new WebSocketServer({ server: flood }).on('connection', (socket) =>
+      setTimeout(() => socket.send(Buffer.alloc(9 * 1024 * 1024)), 50),
     )
-    const port = await listen(redirecting)
-    servers.push(other, redirecting)
-    const refused: unknown[] = []
+    const port = await listen(flood)
+    servers.push(flood)
+    const refused: { kind: string }[] = []
+    const url = () => `ws://127.0.0.1:${port}/${screen}`
     const ctx = await setup(
       async () =>
         ({
           session: { id: 's1', deadlineAt: new Date(Date.now() + 60_000).toISOString() },
-          agent: { terminalUrl: () => `ws://127.0.0.1:${port}/terminal?mode=launch`, token: 'task-token' },
+          agent: { terminalUrl: url, browserUrl: url, token: 'task-token' },
         }) as never,
       {},
       undefined,
       (refusal) => refused.push(refusal),
     )
-    const path = '/public/recruiting/coding/c_token1234567/terminal'
-    expect((await connect(ctx.appPort, path)).status).toBe(502)
-    expect(refused).toEqual([{ kind: 'redirect', step: '/terminal', scope: 's1' }])
-    expect(elsewhere).toBe(0)
+    const { ws, received } = await connect(ctx.appPort, `/public/recruiting/coding/c_token1234567/${screen}`)
+    await new Promise((resolve) => ws?.on('close', resolve))
+    expect(received).toEqual([])
+    expect(refused.map((refusal) => refusal.kind)).toEqual(['too_large'])
   })
 
   it('opens only in the browser that holds the interview, and closes when another one takes it', async () => {
