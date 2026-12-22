@@ -225,6 +225,7 @@ export function CodingPage({ token }: { token: string }) {
     try {
       const overview = await codingApi.overview(token)
       setLocale(overview.locale)
+      document.title = say('Entrevista de código', 'Coding interview')
       setLoad({ state: 'ready', overview })
     } catch (error) {
       setLoad({ state: error instanceof TrialRequestError && error.status === 404 ? 'gone' : 'error' })
