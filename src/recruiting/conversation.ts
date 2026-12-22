@@ -27,8 +27,9 @@ import type { EmailFacts, EmailReply } from './mailboxes.js'
 import { ChannelUnavailableError, type TrialProvider } from './ports.js'
 import { messagePrompt, messageSystem, strangerSystem, teamQuestionRule } from './prompts.js'
 import { formatLocal, freeSlots } from './slots.js'
-import { TrialsService } from './trials/invites.js'
+import { type PreviewedTrial, TrialsService } from './trials/invites.js'
 import { FixedWindowLimiter } from './trials/rate-limit.js'
+import type { TrialPlan } from './trials/store.js'
 import type {
   Application,
   ApplicationEvent,
@@ -201,9 +202,14 @@ export class ConversationService {
     )
   }
 
-  async entered(loaded: LoadedApplication): Promise<void> {
+  async entered(loaded: LoadedApplication, plan?: TrialPlan): Promise<void> {
     if (await this.held(loaded)) return
-    if (this.ctx.stageOf(loaded.opening, loaded.application.stage).trial) await this.trials.invite(loaded)
+    if (this.ctx.stageOf(loaded.opening, loaded.application.stage).trial)
+      await this.trials.invite(loaded, plan)
+  }
+
+  trialText(loaded: LoadedApplication, stage: Stage, trial: PreviewedTrial): string {
+    return this.trials.preview(loaded, stage, trial)
   }
 
   async takeOver(viewer: Viewer, id: string): Promise<Application> {

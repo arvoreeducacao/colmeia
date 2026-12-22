@@ -54,6 +54,7 @@ const board: CodingBoard = {
       reviewed: 1,
       advanced: 0,
       lastInvitedAt: now.toISOString(),
+      lastTrialId: uuid(1),
     },
   ],
   week: { invited: 6, notStarted: 2 },

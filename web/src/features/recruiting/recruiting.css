@@ -9215,3 +9215,94 @@ ol.rc-msg-list {
     grid-column: 3;
   }
 }
+
+.rc-invite {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  align-items: start;
+  gap: 20px;
+}
+
+.rc-invite-main,
+.rc-invite-side {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.rc-invite-side {
+  position: sticky;
+  top: 0;
+}
+
+.rc-invite-side .rc-plan-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+}
+
+.rc-invite-side .rc-plan-summary > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.rc-invite-side .rc-plan-summary dd {
+  text-align: right;
+}
+
+.rc-invite-people,
+.rc-invite-results {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rc-invite-people {
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.rc-invite-people > li,
+.rc-invite-results > li {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.rc-invite-results > li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.rc-quick-invite {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto auto;
+  align-items: end;
+  gap: 8px 14px;
+}
+
+.rc-quick-invite > p {
+  grid-column: 1 / -1;
+}
+
+.rc-board-again {
+  text-align: right;
+}
+
+@media (max-width: 860px) {
+  .rc-invite,
+  .rc-quick-invite {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .rc-invite-side {
+    position: static;
+  }
+}

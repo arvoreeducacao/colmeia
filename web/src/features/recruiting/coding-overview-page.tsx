@@ -21,7 +21,8 @@ import {
   rowsOf,
   waitingInvites,
 } from './coding-board.js'
-import { CodingHeader, CodingNav, codingSessionsPath } from './coding-nav.js'
+import { CodingHeader, CodingNav, codingInvitePath, codingSessionsPath } from './coding-nav.js'
+import { QuickInvite } from './coding-quick-invite.js'
 import { formatWhen } from './format.js'
 import { messages } from './messages.js'
 import { CardListBones, LoadError, useRecruiting } from './recruiting-context.js'
@@ -218,6 +219,9 @@ function Sets({ sets, now }: { sets: readonly CodingBoardSet[]; now: Date }) {
                   {step}
                 </th>
               ))}
+              <th scope="col">
+                <span className="e-visually-hidden">{text.sets.again}</span>
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -239,6 +243,15 @@ function Sets({ sets, now }: { sets: readonly CodingBoardSet[]; now: Date }) {
                     {value}
                   </td>
                 ))}
+                <td className="rc-board-again">
+                  <ButtonLink
+                    size="sm"
+                    to={`${codingInvitePath}?repeat=${set.lastTrialId}`}
+                    aria-label={interpolate(text.sets.againFor, { challenges: set.challenges.join(', ') })}
+                  >
+                    {text.sets.again}
+                  </ButtonLink>
+                </td>
               </tr>
             ))}
           </tbody>
@@ -252,10 +265,12 @@ export function CodingOverviewView({
   board,
   now,
   live,
+  quick,
 }: {
   board: CodingBoard
   now: Date
   live?: ReactNode
+  quick?: ReactNode
 }) {
   const next = reviewQueue(board.rows)[0]
   return (
@@ -265,11 +280,16 @@ export function CodingOverviewView({
         title={text.nav.title}
         summary={boardLine(board)}
         actions={
-          next ? (
-            <ButtonLink variant="primary" to={boardPath(next)}>
-              {interpolate(text.reviewNext, { name: next.candidateName.split(' ')[0] ?? '' })}
+          <>
+            <ButtonLink variant={next ? undefined : 'primary'} to={codingInvitePath}>
+              {messages.codingInvite.action}
             </ButtonLink>
-          ) : undefined
+            {next ? (
+              <ButtonLink variant="primary" to={boardPath(next)}>
+                {interpolate(text.reviewNext, { name: next.candidateName.split(' ')[0] ?? '' })}
+              </ButtonLink>
+            ) : null}
+          </>
         }
       />
       <CodingNav place="overview" />
@@ -278,6 +298,7 @@ export function CodingOverviewView({
       <ReviewQueue rows={board.rows} now={now} />
       <Waiting rows={board.rows} now={now} />
       <Sets sets={board.sets} now={now} />
+      {quick}
     </div>
   )
 }
@@ -287,7 +308,7 @@ export function CodingBoardPage({
   children,
 }: {
   place: 'overview' | 'sessions'
-  children: (board: CodingBoard) => ReactNode
+  children: (board: CodingBoard, reload: () => void) => ReactNode
 }) {
   const { client } = useRecruiting()
   const load = useCallback(() => client.getCodingBoard(), [client])
@@ -304,7 +325,7 @@ export function CodingBoardPage({
       {state.status === 'loading' ? (
         <CardListBones eyebrow={messages.assessments.title} title={title} />
       ) : state.status === 'ready' ? (
-        children(state.data)
+        children(state.data, reload)
       ) : forbidden ? (
         <div className="e-body">
           <EmptyState
@@ -321,9 +342,17 @@ export function CodingBoardPage({
 }
 
 export function CodingOverviewPage() {
+  const { client } = useRecruiting()
   return (
     <CodingBoardPage place="overview">
-      {(board) => <CodingOverviewView board={board} now={new Date()} live={<LiveNowSection />} />}
+      {(board, reload) => (
+        <CodingOverviewView
+          board={board}
+          now={new Date()}
+          live={<LiveNowSection />}
+          quick={<QuickInvite client={client} onSent={reload} />}
+        />
+      )}
     </CodingBoardPage>
   )
 }

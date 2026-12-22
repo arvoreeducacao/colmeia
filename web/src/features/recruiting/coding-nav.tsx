@@ -8,11 +8,13 @@ const text = messages.codingBoard.nav
 
 export const codingPath = '/assessments/coding'
 export const codingSessionsPath = `${codingPath}/sessions`
+export const codingInvitePath = `${codingPath}/invite`
 export const challengesPath = `${codingPath}/challenges`
 
 const places = [
   { id: 'overview', to: codingPath },
   { id: 'sessions', to: codingSessionsPath },
+  { id: 'invite', to: codingInvitePath },
   { id: 'challenges', to: challengesPath },
   { id: 'prep', to: prepPath },
 ] as const

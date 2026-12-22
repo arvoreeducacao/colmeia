@@ -498,6 +498,30 @@ export const recentPlansSchema = z.object({ plans: z.array(recentPlanSchema) })
 export const codingNoticeSchema = z.object({ text: z.string().min(1), locale: z.enum(['pt', 'en']) })
 export const codingNoticeSentSchema = z.object({ ok: z.literal(true) })
 export type CodingNotice = z.infer<typeof codingNoticeSchema>
+export const maxInvites = 30
+export const codingInvitableSchema = z.object({
+  applicationId: z.uuid(),
+  candidateName: z.string().min(1),
+  openingTitle: z.string().min(1),
+  stageName: z.string(),
+  waiting: z.boolean(),
+})
+export type CodingInvitable = z.infer<typeof codingInvitableSchema>
+export const codingInvitablesSchema = z.object({ people: z.array(codingInvitableSchema) })
+export const codingInviteOutcomes = [
+  'sent',
+  'waiting_reply',
+  'held',
+  'started',
+  'closed',
+  'not_told',
+  'failed',
+] as const
+export type CodingInviteOutcome = (typeof codingInviteOutcomes)[number]
+export const codingInviteResultsSchema = z.object({
+  results: z.array(z.object({ applicationId: z.uuid(), outcome: z.enum(codingInviteOutcomes) })),
+})
+export type CodingInviteResult = z.infer<typeof codingInviteResultsSchema>['results'][number]
 export const codingTrialSchema = z.object({
   id: z.uuid(),
   status: z.enum(codingTrialStatuses),
@@ -1371,6 +1395,7 @@ export const codingBoardSetSchema = z.object({
   reviewed: count,
   advanced: count,
   lastInvitedAt: z.iso.datetime(),
+  lastTrialId: z.uuid(),
 })
 export type CodingBoardSet = z.infer<typeof codingBoardSetSchema>
 export const codingBoardSchema = z.object({

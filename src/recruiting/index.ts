@@ -18,6 +18,7 @@ import { type AgentFactory, createAgentClient, replyLimits } from './coding/agen
 import { createCodingPeopleRoutes, createCodingPublicRoutes } from './coding/api.js'
 import { codingFunnel } from './coding/decisions.js'
 import { createSandboxGatewayRoutes } from './coding/gateway.js'
+import { CodingInvites } from './coding/invites.js'
 import { createTerminalRelay, type ViewerOf } from './coding/relay.js'
 import type { SandboxDriver } from './coding/sandbox.js'
 import { CodingService } from './coding/service.js'
@@ -159,8 +160,8 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
   }
   const funnel = new FunnelService(context, {
     onRestored: (loaded) => conversation.start(loaded),
-    onMoved: async (loaded, movedBy) => {
-      await conversation.entered(loaded)
+    onMoved: async (loaded, movedBy, trialPlan) => {
+      await conversation.entered(loaded, trialPlan)
       await tellLeader(await moveNews(store, loaded.application.id, movedBy))
     },
     onHired: async (applicationId, hiredBy) => {
@@ -206,6 +207,7 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
     funnel,
     deps.trials ?? calls.provider(coding.provider(unavailableTrials)),
   )
+  const codingInvites = new CodingInvites(context, codingStore, coding, conversation, funnel)
   if (mailboxes) conversation.readEmailFactsWith((externalId) => mailboxes.emailFacts(externalId))
   const prospects = new ProspectStore(deps.pool, deps.vault)
   const linkedInService = deps.linkedIn ? new LinkedInClient(deps.linkedIn, deps.fetch) : null
@@ -355,7 +357,7 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
       .route('/mine', createLeaderOpeningRoutes(new LeaderOpenings(context, store, deps.core, views)))
       .route('/sales-call', createTrialPeopleRoutes(calls, trialStore))
       .route('/writing-assessments', createWritingAssessmentRoutes(writing))
-      .route('/coding', createCodingPeopleRoutes(coding, codingStore))
+      .route('/coding', createCodingPeopleRoutes(coding, codingStore, codingInvites))
       .route('/settings/message-approval', createMessageApprovalRoutes(messageApproval))
       .route(
         '/settings',

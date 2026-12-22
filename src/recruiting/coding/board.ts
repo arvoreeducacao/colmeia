@@ -69,6 +69,7 @@ export type BoardSet = {
   reviewed: number
   advanced: number
   lastInvitedAt: string
+  lastTrialId: string
 }
 
 export type Board = {
@@ -152,12 +153,16 @@ export function boardSets(rows: readonly BoardRow[]): BoardSet[] {
       reviewed: 0,
       advanced: 0,
       lastInvitedAt: row.invitedAt,
+      lastTrialId: row.trialId,
     }
     set.invited += 1
     if (row.startedAt) set.took += 1
     if (row.reviewed || row.decision) set.reviewed += 1
     if (row.decision === 'advance') set.advanced += 1
-    if (row.invitedAt > set.lastInvitedAt) set.lastInvitedAt = row.invitedAt
+    if (row.invitedAt > set.lastInvitedAt) {
+      set.lastInvitedAt = row.invitedAt
+      set.lastTrialId = row.trialId
+    }
     sets.set(key, set)
   }
   return [...sets.values()].sort((a, b) => b.lastInvitedAt.localeCompare(a.lastInvitedAt))

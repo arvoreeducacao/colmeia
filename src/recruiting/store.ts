@@ -5,6 +5,7 @@ import type { Stage, TrialKind } from '../flows/types.js'
 import type { Reader } from '../security/audit.js'
 import { RecentReads } from '../security/recent-reads.js'
 import type { FieldVault, SealedRef } from '../security/vault.js'
+import type { TrialPlan } from './trials/store.js'
 import type {
   Application,
   ApplicationContent,
@@ -1604,15 +1605,19 @@ export class RecruitingStore {
     externalId: string
     expiresAt: string
     at: Date
+    plan?: TrialPlan
   }): Promise<Trial> {
     const { rows } = await this.pool.query<TrialRow>(
-      `INSERT INTO recruiting_trials (id, application_id, stage, kind, external_id, status, expires_at)
-       VALUES ($1, $2, $3, $4, $5, 'invited', $6)
+      `INSERT INTO recruiting_trials (id, application_id, stage, kind, external_id, status, expires_at, plan)
+       VALUES ($1, $2, $3, $4, $5, 'invited', GREATEST($6::timestamptz, ($8::jsonb->>'scheduledAt')::timestamptz + interval '1 day'),
+         COALESCE($8::jsonb, '{}'))
        ON CONFLICT (application_id, stage) DO UPDATE SET external_id = EXCLUDED.external_id,
-         expires_at = CASE WHEN (recruiting_trials.plan->>'scheduledAt')::timestamptz > $7
+         expires_at = CASE WHEN $8::jsonb IS NOT NULL THEN EXCLUDED.expires_at
+           WHEN (recruiting_trials.plan->>'scheduledAt')::timestamptz > $7
            THEN GREATEST(EXCLUDED.expires_at, (recruiting_trials.plan->>'scheduledAt')::timestamptz + interval '1 day')
            ELSE EXCLUDED.expires_at END,
-         plan = CASE WHEN (recruiting_trials.plan->>'scheduledAt')::timestamptz > $7
+         plan = CASE WHEN $8::jsonb IS NOT NULL THEN EXCLUDED.plan
+           WHEN (recruiting_trials.plan->>'scheduledAt')::timestamptz > $7
            THEN recruiting_trials.plan ELSE recruiting_trials.plan - 'scheduledAt' END,
          status = 'invited', score = NULL, result = NULL,
          completed_at = NULL, link_sent_at = NULL, invited_at = now(), updated_at = now()
@@ -1625,6 +1630,7 @@ export class RecruitingStore {
         input.externalId,
         input.expiresAt,
         input.at,
+        input.plan ? JSON.stringify(input.plan) : null,
       ],
     )
     return trialFromRow(rows[0] as TrialRow)
