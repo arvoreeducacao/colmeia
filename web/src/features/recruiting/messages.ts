@@ -1115,7 +1115,6 @@ export const messages = {
       checks: 'testes escondidos',
       checksOf: 'de {total}',
       requests: { zero: 'pedidos à IA', one: 'pedido à IA', other: 'pedidos à IA' },
-      browserTool: 'navegador',
       traps: 'armadilhas percebidas',
       trapsOf: 'de {total}',
     },
@@ -1517,6 +1516,7 @@ export const messages = {
       empty: 'Nenhuma mudança nos arquivos ainda.',
     },
     requests: {
+      browserTool: 'navegador',
       empty: 'A pessoa ainda não pediu nada à IA.',
       working: 'trabalhando',
       noAnswer: 'Sem resposta em texto.',
