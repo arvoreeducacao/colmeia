@@ -88,6 +88,9 @@ export function leftOf(
   return Math.max(MIN_BUDGET_USD, Math.floor((budgetUsd - spent) * 100) / 100)
 }
 
+const sumOfBudgets = (challenges: readonly Challenge[]) =>
+  challenges.reduce((sum, { budgetUsd }) => sum + budgetUsd, 0)
+
 const termsOf = (plan: TrialSession['plan']): Pick<CodingPlan, 'format' | 'model' | 'budgetUsd'> => ({
   format: plan.format ?? 'home',
   model: CODING_MODELS.find((model) => model === plan.model) ?? null,
@@ -308,11 +311,14 @@ export class CodingService {
   private async planOf(
     trial: TrialSession,
   ): Promise<{ challenges: Challenge[]; minutes: number; budgetUsd: number }> {
-    const { challenges, minutes } = await this.plannedOf(trial)
+    const [{ challenges, minutes }, { personAiUsd }] = await Promise.all([
+      this.plannedOf(trial),
+      this.deps.store.prepKit(),
+    ])
     return {
       challenges: challenges.map((challenge) => withModel(challenge, trial.plan.model)),
       minutes,
-      budgetUsd: trial.plan.budgetUsd ?? challenges.reduce((sum, item) => sum + item.budgetUsd, 0),
+      budgetUsd: Math.min(trial.plan.budgetUsd ?? sumOfBudgets(challenges), personAiUsd),
     }
   }
 
@@ -336,7 +342,7 @@ export class CodingService {
     if (trial?.kind !== 'coding') throw new RecruitingError('not_found', 'trial not found')
     if (trial.status !== 'invited' || (await this.deps.store.sessionsOfTrial(trial.id)).length)
       throw new RecruitingError('invalid_state', 'the candidate already started')
-    await this.requirePublished(input.challengeIds)
+    await this.requireOffer(input)
     const moved = (trial.plan.scheduledAt ?? null) !== input.scheduledAt
     if (moved && !schedulable(input.scheduledAt, this.deps.now()))
       throw new RecruitingError('invalid_input', 'the interview date is out of range')
@@ -345,14 +351,20 @@ export class CodingService {
     return input
   }
 
-  private async requirePublished(challengeIds: readonly string[]): Promise<void> {
-    const challenges = await Promise.all(challengeIds.map((id) => this.deps.store.challenge(id)))
-    if (challenges.some((challenge) => challenge?.status !== 'active'))
+  private async requireOffer({ challengeIds, budgetUsd }: CodingPlan): Promise<void> {
+    const [{ personAiUsd }, ...found] = await Promise.all([
+      this.deps.store.prepKit(),
+      ...challengeIds.map((id) => this.deps.store.challenge(id)),
+    ])
+    const challenges = found.filter((challenge) => challenge?.status === 'active') as Challenge[]
+    if (challenges.length !== found.length)
       throw new RecruitingError('unprocessable', 'only published challenges')
+    if ((budgetUsd ?? sumOfBudgets(challenges)) > personAiUsd)
+      throw new RecruitingError('invalid_input', 'the AI budget is over the cap of each person')
   }
 
   async checkPlan(plan: CodingPlan): Promise<void> {
-    await this.requirePublished(plan.challengeIds)
+    await this.requireOffer(plan)
     if (!schedulable(plan.scheduledAt, this.deps.now()))
       throw new RecruitingError('invalid_input', 'the interview date is out of range')
   }
@@ -663,11 +675,12 @@ export class CodingService {
   ): Promise<CodingSession> {
     if (!this.enabled) throw new SandboxUnavailableError()
     const key = newKey()
+    const { personAiUsd } = await this.deps.store.prepKit()
     const session = await this.deps.store.openSession({
       trialId,
       challengeId: isFreePractice(challenge) ? null : challenge.id,
       keyHash: keyHash(key),
-      budgetUsd: options.budgetUsd ?? challenge.budgetUsd,
+      budgetUsd: Math.min(options.budgetUsd ?? challenge.budgetUsd, personAiUsd),
       startedAt: this.deps.now(),
       practice: options.practice ?? false,
       browserKeyHash: options.browserKeyHash ?? null,

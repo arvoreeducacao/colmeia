@@ -62,22 +62,25 @@ export function parseMinutes(value: string): number | null {
   return minutes >= planMinutes.min && minutes <= planMinutes.max ? minutes : null
 }
 
-export function parseBudget(value: string): number | null {
+export function parseBudget(value: string, max: number = planBudget.max): number | null {
   const normalized = value.trim().replace(',', '.')
   if (!/^\d+(\.\d{1,2})?$/.test(normalized)) return null
   const budget = Number(normalized)
-  return budget >= planBudget.min && budget <= planBudget.max ? budget : null
+  return budget >= planBudget.min && budget <= max ? budget : null
 }
 
-const budgetDraft = (budget: number | null | undefined) => (budget ? String(budget).replace('.', ',') : '')
+const budgetDraft = (budget: number) => (budget ? String(budget).replace('.', ',') : '')
 
 export const modelLabel = (model: CodingModel | null) => (model ? text.models[model] : text.modelOfChallenge)
 
 const OWN_MODEL = 'challenge'
-const modelOptions = [
-  { value: OWN_MODEL, label: text.modelOfChallenge },
-  ...codingModels.map((model) => ({ value: model as string, label: text.models[model] })),
-]
+const modelChoices = codingModels.map((model) => ({ value: model as string, label: text.models[model] }))
+
+export function ownModelLabel(ids: readonly string[], challenges: readonly Challenge[]): string {
+  const models = new Set(challenges.filter(({ id }) => ids.includes(id)).map(({ model }) => model))
+  const only = models.size === 1 ? codingModels.find((model) => models.has(model)) : undefined
+  return only ? interpolate(text.modelOfOne, { model: text.models[only] }) : text.modelOfChallenge
+}
 export const formatChoices = [
   { id: 'live' as const, label: text.formats.live },
   { id: 'home' as const, label: text.formats.home },
@@ -96,7 +99,7 @@ type PlanValues = {
   when: ReturnType<typeof draftOf>
   format: CodingPlan['format']
   model: CodingModel | null
-  budget: string
+  budget: string | null
 }
 
 const valuesOf = (plan: CodingPlan | null): PlanValues => ({
@@ -107,10 +110,16 @@ const valuesOf = (plan: CodingPlan | null): PlanValues => ({
   when: draftOf(plan?.scheduledAt ?? null),
   format: plan?.format ?? 'home',
   model: plan?.model ?? null,
-  budget: budgetDraft(plan?.budgetUsd),
+  budget: plan?.budgetUsd ? budgetDraft(plan.budgetUsd) : null,
 })
 
-export function usePlanDraft(initial: CodingPlan | null, saved: CodingPlan | null, onEdit?: () => void) {
+export function usePlanDraft(
+  initial: CodingPlan | null,
+  saved: CodingPlan | null,
+  challenges: readonly Challenge[],
+  cap: number,
+  onEdit?: () => void,
+) {
   const [values, setValues] = useState(() => valuesOf(initial))
   const edit = (change: Partial<PlanValues>) => {
     setValues((current) => ({ ...current, ...change }))
@@ -118,10 +127,12 @@ export function usePlanDraft(initial: CodingPlan | null, saved: CodingPlan | nul
   }
   const { ids, minutes, minutesTouched, locale, when, format, model, budget } = values
   const parsedMinutes = parseMinutes(minutes)
-  const parsedBudget = parseBudget(budget)
+  const ownBudget = totalsOf(ids, challenges).budgetUsd
+  const byDefault = !budget?.trim()
+  const parsedBudget = byDefault ? null : parseBudget(budget, cap)
   const schedule = scheduleOf(when, saved?.scheduledAt ?? null, Date.now())
   const minutesError = minutesTouched && minutes !== '' && parsedMinutes === null
-  const budgetError = budget.trim() !== '' && parsedBudget === null
+  const budgetError = byDefault ? ownBudget > cap : parsedBudget === null
   const plan: CodingPlan | null =
     ids.length > 0 && parsedMinutes !== null && !budgetError && schedule.problem === null
       ? {
@@ -134,7 +145,7 @@ export function usePlanDraft(initial: CodingPlan | null, saved: CodingPlan | nul
           budgetUsd: parsedBudget,
         }
       : null
-  return { values, edit, plan, schedule, minutesError, budgetError }
+  return { values, edit, plan, schedule, minutesError, budgetError, ownBudget, cap }
 }
 
 export type PlanDraft = ReturnType<typeof usePlanDraft>
@@ -167,7 +178,7 @@ export function planRows(plan: CodingPlan, challenges: readonly Challenge[]): (r
     [text.summary.when, plan.scheduledAt ? formatSchedule(plan.scheduledAt) : text.summary.anytime],
     [text.summary.minutes, interpolate(text.duration, { minutes: plan.minutes })],
     [text.locale, text.locales[plan.locale]],
-    [text.model, modelLabel(plan.model)],
+    [text.model, plan.model ? modelLabel(plan.model) : ownModelLabel(plan.challengeIds, challenges)],
     [text.summary.budget, formatDollars(plan.budgetUsd ?? totalsOf(plan.challengeIds, challenges).budgetUsd)],
   ]
 }
@@ -287,13 +298,14 @@ export function PlanFields({
   const titleId = useId()
   const minutesId = useId()
   const budgetId = useId()
-  const { values, edit, schedule, minutesError, budgetError } = draft
+  const { values, edit, schedule, minutesError, budgetError, ownBudget, cap } = draft
   const { ids, minutes, minutesTouched, locale, when, format, model, budget } = values
   const [notice, setNotice] = useState('')
   const [focus, setFocus] = useState<{ id: string; action: 'up' | 'down' | 'remove' } | 'add' | null>(null)
   const box = useRef<HTMLDivElement>(null)
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }))
-  const { minutes: sum, budgetUsd: ownBudget } = totalsOf(ids, challenges)
+  const { minutes: sum } = totalsOf(ids, challenges)
+  const budgetMessage = !budgetError ? text.budgetHint : budget?.trim() ? text.budgetInvalid : text.budgetOver
   const left = challenges.filter((challenge) => !ids.includes(challenge.id))
 
   const announcements: Announcements = {
@@ -530,7 +542,7 @@ export function PlanFields({
         <Select
           className="rc-plan-add"
           label={text.model}
-          options={modelOptions}
+          options={[{ value: OWN_MODEL, label: ownModelLabel(ids, challenges) }, ...modelChoices]}
           value={model ?? OWN_MODEL}
           onChange={(next) => {
             edit({ model: codingModels.find((item) => item === next) ?? null })
@@ -547,17 +559,20 @@ export function PlanFields({
           inputMode="decimal"
           autoComplete="off"
           maxLength={5}
-          value={budget}
+          value={budget ?? budgetDraft(ownBudget)}
           aria-invalid={budgetError || undefined}
           aria-describedby={`${budgetId}-hint`}
           onChange={(event) => {
             edit({ budget: event.target.value })
           }}
+          onBlur={() => {
+            if (budget?.trim() === '') edit({ budget: null })
+          }}
         />
         <p id={`${budgetId}-hint`} className={budgetError ? 'rc-plan-hint rc-error' : 'rc-plan-hint'}>
-          {interpolate(budgetError ? text.budgetInvalid : text.budgetHint, {
+          {interpolate(budgetMessage, {
             min: formatDollars(planBudget.min),
-            max: formatDollars(planBudget.max),
+            max: formatDollars(cap),
             sum: formatDollars(ownBudget),
           })}
         </p>

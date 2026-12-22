@@ -40,6 +40,7 @@ const PREVIEW_DELAY_MS = 400
 
 export type InviteClient = Pick<
   RecruitingClient,
+  | 'getPrepKit'
   | 'listChallenges'
   | 'listRecentPlans'
   | 'listCodingInvitable'
@@ -184,6 +185,7 @@ export function InviteForm({
   plans,
   setup,
   first,
+  cap,
   onSent,
 }: {
   client: InviteClient
@@ -192,6 +194,7 @@ export function InviteForm({
   plans: readonly RecentPlan[]
   setup: CodingPlan | null
   first: string | null
+  cap: number
   onSent: (results: CodingInviteResult[]) => void
 }) {
   const summaryId = useId()
@@ -199,7 +202,7 @@ export function InviteForm({
     () => new Set(people.some((person) => person.applicationId === first) && first ? [first] : []),
   )
   const [phase, setPhase] = useState<'idle' | 'sending' | 'failed' | 'unpublished'>('idle')
-  const draft = usePlanDraft(setup, null, () => setPhase('idle'))
+  const draft = usePlanDraft(setup, null, challenges, cap, () => setPhase('idle'))
   const { plan } = draft
   const invited = people.filter((person) => chosen.has(person.applicationId))
   const preview = useInvitePreview(client, invited[0], plan)
@@ -318,6 +321,7 @@ export function CodingInvitePage() {
         client.listCodingInvitable(),
         client.listChallenges('active'),
         client.listRecentPlans().catch(() => []),
+        client.getPrepKit(),
         repeat ? client.getCodingSetup(repeat).catch(() => null) : null,
       ]),
     [client, repeat],
@@ -329,7 +333,7 @@ export function CodingInvitePage() {
   }, [])
   const setup = useMemo(() => {
     if (state.status !== 'ready') return null
-    const [, challenges, , plan] = state.data
+    const [, challenges, , , plan] = state.data
     const single = challenges.find((challenge) => challenge.id === only)
     if (single) return planOfChallenge(single)
     return plan?.challengeIds.every((id) => challenges.some((challenge) => challenge.id === id)) ? plan : null
@@ -365,6 +369,7 @@ export function CodingInvitePage() {
               plans={state.data[2]}
               setup={setup}
               first={first}
+              cap={state.data[3].kit.personAiUsd}
               onSent={setResults}
             />
           )}

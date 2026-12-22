@@ -63,6 +63,13 @@ describe('prep kit form rules', () => {
     expect(validatePrep({ ...form, monthlyAiUsd: '350,5' }, activeIds).kit?.monthlyAiUsd).toBe(350.5)
   })
 
+  it('keeps the cap of each person inside its range', () => {
+    const form = formOf(kit)
+    expect(validatePrep({ ...form, personAiUsd: '0,4' }, activeIds).errors?.personAiUsd).toBe('personAi')
+    expect(validatePrep({ ...form, personAiUsd: '101' }, activeIds).errors?.personAiUsd).toBe('personAi')
+    expect(validatePrep({ ...form, personAiUsd: '12,5' }, activeIds).kit?.personAiUsd).toBe(12.5)
+  })
+
   it('opens with the invitation or some days before the interview', () => {
     const form = formOf(kit)
     expect(validatePrep(form, activeIds).kit?.opensDaysBefore).toBeNull()
@@ -185,6 +192,7 @@ describe('prep kit client', () => {
       practice: { enabled: false, mode: 'free', challengeId: null, minutes: 20, budgetUsd: 1 },
       bring: { skills: true, claudeMd: true, mcpServers: true },
       monthlyAiUsd: 200,
+      personAiUsd: 50,
       opensDaysBefore: null,
     })
   })

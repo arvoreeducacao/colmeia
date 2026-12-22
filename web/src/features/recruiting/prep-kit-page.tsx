@@ -407,6 +407,15 @@ function SpendEditor({
           error={errorText(errors, 'monthlyAiUsd')}
           onChange={(monthlyAiUsd) => onChange({ monthlyAiUsd })}
         />
+        <Field
+          label={text.personAi}
+          name="personAiUsd"
+          value={form.personAiUsd}
+          inputMode="decimal"
+          hint={text.personAiHint}
+          error={errorText(errors, 'personAiUsd')}
+          onChange={(personAiUsd) => onChange({ personAiUsd })}
+        />
       </div>
     </section>
   )
@@ -490,7 +499,12 @@ function ShareKit({
         <Button
           size="sm"
           variant="quiet"
-          onClick={() => onLoad({ ...standard, monthlyAiUsd: saved.monthlyAiUsd }, text.share.reset)}
+          onClick={() =>
+            onLoad(
+              { ...standard, monthlyAiUsd: saved.monthlyAiUsd, personAiUsd: saved.personAiUsd },
+              text.share.reset,
+            )
+          }
         >
           {text.share.standard}
         </Button>

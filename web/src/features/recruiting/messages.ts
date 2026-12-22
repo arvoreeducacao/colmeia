@@ -1312,7 +1312,9 @@ export const messages = {
       modelOfChallenge: 'O de cada desafio',
       budget: 'Limite de IA por pessoa, em dólares',
       budgetHint:
-        'De {min} a {max}, para a prova inteira. Vazio, vale a soma dos desafios: {sum}. No limite, só a IA para.',
+        'De {min} a {max}, para a prova inteira. O padrão é a soma dos desafios: {sum}. No limite, só a IA para.',
+      budgetOver: 'O padrão dos desafios, {sum}, passa do teto por pessoa. Use até {max}.',
+      modelOfOne: '{model}, o padrão do desafio',
       budgetInvalid: 'Use um valor de {min} a {max}, com até duas casas.',
       budgetOfChallenges: 'a soma dos desafios',
       termsLocked: 'Formato: {format} · Modelo de IA: {model} · Limite de IA: {budget}',
@@ -1760,6 +1762,8 @@ export const messages = {
     spendReached:
       'O limite acabou. A IA está parada em todas as entrevistas até o mês virar ou o limite subir.',
     monthlyAi: 'Limite do mês (US$)',
+    personAi: 'Teto por pessoa (US$)',
+    personAiHint: 'De 0,5 a 100. Nenhum convite passa deste valor.',
     bring: 'O que a pessoa pode trazer',
     bringHelp:
       'A pessoa adiciona antes de começar. Tudo vem instalado no Claude Code do treino e da entrevista, e o time vê o que ela trouxe.',
@@ -1786,6 +1790,7 @@ export const messages = {
       minutes: 'Use um número inteiro de 5 a 120.',
       budget: 'Use um valor de 0,1 a 20.',
       monthlyAi: 'Use um valor de 10 a 5.000.',
+      personAi: 'Use um valor de 0,5 a 100.',
       opensDays: 'Use um número inteiro de 1 a 60.',
       challenge: 'Escolha um desafio publicado.',
       tooManySections: 'O kit aceita até 20 seções.',

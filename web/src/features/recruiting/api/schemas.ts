@@ -1639,6 +1639,7 @@ export const prepLimits = {
   minutes: { min: 5, max: 120 },
   budget: { min: 0.1, max: 20 },
   monthlyAi: { min: 10, max: 5_000 },
+  personAi: { min: 0.5, max: 100 },
   opensDays: { min: 1, max: 60 },
 } as const
 
@@ -1678,6 +1679,7 @@ export const prepKitSchema = z.object({
   }),
   bring: prepBringSchema.default({ skills: true, claudeMd: true, mcpServers: true }),
   monthlyAiUsd: z.number().default(200),
+  personAiUsd: z.number().default(50),
   opensDaysBefore: z.number().nullable().default(null),
 })
 export const codingSpendSchema = z.object({ spentUsd: z.number() })

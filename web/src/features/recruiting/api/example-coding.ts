@@ -642,6 +642,7 @@ export function buildExamplePrepKit(): PrepKit {
     },
     bring: { skills: true, claudeMd: true, mcpServers: true },
     monthlyAiUsd: 200,
+    personAiUsd: 50,
     opensDaysBefore: null,
   }
 }
