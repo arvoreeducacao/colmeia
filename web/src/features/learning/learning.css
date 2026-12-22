@@ -2386,6 +2386,16 @@
   margin-bottom: var(--cera-space-8);
 }
 
+@media (max-width: 640px) {
+  .lr-free .e-model-actions {
+    width: 100%;
+  }
+
+  .lr-free .e-model-actions > .e-btn-tertiary:first-child {
+    margin-left: -13px;
+  }
+}
+
 .lr-free .lr-proof-back {
   margin-bottom: var(--cera-space-4);
 }
