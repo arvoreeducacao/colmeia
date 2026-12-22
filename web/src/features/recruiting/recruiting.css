@@ -6261,8 +6261,8 @@
   gap: 12px 20px;
   margin: 4px 0 0;
   padding: 14px 16px;
+  border: 1px solid var(--line);
   border-radius: var(--r-control);
-  background: var(--sel);
 }
 
 .rc-plan-summary dt {
