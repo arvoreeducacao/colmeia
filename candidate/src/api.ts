@@ -126,6 +126,10 @@ export const trialApi = {
     input: { callId: string; conversationId: string | null },
     keepalive = false,
   ) => request<{ status: string }>(token, `/calls/${step}/finish`, input, keepalive),
+  test: (token: string, content: string) =>
+    request<{ testNo: number }>(token, '/exercise/tests', { content }),
+  deliver: (token: string, testNo: number) =>
+    request<{ delivered: number }>(token, `/exercise/tests/${testNo}/deliver`, {}),
 }
 
 export type CodingAttempt = {
