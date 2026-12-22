@@ -10,6 +10,7 @@ import { messages } from './messages.js'
 import { readingSummary } from './systems-view.js'
 
 export const systemsPath = '/access/systems'
+export const unregisteredPath = '/access/unregistered'
 
 export function leftDate(value: string | null, today: Date = new Date()): string {
   if (!value) return messages.decision.undated

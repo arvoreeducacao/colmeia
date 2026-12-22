@@ -41,9 +41,20 @@ const reading = z.object({
 })
 export type Reading = z.infer<typeof reading>
 
+const unregistered = z.object({
+  email: z.string(),
+  name: z.string().nullable(),
+  title: z.string().nullable(),
+  since: z.string().nullable(),
+  guest: z.boolean(),
+  outside: z.boolean(),
+})
+export type Unregistered = z.infer<typeof unregistered>
+
 export const boardSchema = z.object({
   systems: z.array(z.object({ id: z.string(), name: z.string(), icon: z.string().nullable() })),
   reading: z.array(reading).default([]),
+  unregistered: z.array(unregistered).default([]),
   positions: z.array(z.object({ id: z.string(), title: z.string() })),
   packages: z.array(
     z.object({
@@ -134,6 +145,20 @@ export const removeLeftovers = () => postJson('/tasks/leftovers/remove', removal
 
 export const readNow = async () =>
   (await postJson('/readings/refresh', z.object({ state: z.enum(['read', 'busy', 'off']) }))).state
+
+export type RegistrationInput = {
+  email: string
+  name: string
+  positionId: string
+  teamId: string
+  leaderId: string | null
+  startDate: string
+}
+
+export const registerPerson = (input: RegistrationInput) => post('/unregistered/register', input)
+
+export const setOutside = (email: string, outside: boolean) =>
+  send('PUT', '/unregistered/outside', { email, outside })
 
 export type SystemInput = { id: string; name: string; icon: string | null }
 

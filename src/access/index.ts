@@ -12,6 +12,7 @@ import type {
   AccessExecutor,
   AccessPeopleSource,
   AccountReadingSource,
+  PeopleRegistry,
   PersonChanges,
   TimelineWriter,
 } from './ports.js'
@@ -29,6 +30,7 @@ export type AccessModuleDeps = {
   executors?: readonly AccessExecutor[]
   executorsReady?: () => boolean
   readNow?: () => Promise<boolean>
+  registry?: PeopleRegistry
   pool?: Pool
   repository?: AccessRepository
   now?: () => Date
@@ -62,6 +64,7 @@ export function createAccessModule(deps: AccessModuleDeps): AccessModule {
     executors: deps.executors,
     executorsReady: deps.executorsReady,
     readNow: deps.readNow,
+    registry: deps.registry,
     now: deps.now,
   })
   const log = deps.log ?? ((message: string, error?: unknown) => console.error(message, error))

@@ -21,6 +21,8 @@ export type Grant = {
 
 export type TaskState = 'open' | 'running' | 'done' | 'error'
 
+export type Outsider = { email: string; markedBy: string; markedAt: string }
+
 export type RevocationApproval = { personId: string; approvedBy: string; approvedAt: string }
 
 export type TaskReason = 'joined' | 'position_changed' | 'package_changed' | 'offboarded' | 'requested'

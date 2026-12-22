@@ -22,13 +22,22 @@ import {
   type AccessPeopleSource,
   type AccountReadingSource,
   ExecutorFailure,
+  type PeopleRegistry,
   type ReadSystem,
   type TimelineWriter,
+  type UnregisteredAccount,
 } from './ports.js'
 import type { AccessRepository } from './repository.js'
 
 export type AccessErrorCode =
-  'forbidden' | 'not_found' | 'not_open' | 'unknown_system' | 'unknown_person' | 'executor_failed'
+  | 'forbidden'
+  | 'not_found'
+  | 'not_open'
+  | 'unknown_system'
+  | 'unknown_person'
+  | 'unknown_position'
+  | 'unknown_team'
+  | 'executor_failed'
 
 export class AccessError extends Error {
   constructor(
@@ -69,11 +78,23 @@ export type AccessBoardRow = {
   taskStates: Record<string, { state: TaskState; error: string | null }>
 }
 
+export type UnregisteredPerson = UnregisteredAccount & { outside: boolean }
+
+export type Registration = {
+  email: string
+  name: string
+  positionId: string
+  teamId: string
+  leaderId: string | null
+  startDate: string
+}
+
 export type BoardReading = Omit<ReadSystem, 'holders' | 'heldAs'>
 
 export type AccessBoard = {
   systems: AccessSystem[]
   reading: BoardReading[]
+  unregistered: UnregisteredPerson[]
   positions: { id: string; title: string }[]
   packages: AccessPackage[]
   people: AccessBoardRow[]
@@ -117,6 +138,7 @@ export class AccessService {
       executors?: readonly AccessExecutor[]
       executorsReady?: () => boolean
       readNow?: () => Promise<boolean>
+      registry?: PeopleRegistry
       now?: () => Date
       newId?: () => string
     },
@@ -556,6 +578,7 @@ export class AccessService {
     return {
       systems: sortedSystems,
       reading: readings.all.map(({ holders: _holders, heldAs: _heldAs, ...reading }) => reading),
+      unregistered: await this.unregisteredAmong(everyone),
       positions: positions.map((position) => ({ id: position.id, title: position.title })),
       packages,
       people: rows,
@@ -569,6 +592,74 @@ export class AccessService {
         0,
       ),
     }
+  }
+
+  private async unregisteredAmong(everyone: readonly Person[]): Promise<UnregisteredPerson[]> {
+    const accounts = this.deps.readings?.unregistered?.(everyone) ?? []
+    if (accounts.length === 0) return []
+    const outside = new Set((await this.deps.repository.listOutsiders()).map((item) => item.email))
+    return accounts.map((account) => ({ ...account, outside: outside.has(account.email) }))
+  }
+
+  private async unregisteredAccount(email: string) {
+    const everyone = await this.deps.people.listPeople()
+    const account = this.deps.readings?.unregistered?.(everyone).find((item) => item.email === email)
+    if (!account) throw new AccessError('not_found')
+    return { account, everyone }
+  }
+
+  async register(viewer: Viewer, input: Registration): Promise<{ personId: string }> {
+    this.guard(viewer)
+    const { registry, people, repository, timeline } = this.deps
+    if (!registry) throw new AccessError('not_found')
+    const email = input.email.toLowerCase()
+    return this.serial(`account:${email}`, async () => {
+      const { everyone } = await this.unregisteredAccount(email)
+      const [positions, teams] = await Promise.all([people.listPositions(), registry.listTeams()])
+      if (!positions.some((position) => position.id === input.positionId))
+        throw new AccessError('unknown_position')
+      if (!teams.some((team) => team.id === input.teamId)) throw new AccessError('unknown_team')
+      if (
+        input.leaderId &&
+        !everyone.some((person) => person.id === input.leaderId && person.status !== 'offboarded')
+      )
+        throw new AccessError('unknown_person')
+      const person = await registry.upsertPerson({
+        id: this.newId(),
+        name: input.name,
+        preferredName: null,
+        workEmail: email,
+        positionId: input.positionId,
+        teamId: input.teamId,
+        leaderId: input.leaderId,
+        status: 'active',
+        startDate: input.startDate,
+        endDate: null,
+      })
+      await repository.deleteOutsider(email)
+      await timeline.appendEvent({
+        personId: person.id,
+        type: 'hired',
+        occurredAt: `${input.startDate}T12:00:00.000Z`,
+        source: 'access',
+        tier: 'general',
+        summary: 'Entrou na empresa',
+        ref: null,
+      })
+      return { personId: person.id }
+    })
+  }
+
+  async setOutside(viewer: Viewer, address: string, outside: boolean): Promise<void> {
+    this.guard(viewer)
+    const email = address.toLowerCase()
+    if (!outside) return this.deps.repository.deleteOutsider(email)
+    await this.unregisteredAccount(email)
+    await this.deps.repository.saveOutsider({
+      email,
+      markedBy: viewer.personId,
+      markedAt: this.now().toISOString(),
+    })
   }
 
   async completeTask(viewer: Viewer, taskId: string): Promise<AccessTask> {

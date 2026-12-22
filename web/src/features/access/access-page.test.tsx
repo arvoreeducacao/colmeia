@@ -26,6 +26,7 @@ const table = (html: string) => html.slice(html.indexOf('ac-people'))
 
 const settled: AccessBoard = {
   ...boardExample,
+  unregistered: [],
   leftovers: { taskIds: [], people: [], accounts: [] },
   pendingGrants: 0,
   people: boardExample.people.map((row) => ({

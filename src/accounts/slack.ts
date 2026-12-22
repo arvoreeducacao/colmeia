@@ -12,7 +12,15 @@ const pageSchema = z.object({
         deleted: z.boolean().optional(),
         is_bot: z.boolean().optional(),
         is_app_user: z.boolean().optional(),
-        profile: z.object({ email: z.string().optional(), real_name: z.string().optional() }).optional(),
+        is_restricted: z.boolean().optional(),
+        is_ultra_restricted: z.boolean().optional(),
+        profile: z
+          .object({
+            email: z.string().optional(),
+            real_name: z.string().optional(),
+            title: z.string().optional(),
+          })
+          .optional(),
       }),
     )
     .default([]),
@@ -39,6 +47,8 @@ export function createSlackReader(botToken: string, fetcher: typeof fetch = fetc
             name: member.profile?.real_name || member.real_name || null,
             login: member.name ?? null,
             active: !member.deleted,
+            title: member.profile?.title || null,
+            guest: member.is_restricted === true || member.is_ultra_restricted === true,
           })
         }
         cursor = page.response_metadata?.next_cursor ?? ''

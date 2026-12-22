@@ -52,6 +52,14 @@ export type ReadSystemView = {
   strays: Stray[]
 }
 
+export type UnregisteredAccount = {
+  email: string
+  name: string | null
+  title: string | null
+  since: string | null
+  guest: boolean
+}
+
 export type HeldAccount = { account: string; by: MatchKind }
 
 const labelOf = (account: ExternalAccount) => account.emails[0] ?? account.login ?? account.name ?? account.id
@@ -182,6 +190,32 @@ export class AccountReadings {
           reason: this.configured.includes(systemId) ? null : this.offReason(systemId),
         },
     )
+  }
+
+  unregistered(people: readonly MatchedPerson[]): UnregisteredAccount[] {
+    const straysOf = (systemId: ReadSystemId) =>
+      matchAccounts(people, this.readings.get(systemId)?.accounts ?? []).strays
+    const chat = new Map(
+      straysOf('slack').flatMap((account) =>
+        account.emails.map((email): [string, ExternalAccount] => [email.toLowerCase(), account]),
+      ),
+    )
+    return straysOf('google')
+      .flatMap((account): UnregisteredAccount[] => {
+        const [email] = account.emails
+        const member = account.emails.map((item) => chat.get(item.toLowerCase())).find(Boolean)
+        if (!email || !member) return []
+        return [
+          {
+            email: email.toLowerCase(),
+            name: account.name ?? member.name,
+            title: account.title ?? member.title ?? null,
+            since: account.createdAt ?? null,
+            guest: member.guest === true,
+          },
+        ]
+      })
+      .sort((a, b) => (a.name ?? a.email).localeCompare(b.name ?? b.email, 'pt-BR'))
   }
 
   view(people: readonly MatchedPerson[]): ReadSystemView[] {
