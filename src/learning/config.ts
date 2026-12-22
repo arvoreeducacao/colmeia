@@ -12,6 +12,8 @@ const learningConfigSchema = z.object({
     .default('example.com'),
   reportEmail: z.email().optional(),
   privacyEmail: z.email().optional(),
+  filesBucket: z.string().min(3).max(63).optional(),
+  region: z.string().min(1).optional(),
 })
 
 export type LearningConfig = z.infer<typeof learningConfigSchema> & { phishing: PhishingConfig }
@@ -23,6 +25,8 @@ export function loadLearningConfig(env: NodeJS.ProcessEnv = process.env): Learni
     orgDomain: env.ORG_PRIMARY_DOMAIN || undefined,
     reportEmail: env.SECURITY_REPORT_EMAIL || undefined,
     privacyEmail: env.PRIVACY_CONTACT_EMAIL || undefined,
+    filesBucket: env.LEARNING_BUCKET || undefined,
+    region: env.AWS_REGION || undefined,
   })
   return { ...base, phishing: loadPhishingConfig(env) }
 }

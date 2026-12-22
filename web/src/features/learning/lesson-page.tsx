@@ -47,6 +47,7 @@ import { messages } from './messages.js'
 import { lessonRoute, trackRoute } from './my-tracks-page.js'
 import { markedText, QuestionView } from './question-view.js'
 import { Pin } from './rich-text.js'
+import { VideoLesson } from './video-lesson.js'
 
 function ClueList({ question }: { question: Question }) {
   if (!question.clues || question.clues.length === 0) return null
@@ -143,14 +144,16 @@ function Finished({ view, done, flow }: { view: LessonView; done: LessonDone; fl
         {view.lesson.kind === 'trophy' ? messages.lesson.done.trophyTitle : messages.lesson.done.title}
       </h1>
       {text ? <p className="lr-finished-text">{text}</p> : null}
-      <dl className="lr-tiles">
-        <div className="lr-tile">
-          <dt>
-            <Target aria-hidden="true" />
-            {messages.lesson.done.firstTryLabel}
-          </dt>
-          <dd>{firstTryPercent(flow)}%</dd>
-        </div>
+      <dl className={view.lesson.video ? 'lr-tiles lr-tiles-one' : 'lr-tiles'}>
+        {view.lesson.video ? null : (
+          <div className="lr-tile">
+            <dt>
+              <Target aria-hidden="true" />
+              {messages.lesson.done.firstTryLabel}
+            </dt>
+            <dd>{firstTryPercent(flow)}%</dd>
+          </div>
+        )}
         <div className="lr-tile lr-tile-streak">
           <dt>
             <Fire weight="fill" aria-hidden="true" />
@@ -206,6 +209,7 @@ export function LessonRunner({
   const [checkFailed, setCheckFailed] = useState(false)
   const [saving, setSaving] = useState<Saving>(initialSaving)
   const [turn, setTurn] = useState(0)
+  const [confirmed, setConfirmed] = useState<string[]>([])
   const stage = useRef<HTMLDivElement>(null)
   const questionId = currentQuestion(flow)
   const asked = view.lesson.questions.find((item) => item.id === questionId)
@@ -219,7 +223,7 @@ export function LessonRunner({
 
   const save = (answers: Record<string, Answer>) => {
     setSaving({ status: 'saving' })
-    completeLesson(view.track.id, view.lesson.id, answers).then(
+    completeLesson(view.track.id, view.lesson.id, answers, confirmed).then(
       (done) => setSaving({ status: 'done', done }),
       () => setSaving({ status: 'failed' }),
     )
@@ -247,6 +251,17 @@ export function LessonRunner({
   }
 
   if (saving.status === 'done') return <Finished view={view} done={saving.done} flow={flow} />
+  if (saving.status === 'idle' && view.lesson.video) {
+    return (
+      <VideoLesson
+        view={view}
+        video={view.lesson.video}
+        confirmed={confirmed}
+        onConfirm={setConfirmed}
+        onFinish={() => save({})}
+      />
+    )
+  }
   if (saving.status !== 'idle' || !question) {
     return (
       <div className="lr-finished">

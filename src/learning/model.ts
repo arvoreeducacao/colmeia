@@ -6,6 +6,7 @@ import {
   isLesson,
   type Lesson,
   type LessonKind,
+  type LessonVideo,
   type Question,
   type Track,
   type Unit,
@@ -129,8 +130,38 @@ export function publicQuestion(question: Question): PublicQuestion {
   return question.kind === 'spot' ? { ...visible, picks: question.answer.length } : visible
 }
 
-export function publicLesson(lesson: Lesson): Omit<Lesson, 'questions'> & { questions: PublicQuestion[] } {
-  return { ...lesson, questions: lesson.questions.map(publicQuestion) }
+export type PublicVideo = {
+  minutes: number
+  captions: boolean
+  materials: { id: string; title: string; detail: string | null; url: string | null }[]
+  confirmations: LessonVideo['confirmations']
+}
+
+export type PublicLesson = Omit<Lesson, 'questions' | 'video'> & {
+  questions: PublicQuestion[]
+  video: PublicVideo | null
+}
+
+function publicVideo(video: LessonVideo): PublicVideo {
+  return {
+    minutes: video.minutes,
+    captions: video.captions !== undefined,
+    materials: video.materials.map((material) => ({
+      id: material.id,
+      title: material.title,
+      detail: material.detail ?? null,
+      url: 'url' in material ? material.url : null,
+    })),
+    confirmations: video.confirmations,
+  }
+}
+
+export function publicLesson(lesson: Lesson): PublicLesson {
+  return {
+    ...lesson,
+    questions: lesson.questions.map(publicQuestion),
+    video: lesson.video ? publicVideo(lesson.video) : null,
+  }
 }
 
 const sameSet = (left: readonly string[], right: readonly string[]) =>
@@ -166,6 +197,10 @@ export function allAnswered(lesson: Lesson, answers: ReadonlyMap<string, Answer>
   })
 }
 
+export function allConfirmed(lesson: Lesson, confirmed: readonly string[]): boolean {
+  return (lesson.video?.confirmations ?? []).every((item) => confirmed.includes(item.id))
+}
+
 export function streakDays(activeDates: ReadonlySet<string>, today: string): number {
   const step = (date: string, days: number) => {
     const value = new Date(`${date}T12:00:00Z`)
@@ -191,7 +226,7 @@ export function localDate(at: Date, timeZone: string): string {
 }
 
 export type StepSummary =
-  | { id: string; title: string; kind: LessonKind; cases: number }
+  | { id: string; title: string; kind: LessonKind; cases: number; minutes: number | null }
   | {
       id: string
       title: string
@@ -209,7 +244,13 @@ export function emailSummary(step: EmailStep): Extract<StepSummary, { kind: 'ema
 
 export function stepSummary(step: Unit['steps'][number]): StepSummary {
   if (!isLesson(step)) return emailSummary(step)
-  return { id: step.id, title: step.title, kind: step.kind, cases: step.questions.length }
+  return {
+    id: step.id,
+    title: step.title,
+    kind: step.kind,
+    cases: step.questions.length,
+    minutes: step.video?.minutes ?? null,
+  }
 }
 
 export type TrackOverview = {

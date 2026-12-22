@@ -149,7 +149,7 @@ const overviewUnits = (path: TrackPath, progress: number[]): TrackOverview['unit
     icon: unit.icon,
     progress: progress[index] ?? 0,
     lessons: unit.lessons.map(({ id, title, kind, cases }) => ({ id, title, kind, cases })),
-    steps: unit.lessons.map(({ id, title, kind, cases }) => ({ id, title, kind, cases })),
+    steps: unit.lessons.map(({ id, title, kind, cases }) => ({ id, title, kind, cases, minutes: null })),
   }))
 
 const examplePlan = {
@@ -385,6 +385,7 @@ export const lessonExample: LessonView = {
     kind: 'spot',
     tip: 'Antes de clicar, veja para onde o link leva.',
     questions: revealed.map((question) => hide(question) as Question),
+    video: null,
   },
   contacts: { report: `seguranca@${domain}`, privacy: `privacidade@${domain}` },
 }

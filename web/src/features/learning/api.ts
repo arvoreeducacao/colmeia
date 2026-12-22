@@ -4,7 +4,7 @@ import { trackEmailsSchema } from './emails-api.js'
 
 export const learningApi = '/api/learning'
 
-const lessonKind = z.enum(['judge', 'spot', 'choice', 'chat', 'challenge', 'trophy'])
+const lessonKind = z.enum(['judge', 'spot', 'choice', 'chat', 'challenge', 'trophy', 'video'])
 export type LessonKind = z.infer<typeof lessonKind>
 
 const trackPath = z.object({
@@ -74,7 +74,13 @@ export const overviewSchema = z.array(
         ),
         steps: z.array(
           z.union([
-            z.object({ id: z.string(), title: z.string(), kind: lessonKind, cases: z.number() }),
+            z.object({
+              id: z.string(),
+              title: z.string(),
+              kind: lessonKind,
+              cases: z.number(),
+              minutes: z.number().nullable().default(null),
+            }),
             z.object({ id: z.string(), title: z.string(), kind: z.literal('email'), email: emailSummary }),
           ]),
         ),
@@ -177,6 +183,21 @@ const question = z.discriminatedUnion('kind', [
 ])
 export type Question = z.infer<typeof question>
 
+const lessonVideo = z.object({
+  minutes: z.number(),
+  captions: z.boolean(),
+  materials: z.array(
+    z.object({
+      id: z.string(),
+      title: z.string(),
+      detail: z.string().nullable(),
+      url: z.string().nullable(),
+    }),
+  ),
+  confirmations: z.array(z.object({ id: z.string(), text: z.string() })),
+})
+export type LessonVideo = z.infer<typeof lessonVideo>
+
 export type Framing = 'scam' | 'privacy'
 
 export const lessonSchema = z.object({
@@ -193,6 +214,7 @@ export const lessonSchema = z.object({
     kind: lessonKind,
     tip: z.string().nullable(),
     questions: z.array(question),
+    video: lessonVideo.nullable().default(null),
   }),
   contacts: z.object({ report: z.string().nullable(), privacy: z.string().nullable() }),
 })
@@ -251,6 +273,9 @@ const devOnly = <T>(fallback: () => Promise<T>) => (import.meta.env.DEV ? fallba
 export const lessonPath = (trackId: string, lessonId: string) =>
   `/tracks/${encodeURIComponent(trackId)}/lessons/${encodeURIComponent(lessonId)}`
 
+export const lessonFile = (trackId: string, lessonId: string, name: string) =>
+  `${learningApi}${lessonPath(trackId, lessonId)}/files/${encodeURIComponent(name)}`
+
 export const loadMine = (signal: AbortSignal) =>
   fetchJsonOr(`${learningApi}/me`, mineSchema, {
     signal,
@@ -299,11 +324,16 @@ export const checkAnswer = (trackId: string, lessonId: string, questionId: strin
     devOnly(async () => (await examples()).checkExample(questionId, answer)),
   )
 
-export const completeLesson = (trackId: string, lessonId: string, answers: Record<string, Answer>) =>
+export const completeLesson = (
+  trackId: string,
+  lessonId: string,
+  answers: Record<string, Answer>,
+  confirmed: string[] = [],
+) =>
   post(
     `${lessonPath(trackId, lessonId)}/complete`,
     lessonDoneSchema,
-    { answers },
+    { answers, confirmed },
     devOnly(async () => (await examples()).doneExample),
   )
 
