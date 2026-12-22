@@ -6,6 +6,7 @@ import type {
   MyLearning,
   PathLesson,
   Question,
+  TeamTrack,
   TrackOverview,
   TrackPath,
   TrackPeople,
@@ -459,7 +460,13 @@ const record = (
   completedOn,
 })
 
+export const teamExample: TeamTrack[] = [
+  { id: security.id, title: security.title, done: 3, total: 5 },
+  { id: leading.id, title: leading.title, done: 0, total: 2 },
+]
+
 export const trackPeopleExample: TrackPeople = {
+  scope: 'everyone',
   track: { id: security.id, title: security.title, required: true, hasPrivacy: true },
   people: [
     record('Rita Moraes', 28, '2026-12-14'),
@@ -472,6 +479,12 @@ export const trackPeopleExample: TrackPeople = {
     record('Paulo Ribas', 0, null, null),
     record('Sofia Teles', 0, null, null),
   ],
+}
+
+export const teamPeopleExample: TrackPeople = {
+  ...trackPeopleExample,
+  scope: 'team',
+  people: trackPeopleExample.people.slice(0, 5),
 }
 
 export const certificateExample: Certificate = {

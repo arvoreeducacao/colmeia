@@ -234,6 +234,37 @@ describe('learning service', () => {
     expect(await reason(service.people(peopleTeam, 'missing'))).toBe('not_found')
   })
 
+  it('shows leaders only the people who answer to them, directly or through another leader', async () => {
+    const { service, people } = setup([
+      sampleTrack({ units: [sampleTrack().units[1]] }),
+      sampleTrack({ id: 'leading', title: 'Liderar', audience: { kind: 'leaders' } }),
+    ])
+    const lead = { personId: ids.peopleLead, roles: ['employee' as const] }
+    const ana = { personId: ids.ana, roles: ['employee' as const] }
+    expect(await service.team(lead)).toEqual([])
+    people.people.splice(1, 1, person(ids.ana, 'Ana Lima', { leaderId: ids.peopleLead }))
+    people.people.push(person(ids.caio, 'Caio Reis'))
+    await service.complete(employee, 'basics', sampleTrack().units[1].steps[0].id, right)
+    expect(await service.team(lead)).toEqual([
+      { id: 'basics', title: 'Básico', done: 1, total: 2 },
+      { id: 'leading', title: 'Liderar', done: 0, total: 1 },
+    ])
+    expect(await service.team(ana)).toEqual([{ id: 'basics', title: 'Básico', done: 1, total: 1 }])
+    const seen = await service.people(lead, 'basics', 'team')
+    expect(seen.scope).toBe('team')
+    expect(seen.people.map((item) => item.name)).toEqual(['Bruno Tavares', 'Ana Lima'])
+    expect((await service.people(ana, 'basics', 'team')).people.map((item) => item.name)).toEqual([
+      'Bruno Tavares',
+    ])
+    expect(await reason(service.people(lead, 'basics'))).toBe('forbidden')
+    expect(await reason(service.people(employee, 'basics', 'team'))).toBe('forbidden')
+    expect((await service.people(peopleTeam, 'basics')).scope).toBe('everyone')
+    expect((await service.certificate(lead, 'basics', ids.bruno)).person.name).toBe('Bruno Tavares')
+    expect(await reason(service.certificate(ana, 'basics', ids.caio))).toBe('forbidden')
+    expect(await reason(service.certificate(employee, 'basics', ids.ana))).toBe('forbidden')
+    expect(await service.team(employee)).toEqual([])
+  })
+
   it('gives the certificate to the person who finished, and to the people team', async () => {
     const { service, people } = setup([sampleTrack({ units: [sampleTrack().units[1]] })])
     expect(await reason(service.certificate(employee, 'basics'))).toBe('not_completed')
@@ -248,7 +279,7 @@ describe('learning service', () => {
     })
     expect(await service.certificate(peopleTeam, 'basics', ids.bruno)).toEqual(mine)
     expect(
-      await reason(service.certificate({ personId: ids.ana, roles: ['employee'] }, 'basics', ids.bruno)),
+      await reason(service.certificate({ personId: ids.caio, roles: ['employee'] }, 'basics', ids.bruno)),
     ).toBe('forbidden')
     expect(await reason(service.certificate(peopleTeam, 'basics', ids.caio))).toBe('not_found')
     expect(await reason(service.certificate(employee, 'missing'))).toBe('not_found')

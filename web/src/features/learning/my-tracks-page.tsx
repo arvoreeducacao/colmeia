@@ -7,10 +7,18 @@ import { pageTitle } from '../../shell/page-header.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { HelpTip } from '../../ui/help-tip.js'
 import { ResourceView } from '../../ui/resource-view.js'
-import { loadMine, type MyLearning, type PathLesson, type TrackPath } from './api.js'
+import {
+  loadMine,
+  loadTeam,
+  type MyLearning,
+  type PathLesson,
+  type TeamTrack,
+  type TrackPath,
+} from './api.js'
 import { UnitIcon } from './icons.js'
 import { messages } from './messages.js'
 import { focusUnit, type PathStep, pathSteps, pickTrack, progressPercent } from './track-view.js'
+import { teamRoute } from './training-page.js'
 
 export const myTracksRoute = '/me/tracks'
 
@@ -110,10 +118,55 @@ function Band({ track }: { track: TrackPath }) {
   )
 }
 
-export function MyTracksView({ mine, requestedId }: { mine: MyLearning; requestedId: string | null }) {
+export function TeamBox({ team }: { team: readonly TeamTrack[] }) {
+  if (team.length === 0) return null
+  return (
+    <div className="lr-box">
+      <h2 className="lr-box-title">
+        {messages.mine.team}
+        <HelpTip label={messages.mine.teamHelpLabel} text={messages.mine.teamHelp} />
+      </h2>
+      <ul className="lr-yours">
+        {team.map((item) => (
+          <li key={item.id}>
+            <Link
+              to={teamRoute(item.id)}
+              className="lr-yours-link lr-team-link"
+              aria-label={interpolate(messages.mine.teamOpen, {
+                title: item.title,
+                done: item.done,
+                total: item.total,
+              })}
+            >
+              <span className="lr-yours-title">{item.title}</span>
+              <span className="e-num e-muted">
+                {interpolate(messages.mine.teamProgress, { done: item.done, total: item.total })}
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+export function MyTracksView({
+  mine,
+  requestedId,
+  team = [],
+}: {
+  mine: MyLearning
+  requestedId: string | null
+  team?: readonly TeamTrack[]
+}) {
   const track = pickTrack(mine, requestedId)
   if (!track) {
-    return <EmptyState icon={Path} title={messages.mine.empty.title} text={messages.mine.empty.text} />
+    return (
+      <>
+        <EmptyState icon={Path} title={messages.mine.empty.title} text={messages.mine.empty.text} />
+        <TeamBox team={team} />
+      </>
+    )
   }
   return (
     <div className="lr-mine">
@@ -176,6 +229,7 @@ export function MyTracksView({ mine, requestedId }: { mine: MyLearning; requeste
               })}
             </ul>
           </div>
+          <TeamBox team={team} />
         </div>
       </aside>
     </div>
@@ -223,6 +277,7 @@ export function MyTracksLoading() {
 
 export function MyTracksPage() {
   const resource = useResource(loadMine)
+  const team = useResource(loadTeam)
   const [params] = useSearchParams()
   useEffect(() => {
     document.title = pageTitle(messages.mine.title)
@@ -238,7 +293,13 @@ export function MyTracksPage() {
           shape="cards"
           error={{ title: messages.mine.loadError, ...messages.failure }}
         >
-          {(mine) => <MyTracksView mine={mine} requestedId={params.get('track')} />}
+          {(mine) => (
+            <MyTracksView
+              mine={mine}
+              requestedId={params.get('track')}
+              team={team.status === 'ready' ? team.data : []}
+            />
+          )}
         </ResourceView>
       )}
     </div>

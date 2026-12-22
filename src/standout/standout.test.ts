@@ -242,6 +242,7 @@ describe.skipIf(!testDatabaseUrl)('the standout signal on PostgreSQL', () => {
             receiver: source(3, 'Ana'),
             kind: 'positive',
             anonymous: false,
+            hiddenFromReceiver: false,
             givenOn: '2026-05-10',
             text: 'Me ensinou a revisar',
           },

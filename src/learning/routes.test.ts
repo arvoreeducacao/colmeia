@@ -107,6 +107,8 @@ describe('learning routes', () => {
   it('shows the proof of training and the certificate', async () => {
     const { as, json } = setup()
     expect((await as().request('/tracks/basics/people')).status).toBe(403)
+    expect((await as().request('/me/team/tracks/basics/people')).status).toBe(403)
+    expect(await (await as().request('/me/team')).json()).toEqual([])
     const list = await (await as(peopleTeam).request('/tracks/basics/people')).json()
     expect(list.people.map((item: { stage: string }) => item.stage)).toEqual(['not_started', 'not_started'])
     expect((await as().request('/me/tracks/basics/certificate')).status).toBe(409)

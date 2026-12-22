@@ -240,7 +240,13 @@ export const lessonDoneSchema = z.object({
 })
 export type LessonDone = z.infer<typeof lessonDoneSchema>
 
+export const teamSchema = z.array(
+  z.object({ id: z.string(), title: z.string(), done: z.number(), total: z.number() }),
+)
+export type TeamTrack = z.infer<typeof teamSchema>[number]
+
 export const trackPeopleSchema = z.object({
+  scope: z.enum(['everyone', 'team']).default('everyone'),
   track: z.object({ id: z.string(), title: z.string(), required: z.boolean(), hasPrivacy: z.boolean() }),
   people: z.array(
     z.object({
@@ -280,6 +286,12 @@ export const loadMine = (signal: AbortSignal) =>
   fetchJsonOr(`${learningApi}/me`, mineSchema, {
     signal,
     fallback: devOnly(async () => (await examples()).mineExample),
+  })
+
+export const loadTeam = (signal: AbortSignal) =>
+  fetchJsonOr(`${learningApi}/me/team`, teamSchema, {
+    signal,
+    fallback: devOnly(async () => (await examples()).teamExample),
   })
 
 export const loadOverview = (signal: AbortSignal) =>
@@ -337,11 +349,18 @@ export const completeLesson = (
     devOnly(async () => (await examples()).doneExample),
   )
 
-export const loadTrackPeople = (trackId: string) => (signal: AbortSignal) =>
-  fetchJsonOr(`${learningApi}/tracks/${encodeURIComponent(trackId)}/people`, trackPeopleSchema, {
-    signal,
-    fallback: devOnly(async () => (await examples()).trackPeopleExample),
-  })
+export const loadTrackPeople = (trackId: string, scope: TrackPeople['scope']) => (signal: AbortSignal) =>
+  fetchJsonOr(
+    `${learningApi}${scope === 'team' ? '/me/team' : ''}/tracks/${encodeURIComponent(trackId)}/people`,
+    trackPeopleSchema,
+    {
+      signal,
+      fallback: devOnly(async () => {
+        const { teamPeopleExample, trackPeopleExample } = await examples()
+        return scope === 'team' ? teamPeopleExample : trackPeopleExample
+      }),
+    },
+  )
 
 export const certificatePath = (trackId: string, personId: string | null) =>
   personId

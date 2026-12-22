@@ -26,6 +26,11 @@ export const feature: Feature = {
     { path: 'tracks/:trackId/edit', element: <TrackEditorPage /> },
     { path: 'tracks/:trackId/people', element: <TrainingPage /> },
     { path: 'tracks/:trackId/people/:personId/certificate', element: <CertificatePage /> },
+    { path: 'me/tracks/:trackId/team', element: <TrainingPage scope="team" /> },
+    {
+      path: 'me/tracks/:trackId/team/:personId/certificate',
+      element: <CertificatePage scope="team" />,
+    },
     { path: 'me/tracks', element: <MyTracksPage /> },
     { path: 'me/tracks/:trackId/lessons/:lessonId', element: <LessonPage /> },
     { path: 'me/tracks/:trackId/certificate', element: <CertificatePage /> },

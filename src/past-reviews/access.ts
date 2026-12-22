@@ -20,13 +20,22 @@ export function pastReviewAccess(
   return { read: isLeaderOf(viewer.personId, review.personId, lines), authors: false }
 }
 
-export type PastFeedbackPeople = { giverId: string | null; receiverId: string | null; anonymous: boolean }
+export type PastFeedbackPeople = {
+  giverId: string | null
+  receiverId: string | null
+  receiverLeft: boolean
+  anonymous: boolean
+  hiddenFromReceiver: boolean
+}
 
-export function pastFeedbackAccess(
-  viewer: Viewer,
-  feedback: PastFeedbackPeople,
-): { read: boolean; giver: boolean } {
-  if (feedback.giverId === viewer.personId) return { read: true, giver: true }
-  if (feedback.receiverId === viewer.personId) return { read: true, giver: !feedback.anonymous }
-  return { read: isPeopleTeam(viewer), giver: isPeopleTeam(viewer) }
+export type PastFeedbackAccess = { read: boolean; giver: boolean }
+
+export function pastFeedbackAccess(viewer: Viewer, feedback: PastFeedbackPeople): PastFeedbackAccess {
+  if (feedback.receiverId === viewer.personId) {
+    const read = !feedback.receiverLeft && !feedback.hiddenFromReceiver
+    return { read, giver: read && !feedback.anonymous }
+  }
+  if (isPeopleTeam(viewer)) return { read: true, giver: true }
+  const gave = feedback.giverId === viewer.personId && !feedback.receiverLeft
+  return { read: gave, giver: gave }
 }

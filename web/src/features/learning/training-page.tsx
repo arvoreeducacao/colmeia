@@ -22,8 +22,15 @@ const stages: TrainingStage[] = ['done', 'in_progress', 'not_started']
 
 export const peopleRoute = (trackId: string) => `/tracks/${encodeURIComponent(trackId)}/people`
 
-export const personCertificateRoute = (trackId: string, personId: string) =>
-  `${peopleRoute(trackId)}/${encodeURIComponent(personId)}/certificate`
+export const teamRoute = (trackId: string) => `/me/tracks/${encodeURIComponent(trackId)}/team`
+
+const listRoute = { everyone: peopleRoute, team: teamRoute }
+
+export const personCertificateRoute = (
+  trackId: string,
+  personId: string,
+  scope: TrackPeople['scope'] = 'everyone',
+) => `${listRoute[scope](trackId)}/${encodeURIComponent(personId)}/certificate`
 
 export function formatDay(value: string): string {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
@@ -83,10 +90,12 @@ function Row({
   trackId,
   person,
   hasPrivacy,
+  scope,
 }: {
   trackId: string
   person: TrainingRecord
   hasPrivacy: boolean
+  scope: TrackPeople['scope']
 }) {
   const { columns } = messages.proof
   return (
@@ -122,7 +131,7 @@ function Row({
         {person.completedOn ? (
           <Link
             className="lr-proof-link"
-            to={personCertificateRoute(trackId, person.personId)}
+            to={personCertificateRoute(trackId, person.personId, scope)}
             aria-label={interpolate(messages.proof.certificateOf, { name: person.name })}
           >
             {messages.proof.certificate}
@@ -146,7 +155,7 @@ export function TrainingProof({
 }) {
   const [filter, setFilter] = useState<ProofFilter>(initialFilter)
   const [query, setQuery] = useState(initialQuery)
-  const { track, people } = data
+  const { track, people, scope } = data
   const counts = stageCounts(people)
   const rows = filterPeople(people, filter, query)
   const searching = query.trim().length > 0
@@ -181,10 +190,11 @@ export function TrainingProof({
         }
       />
       <div className="e-body lr-proof-body">
-        <Link to="/tracks" className="lr-proof-back">
+        <Link to={scope === 'team' ? '/me/tracks' : '/tracks'} className="lr-proof-back">
           <ArrowLeft aria-hidden="true" />
           {messages.proof.back}
         </Link>
+        {scope === 'team' ? <p className="lr-proof-note">{messages.proof.team}</p> : null}
         <Summary people={people} />
         <FilterTabs
           label={messages.proof.filters.label}
@@ -227,7 +237,13 @@ export function TrainingProof({
             </thead>
             <tbody>
               {rows.map((person) => (
-                <Row key={person.personId} trackId={track.id} person={person} hasPrivacy={track.hasPrivacy} />
+                <Row
+                  key={person.personId}
+                  trackId={track.id}
+                  person={person}
+                  hasPrivacy={track.hasPrivacy}
+                  scope={scope}
+                />
               ))}
             </tbody>
           </table>
@@ -237,9 +253,9 @@ export function TrainingProof({
   )
 }
 
-export function TrainingPage() {
+export function TrainingPage({ scope = 'everyone' }: { scope?: TrackPeople['scope'] }) {
   const { trackId = '' } = useParams()
-  const load = useMemo(() => loadTrackPeople(trackId), [trackId])
+  const load = useMemo(() => loadTrackPeople(trackId, scope), [trackId, scope])
   const resource = useResource(load)
   if (resource.status === 'ready') return <TrainingProof data={resource.data} />
   return (

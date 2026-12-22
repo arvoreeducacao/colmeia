@@ -54,7 +54,15 @@ describe('who reads a past review', () => {
 })
 
 describe('who reads a past feedback', () => {
-  const feedback = { giverId: people.peer, receiverId: people.analyst, anonymous: false }
+  const feedback = {
+    giverId: people.peer,
+    receiverId: people.analyst,
+    receiverLeft: false,
+    anonymous: false,
+    hiddenFromReceiver: false,
+  }
+  const readers = (change: Partial<typeof feedback>) =>
+    names.filter((name) => pastFeedbackAccess(viewers[name], { ...feedback, ...change }).read)
 
   it('is who gave, who received and the people team, never the leaders', () => {
     expect(names.filter((name) => pastFeedbackAccess(viewers[name], feedback).read)).toEqual([
@@ -62,6 +70,15 @@ describe('who reads a past feedback', () => {
       'peer',
       'peopleTeam',
     ])
+  })
+
+  it('is only the people team once who received it left', () => {
+    expect(readers({ receiverLeft: true })).toEqual(['peopleTeam'])
+  })
+
+  it('stays hidden from who received it when it was hidden there, even in the people team', () => {
+    expect(readers({ hiddenFromReceiver: true })).toEqual(['peer', 'peopleTeam'])
+    expect(readers({ hiddenFromReceiver: true, receiverId: people.peopleTeam })).toEqual(['peer'])
   })
 
   it('keeps an anonymous giver from who received it', () => {
@@ -186,6 +203,7 @@ describe.skipIf(!testDatabaseUrl)('past reviews on PostgreSQL', () => {
         receiver: source(11, 'analyst'),
         kind: 'positive',
         anonymous: false,
+        hiddenFromReceiver: false,
         givenOn: '2026-05-04',
         text: 'feedback-1',
       },
@@ -195,8 +213,29 @@ describe.skipIf(!testDatabaseUrl)('past reviews on PostgreSQL', () => {
         receiver: source(11, 'analyst'),
         kind: 'constructive',
         anonymous: false,
+        hiddenFromReceiver: false,
         givenOn: '2026-05-05',
         text: null,
+      },
+      {
+        id: 3,
+        giver: source(15, 'peer'),
+        receiver: source(11, 'analyst'),
+        kind: 'constructive',
+        anonymous: false,
+        hiddenFromReceiver: true,
+        givenOn: '2026-05-06',
+        text: 'feedback-3',
+      },
+      {
+        id: 4,
+        giver: source(15, 'peer'),
+        receiver: source(12, 'former'),
+        kind: 'positive',
+        anonymous: false,
+        hiddenFromReceiver: false,
+        givenOn: '2026-05-07',
+        text: 'feedback-4',
       },
     ],
     surveys: [
@@ -283,7 +322,7 @@ describe.skipIf(!testDatabaseUrl)('past reviews on PostgreSQL', () => {
       write: true,
       cycles: 1,
       reviews: { ready: 5, withoutPerson: 1, empty: 1, unknownCycle: 1 },
-      feedbacks: { ready: 2, withoutPerson: 0, withoutText: 1 },
+      feedbacks: { ready: 4, withoutPerson: 0, withoutText: 1 },
       surveys: { ready: 1, belowMinimum: 1, hiddenQuestions: 1 },
     }
     expect(await (await post(viewers.admin, '/import?write=true', payload)).json()).toEqual(expected)
@@ -326,6 +365,13 @@ describe.skipIf(!testDatabaseUrl)('past reviews on PostgreSQL', () => {
 
   it('opens a feedback only for who gave, who received and the people team', async () => {
     expect(await allowed('/feedbacks/1')).toEqual(['analyst', 'peer', 'peopleTeam'])
+    expect(await allowed('/feedbacks/3')).toEqual(['peer', 'peopleTeam'])
+    expect(await allowed('/feedbacks/4')).toEqual(['peopleTeam'])
+    const listed = async (as: Viewer) =>
+      (await (await get(as, '/')).json()).feedbacks.map((item: { id: number }) => item.id).sort()
+    expect(await listed(viewers.analyst)).toEqual([1, 2])
+    expect(await listed(viewers.peer)).toEqual([1, 2, 3])
+    expect(await listed(viewers.peopleTeam)).toEqual([1, 2, 3, 4])
     expect(await (await get(viewers.analyst, '/feedbacks/1')).json()).toMatchObject({
       feedback: { text: 'feedback-1', giver: { name: 'peer' }, hasText: true },
     })

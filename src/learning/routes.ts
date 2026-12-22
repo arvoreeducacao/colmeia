@@ -65,6 +65,12 @@ export function createLearningRoutes(service: LearningService): Hono<AuthEnv> {
 
   app.get('/me', async (c) => c.json(await service.mine(c.get('viewer'))))
 
+  app.get('/me/team', async (c) => c.json(await service.team(c.get('viewer'))))
+
+  app.get('/me/team/tracks/:trackId/people', async (c) =>
+    c.json(await service.people(c.get('viewer'), c.req.param('trackId'), 'team')),
+  )
+
   app.get('/me/tracks/:trackId/certificate', async (c) =>
     c.json(await service.certificate(c.get('viewer'), c.req.param('trackId'))),
   )

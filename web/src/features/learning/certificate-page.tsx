@@ -8,10 +8,10 @@ import { pageTitle } from '../../shell/page-header.js'
 import { Button, ButtonLink } from '../../ui/button.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { ResourceView } from '../../ui/resource-view.js'
-import { type Certificate, loadCertificate } from './api.js'
+import { type Certificate, loadCertificate, type TrackPeople } from './api.js'
 import { messages } from './messages.js'
 import { trackRoute } from './my-tracks-page.js'
-import { peopleRoute } from './training-page.js'
+import { peopleRoute, teamRoute } from './training-page.js'
 
 export const myCertificateRoute = (trackId: string) => `/me/tracks/${encodeURIComponent(trackId)}/certificate`
 
@@ -91,7 +91,7 @@ export function CertificatePending({ trackId }: { trackId: string }) {
   )
 }
 
-export function CertificatePage() {
+export function CertificatePage({ scope = 'everyone' }: { scope?: TrackPeople['scope'] }) {
   const { trackId = '', personId = null } = useParams()
   const load = useMemo(() => loadCertificate(trackId, personId), [trackId, personId])
   const resource = useResource(load)
@@ -100,7 +100,7 @@ export function CertificatePage() {
   }, [])
   const pending =
     resource.status === 'error' && resource.error instanceof ApiError && resource.error.status === 409
-  const backTo = personId ? peopleRoute(trackId) : trackRoute(trackId)
+  const backTo = personId ? (scope === 'team' ? teamRoute : peopleRoute)(trackId) : trackRoute(trackId)
   return (
     <div className="e-body lr-body">
       {pending ? (

@@ -20,6 +20,7 @@ export type FeedbackRow = {
   receiverName: string
   kind: 'positive' | 'constructive' | 'other'
   anonymous: boolean
+  hiddenFromReceiver: boolean
   givenOn: string
 }
 
@@ -45,7 +46,7 @@ const reviewColumns = `id, cycle_id AS "cycleId", person_id AS "personId", perso
   person_name AS "personName", released`
 const feedbackColumns = `id, giver_id AS "giverId", giver_name AS "giverName", receiver_id AS "receiverId",
   receiver_source_id AS "receiverSourceId", receiver_name AS "receiverName", kind, anonymous,
-  given_on::text AS "givenOn"`
+  hidden_from_receiver AS "hiddenFromReceiver", given_on::text AS "givenOn"`
 const surveyColumns = `id, name, starts_on::text AS "startsOn", ends_on::text AS "endsOn", answered`
 
 export class PastReviewStore {
@@ -142,11 +143,12 @@ export class PastReviewStore {
       for (const row of input.feedbacks)
         await client.query(
           `INSERT INTO past_feedbacks (id, giver_id, giver_name, receiver_id, receiver_source_id,
-             receiver_name, kind, anonymous, given_on, content)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+             receiver_name, kind, anonymous, hidden_from_receiver, given_on, content)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
            ON CONFLICT (id) DO UPDATE SET giver_id = EXCLUDED.giver_id, giver_name = EXCLUDED.giver_name,
              receiver_id = EXCLUDED.receiver_id, receiver_source_id = EXCLUDED.receiver_source_id,
              receiver_name = EXCLUDED.receiver_name, kind = EXCLUDED.kind, anonymous = EXCLUDED.anonymous,
+             hidden_from_receiver = EXCLUDED.hidden_from_receiver,
              given_on = EXCLUDED.given_on, content = EXCLUDED.content, imported_at = now()`,
           [
             row.id,
@@ -157,6 +159,7 @@ export class PastReviewStore {
             row.receiverName,
             row.kind,
             row.anonymous,
+            row.hiddenFromReceiver,
             row.givenOn,
             row.content,
           ],
