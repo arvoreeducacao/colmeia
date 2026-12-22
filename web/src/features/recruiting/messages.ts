@@ -1311,6 +1311,7 @@ export const messages = {
       },
       modelOfChallenge: 'O de cada desafio',
       budget: 'Limite de IA por pessoa, em dólares',
+      budgetHintEmpty: 'De {min} a {max}, para a prova inteira. No limite, só a IA para.',
       budgetHint:
         'De {min} a {max}, para a prova inteira. O padrão é a soma dos desafios: {sum}. No limite, só a IA para.',
       budgetOver: 'O padrão dos desafios, {sum}, passa do teto por pessoa. Use até {max}.',

@@ -6292,6 +6292,10 @@
   margin-top: 1px;
 }
 
+.rc-plan-message + .rc-way {
+  margin-top: 12px;
+}
+
 .rc-quick-invite > .rc-way {
   grid-column: 1 / -1;
   grid-row: 2;
