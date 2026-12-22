@@ -102,6 +102,36 @@ const pasteSchema = z.object({
   chars: z.number().int().min(LONG_PASTE_CHARS).max(10_000_000),
 })
 
+const workEventSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('file_open'), path: pathSchema }),
+  z.object({ kind: z.literal('browse'), address: z.string().trim().min(1).max(500) }),
+])
+
+const INLINE_TYPES: Record<string, string> = {
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  gif: 'image/gif',
+  webp: 'image/webp',
+  avif: 'image/avif',
+  bmp: 'image/bmp',
+  ico: 'image/x-icon',
+  svg: 'image/svg+xml',
+}
+
+export function rawHeaders(path: string, download: boolean): Record<string, string> {
+  const name = path.split('/').at(-1) ?? 'file'
+  const type = INLINE_TYPES[name.split('.').at(-1)?.toLowerCase() ?? '']
+  const inline = type !== undefined && !download
+  return {
+    'content-type': inline ? type : 'application/octet-stream',
+    'content-disposition': `${inline ? 'inline' : 'attachment'}; filename="${name.replace(/[^\w.-]/g, '_')}"`,
+    'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox",
+    'x-content-type-options': 'nosniff',
+    'cache-control': 'private, no-store',
+  }
+}
+
 export function createCodingPublicRoutes(coding: CodingService): Hono {
   const api = new Hono()
   api.use('*', bodyLimit({ maxSize: 1_200_000 }))
@@ -129,10 +159,26 @@ export function createCodingPublicRoutes(coding: CodingService): Hono {
   })
   api.get('/:token/file', async (c) => {
     const path = pathSchema.parse(c.req.query('path'))
+    const file = await coding.readWorkspaceFile(c.req.param('token'), path)
+    if (!file) return c.json({ error: 'not_found' }, 404)
+    return c.json(file)
+  })
+  api.get('/:token/raw', async (c) => {
+    const path = pathSchema.parse(c.req.query('path'))
     const { agent } = await coding.running(c.req.param('token'))
-    const content = await agent.readFile(path)
-    if (content === null) return c.json({ error: 'not_found' }, 404)
-    return c.json({ path, content })
+    const file = await agent.readFile(path, true)
+    if (!file) return c.json({ error: 'not_found' }, 404)
+    if (!file.bytes) return c.json({ error: 'too_large' }, 413)
+    return c.body(new Uint8Array(file.bytes), 200, rawHeaders(path, c.req.query('download') === '1'))
+  })
+  api.get('/:token/changes', async (c) =>
+    c.json({ diff: await coding.candidateChanges(c.req.param('token')) }),
+  )
+  api.post('/:token/tests', async (c) => c.json(await coding.runVisibleTests(c.req.param('token'))))
+  api.post('/:token/events', async (c) => {
+    const { kind, ...data } = workEventSchema.parse(await c.req.json())
+    await coding.workEvent(c.req.param('token'), kind, data)
+    return c.json({ logged: true })
   })
   api.put('/:token/file', async (c) => {
     const path = pathSchema.parse(c.req.query('path'))

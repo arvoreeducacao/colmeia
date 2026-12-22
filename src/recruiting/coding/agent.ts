@@ -2,6 +2,9 @@ import { AGENT_PORT } from './sandbox.js'
 
 export type ExecResult = { exitCode: number; output: string; timedOut: boolean }
 export type SandboxFile = { path: string; content: string }
+export type WorkspaceEntry = { path: string; size: number; mtime?: number }
+export type FileBytes = { bytes: Uint8Array | null; size: number; mtime: number }
+export type TerminalMode = 'watch' | 'launch'
 export type BrowserShot = { url: string; title: string; image: string }
 
 export class AgentError extends Error {
@@ -17,14 +20,15 @@ export type AgentClient = {
   health(): Promise<boolean>
   writeFiles(files: SandboxFile[], clear?: boolean): Promise<void>
   exec(command: string, timeoutMs: number): Promise<ExecResult>
-  files(): Promise<{ path: string; size: number }[]>
-  readFile(path: string): Promise<string | null>
+  files(): Promise<WorkspaceEntry[]>
+  readFile(path: string, raw?: boolean): Promise<FileBytes | null>
   writeFile(path: string, content: string): Promise<void>
   exportWorkspace(): Promise<ReadableStream<Uint8Array>>
   importWorkspace(tarball: ReadableStream<Uint8Array>): Promise<void>
   browser(): Promise<BrowserShot | null>
   recording(): Promise<string | null>
-  terminalUrl(mode?: 'watch'): string
+  terminalUrl(mode?: TerminalMode): string
+  browserUrl(mode?: 'watch'): string
   token: string
 }
 
@@ -75,13 +79,18 @@ export function createAgentClient(host: string, token: string, fetcher: typeof f
     },
     async files() {
       const response = await ok(await call('/files'), 'list files')
-      return ((await response.json()) as { files: { path: string; size: number }[] }).files
+      return ((await response.json()) as { files: WorkspaceEntry[] }).files
     },
-    async readFile(path) {
-      const response = await call(`/file?path=${encodeURIComponent(path)}`)
+    async readFile(path, raw = false) {
+      const response = await call(`/file?path=${encodeURIComponent(path)}${raw ? '&raw=1' : ''}`)
       if (response.status === 404) return null
+      const meta = {
+        size: Number(response.headers.get('x-file-size') ?? 0),
+        mtime: Number(response.headers.get('x-file-mtime') ?? 0),
+      }
+      if (response.status === 413) return { ...meta, bytes: null }
       await ok(response, 'read file')
-      return response.text()
+      return { ...meta, bytes: new Uint8Array(await response.arrayBuffer()) }
     },
     async writeFile(path, content) {
       await ok(
@@ -119,7 +128,10 @@ export function createAgentClient(host: string, token: string, fetcher: typeof f
       return (await response.text()) || null
     },
     terminalUrl(mode) {
-      return `ws://${address}/terminal${mode === 'watch' ? '?mode=watch' : ''}`
+      return `ws://${address}/terminal${mode ? `?mode=${mode}` : ''}`
+    },
+    browserUrl(mode) {
+      return `ws://${address}/browser/live${mode ? `?mode=${mode}` : ''}`
     },
   }
 }

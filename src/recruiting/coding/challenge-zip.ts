@@ -79,6 +79,7 @@ const manifestSchema = z.object({
   model: z.string().trim().min(1).max(100).optional(),
   budgetUsd: z.number().min(0.5).max(50).optional(),
   setup: z.string().trim().min(1).max(2_000).optional(),
+  test: z.string().trim().min(1).max(2_000).optional(),
   runtime: z.enum(['node', 'python']).optional(),
   checks: z
     .array(
@@ -213,6 +214,7 @@ export async function readChallengeZip(bytes: Uint8Array, inflate: Inflate): Pro
     brief: brief.content,
     starterFiles: [...files.starter, brief],
     setupCommand: manifest?.setup ?? null,
+    visibleCommand: manifest?.test ?? null,
     hiddenFiles: files.hidden,
     checks: manifest?.checks ?? defaultChecks(runtime),
     rubric: files.rubric[0]?.content.trim() || DEFAULT_RUBRIC,

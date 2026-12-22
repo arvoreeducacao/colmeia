@@ -83,6 +83,7 @@ export function parseControl(raw) {
   }
   if (message?.type === 'input' && typeof message.data === 'string')
     return { type: 'input', data: message.data }
+  if (message?.type === 'restart') return { type: 'restart' }
   if (message?.type === 'resize') {
     const cols = Math.trunc(Number(message.cols))
     const rows = Math.trunc(Number(message.rows))

@@ -68,7 +68,7 @@ export type CodingReview = ReviewInput & {
   updatedAt: string
 }
 
-export type CodingEventKind = 'extend' | 'cut_ai' | 'end' | 'paste'
+export type CodingEventKind = 'extend' | 'cut_ai' | 'end' | 'paste' | 'test_run' | 'file_open' | 'browse'
 
 export type CodingEvent = {
   id: string
@@ -113,6 +113,7 @@ type ChallengeRow = {
   brief: string
   starter_files: Challenge['starterFiles']
   setup_command: string | null
+  visible_command: string | null
   hidden_files: Challenge['hiddenFiles']
   checks: Challenge['checks']
   rubric: string
@@ -164,6 +165,7 @@ function challengeFromRow(row: ChallengeRow): Challenge {
     brief: row.brief,
     starterFiles: row.starter_files,
     setupCommand: row.setup_command,
+    visibleCommand: row.visible_command,
     hiddenFiles: row.hidden_files,
     checks: row.checks,
     rubric: row.rubric,
@@ -303,8 +305,8 @@ export class CodingStore {
     const { rows } = await this.pool.query<ChallengeRow>(
       `INSERT INTO recruiting_coding_challenges
         (id, title, brief, starter_files, setup_command, hidden_files, checks, rubric, model, duration_minutes, budget_usd, traps,
-         status, reference_files)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING *`,
+         status, reference_files, visible_command)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) RETURNING *`,
       [
         randomUUID(),
         input.title,
@@ -320,6 +322,7 @@ export class CodingStore {
         JSON.stringify(input.traps),
         options.status ?? 'active',
         JSON.stringify(options.referenceFiles ?? []),
+        input.visibleCommand,
       ],
     )
     return challengeFromRow(rows[0] as ChallengeRow)
@@ -327,7 +330,7 @@ export class CodingStore {
 
   async listChallenges(statuses: ChallengeStatus[] = ['active']): Promise<ListedChallenge[]> {
     const { rows } = await this.pool.query<ChallengeRow>(
-      `SELECT id, title, brief, setup_command, checks, rubric, model, duration_minutes, budget_usd, traps,
+      `SELECT id, title, brief, setup_command, visible_command, checks, rubric, model, duration_minutes, budget_usd, traps,
          check_report, check_task_arn, status, created_at, '[]'::jsonb AS reference_files,
          ${filePaths('starter_files')}, ${filePaths('hidden_files')}
        FROM recruiting_coding_challenges WHERE status = ANY($1) ORDER BY created_at, id`,
