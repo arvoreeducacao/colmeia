@@ -5,6 +5,7 @@ import { CoreStore } from '../core/store.js'
 import type { Person } from '../core/types.js'
 import { openTestDatabase, testDatabaseUrl } from '../db/test-database.js'
 import { createApp } from '../server/app.js'
+import type { IdTokenClaims } from './google.js'
 import { jwkOf, pair, signToken, validClaims } from './google-fixtures.js'
 import { safeReturnPath } from './routes.js'
 import { SessionStore } from './sessions.js'
@@ -20,6 +21,7 @@ const config: Config = {
     clientSecret: 'client-secret',
     allowedDomains: ['example.com'],
     callbackPath: '/auth/google/callback',
+    appClientIds: ['app-android', 'app-ios'],
   },
   roleGrants: { 'lia@example.com': ['people_team', 'admin'] },
 }
@@ -181,6 +183,70 @@ describe.skipIf(!testDatabaseUrl)('google sign-in', () => {
     const app = createApp({ config, core, sessions, now: () => NOW_MS })
     const callback = await app.request('/auth/google/callback?code=c1&state=x')
     expect(callback.headers.get('location')).toBe('/?auth_error=invalid_state')
+  })
+
+  const appClaims = (claims: Partial<IdTokenClaims> = {}): Partial<IdTokenClaims> => ({
+    ...validClaims(NOW_MS / 1000),
+    aud: 'app-android',
+    iat: NOW_MS / 1000 - 30,
+    ...claims,
+  })
+
+  async function signInFromApp(
+    claims: Partial<IdTokenClaims>,
+    options: { returnTo?: string; headers?: Record<string, string>; appClientIds?: string[] } = {},
+  ) {
+    const google = { ...config.google, appClientIds: options.appClientIds ?? config.google.appClientIds }
+    const app = createApp({
+      config: { ...config, google },
+      core,
+      sessions,
+      fetch: googleFetch('', () => ''),
+      now: () => NOW_MS,
+    })
+    const body = new URLSearchParams({ credential: signToken(claims) })
+    if (options.returnTo) body.set('return_to', options.returnTo)
+    const response = await app.request('/auth/app', { method: 'POST', body, headers: options.headers })
+    return { app, response, session: cookieFrom(response, 'colmeia_session') }
+  }
+
+  it.each(['app-android', 'app-ios'])(
+    'signs in from the phone app with a token issued to %s',
+    async (aud) => {
+      const { app, response, session } = await signInFromApp(appClaims({ aud }), {
+        returnTo: '/people/1',
+        headers: { 'sec-fetch-site': 'none', origin: 'null' },
+      })
+      expect(response.status).toBe(303)
+      expect(response.headers.get('location')).toBe('/people/1')
+      const me = await app.request('/api/me', { headers: { cookie: `colmeia_session=${session}` } })
+      expect(await me.json()).toMatchObject({ person: { workEmail: 'ana@example.com' } })
+    },
+  )
+
+  it.each([
+    ['a token of the web client', appClaims({ aud: 'client-id' }), 'invalid_token'],
+    ['an old token', appClaims({ iat: NOW_MS / 1000 - 601 }), 'invalid_token'],
+    ['a token without the issue time', appClaims({ iat: undefined }), 'invalid_token'],
+    ['a token from the future', appClaims({ iat: NOW_MS / 1000 + 120 }), 'invalid_token'],
+    ['another company', appClaims({ email: 'eve@other.com', hd: 'other.com' }), 'domain_not_allowed'],
+    ['an offboarded person', appClaims({ email: 'eva@example.com' }), 'not_registered'],
+  ])('refuses %s from the phone app', async (_, claims, code) => {
+    const { response, session } = await signInFromApp(claims)
+    expect(response.headers.get('location')).toBe(`/?auth_error=${code}`)
+    expect(session).toBeUndefined()
+  })
+
+  it('refuses a phone sign-in posted by another site', async () => {
+    const { response, session } = await signInFromApp(appClaims(), {
+      headers: { 'sec-fetch-site': 'cross-site', origin: 'https://evil.example.com' },
+    })
+    expect(response.status).toBe(403)
+    expect(session).toBeUndefined()
+  })
+
+  it('keeps the phone sign-in off until its clients are configured', async () => {
+    expect((await signInFromApp(appClaims(), { appClientIds: [] })).response.status).toBe(503)
   })
 
   it('protects the API and ends the session on sign-out', async () => {

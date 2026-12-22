@@ -142,9 +142,19 @@ async function clearDir(root) {
 
 const validMcpServer = (server) =>
   MCP_NAME.test(server?.name) &&
-  MCP_COMMANDS.has(server.command) &&
-  Array.isArray(server.args) &&
-  server.args.every((arg) => typeof arg === 'string')
+  (server.kind === 'relay' ||
+    (MCP_COMMANDS.has(server.command) &&
+      Array.isArray(server.args) &&
+      server.args.every((arg) => typeof arg === 'string')))
+
+const mcpConfig = ({ name, kind, transport, command, args }) =>
+  kind === 'relay'
+    ? {
+        type: transport === 'sse' ? 'sse' : 'http',
+        url: `${process.env.ANTHROPIC_BASE_URL}/mcp/${name}${transport === 'sse' ? '/sse' : ''}`,
+        headers: { Authorization: `Bearer ${process.env.ANTHROPIC_AUTH_TOKEN}` },
+      }
+    : { type: 'stdio', command, args, env: {} }
 
 async function installSetup(home, { skills = [], claudeMd = null, mcpServers = [] }) {
   const valid =
@@ -172,9 +182,7 @@ async function installSetup(home, { skills = [], claudeMd = null, mcpServers = [
     }
   }
   if (claudeMd) await writeFile(path.join(base, 'CLAUDE.md'), claudeMd)
-  const servers = Object.fromEntries(
-    mcpServers.map(({ name, command, args }) => [name, { type: 'stdio', command, args, env: {} }]),
-  )
+  const servers = Object.fromEntries(mcpServers.map((server) => [server.name, mcpConfig(server)]))
   await writeFile(path.join(base, BROUGHT_MCP), JSON.stringify(servers), { mode: 0o600 })
 }
 

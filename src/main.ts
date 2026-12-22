@@ -18,6 +18,7 @@ import { createPostgresPagesRepository } from './careers/pages/postgres.js'
 import { loadConfig } from './config.js'
 import { agendaLines } from './conversations/agenda.js'
 import { createMeetingCalendar } from './conversations/calendar.js'
+import { noticeAudienceOf } from './conversations/feedbacks.js'
 import { createConversationsModule, loadConversationsToken } from './conversations/index.js'
 import { PositionCatalog } from './core/catalog.js'
 import { PositionMerges } from './core/position-merges.js'
@@ -180,6 +181,7 @@ const recruiting = createRecruitingModule({
         agentSecret: config.sessionSecret as string,
         sandbox: createEcsSandbox(sandbox, new ECSClient({ region: sandbox.region })),
         network: { proxyUrl: sandbox.proxyUrl, gatewayUrl: sandbox.gatewayUrl },
+        remoteMcp: sandbox.remoteMcp,
         upstream: gatewayConfig ? { baseUrl: gatewayConfig.baseUrl, apiKey: gatewayConfig.apiKey } : null,
       }
     : null,
@@ -480,6 +482,7 @@ const conversations = createConversationsModule({
   inboundToken: conversationsToken,
   slack: slackConfig ? { direct: createSlackDirect(slackConfig.botToken) } : null,
   baseUrl: config.baseUrl,
+  feedbackNoticesTo: noticeAudienceOf(process.env.FEEDBACK_NOTICE_EMAILS),
   launches: launches.store,
   calendar: calendarConfig ? createMeetingCalendar(calendarConfig) : null,
   agenda: {

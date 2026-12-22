@@ -104,6 +104,35 @@
   overflow-wrap: anywhere;
 }
 
+.s-plan {
+  list-style: none;
+  margin: 0;
+  padding: 12px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border-radius: 10px;
+  background: var(--canvas);
+  font-size: 13px;
+}
+
+.s-plan li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 16px;
+}
+
+.s-plan code {
+  font: 400 13px / 1.55 var(--mono);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.s-plan span {
+  color: var(--muted);
+}
+
 .s-popover {
   position: fixed;
   inset: 56px 16px auto auto;
