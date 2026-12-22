@@ -13,7 +13,13 @@ import { type AgentView, CandidateAgents, MAIN_AGENT } from './agents.js'
 import { type Board, boardRow, boardSets, weekOf } from './board.js'
 import { browserKeyHash } from './browser-lock.js'
 import { callKind } from './call-kind.js'
-import { type Challenge, CODING_MODELS, type CodingFormat, type CodingModel } from './challenge.js'
+import {
+  type Challenge,
+  CODING_MODELS,
+  type CodingFormat,
+  type CodingModel,
+  candidateFiles,
+} from './challenge.js'
 import { changesOutside, IGNORED } from './changes.js'
 import { ChallengeChecker } from './checking.js'
 import { type Defense, defensePrompt, defenseSchema, defenseSystem } from './defense.js'
@@ -51,7 +57,7 @@ import type {
   ReviewInput,
 } from './store.js'
 import { withModel } from './store.js'
-import { testCounts, visibleCommandOf } from './visible-tests.js'
+import { hiddenCounts, sumCounts, testCounts, visibleCommandOf } from './visible-tests.js'
 import { Watchers } from './watchers.js'
 
 export const CODING_INVITE_DAYS = 7
@@ -906,7 +912,7 @@ export class CodingService {
       ? await this.deps.store.readSnapshot(agentReader('coding_restart'), session)
       : null
     if (snapshot) await agent.restore(snapshot)
-    else await agent.writeFiles(challenge.starterFiles, true)
+    else await agent.writeFiles(candidateFiles(challenge), true)
     await this.installSetup(session, agent)
     if (challenge.setupCommand) await agent.exec(challenge.setupCommand, SETUP_TIMEOUT_MS)
     const repository = await agent.exec(snapshot ? CLEAR_GIT_LOCKS : baselineCommand, 60_000)
@@ -1032,7 +1038,7 @@ export class CodingService {
     })
     await this.keepAgentRecordings(session, main)
     await this.agents.keepChanges(session, main).catch(logFailure('coding agent changes', session.id))
-    const changes = await changesOutside(sealed, challenge.starterFiles, async () =>
+    const changes = await changesOutside(sealed, candidateFiles(challenge), async () =>
       sealed.importWorkspace(await main.exportWorkspace()),
     )
     const diff = clip(changes, MAX_DIFF_CHARS)
@@ -1045,6 +1051,7 @@ export class CodingService {
         passed: run.exitCode === 0,
         exitCode: run.exitCode,
         output: clip(run.output, 4_000),
+        tests: hiddenCounts(run.output, run.exitCode),
       })
     }
     await this.deps.store.saveChecks(session, { diff, checksResult: checks, recording })
@@ -1634,10 +1641,11 @@ function resultOfSet(
 function resultOf(session: CodingSession, challenge: Challenge | undefined): TrialResult {
   const evaluation = session.evaluation
   const checks = session.checksResult ?? []
+  const tests = sumCounts(checks)
   const end = Date.parse(session.submittedAt ?? session.finishedAt ?? session.deadlineAt)
   return {
     summary: (evaluation
-      ? `${challenge?.title ?? 'Desafio'}: ${evaluation.summary} Passou em ${checks.filter((c) => c.passed).length} de ${checks.length} testes escondidos.`
+      ? `${challenge?.title ?? 'Desafio'}: ${evaluation.summary} Passou em ${tests.passed} de ${tests.total} testes escondidos.`
       : `${challenge?.title ?? 'Desafio'}: sem avaliação`
     ).slice(0, 4000),
     durationSeconds: Math.max(0, Math.round((end - Date.parse(session.startedAt)) / 1000)),

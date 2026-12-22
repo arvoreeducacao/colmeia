@@ -498,7 +498,7 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
     if (task) task.state = { status: 'running', host: '10.0.0.5' }
     expect(await h.recruiting.coding.poll()).toBe(1)
     const agent = agents.agentAt('10.0.0.5')
-    expect([...agent.files.keys()]).toEqual(['orders.py', 'README.md'])
+    expect([...agent.files.keys()]).toEqual(['orders.py', 'README.md', 'CHALLENGE.md'])
     expect(agent.commands[0]).toBe('pip install -r requirements.txt')
     expect(agent.commands[1]).toContain('git tag colmeia-start')
     expect([...agent.tokens]).toEqual([agentToken(secret, (await sessionId()) ?? '', 'main')])
@@ -507,7 +507,11 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
 
   it('lets the candidate list, read and save files', async () => {
     const list = await (await open('/files')).json()
-    expect(list.files.map((f: { path: string }) => f.path)).toEqual(['orders.py', 'README.md'])
+    expect(list.files.map((f: { path: string }) => f.path)).toEqual([
+      'orders.py',
+      'README.md',
+      'CHALLENGE.md',
+    ])
     const read = await (await open('/file?path=orders.py')).json()
     expect(read.content).toContain('return 0')
     const saved = await open('/file?path=orders.py', 'PUT', {

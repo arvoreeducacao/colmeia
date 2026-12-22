@@ -25,6 +25,22 @@ function hasTestScript(content: string): boolean {
   }
 }
 
+export function hiddenCounts(output: string, exitCode: number): TestCounts {
+  const counts = testCounts(output, exitCode)
+  const agrees = counts.total > 0 && (exitCode === 0) === (counts.passed === counts.total)
+  return agrees ? counts : { passed: exitCode === 0 ? 1 : 0, total: 1 }
+}
+
+export function sumCounts(checks: { passed: boolean; tests?: TestCounts }[]): TestCounts {
+  return checks.reduce(
+    (sum, check) => ({
+      passed: sum.passed + (check.tests?.passed ?? (check.passed ? 1 : 0)),
+      total: sum.total + (check.tests?.total ?? 1),
+    }),
+    { passed: 0, total: 0 },
+  )
+}
+
 export function testCounts(output: string, exitCode: number): TestCounts {
   const last = (pattern: RegExp) => [...output.matchAll(pattern)].at(-1)
   const number = (pattern: RegExp) => {
