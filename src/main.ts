@@ -600,6 +600,7 @@ const insights = createInsightsModule({
         applications: facts.filter((fact) => fact.openingId === opening.id),
       }))
     },
+    hiringPace: gupy.hiringPace,
     overdueContacts: () => conversations.service.overdueContacts(),
     async surveys(viewer) {
       return (await pulse.service.list(viewer)).map((survey) => ({

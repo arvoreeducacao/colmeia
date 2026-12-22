@@ -8,6 +8,8 @@ import {
   computeIndicators,
   type FunnelOpening,
   findFindings,
+  type HiringPaceFacts,
+  hiringPace,
   type IndicatorInput,
   movementTeams,
   type Note,
@@ -122,6 +124,7 @@ function input(overrides: Partial<IndicatorInput> = {}): IndicatorInput {
     teams,
     exitTypes: null,
     funnel: [opening(leader.id)],
+    pace: null,
     leaders: 1,
     overdue: null,
     surveys: [],
@@ -129,6 +132,72 @@ function input(overrides: Partial<IndicatorInput> = {}): IndicatorInput {
     ...overrides,
   }
 }
+
+type ClosedOpening = HiringPaceFacts['openings'][number]
+
+const closedOpening = (id: number, days: number, extra: Partial<ClosedOpening> = {}): ClosedOpening => ({
+  id: String(id),
+  title: `Vaga ${id}`,
+  area: 'Tecnologia',
+  seniority: null,
+  workplace: null,
+  openedAt: '2025-01-01T00:00:00.000Z',
+  closedAt: new Date(Date.parse('2025-01-01T00:00:00.000Z') + days * 86_400_000).toISOString(),
+  paused: false,
+  ...extra,
+})
+
+const paceFacts = (
+  openings: ClosedOpening[],
+  replies: HiringPaceFacts['replies'] = { applications: 0, medianDays: null, slowDays: null },
+): HiringPaceFacts => ({ openings, replies })
+
+describe('hiring pace', () => {
+  it('gives a median only to a group with enough openings', () => {
+    const pace = hiringPace(
+      paceFacts([
+        ...[10, 20, 30, 40, 90].map((days, index) => closedOpening(index + 1, days)),
+        ...[100, 200, 300, 400].map((days, index) => closedOpening(index + 6, days, { area: 'Dados' })),
+        ...[5, 5, 5, 5, 5].map((days, index) => closedOpening(index + 10, days, { area: 'Finanças' })),
+      ]),
+    )
+    expect(pace?.cuts).toEqual([
+      {
+        key: 'area',
+        groups: [
+          { name: 'Tecnologia', openings: 5, medianDays: 30 },
+          { name: 'Finanças', openings: 5, medianDays: 5 },
+          { name: 'Dados', openings: 4, medianDays: null },
+        ],
+      },
+    ])
+    expect(pace).toMatchObject({ openings: 14, medianDays: 25, reply: null })
+  })
+
+  it('lists the slowest openings and says which were paused', () => {
+    const pace = hiringPace(
+      paceFacts([10, 60, 20, 50, 30, 40].map((days, i) => closedOpening(i, days, { paused: days === 60 }))),
+    )
+    expect(pace?.slowest.map((opening) => opening.days)).toEqual([60, 50, 40, 30, 20])
+    expect(pace?.slowest[0]).toMatchObject({ id: '1', paused: true, area: 'Tecnologia' })
+  })
+
+  it('hides the medians when there is too little to count', () => {
+    const replies = { applications: 4, medianDays: 12, slowDays: 40 }
+    expect(hiringPace(paceFacts([closedOpening(1, 10)], replies))).toMatchObject({
+      openings: 1,
+      medianDays: null,
+      reply: null,
+    })
+    expect(hiringPace(paceFacts([closedOpening(1, 10)], { ...replies, applications: 5 }))?.reply).toEqual({
+      applications: 5,
+      medianDays: 12,
+      slowDays: 40,
+    })
+    expect(hiringPace(paceFacts([]))).toBeNull()
+    expect(hiringPace(null)).toBeNull()
+  })
+})
 
 describe('people indicators', () => {
   it('counts headcount, admissions and exits in the window', () => {
@@ -293,6 +362,7 @@ describe('insights service', () => {
     const data = company()
     const sources: InsightSources = {
       funnel: async () => [opening(data.leader.id)],
+      hiringPace: async () => paceFacts([]),
       overdueContacts: async () => ({ limit: 30, contacts: [] }),
       surveys: vi.fn(async () => []),
       balances: vi.fn(async () => []),
@@ -361,6 +431,7 @@ describe('insights service', () => {
       store: createMemoryInsightStore(() => new Date('2026-12-17T12:00:00.000Z')),
       sources: {
         funnel: async () => [],
+        hiringPace: async () => Promise.reject(new Error('history unavailable')),
         overdueContacts: async () => ({ limit: 30, contacts: [] }),
         surveys: async () => [],
         balances: async () => [],

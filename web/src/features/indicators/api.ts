@@ -3,7 +3,14 @@ import { type Finding, findingSchema, insightsSchema } from '../../../../src/ins
 import { fetchJsonOr } from '../../api/fetch-json.js'
 import type { Session } from '../../session/session.js'
 
-export type { Finding, Indicators, Insights, Note, OpeningFunnel } from '../../../../src/insights/model.js'
+export type {
+  Finding,
+  HiringPace,
+  Indicators,
+  Insights,
+  Note,
+  OpeningFunnel,
+} from '../../../../src/insights/model.js'
 
 export const insightsPath = '/api/insights'
 

@@ -49,6 +49,40 @@ export const openingFunnelSchema = z.object({
 })
 export type OpeningFunnel = z.infer<typeof openingFunnelSchema>
 
+export const paceCuts = ['area', 'seniority', 'workplace'] as const
+export type PaceCut = (typeof paceCuts)[number]
+export const MIN_OPENINGS = 5
+export const SLOWEST_OPENINGS = 5
+
+export const hiringPaceSchema = z.object({
+  since: z.string(),
+  openings: z.number().int(),
+  medianDays: z.number().nullable(),
+  minimum: z.number().int(),
+  cuts: z.array(
+    z.object({
+      key: z.enum(paceCuts),
+      groups: z.array(
+        z.object({ name: z.string(), openings: z.number().int(), medianDays: z.number().nullable() }),
+      ),
+    }),
+  ),
+  slowest: z.array(
+    z.object({
+      id: z.string(),
+      title: z.string(),
+      area: z.string().nullable(),
+      closedAt: z.string(),
+      days: z.number(),
+      paused: z.boolean(),
+    }),
+  ),
+  reply: z
+    .object({ applications: z.number().int(), medianDays: z.number(), slowDays: z.number() })
+    .nullable(),
+})
+export type HiringPace = z.infer<typeof hiringPaceSchema>
+
 export const indicatorsSchema = z.object({
   asOf: calendarDate,
   windowDays: z.number().int(),
@@ -68,7 +102,7 @@ export const indicatorsSchema = z.object({
     oneToThreeYears: z.number().int(),
     overThreeYears: z.number().int(),
   }),
-  recruiting: z.object({ openings: z.array(openingFunnelSchema) }),
+  recruiting: z.object({ openings: z.array(openingFunnelSchema), pace: hiringPaceSchema.nullable() }),
   leadership: z.object({
     leaders: z.number().int(),
     leadersLate: z.number().int(),
@@ -148,6 +182,20 @@ export type FunnelOpening = {
   applications: FunnelApplication[]
 }
 
+export type HiringPaceFacts = {
+  openings: {
+    id: string
+    title: string
+    area: string | null
+    seniority: string | null
+    workplace: string | null
+    openedAt: string
+    closedAt: string
+    paused: boolean
+  }[]
+  replies: { applications: number; medianDays: number | null; slowDays: number | null }
+}
+
 export type OverdueContacts = { limit: number; contacts: readonly { leaderId: string; personId: string }[] }
 
 export type SurveyFact = {
@@ -167,6 +215,7 @@ export type IndicatorInput = {
   teams: readonly Team[]
   exitTypes: ReadonlyMap<string, string | null> | null
   funnel: readonly FunnelOpening[]
+  pace: HiringPaceFacts | null
   leaders: number
   overdue: OverdueContacts | null
   surveys: readonly SurveyFact[]
@@ -302,6 +351,48 @@ function teamMovement(input: IndicatorInput, before: string, earlier: string) {
   return { rows, companyShown: shown.has(COMPANY_GROUP) }
 }
 
+export function hiringPace(facts: HiringPaceFacts | null): HiringPace | null {
+  if (!facts || facts.openings.length === 0) return null
+  const timed = facts.openings.map((opening) => ({
+    ...opening,
+    days: daysBetween(opening.openedAt, opening.closedAt),
+  }))
+  const enough = (days: readonly number[]) => (days.length >= MIN_OPENINGS ? median(days) : null)
+  const cuts = paceCuts.flatMap((key) => {
+    const byName = new Map<string, number[]>()
+    for (const opening of timed) {
+      const name = opening[key]
+      if (name) byName.set(name, [...(byName.get(name) ?? []), opening.days])
+    }
+    if (byName.size === 0) return []
+    const groups = [...byName]
+      .map(([name, days]) => ({ name, openings: days.length, medianDays: enough(days) }))
+      .sort(
+        (a, b) =>
+          (b.medianDays ?? -1) - (a.medianDays ?? -1) ||
+          b.openings - a.openings ||
+          a.name.localeCompare(b.name, 'pt-BR'),
+      )
+    return [{ key, groups }]
+  })
+  const { applications, medianDays, slowDays } = facts.replies
+  return {
+    since: timed.map((opening) => opening.closedAt).sort()[0] ?? '',
+    openings: timed.length,
+    medianDays: enough(timed.map((opening) => opening.days)),
+    minimum: MIN_OPENINGS,
+    cuts,
+    slowest: [...timed]
+      .sort((a, b) => b.days - a.days)
+      .slice(0, SLOWEST_OPENINGS)
+      .map(({ id, title, area, closedAt, days, paused }) => ({ id, title, area, closedAt, days, paused })),
+    reply:
+      applications >= MIN_OPENINGS && medianDays !== null && slowDays !== null
+        ? { applications, medianDays, slowDays }
+        : null,
+  }
+}
+
 export function stageFunnels(opening: FunnelOpening, today: string): StageFunnel[] {
   const index = new Map(opening.stages.map((stage, position) => [stage.key, position]))
   return opening.stages.map((stage, position) => {
@@ -414,6 +505,7 @@ export function computeIndicators(input: IndicatorInput): Indicators {
       openings: input.funnel
         .filter((opening) => opening.status === 'open')
         .map((opening) => openingFunnel(opening, input.today)),
+      pace: hiringPace(input.pace),
     },
     leadership: {
       leaders: input.leaders,

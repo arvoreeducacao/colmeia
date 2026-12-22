@@ -1,13 +1,15 @@
 import { renderToStaticMarkup } from 'react-dom/server'
+import { MemoryRouter } from 'react-router'
 import { describe, expect, it } from 'vitest'
 import { insightsSchema } from '../../../../src/insights/model.js'
 import { fixtureSession } from '../../session/fixture-session.js'
 import { indicatorDecisions } from '../decide/decisions.js'
 import { present } from '../decide/view.js'
 import { decideFinding, type Finding, readsIndicators } from './api.js'
+import { Bar } from './bar.js'
 import { exampleDecision, exampleInsights } from './example.js'
+import { HiringPaceCard } from './hiring-pace.js'
 import {
-  Bar,
   IndicatorsView,
   initialRows,
   Kpis,
@@ -76,6 +78,30 @@ describe('people indicators', () => {
     expect(renderToStaticMarkup(<WeeklyNote note={null} />)).toContain('A IA escreve a primeira leitura')
   })
 
+  it('shows how long openings take to close, and names the groups too small to compare', () => {
+    const { pace } = insights.indicators.recruiting
+    if (!pace) throw new Error('example pace missing')
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <HiringPaceCard pace={pace} />
+      </MemoryRouter>,
+    )
+    expect(html).toContain('Mediana de 87 vagas fechadas desde 2022')
+    expect(html).toContain('Poucas vagas para comparar: Administrativo (3), CX (2), Marketing (1).')
+    expect(html).toContain('Presencial')
+    expect(html).not.toContain('on-site')
+    expect(html).toContain('1 em cada 10 esperou 40 dias ou mais')
+    expect(html).toContain('href="/openings/history/1"')
+    expect(html.match(/ficou pausada/g)).toHaveLength(2)
+    const few = renderToStaticMarkup(
+      <MemoryRouter>
+        <HiringPaceCard pace={{ ...pace, openings: 3, medianDays: null, reply: null, cuts: [] }} />
+      </MemoryRouter>,
+    )
+    expect(few).toContain('Poucas vagas')
+    expect(few).not.toContain('Até a resposta ao candidato')
+  })
+
   it('draws only the empty track for zero', () => {
     expect(renderToStaticMarkup(<Bar value={0} max={8} />)).toBe(
       '<span class="in-bar" aria-hidden="true"></span>',
@@ -93,7 +119,13 @@ describe('people indicators', () => {
   })
 
   it('renders the whole page body', () => {
-    expect(renderToStaticMarkup(<IndicatorsView data={insights} />)).toContain('Times')
+    expect(
+      renderToStaticMarkup(
+        <MemoryRouter>
+          <IndicatorsView data={insights} />
+        </MemoryRouter>,
+      ),
+    ).toContain('Times')
   })
 
   it('puts only the findings that wait on Gente in Para decidir', () => {

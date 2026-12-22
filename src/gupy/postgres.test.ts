@@ -5,7 +5,7 @@ import { createTestVault } from '../security/testing.js'
 import type { FieldVault } from '../security/vault.js'
 import { createGupyClient } from './client.js'
 import { createFakeGupy, type FakeGupyData, makeApplication, makeJob } from './fakes.js'
-import { createGupyHistory, createGupyOpeningHistory } from './history.js'
+import { createGupyHiringPace, createGupyHistory, createGupyOpeningHistory } from './history.js'
 import { runImport } from './importer.js'
 import { candidateSubject, createPostgresGupyStore } from './store.js'
 
@@ -264,5 +264,56 @@ describe.skipIf(!testDatabaseUrl)('gupy history on PostgreSQL', () => {
       ])
       expect(await source.rejectionReasons(['gupy:21'])).toEqual([])
     })
+  })
+
+  it('times only the openings that closed with someone hired, and the replies to who was turned down', async () => {
+    const closed = (id: number, extra: Record<string, unknown> = {}) =>
+      makeJob(id, {
+        status: 'closed',
+        workplaceType: 'hybrid',
+        publishedAt: '2025-03-01T00:00:00.000Z',
+        closedAt: '2025-03-31T00:00:00.000Z',
+        ...extra,
+      })
+    const hired = (id: number) => makeApplication(id, { status: 'hired' })
+    await load({
+      jobs: [
+        closed(900, { lastFreezeDate: '2025-03-10T00:00:00.000Z' }),
+        closed(901, { lastFreezeDate: '2025-04-10T00:00:00.000Z' }),
+        closed(902),
+        closed(903, { type: 'vacancy_type_talent_pool' }),
+        closed(904, { status: 'canceled' }),
+      ],
+      applications: {
+        900: [
+          hired(9001),
+          makeApplication(9002, { status: 'reproved', endedAt: '2025-01-01T00:00:00.000Z' }),
+          makeApplication(9003, {
+            status: 'reproved',
+            createdAt: '2025-03-01T00:00:00.000Z',
+            endedAt: '2025-03-13T00:00:00.000Z',
+          }),
+        ],
+        901: [hired(9011)],
+        902: [makeApplication(9021, { status: 'give_up' })],
+        903: [hired(9031)],
+        904: [hired(9041)],
+      },
+    })
+    const pace = await createGupyHiringPace(pool)()
+    expect(pace.openings.filter((opening) => Number(opening.id) >= 900)).toEqual([
+      expect.objectContaining({ id: '901', paused: false }),
+      {
+        id: '900',
+        title: 'Job 900',
+        area: 'Teaching',
+        seniority: 'Teacher',
+        workplace: 'hybrid',
+        openedAt: '2025-03-01T00:00:00.000Z',
+        closedAt: '2025-03-31T00:00:00.000Z',
+        paused: true,
+      },
+    ])
+    expect(pace.replies).toEqual({ applications: 1, medianDays: 12, slowDays: 12 })
   })
 })

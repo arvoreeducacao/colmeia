@@ -1,7 +1,7 @@
 import type { Pool } from '../db/pool.js'
 import type { FieldVault } from '../security/vault.js'
 import { loadGupyConfig } from './client.js'
-import { createGupyHistory, createGupyOpeningHistory } from './history.js'
+import { createGupyHiringPace, createGupyHistory, createGupyOpeningHistory } from './history.js'
 import { createGupyRoutes } from './routes.js'
 import { GupyService } from './service.js'
 import { createPostgresGupyStore } from './store.js'
@@ -14,6 +14,7 @@ export function createGupyModule(deps: { pool: Pool; vault: FieldVault; env?: No
   return {
     service,
     openingHistory: createGupyOpeningHistory(deps.pool),
+    hiringPace: createGupyHiringPace(deps.pool),
     routes: createGupyRoutes(service, createGupyHistory(deps.pool, deps.vault)),
     start: () => service.schedule(),
   }

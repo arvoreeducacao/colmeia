@@ -382,3 +382,73 @@ export function createGupyOpeningHistory(pool: Pool): OpeningHistory {
     },
   }
 }
+
+export type HiringPace = {
+  openings: {
+    id: string
+    title: string
+    area: string | null
+    seniority: string | null
+    workplace: string | null
+    openedAt: string
+    closedAt: string
+    paused: boolean
+  }[]
+  replies: { applications: number; medianDays: number | null; slowDays: number | null }
+}
+
+export function createGupyHiringPace(pool: Pool) {
+  return async (): Promise<HiringPace> => {
+    const [openings, replies] = await Promise.all([
+      pool.query<{
+        id: string
+        name: string
+        department_name: string | null
+        role_name: string | null
+        workplace_type: string | null
+        published_at: Date
+        closed_at: Date
+        paused: boolean
+      }>(
+        `SELECT j.id, j.name, j.department_name, j.role_name, j.workplace_type, j.published_at, j.closed_at,
+           coalesce(j.last_frozen_at BETWEEN j.published_at AND j.closed_at, false) AS paused
+         FROM gupy_jobs j
+         WHERE j.status = 'closed' AND j.type IS DISTINCT FROM 'vacancy_type_talent_pool'
+           AND j.closed_at >= j.published_at
+           AND EXISTS (
+             SELECT 1 FROM gupy_applications a WHERE a.gupy_job_id = j.id AND a.status = 'hired'
+           )
+         ORDER BY j.closed_at DESC, j.id DESC`,
+      ),
+      pool.query<{ applications: number; median_days: number | null; slow_days: number | null }>(
+        `SELECT count(*)::int AS applications,
+           percentile_cont(0.5) WITHIN GROUP (ORDER BY days) AS median_days,
+           percentile_cont(0.9) WITHIN GROUP (ORDER BY days) AS slow_days
+         FROM (
+           SELECT (extract(epoch FROM a.ended_at - a.created_at) / 86400)::float8 AS days
+           FROM gupy_applications a JOIN gupy_jobs j ON j.id = a.gupy_job_id
+           WHERE a.status = 'reproved' AND a.ended_at >= a.created_at
+             AND j.type IS DISTINCT FROM 'vacancy_type_talent_pool'
+         ) replied`,
+      ),
+    ])
+    const reply = replies.rows[0]
+    return {
+      openings: openings.rows.map((row) => ({
+        id: row.id,
+        title: row.name,
+        area: row.department_name,
+        seniority: row.role_name,
+        workplace: row.workplace_type,
+        openedAt: row.published_at.toISOString(),
+        closedAt: row.closed_at.toISOString(),
+        paused: row.paused,
+      })),
+      replies: {
+        applications: reply?.applications ?? 0,
+        medianDays: reply?.median_days ?? null,
+        slowDays: reply?.slow_days ?? null,
+      },
+    }
+  }
+}
