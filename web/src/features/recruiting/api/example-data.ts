@@ -929,7 +929,7 @@ export function buildExampleData(now: Date): ExampleData {
     codingTrial: { id: exampleCodingIds.plannedTrial, status: 'invited', started: false, plan: null },
   }
 
-  const liveSessions = buildExampleLiveSessions(now, recruiter.id)
+  const liveSessions = buildExampleLiveSessions(now, recruiter)
 
   const assessments: AssessmentRow[] = [
     {
@@ -1148,7 +1148,7 @@ export function buildExampleData(now: Date): ExampleData {
     trialCalls: buildExampleTrialCalls(now),
     challenges: buildExampleChallenges(now),
     codingAttempts: {
-      ...buildExampleCodingAttempts(now),
+      ...buildExampleCodingAttempts(now, examplePeople.recruiter),
       [exampleCodingIds.plannedTrial]: [],
       ...Object.fromEntries(
         liveSessions
@@ -1165,6 +1165,7 @@ export function buildExampleData(now: Date): ExampleData {
                 evaluation: null,
                 diff: null,
                 aiCalls: session.aiCalls,
+                remarks: session.remarks,
                 defense: null,
               },
             ],

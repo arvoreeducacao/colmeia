@@ -102,6 +102,7 @@ import {
   type RejectionsReview,
   type RequestedOpening,
   rejectionsReviewSchema,
+  remarkSavedSchema,
   requestedOpeningSchema,
   type Scenario,
   type ScenarioInput,
@@ -268,6 +269,8 @@ export type RecruitingClient = {
   extendAttempt(sessionId: string, minutes: number): Promise<LiveAttempt>
   cutAttemptAi(sessionId: string): Promise<LiveAttempt>
   endAttempt(sessionId: string): Promise<LiveAttempt>
+  sendAttemptMessage(sessionId: string, text: string): Promise<void>
+  addAttemptNote(sessionId: string, text: string, atSeconds: number): Promise<void>
   getAttemptChanges(sessionId: string): Promise<string>
   getAttemptBrowser(sessionId: string): Promise<LiveBrowser | null>
   attemptTerminal(sessionId: string, origin: string): AttemptTerminal
@@ -583,6 +586,12 @@ export function createHttpRecruitingClient(
       (await write(`/coding/sessions/${id(sessionId)}/cut-ai`, liveAttemptResultSchema)).attempt,
     endAttempt: async (sessionId) =>
       (await write(`/coding/sessions/${id(sessionId)}/end`, liveAttemptResultSchema)).attempt,
+    sendAttemptMessage: async (sessionId, text) => {
+      await write(`/coding/sessions/${id(sessionId)}/messages`, remarkSavedSchema, { text })
+    },
+    addAttemptNote: async (sessionId, text, atSeconds) => {
+      await write(`/coding/sessions/${id(sessionId)}/notes`, remarkSavedSchema, { text, atSeconds })
+    },
     getAttemptChanges: async (sessionId) =>
       (await read(`/coding/sessions/${id(sessionId)}/changes`, liveChangesSchema)).diff,
     getAttemptBrowser: async (sessionId) => {

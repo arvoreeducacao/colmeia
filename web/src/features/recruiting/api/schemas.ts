@@ -1168,6 +1168,18 @@ export const codingPasteSchema = z.object({
   createdAt: z.iso.datetime({ offset: true }),
 })
 export type CodingPaste = z.infer<typeof codingPasteSchema>
+export const remarkLimits = { message: 2_000, note: 4_000 } as const
+export const codingRemarkSchema = z.object({
+  id: z.uuid(),
+  kind: z.enum(['message', 'note']),
+  authorId: z.string(),
+  authorName: z.string().nullable(),
+  atSeconds: count,
+  text: z.string(),
+  createdAt: z.iso.datetime({ offset: true }),
+})
+export type CodingRemark = z.infer<typeof codingRemarkSchema>
+export const remarkSavedSchema = z.object({ saved: z.literal(true) })
 export const codingDefenseQuestionSchema = z.object({
   question: z.string().min(1),
   why: z.string().min(1),
@@ -1200,6 +1212,7 @@ export const codingAttemptSchema = z.object({
   aiCalls: z.array(codingAiCallSchema),
   hasRecording: z.boolean().default(false),
   pastes: z.array(codingPasteSchema).default([]),
+  remarks: z.array(codingRemarkSchema).default([]),
   defense: codingDefenseSchema.nullable().default(null),
   traps: z.array(codingTrapSchema).default([]),
   reviews: z.array(codingReviewSchema).default([]),
@@ -1247,6 +1260,7 @@ export const liveSessionSchema = z.object({
   attempt: liveAttemptSchema,
   events: z.array(codingEventSchema),
   aiCalls: z.array(codingAiCallSchema),
+  remarks: z.array(codingRemarkSchema).default([]),
 })
 export type LiveSession = z.infer<typeof liveSessionSchema>
 export const liveChangesSchema = z.object({ diff: z.string() })

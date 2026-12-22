@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { Pool } from '../../db/pool.js'
 import type { Reader } from '../../security/audit.js'
+import { RecentReads } from '../../security/recent-reads.js'
 import type { FieldVault, SealedRef } from '../../security/vault.js'
 import type {
   Challenge,
@@ -74,6 +75,17 @@ export type CodingEvent = {
   kind: CodingEventKind
   actorId: string | null
   data: Record<string, unknown>
+  createdAt: string
+}
+
+export type RemarkKind = 'message' | 'note'
+
+export type CodingRemark = {
+  id: string
+  kind: RemarkKind
+  authorId: string
+  atSeconds: number
+  text: string
   createdAt: string
 }
 
@@ -236,6 +248,13 @@ const commentRef = (candidateId: string, sessionId: string, reviewerId: string):
   scope: `${sessionId}:${reviewerId}`,
 })
 
+const remarkRef = (candidateId: string, remarkId: string): SealedRef => ({
+  subject: { kind: 'candidate', id: candidateId },
+  field: 'coding_remark',
+  tier: 'personal',
+  scope: remarkId,
+})
+
 const SESSION_SELECT = `SELECT s.*, a.candidate_id
   FROM recruiting_coding_sessions s
   JOIN recruiting_trials t ON t.id = s.trial_id
@@ -270,6 +289,8 @@ const patchColumns: Record<keyof SessionPatch, string> = {
 }
 
 export class CodingStore {
+  private readonly remarkReads = new RecentReads()
+
   constructor(
     private readonly pool: Pool,
     private readonly vault: FieldVault,
@@ -546,6 +567,57 @@ export class CodingStore {
       kind: row.kind,
       actorId: row.actor_id,
       data: row.data,
+      createdAt: row.created_at.toISOString(),
+    }))
+  }
+
+  async addRemark(
+    session: Pick<CodingSession, 'id' | 'candidateId'>,
+    input: { kind: RemarkKind; authorId: string; atSeconds: number; text: string },
+  ): Promise<void> {
+    const id = randomUUID()
+    await this.pool.query(
+      `INSERT INTO recruiting_coding_remarks (id, session_id, kind, author_id, at_seconds, body)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [
+        id,
+        session.id,
+        input.kind,
+        input.authorId,
+        input.atSeconds,
+        await this.vault.seal(remarkRef(session.candidateId, id), input.text),
+      ],
+    )
+  }
+
+  async remarks(
+    reader: Reader,
+    session: Pick<CodingSession, 'id' | 'candidateId'>,
+    kinds: RemarkKind[],
+  ): Promise<CodingRemark[]> {
+    const { rows } = await this.pool.query<{
+      id: string
+      kind: RemarkKind
+      author_id: string
+      at_seconds: number
+      body: string
+      created_at: Date
+    }>(
+      `SELECT * FROM recruiting_coding_remarks WHERE session_id = $1 AND kind = ANY($2)
+       ORDER BY at_seconds, created_at, id`,
+      [session.id, kinds],
+    )
+    const texts = await this.vault.read(
+      reader,
+      rows.map((row) => ({ ...remarkRef(session.candidateId, row.id), sealed: row.body })),
+      this.remarkReads,
+    )
+    return rows.map((row, index) => ({
+      id: row.id,
+      kind: row.kind,
+      authorId: row.author_id,
+      atSeconds: row.at_seconds,
+      text: texts[index] ?? '',
       createdAt: row.created_at.toISOString(),
     }))
   }

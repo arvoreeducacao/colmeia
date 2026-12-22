@@ -1,4 +1,12 @@
-import { CaretRight, Globe, LockKey, MagnifyingGlass, TerminalWindow } from '@phosphor-icons/react'
+import {
+  CaretRight,
+  ChatCircleText,
+  Globe,
+  LockKey,
+  MagnifyingGlass,
+  NotePencil,
+  TerminalWindow,
+} from '@phosphor-icons/react'
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { ApiError } from '../../api/fetch-json.js'
@@ -7,17 +15,21 @@ import { useSession } from '../../session/session-context.js'
 import { pageTitle } from '../../shell/page-header.js'
 import { Button, ButtonLink } from '../../ui/button.js'
 import { Chip } from '../../ui/chip.js'
+import { Composer } from '../../ui/composer.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { FilterTabs } from '../../ui/filter-tabs.js'
+import { HelpTip } from '../../ui/help-tip.js'
 import { RadioGroup } from '../../ui/radio-group.js'
 import { StatusDot } from '../../ui/status-dot.js'
 import type { RecruitingClient } from './api/client.js'
 import {
   type CodingAiCall,
+  type CodingRemark,
   type LiveAttempt,
   type LiveBrowser,
   type LiveSession,
   maxExtraMinutes,
+  remarkLimits,
 } from './api/schemas.js'
 import { challengesPath } from './challenges-page.js'
 import { formatDollars, parseDiff } from './coding.js'
@@ -31,9 +43,11 @@ import {
   extraRoom,
   isOpenAttempt,
   isTimeUp,
+  liveLog,
   liveStatus,
   minutesLeft,
   screenSource,
+  secondsIn,
   totalMinutes,
 } from './live.js'
 import { LiveTerminal } from './live-terminal.js'
@@ -44,7 +58,7 @@ import { useLoader } from './use-loader.js'
 const text = messages.live
 
 export type LiveTab = 'terminal' | 'browser' | 'changes' | 'requests'
-type Asking = 'extend' | 'cut' | 'end' | null
+type Asking = 'message' | 'extend' | 'cut' | 'end' | null
 
 const SESSION_POLL_MS = 10_000
 const BROWSER_POLL_MS = 5_000
@@ -54,6 +68,8 @@ const CLOCK_MS = 15_000
 function timeClock(at: string): string {
   return new Date(at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
 }
+
+const firstName = (attempt: LiveAttempt) => attempt.candidateName.trim().split(/\s+/)[0] ?? ''
 
 function Crumbs({ name }: { name: string }) {
   return (
@@ -108,6 +124,7 @@ export function LiveControls({
   attempt,
   busy,
   initialAsking = null,
+  onMessage,
   onExtend,
   onCut,
   onEnd,
@@ -115,12 +132,14 @@ export function LiveControls({
   attempt: LiveAttempt
   busy: boolean
   initialAsking?: Asking
+  onMessage: (text: string) => Promise<boolean>
   onExtend: (minutes: number) => Promise<boolean>
   onCut: () => Promise<boolean>
   onEnd: () => Promise<boolean>
 }) {
   const [asking, setAsking] = useState<Asking>(initialAsking)
   const choices = extendChoices(attempt)
+  const [draft, setDraft] = useState('')
   const [minutes, setMinutes] = useState<string>(String(choices.at(2) ?? choices.at(-1) ?? 5))
   const box = useRef<HTMLDivElement>(null)
   const returnTo = useRef<Exclude<Asking, null> | null>(null)
@@ -156,6 +175,13 @@ export function LiveControls({
       {asking === null ? (
         <fieldset className="rc-live-actions">
           <legend className="e-visually-hidden">{text.controls}</legend>
+          <Button
+            data-action="message"
+            disabled={busy || attempt.status !== 'running'}
+            onClick={() => ask('message')}
+          >
+            {text.message.open}
+          </Button>
           <Button data-action="extend" disabled={busy || choices.length === 0} onClick={() => ask('extend')}>
             {text.extend}
           </Button>
@@ -174,6 +200,35 @@ export function LiveControls({
             <p className="rc-live-hint">{interpolate(text.extendMaxed, { max: maxExtraMinutes })}</p>
           ) : null}
         </fieldset>
+      ) : asking === 'message' ? (
+        <section className="rc-live-ask" aria-labelledby={askId}>
+          <p id={askId} className="rc-live-ask-text">
+            {interpolate(text.message.label, { name: attempt.candidateName })}
+          </p>
+          <Composer
+            autoFocus
+            busy={busy}
+            value={draft}
+            onChange={setDraft}
+            maxLength={remarkLimits.message}
+            label={interpolate(text.message.label, { name: attempt.candidateName })}
+            placeholder={interpolate(text.message.placeholder, { name: firstName(attempt) })}
+            sendLabel={text.message.send}
+            hint={text.message.hint}
+            onSubmit={() =>
+              void finish(async () => {
+                const sent = await onMessage(draft.trim())
+                if (sent) setDraft('')
+                return sent
+              })
+            }
+          />
+          <div className="rc-live-ask-actions">
+            <Button disabled={busy} onClick={close}>
+              {text.back}
+            </Button>
+          </div>
+        </section>
       ) : (
         <section className="rc-live-ask" role="alertdialog" aria-modal="false" aria-labelledby={askId}>
           {asking === 'extend' ? (
@@ -400,6 +455,82 @@ function PaneBones() {
   )
 }
 
+function NoteBox({
+  attempt,
+  now,
+  busy,
+  onNote,
+}: {
+  attempt: LiveAttempt
+  now: Date
+  busy: boolean
+  onNote: (text: string, atSeconds: number) => Promise<boolean>
+}) {
+  const titleId = useId()
+  const [note, setNote] = useState('')
+  const [pinned, setPinned] = useState<number | null>(null)
+  const at = pinned ?? secondsIn(attempt, now)
+  const write = (value: string) => {
+    setNote(value)
+    if (!value.trim()) setPinned(null)
+    else if (pinned === null) setPinned(secondsIn(attempt, new Date()))
+  }
+  const save = async () => {
+    if (!(await onNote(note.trim(), at))) return
+    setNote('')
+    setPinned(null)
+  }
+  return (
+    <section className="rc-live-note" aria-labelledby={titleId}>
+      <h2 id={titleId} className="rc-brief-label rc-live-note-title">
+        {text.note.title}
+        <HelpTip
+          label={text.note.helpLabel}
+          text={interpolate(text.note.help, { name: firstName(attempt) })}
+          align="end"
+          side="below"
+        />
+      </h2>
+      <Composer
+        busy={busy}
+        value={note}
+        onChange={write}
+        maxLength={remarkLimits.note}
+        label={text.note.title}
+        placeholder={text.note.placeholder}
+        sendLabel={text.note.send}
+        hint={interpolate(text.note.hint, { minute: Math.floor(at / 60) })}
+        onSubmit={() => void save()}
+      />
+    </section>
+  )
+}
+
+function RemarkItem({
+  remark,
+  viewerId,
+  attempt,
+}: {
+  remark: CodingRemark
+  viewerId: string
+  attempt: LiveAttempt
+}) {
+  const who = remark.authorId === viewerId ? text.timeline.you : (remark.authorName ?? text.timeline.someone)
+  const Icon = remark.kind === 'note' ? NotePencil : ChatCircleText
+  return (
+    <li className="rc-live-remark">
+      <p className="rc-live-remark-kind">
+        <Icon aria-hidden="true" />
+        {interpolate(text.remark[remark.kind], { name: firstName(attempt) })}
+      </p>
+      <p className="rc-live-remark-text">{remark.text}</p>
+      <p className="rc-live-remark-by">
+        {interpolate(text.remark.by, { who, minute: Math.floor(remark.atSeconds / 60) })}
+      </p>
+    </li>
+  )
+}
+
 function Timeline({
   session,
   names,
@@ -410,29 +541,38 @@ function Timeline({
   viewerId: string
 }) {
   const titleId = useId()
-  const events = [...session.events].reverse()
+  const log = liveLog(session)
   return (
-    <aside className="rc-live-side" aria-labelledby={titleId}>
+    <section className="rc-live-log" aria-labelledby={titleId}>
       <h2 id={titleId} className="rc-brief-label">
         {text.timeline.title}
       </h2>
-      {events.length === 0 ? (
+      {log.length === 0 ? (
         <p className="e-muted">
           {session.attempt.practice ? text.timeline.emptyPractice : text.timeline.empty}
         </p>
       ) : (
         <ol className="rc-live-events">
-          {events.map((event) => (
-            <li key={event.id}>
-              <span>{eventLine(event, names, viewerId, session.attempt.practice)}</span>
-              <time className="e-num e-muted" dateTime={event.createdAt}>
-                {timeClock(event.createdAt)}
-              </time>
-            </li>
-          ))}
+          {log.map((entry) =>
+            'remark' in entry ? (
+              <RemarkItem
+                key={entry.remark.id}
+                remark={entry.remark}
+                viewerId={viewerId}
+                attempt={session.attempt}
+              />
+            ) : (
+              <li key={entry.event.id}>
+                <span>{eventLine(entry.event, names, viewerId, session.attempt.practice)}</span>
+                <time className="e-num e-muted" dateTime={entry.event.createdAt}>
+                  {timeClock(entry.event.createdAt)}
+                </time>
+              </li>
+            ),
+          )}
         </ol>
       )}
-    </aside>
+    </section>
   )
 }
 
@@ -446,6 +586,8 @@ export function LiveRoomView({
   busy = false,
   notice = '',
   initialAsking = null,
+  onMessage,
+  onNote,
   onExtend,
   onCut,
   onEnd,
@@ -459,6 +601,8 @@ export function LiveRoomView({
   busy?: boolean
   notice?: string
   initialAsking?: Asking
+  onMessage: (text: string) => Promise<boolean>
+  onNote: (text: string, atSeconds: number) => Promise<boolean>
   onExtend: (minutes: number) => Promise<boolean>
   onCut: () => Promise<boolean>
   onEnd: () => Promise<boolean>
@@ -510,6 +654,7 @@ export function LiveRoomView({
           attempt={attempt}
           busy={busy}
           initialAsking={initialAsking}
+          onMessage={onMessage}
           onExtend={onExtend}
           onCut={onCut}
           onEnd={onEnd}
@@ -539,7 +684,10 @@ export function LiveRoomView({
               <RequestsView calls={session.aiCalls} startedAt={attempt.startedAt} />
             ) : null}
           </div>
-          <Timeline session={session} names={names} viewerId={viewerId} />
+          <aside className="rc-live-side">
+            {running ? <NoteBox attempt={attempt} now={now} busy={busy} onNote={onNote} /> : null}
+            <Timeline session={session} names={names} viewerId={viewerId} />
+          </aside>
         </div>
       </div>
     </>
@@ -664,7 +812,7 @@ export function LiveRoomPage() {
   }
 
   const current = state.data
-  const act = async (run: () => Promise<LiveAttempt>, done: string): Promise<boolean> => {
+  const act = async (run: () => Promise<unknown>, done: string): Promise<boolean> => {
     setBusy(true)
     setNotice('')
     try {
@@ -689,6 +837,10 @@ export function LiveRoomPage() {
       client={client}
       busy={busy}
       notice={notice}
+      onMessage={(value) => act(() => client.sendAttemptMessage(sessionId, value), text.message.done)}
+      onNote={(value, atSeconds) =>
+        act(() => client.addAttemptNote(sessionId, value, atSeconds), text.note.done)
+      }
       onExtend={(minutes) =>
         act(() => client.extendAttempt(sessionId, minutes), interpolate(text.done.extend, { minutes }))
       }

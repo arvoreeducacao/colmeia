@@ -136,6 +136,8 @@ export type CodingAttempt = {
   aiCut: boolean
 }
 
+export type TeamMessage = { id: string; authorName: string | null; text: string; createdAt: string }
+
 export type CodingOverview = {
   kind: 'coding'
   firstName: string
@@ -152,6 +154,7 @@ export type CodingOverview = {
   practice: CodingAttempt | null
   canPractice: boolean
   attempt: CodingAttempt | null
+  messages: TeamMessage[]
   canStart: boolean
   finished: boolean
 }

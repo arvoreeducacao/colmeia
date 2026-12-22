@@ -216,7 +216,10 @@ const stockTraps: CodingTrap[] = [
   },
 ]
 
-export function buildExampleCodingAttempts(now: Date): Record<string, CodingAttempt[]> {
+export function buildExampleCodingAttempts(
+  now: Date,
+  recruiter: { id: string; name: string },
+): Record<string, CodingAttempt[]> {
   const firstStart = minutesAgo(now, 60 * 26)
   const secondStart = minutesAgo(now, 60 * 3)
   return {
@@ -240,6 +243,7 @@ export function buildExampleCodingAttempts(now: Date): Record<string, CodingAtte
         diff: null,
         hasRecording: false,
         pastes: [],
+        remarks: [],
         aiCalls: [],
         defense: null,
         traps: [],
@@ -321,6 +325,26 @@ export function buildExampleCodingAttempts(now: Date): Record<string, CodingAtte
             kind: 'paste',
             data: { source: 'editor', path: 'test/stock-order.test.ts', chars: 512 },
             createdAt: minutesAfter(secondStart, 29),
+          },
+        ],
+        remarks: [
+          {
+            id: uuid(0x961),
+            kind: 'note',
+            authorId: recruiter.id,
+            authorName: recruiter.name,
+            atSeconds: 5 * 60 + 12,
+            text: 'Pediu a origem dos números antes de mexer no código. Boa investigação.',
+            createdAt: minutesAfter(secondStart, 6),
+          },
+          {
+            id: uuid(0x962),
+            kind: 'message',
+            authorId: recruiter.id,
+            authorName: recruiter.name,
+            atSeconds: 21 * 60 + 40,
+            text: 'O ambiente travou por um minuto. Já somei 5 minutos no seu tempo.',
+            createdAt: minutesAfter(secondStart, 22),
           },
         ],
         aiCalls: [
@@ -436,6 +460,7 @@ export function buildExampleCodingAttempts(now: Date): Record<string, CodingAtte
         diff: null,
         hasRecording: false,
         pastes: [],
+        remarks: [],
         aiCalls: [],
         defense: {
           questions: [

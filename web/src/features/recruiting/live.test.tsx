@@ -24,6 +24,7 @@ import {
   extendChoices,
   extraRoom,
   liveByTrial,
+  liveLog,
   liveRoomPath,
   liveStatus,
   minutesLeft,
@@ -44,6 +45,7 @@ const sessionOf = (live: typeof tomas): LiveSession => ({
   attempt: live.attempt,
   events: live.events,
   aiCalls: live.aiCalls,
+  remarks: live.remarks,
 })
 
 const room = (session: LiveSession, extra: Partial<Parameters<typeof LiveRoomView>[0]> = {}) =>
@@ -55,6 +57,8 @@ const room = (session: LiveSession, extra: Partial<Parameters<typeof LiveRoomVie
         names={names}
         viewerId={viewerId}
         client={createMockRecruitingClient({ now: () => now })}
+        onMessage={yes}
+        onNote={yes}
         onExtend={yes}
         onCut={yes}
         onEnd={yes}
@@ -195,6 +199,42 @@ describe('live room client', () => {
   })
 })
 
+describe('messages and notes', () => {
+  it('posts each one to its own route', async () => {
+    const calls: [string, unknown][] = []
+    const client = createHttpRecruitingClient(async (input, init) => {
+      calls.push([String(input), JSON.parse(String(init?.body))])
+      return Response.json({ saved: true }, { status: 201 })
+    })
+    const id = tomas.attempt.id
+    await client.sendAttemptMessage(id, 'Pode seguir.')
+    await client.addAttemptNote(id, 'Leu o CSV.', 95)
+    expect(calls).toEqual([
+      [`/api/recruiting/coding/sessions/${id}/messages`, { text: 'Pode seguir.' }],
+      [`/api/recruiting/coding/sessions/${id}/notes`, { text: 'Leu o CSV.', atSeconds: 95 }],
+    ])
+  })
+
+  it('puts the note at the minute it was started, among what happened', () => {
+    const [note] = tomas.remarks as [(typeof tomas.remarks)[number]]
+    const [cut] = rafael.events as [LiveSession['events'][number]]
+    const start = Date.parse(tomas.attempt.startedAt)
+    const log = liveLog({
+      attempt: tomas.attempt,
+      events: [{ ...cut, createdAt: new Date(start + 60_000 * 12).toISOString() }],
+      remarks: [
+        { ...note, atSeconds: 60 * 11, createdAt: new Date(start + 60_000 * 13).toISOString() },
+        { ...note, atSeconds: 60 * 20 },
+      ],
+    })
+    expect(log.map((entry) => ('remark' in entry ? entry.remark.atSeconds : 'event'))).toEqual([
+      1200,
+      'event',
+      660,
+    ])
+  })
+})
+
 describe('live room screen', () => {
   it('shows the person, the time and money left, the controls and the tabs', () => {
     const html = room(sessionOf(tomas))
@@ -207,7 +247,11 @@ describe('live room screen', () => {
     expect(html).toContain('Cortar a IA')
     expect(html).toContain('Encerrar a prova')
     for (const tab of ['Terminal', 'Navegador', 'Mudanças', 'Pedidos à IA']) expect(html).toContain(tab)
-    expect(html).toContain('Ninguém mexeu na prova ainda.')
+    expect(html).toContain('Mandar mensagem')
+    expect(html).toContain('para guardar no minuto 28')
+    expect(html).toContain('Joana Ribeiro · minuto 11')
+    expect(html.indexOf('minuto 19')).toBeLessThan(html.indexOf('minuto 11'))
+    expect(room({ ...sessionOf(tomas), remarks: [] })).toContain('Ninguém mexeu na prova ainda.')
     expect(html).toContain('href="/assessments/coding"')
   })
 
@@ -221,12 +265,13 @@ describe('live room screen', () => {
   })
 
   it('asks before it ends the attempt or cuts the AI', () => {
-    const controls = (asking: 'end' | 'cut' | 'extend', attempt = tomas.attempt) =>
+    const controls = (asking: 'message' | 'end' | 'cut' | 'extend', attempt = tomas.attempt) =>
       renderToStaticMarkup(
         <LiveControls
           attempt={attempt}
           busy={false}
           initialAsking={asking}
+          onMessage={yes}
           onExtend={yes}
           onCut={yes}
           onEnd={yes}
@@ -235,6 +280,8 @@ describe('live room screen', () => {
     expect(controls('end')).toContain('Encerrar a prova de Tomás Vieira agora?')
     expect(controls('end')).toContain('Encerrar agora')
     expect(controls('cut')).toContain('Cortar a IA de Tomás Vieira?')
+    expect(controls('message')).toContain('Mensagem para Tomás Vieira')
+    expect(controls('message')).toContain('Aparece na prova com o seu nome.')
     const extend = controls('extend', { ...tomas.attempt, extraMinutes: 220 })
     expect(extend).toContain('Ainda dá para somar 20 de 240 min a mais nesta prova.')
     expect(extend).toContain('15 min')
@@ -246,6 +293,9 @@ describe('live room screen', () => {
     expect(html).toContain('A IA está corrigindo')
     expect(html).toContain('Esta prova não está mais aberta')
     expect(html).not.toContain('Dar mais tempo')
+    expect(html).not.toContain('Mandar mensagem')
+    expect(html).not.toContain('para guardar no minuto')
+    expect(html).toContain('Joana Ribeiro · minuto 11')
     expect(html).not.toContain('>Mudanças<')
   })
 

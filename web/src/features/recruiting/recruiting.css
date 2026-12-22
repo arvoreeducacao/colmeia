@@ -4476,7 +4476,80 @@
 .rc-live-side {
   display: flex;
   flex-direction: column;
+  gap: 24px;
+  min-width: 0;
+}
+
+.rc-live-note,
+.rc-live-log {
+  display: flex;
+  flex-direction: column;
   gap: 10px;
+  min-width: 0;
+}
+
+.rc-live-note-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.rc-live-events .rc-live-remark {
+  margin-block: 4px;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.rc-live-remark-kind,
+.rc-live-remark-by {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 12px;
+}
+
+.rc-live-remark-text {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.rc-remarks ol {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rc-remarks li {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr);
+  align-items: start;
+  gap: 8px;
+}
+
+.rc-remarks li[aria-current="true"] .rc-remark-time {
+  background: var(--sel);
+}
+
+.rc-remark-time {
+  justify-content: flex-start;
+  padding: 0 6px;
+  margin: -5px 0 0 -6px;
+  font-family: var(--mono);
+  font-size: 12.5px;
+}
+
+.rc-remark-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
   min-width: 0;
 }
 

@@ -62,6 +62,11 @@ const planSchema = z.object({
   minutes: z.number().int().min(10).max(600),
 })
 const extendSchema = z.object({ minutes: z.number().int().min(5).max(60) })
+const messageSchema = z.object({ text: z.string().trim().min(1).max(2_000) })
+const noteSchema = z.object({
+  text: z.string().trim().min(1).max(4_000),
+  atSeconds: z.number().int().min(0),
+})
 const fileSchema = z.object({ content: z.string().max(1_000_000) })
 const reviewSchema = z.object({
   criteria: z
@@ -212,6 +217,18 @@ export function createCodingPeopleRoutes(coding: CodingService, store: CodingSto
   api.post('/sessions/:id/end', async (c) => {
     const id = z.uuid().parse(c.req.param('id'))
     return c.json({ attempt: await coding.end(id, c.get('viewer').personId) })
+  })
+  api.post('/sessions/:id/messages', async (c) => {
+    const id = z.uuid().parse(c.req.param('id'))
+    const { text } = messageSchema.parse(await c.req.json())
+    await coding.sendMessage(id, text, c.get('viewer').personId)
+    return c.json({ saved: true }, 201)
+  })
+  api.post('/sessions/:id/notes', async (c) => {
+    const id = z.uuid().parse(c.req.param('id'))
+    const { text, atSeconds } = noteSchema.parse(await c.req.json())
+    await coding.addNote(id, text, atSeconds, c.get('viewer').personId)
+    return c.json({ saved: true }, 201)
   })
   api.get('/sessions/:id/changes', async (c) => {
     const id = z.uuid().parse(c.req.param('id'))

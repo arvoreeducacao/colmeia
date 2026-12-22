@@ -1,4 +1,4 @@
-import type { CodingAiCall, CodingEvent, LiveAttempt } from './schemas.js'
+import type { CodingAiCall, CodingEvent, CodingRemark, LiveAttempt } from './schemas.js'
 
 const uuid = (n: number) => `00000000-0000-4000-8000-${n.toString(16).padStart(12, '0')}`
 
@@ -19,6 +19,7 @@ export type ExampleLiveSession = {
   attempt: LiveAttempt
   events: CodingEvent[]
   aiCalls: CodingAiCall[]
+  remarks: CodingRemark[]
   diff: string
   terminal: string
   browser: boolean
@@ -99,7 +100,10 @@ const rafaelTerminal = [
   '\x1b[32m~/grades\x1b[0m $ ',
 ].join('\r\n')
 
-export function buildExampleLiveSessions(now: Date, recruiterId: string): ExampleLiveSession[] {
+export function buildExampleLiveSessions(
+  now: Date,
+  recruiter: { id: string; name: string },
+): ExampleLiveSession[] {
   const tomasStart = minutesAgo(now, 28)
   const rafaelStart = minutesAgo(now, 71)
   const biancaStart = minutesAgo(now, 6)
@@ -152,6 +156,26 @@ export function buildExampleLiveSessions(now: Date, recruiterId: string): Exampl
           createdAt: minutesAfter(tomasStart, 19),
         },
       ],
+      remarks: [
+        {
+          id: uuid(0x951),
+          kind: 'note',
+          authorId: recruiter.id,
+          authorName: recruiter.name,
+          atSeconds: 11 * 60,
+          text: 'Leu o CSV inteiro antes de pedir a mudança à IA. Perguntar como percebeu a ordem das datas.',
+          createdAt: minutesAfter(tomasStart, 11),
+        },
+        {
+          id: uuid(0x952),
+          kind: 'message',
+          authorId: recruiter.id,
+          authorName: recruiter.name,
+          atSeconds: 19 * 60,
+          text: 'Oi, Tomás! A reserva sem data pode ficar de fora da soma. Pode seguir assim.',
+          createdAt: minutesAfter(tomasStart, 19),
+        },
+      ],
       diff: tomasDiff,
       terminal: tomasTerminal,
       browser: true,
@@ -180,14 +204,14 @@ export function buildExampleLiveSessions(now: Date, recruiterId: string): Exampl
         {
           id: uuid(0x951),
           kind: 'extend',
-          actorId: recruiterId,
+          actorId: recruiter.id,
           data: { minutes: 15 },
           createdAt: minutesAgo(now, 20),
         },
         {
           id: uuid(0x952),
           kind: 'cut_ai',
-          actorId: recruiterId,
+          actorId: recruiter.id,
           data: {},
           createdAt: minutesAgo(now, 12),
         },
@@ -218,6 +242,7 @@ export function buildExampleLiveSessions(now: Date, recruiterId: string): Exampl
           createdAt: minutesAgo(now, 10),
         },
       ],
+      remarks: [],
       diff: rafaelDiff,
       terminal: rafaelTerminal,
       browser: false,
@@ -244,6 +269,7 @@ export function buildExampleLiveSessions(now: Date, recruiterId: string): Exampl
       },
       events: [],
       aiCalls: [],
+      remarks: [],
       diff: '',
       terminal: '\x1b[32m~/sum\x1b[0m $ npm test\r\n\r\n Tests  2 passed (2)\r\n\r\n\x1b[32m~/sum\x1b[0m $ ',
       browser: false,

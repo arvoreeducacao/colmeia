@@ -1,6 +1,13 @@
 import { ApiError } from '../../api/fetch-json.js'
 import { interpolate } from '../../i18n/format.js'
-import { type CodingEvent, extendSteps, type LiveAttempt, maxExtraMinutes } from './api/schemas.js'
+import {
+  type CodingEvent,
+  type CodingRemark,
+  extendSteps,
+  type LiveAttempt,
+  type LiveSession,
+  maxExtraMinutes,
+} from './api/schemas.js'
 import { minutesBetween } from './coding.js'
 import { messages } from './messages.js'
 
@@ -64,6 +71,22 @@ export function eventLine(
     return interpolate(text.timeline.extend, { who, minutes: Number(event.data.minutes ?? 0) })
   if (event.kind === 'end' && practice) return interpolate(text.timeline.endPractice, { who })
   return interpolate(text.timeline[event.kind], { who })
+}
+
+export const secondsIn = (attempt: Pick<LiveAttempt, 'startedAt'>, now: Date) =>
+  Math.max(0, Math.floor((now.getTime() - Date.parse(attempt.startedAt)) / 1000))
+
+export type LiveLogEntry = { event: CodingEvent } | { remark: CodingRemark }
+
+export function liveLog(
+  session: Pick<LiveSession, 'events' | 'remarks'> & { attempt: Pick<LiveAttempt, 'startedAt'> },
+): LiveLogEntry[] {
+  const start = Date.parse(session.attempt.startedAt)
+  const dated = [
+    ...session.events.map((event) => ({ at: Date.parse(event.createdAt), entry: { event } })),
+    ...session.remarks.map((remark) => ({ at: start + remark.atSeconds * 1000, entry: { remark } })),
+  ]
+  return dated.sort((a, b) => b.at - a.at).map(({ entry }) => entry)
 }
 
 export const isTimeUp = (attempt: Pick<LiveAttempt, 'status' | 'deadlineAt'>, now: Date) =>

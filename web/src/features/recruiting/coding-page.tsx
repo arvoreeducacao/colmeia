@@ -32,7 +32,7 @@ import {
 } from './coding.js'
 import { DefenseSection } from './coding-defense.js'
 import { challengeGroups, plannedTotal, trialScore } from './coding-plan.js'
-import { RecordingSection } from './coding-recording.js'
+import { RecordingSection, RemarksSection } from './coding-recording.js'
 import { CodingReviewForm, canReview, OtherReviews } from './coding-review.js'
 import { formatCriterionScore, formatScore } from './format.js'
 import { isOpenAttempt, liveRoomPath } from './live.js'
@@ -501,7 +501,9 @@ export function CodingAttemptsView({
                 attempt={tab.attempt}
                 client={review.client}
               />
-            ) : null}
+            ) : (
+              <RemarksSection remarks={tab.attempt.remarks} />
+            )}
             <Changes attempt={tab.attempt} />
             <Requests attempt={tab.attempt} />
             {review && canReview(tab.attempt) ? (
