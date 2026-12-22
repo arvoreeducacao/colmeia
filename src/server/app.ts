@@ -4,6 +4,7 @@ import { serveStatic } from '@hono/node-server/serve-static'
 import { Hono } from 'hono'
 import type { AccessModule } from '../access/index.js'
 import type { AdmissionModule } from '../admission/index.js'
+import { APP_SIGN_IN_PATH } from '../auth/app-credential.js'
 import { googleEnabled } from '../auth/google.js'
 import { type AuthEnv, requireViewer } from '../auth/middleware.js'
 import { authRoutes } from '../auth/routes.js'
@@ -204,7 +205,8 @@ export function createApp(deps?: AppDeps, ready: () => boolean = () => true): Ho
       c.header('x-colmeia-build', build)
     })
   if (deps) {
-    for (const path of ['/api/*', '/auth/sign-out']) app.use(path, ownPagesOnly(deps.config.baseUrl))
+    for (const path of ['/api/*', '/auth/sign-out', APP_SIGN_IN_PATH])
+      app.use(path, ownPagesOnly(deps.config.baseUrl))
     if (deps.theme) for (const path of themedPaths) app.use(path, themedPages())
     app.route('/', authRoutes(deps))
     if (deps.slackConnections) app.route('/auth/slack', deps.slackConnections.authRoutes)

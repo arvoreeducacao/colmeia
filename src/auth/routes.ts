@@ -1,9 +1,16 @@
 import { randomUUID } from 'node:crypto'
-import { Hono } from 'hono'
+import { type Context, Hono } from 'hono'
+import { bodyLimit } from 'hono/body-limit'
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie'
 import type { Config } from '../config.js'
 import type { CoreStore } from '../core/store.js'
-import { googleEnabled, IdTokenError, type Jwk, verifyIdToken } from './google.js'
+import {
+  APP_CREDENTIAL_MAX_BYTES,
+  APP_SIGN_IN_PATH,
+  appSignInEnabled,
+  verifyAppCredential,
+} from './app-credential.js'
+import { googleEnabled, type IdTokenClaims, IdTokenError, type Jwk, verifyIdToken } from './google.js'
 import { clearSessionCookies, SESSION_COOKIE, sessionToken } from './middleware.js'
 import type { SessionStore } from './sessions.js'
 import { newNonce, sameNonce, signState, verifyState } from './state.js'
@@ -40,6 +47,45 @@ export function authRoutes({
   const secret = config.sessionSecret
   const enabled = () => googleEnabled(google) && Boolean(secret)
   const fail = (code: string) => `/?auth_error=${encodeURIComponent(code)}`
+
+  const startSession = async (c: Context, claims: IdTokenClaims): Promise<string | undefined> => {
+    const email = (claims.email as string).toLowerCase()
+    const known = (await core.listPeople()).find((candidate) => candidate.workEmail.toLowerCase() === email)
+    if (known?.status === 'offboarded') return 'not_registered'
+    const person =
+      known ??
+      (await core.upsertPerson({
+        id: randomUUID(),
+        name: claims.name?.trim() || email,
+        preferredName: null,
+        workEmail: email,
+        positionId: null,
+        teamId: null,
+        leaderId: null,
+        status: 'active',
+        startDate: null,
+        endDate: null,
+      }))
+    for (const role of config.roleGrants[email] ?? []) await sessions.grantRole(person.id, role)
+    const session = await sessions.create(person.id)
+    setCookie(c, SESSION_COOKIE, session.token, {
+      httpOnly: true,
+      secure,
+      sameSite: 'Lax',
+      path: '/',
+      expires: session.expiresAt,
+    })
+    return undefined
+  }
+
+  const refusal = (error: unknown): string => {
+    if (error instanceof IdTokenError) {
+      console.error('google sign-in rejected', error.code)
+      return error.code === 'domain_not_allowed' ? 'domain_not_allowed' : 'invalid_token'
+    }
+    console.error('google sign-in failed', error instanceof Error ? error.message : 'unknown error')
+    return 'oauth_failed'
+  }
 
   app.get('/auth/google/start', (c) => {
     if (!enabled()) return c.json({ error: 'google_sign_in_not_configured' }, 503)
@@ -102,40 +148,24 @@ export function authRoutes({
         nowSeconds: Math.floor(now() / 1000),
         nonce,
       })
-      const email = (claims.email as string).toLowerCase()
-      const known = (await core.listPeople()).find((candidate) => candidate.workEmail.toLowerCase() === email)
-      if (known?.status === 'offboarded') return c.redirect(fail('not_registered'))
-      const person =
-        known ??
-        (await core.upsertPerson({
-          id: randomUUID(),
-          name: claims.name?.trim() || email,
-          preferredName: null,
-          workEmail: email,
-          positionId: null,
-          teamId: null,
-          leaderId: null,
-          status: 'active',
-          startDate: null,
-          endDate: null,
-        }))
-      for (const role of config.roleGrants[email] ?? []) await sessions.grantRole(person.id, role)
-      const session = await sessions.create(person.id)
-      setCookie(c, SESSION_COOKIE, session.token, {
-        httpOnly: true,
-        secure,
-        sameSite: 'Lax',
-        path: '/',
-        expires: session.expiresAt,
-      })
-      return c.redirect(returnTo ?? '/')
+      const refused = await startSession(c, claims)
+      return c.redirect(refused ? fail(refused) : (returnTo ?? '/'))
     } catch (error) {
-      if (error instanceof IdTokenError) {
-        console.error('google sign-in rejected', error.code)
-        return c.redirect(fail(error.code === 'domain_not_allowed' ? 'domain_not_allowed' : 'invalid_token'))
-      }
-      console.error('google sign-in failed', error instanceof Error ? error.message : 'unknown error')
-      return c.redirect(fail('oauth_failed'))
+      return c.redirect(fail(refusal(error)))
+    }
+  })
+
+  app.post(APP_SIGN_IN_PATH, bodyLimit({ maxSize: APP_CREDENTIAL_MAX_BYTES }), async (c) => {
+    if (!appSignInEnabled(google)) return c.json({ error: 'app_sign_in_not_configured' }, 503)
+    const form = await c.req.parseBody()
+    const credential = typeof form.credential === 'string' ? form.credential : ''
+    const returnTo = safeReturnPath(typeof form.return_to === 'string' ? form.return_to : undefined)
+    try {
+      const claims = await verifyAppCredential(credential, { google, request, nowMs: now() })
+      const refused = await startSession(c, claims)
+      return c.redirect(refused ? fail(refused) : (returnTo ?? '/'), 303)
+    } catch (error) {
+      return c.redirect(fail(refusal(error)), 303)
     }
   })
 
