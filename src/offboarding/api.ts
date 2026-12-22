@@ -19,6 +19,7 @@ import {
   type RegisterErrorCode,
   reasonPatchSchema,
 } from './register-model.js'
+import { scriptExampleInputSchema } from './script-guide.js'
 import { OffboardingError, type OffboardingService } from './service.js'
 import { type TalkDesk, TalkError } from './talk.js'
 import { type TalkErrorCode, talkInputSchema } from './talk-model.js'
@@ -31,6 +32,7 @@ const statusOf: Record<OffboardingError['code'] | FlowError['code'], ContentfulS
   no_template: 409,
   unknown_action: 422,
   agents_off: 503,
+  agent_unavailable: 503,
 }
 
 const registerStatus: Record<RegisterErrorCode, ContentfulStatusCode> = {
@@ -119,6 +121,10 @@ export function createOffboardingApi({
     const patch = reasonPatchSchema.parse(await c.req.json().catch(() => null))
     const reason = await register.reasons.change(id, patch, c.get('viewer').personId)
     return reason ? c.json(reason) : c.json({ error: 'not_found' }, 404)
+  })
+  api.post('/script/example', async (c) => {
+    const input = scriptExampleInputSchema.parse(await c.req.json().catch(() => null))
+    return c.json(await service.exampleScript(c.get('viewer'), input))
   })
   api.put('/:requestId/contact', async (c) => {
     const { email } = contactSchema.parse(await c.req.json().catch(() => null))

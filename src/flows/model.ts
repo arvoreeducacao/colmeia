@@ -60,6 +60,7 @@ export type FlowStepDefinition = z.infer<typeof flowStepSchema>
 export const flowDocumentSchema = z.object({
   title: z.string().trim().min(1).max(120),
   body: z.string().trim().min(1).max(20000),
+  changed: z.object({ by: z.string(), at: z.string() }).optional(),
 })
 export type FlowDocument = z.infer<typeof flowDocumentSchema>
 

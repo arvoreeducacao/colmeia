@@ -2,6 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router'
 import { describe, expect, it } from 'vitest'
 import { flowAnchors, flowDefinitionSchema } from '../../../../src/flows/model.js'
+import { defaultGuides, guideTitle } from '../../../../src/offboarding/script-guide.js'
 import { renderSignedIn } from '../../app/test-render.js'
 import { fixtureSession } from '../../session/fixture-session.js'
 import type { Session } from '../../session/session.js'
@@ -13,6 +14,7 @@ import {
   dayText,
   definitionProblems,
   removeStep,
+  sameDefinition,
   stepExtras,
   stepPhases,
   stepSummary,
@@ -27,6 +29,7 @@ import {
 import { feature } from './feature.js'
 import { exampleLaunches } from './launches-api.js'
 import { messages } from './messages.js'
+import { guideState, withGuide } from './script-guides.js'
 import { FlowTemplatesLoading, TemplateEditorLoading } from './settings-loading.js'
 import { firstTemplate, TemplateNav } from './settings-page.js'
 import { LEAVE_MS, SlackChannelsView } from './slack-channels.js'
@@ -210,7 +213,7 @@ describe('settings', () => {
       />,
     )
     expect(html).toContain('Rascunho v1, ainda não publicado')
-    expect(html).toContain('A IA lê 2 documentos')
+    expect(html).toContain('A IA lê 4 documentos')
     expect(html).toContain('Testar nos últimos 4')
     expect(html).toContain('>Publicar v1</button>')
     expect(html).toContain('Começa quando chega')
@@ -230,6 +233,47 @@ describe('settings', () => {
     expect(published).not.toContain('disabled=""')
   })
 
+  it('lets the people team edit the text that guides the leader, with who changed it and the default', () => {
+    const base = templateExample(exampleTemplateIds.offboarding)
+    const version = base.versions[0]
+    if (!version) throw new Error('example template without versions')
+    const title = guideTitle('person')
+    const changed = { by: 'helena', at: '2027-01-11T15:10:00.000Z' }
+    const own = { title, body: 'Agradeça pelo tempo junto.', changed }
+    const definition = { ...version.definition, documents: [...version.definition.documents, own] }
+    const html = inRouter(
+      <TemplateEditorView
+        template={{ ...base, versions: [{ ...version, definition }], editors: { helena: 'Helena Braga' } }}
+        actions={[]}
+        onSaved={() => {}}
+        focusDocument={title}
+      />,
+    )
+    expect(html).toContain('A IA lê 4 documentos')
+    expect(html).toContain('Mudado por Helena Braga em 11/01 às 12:10')
+    expect(html.split('Agradeça pelo tempo junto.')).toHaveLength(2)
+    expect(html).toContain('Texto padrão')
+    expect(html.split('Voltar ao padrão')).toHaveLength(2)
+    expect(html.split('Ver um exemplo')).toHaveLength(3)
+    const back = withGuide(definition.documents, definition.documents, 'person', defaultGuides.person)
+    const restored = { ...definition, documents: back }
+    expect(guideState(restored, definition, {}, 'person')).toBe(messages.guide.unsaved)
+    expect(sameDefinition(restored, definition)).toBe(false)
+    expect(withGuide(back, [], 'person', defaultGuides.person)).toEqual(version.definition.documents)
+  })
+
+  it('keeps the guides out of the other flows', () => {
+    const html = inRouter(
+      <TemplateEditorView
+        template={templateExample(exampleTemplateIds.clt)}
+        actions={actions}
+        onSaved={() => {}}
+        focusDocument="x"
+      />,
+    )
+    expect(html).not.toContain(guideTitle('person'))
+  })
+
   it('opens the documents for editing when a link points to one', () => {
     const template = templateExample(exampleTemplateIds.offboarding)
     const title = template.versions[0]?.definition.documents[0]?.title ?? ''
@@ -239,7 +283,7 @@ describe('settings', () => {
       <TemplateEditorView template={template} actions={[]} onSaved={() => {}} focusDocument={title} />,
     )
     expect(html).toContain('O que a IA lê neste fluxo')
-    expect(html.match(/<textarea/g)).toHaveLength(2)
+    expect(html.match(/<textarea/g)).toHaveLength(4)
     expect(html).toContain(`>${title}</label>`)
   })
 

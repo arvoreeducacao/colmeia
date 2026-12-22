@@ -229,6 +229,23 @@ export const messages = {
     empty: 'Este modelo não tem documentos para a IA.',
     missing: 'Falta completar o trecho entre colchetes.',
   },
+  guide: {
+    rules:
+      'A IA nunca fala do motivo da saída, de valores nem do que Gente não decidiu, mesmo que o texto peça.',
+    original: 'Texto padrão',
+    changed: 'Mudado por {name} em {when}',
+    someone: 'alguém de Gente',
+    unsaved: 'Mudança ainda sem salvar',
+    restore: 'Voltar ao padrão',
+    example: 'Ver um exemplo',
+    writing: 'Escrevendo o exemplo',
+    exampleTitle: 'Exemplo com uma pessoa inventada',
+    replaced:
+      'A IA falou de valores, então a Colmeia trocou pelo roteiro fixo. Confira se o texto pede isso.',
+    close: 'Fechar o exemplo',
+    empty: 'Escreva o texto ou volte ao padrão.',
+    failed: 'A IA não respondeu. Tente de novo.',
+  },
   suggestions: {
     from: 'Das correções',
     apply: 'Aplicar',

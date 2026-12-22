@@ -38,6 +38,7 @@ import {
 import { type PlanCandidate, type PlanChoice, suggestChanges, wholePlan, writePlan } from './planner.js'
 import { isPeopleTeam } from './policy.js'
 import type { FlowRequestStore, PlannedStep } from './request-store.js'
+import { signDocuments } from './step-document.js'
 import type { FlowStore } from './store.js'
 import { draftOf, type FlowTemplateStore, publishedOf } from './template-store.js'
 
@@ -1324,11 +1325,32 @@ export class FlowEngine {
   }
 
   async saveDraft(viewer: Viewer, id: string, input: unknown) {
-    await this.requireTemplate(viewer, id)
+    const template = await this.requireTemplate(viewer, id)
     const parsed = flowDefinitionSchema.safeParse(input)
     if (!parsed.success)
       throw new FlowError('invalid_input', 'the definition is not valid', parsed.error.issues)
-    return this.deps.templates.saveDraft(id, parsed.data, viewer.personId)
+    const before = template.versions[0]?.definition.documents ?? []
+    const documents = signDocuments(before, parsed.data.documents, {
+      by: viewer.personId,
+      at: this.now().toISOString(),
+    })
+    return this.deps.templates.saveDraft(id, { ...parsed.data, documents }, viewer.personId)
+  }
+
+  async templatePage(viewer: Viewer, id: string) {
+    const template = await this.requireTemplate(viewer, id)
+    const ids = new Set(
+      template.versions.flatMap(({ definition }) =>
+        definition.documents.flatMap((document) => (document.changed ? [document.changed.by] : [])),
+      ),
+    )
+    const people = await Promise.all([...ids].map((personId) => this.deps.core.getPerson(personId)))
+    return {
+      ...template,
+      editors: Object.fromEntries(
+        people.flatMap((person) => (person ? [[person.id, person.preferredName ?? person.name]] : [])),
+      ),
+    }
   }
 
   async publish(viewer: Viewer, id: string) {

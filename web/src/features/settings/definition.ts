@@ -78,8 +78,13 @@ export function problemsOf(step: FlowStep): StepProblem[] {
 export const definitionProblems = (definition: FlowDefinition) =>
   definition.steps.filter((step) => problemsOf(step).length > 0).map((step) => step.key)
 
+const unsigned = (definition: FlowDefinition) => ({
+  ...definition,
+  documents: definition.documents.map(({ title, body }) => ({ title, body })),
+})
+
 export const sameDefinition = (a: FlowDefinition, b: FlowDefinition) =>
-  JSON.stringify(a) === JSON.stringify(b)
+  JSON.stringify(unsigned(a)) === JSON.stringify(unsigned(b))
 
 export type StepPhase = 'before' | 'day_zero' | 'after'
 

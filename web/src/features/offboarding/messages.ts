@@ -93,6 +93,11 @@ export const messages = {
         'Vale só para as conversas registradas a partir de agora. Nas que já mostram o motivo, a liderança continua vendo.',
       saving: 'Salvando',
     },
+    scripts: {
+      title: 'O que orienta o roteiro da liderança',
+      edit: 'Editar o texto',
+      editNamed: 'Editar o texto do roteiro em {name}',
+    },
     add: 'Adicionar motivo',
     loading: 'Carregando os motivos',
     failure: {

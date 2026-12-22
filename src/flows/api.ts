@@ -110,7 +110,7 @@ export function createFlowsApi(deps: { engine: FlowEngine; templates: FlowTempla
     return c.json(template, 201)
   })
 
-  api.get('/templates/:id', async (c) => c.json(await engine.requireTemplate(viewerOf(c), c.req.param('id'))))
+  api.get('/templates/:id', async (c) => c.json(await engine.templatePage(viewerOf(c), c.req.param('id'))))
 
   api.put('/templates/:id/draft', async (c) => {
     const { definition } = await body(c, draftSchema)

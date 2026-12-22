@@ -1,6 +1,7 @@
 import { Books, Lightbulb, Play } from '@phosphor-icons/react'
-import { useEffect, useId, useState } from 'react'
+import { type ReactNode, useEffect, useId, useState } from 'react'
 import { flowAnchors } from '../../../../src/flows/model.js'
+import { isScriptGuide, scriptDeciders } from '../../../../src/offboarding/script-guide.js'
 import { interpolate, plural } from '../../i18n/format.js'
 import { Button } from '../../ui/button.js'
 import { Input, Textarea } from '../../ui/input.js'
@@ -32,6 +33,7 @@ import {
   stepSummary,
 } from './definition.js'
 import { messages } from './messages.js'
+import { ScriptGuides } from './script-guides.js'
 import { TemplateEditorLoading } from './settings-loading.js'
 import { type Action, StepList } from './step-editor.js'
 
@@ -212,10 +214,12 @@ const sameTitle = (a: string, b: string) =>
 
 function Documents({
   documents,
+  guides = null,
   focus,
   onChange,
 }: {
   documents: FlowDefinition['documents']
+  guides?: ReactNode
   focus: string | null
   onChange: (documents: FlowDefinition['documents']) => void
 }) {
@@ -230,28 +234,31 @@ function Documents({
   return (
     <section className="tp-docs" aria-label={messages.documentsPanel.title}>
       <h3 className="tp-panel-title">{messages.documentsPanel.title}</h3>
-      {documents.length ? (
+      {documents.length || guides ? (
         <ul className="tp-doc-list">
-          {documents.map((item, index) => (
-            <li key={item.title} className="tp-doc">
-              <label htmlFor={`${id}-${index}`}>{item.title}</label>
-              {placeholder.test(item.body) ? (
-                <small className="tp-doc-missing">{messages.documentsPanel.missing}</small>
-              ) : null}
-              <Textarea
-                id={`${id}-${index}`}
-                rows={4}
-                value={item.body}
-                onChange={(event) =>
-                  onChange(
-                    documents.map((current, position) =>
-                      position === index ? { ...current, body: event.target.value } : current,
-                    ),
-                  )
-                }
-              />
-            </li>
-          ))}
+          {guides}
+          {documents.map((item, index) =>
+            isScriptGuide(item.title) ? null : (
+              <li key={item.title} className="tp-doc">
+                <label htmlFor={`${id}-${index}`}>{item.title}</label>
+                {placeholder.test(item.body) ? (
+                  <small className="tp-doc-missing">{messages.documentsPanel.missing}</small>
+                ) : null}
+                <Textarea
+                  id={`${id}-${index}`}
+                  rows={4}
+                  value={item.body}
+                  onChange={(event) =>
+                    onChange(
+                      documents.map((current, position) =>
+                        position === index ? { ...current, body: event.target.value } : current,
+                      ),
+                    )
+                  }
+                />
+              </li>
+            ),
+          )}
         </ul>
       ) : (
         <p className="e-muted">{messages.documentsPanel.empty}</p>
@@ -282,6 +289,8 @@ export function TemplateEditorView({
   if (!definition || !saved || !current) return <p className="e-muted">{text.pick}</p>
   const draft = draftOf(template)
   const published = publishedOf(template)
+  const hasGuides = template.kind === 'offboarding'
+  const read = definition.documents.filter((document) => !(hasGuides && isScriptGuide(document.title))).length
   const dirty = !sameDefinition(definition, saved)
   const invalid = definitionProblems(definition)
   const summary = stepSummary(definition.steps)
@@ -342,7 +351,7 @@ export function TemplateEditorView({
           onClick={() => setShowDocuments((value) => !value)}
         >
           <Books aria-hidden="true" />
-          {plural(definition.documents.length, text.documents)}
+          {plural(read + (hasGuides ? scriptDeciders.length : 0), text.documents)}
         </Button>
         <Button size="sm" aria-busy={busy === 'test' || undefined} onClick={() => void run('test')}>
           <Play aria-hidden="true" />
@@ -379,6 +388,17 @@ export function TemplateEditorView({
       {showDocuments ? (
         <Documents
           documents={definition.documents}
+          guides={
+            hasGuides ? (
+              <ScriptGuides
+                definition={definition}
+                saved={saved}
+                editors={template.editors}
+                focus={focusDocument}
+                onChange={(documents) => edit({ ...definition, documents })}
+              />
+            ) : null
+          }
           focus={focusDocument}
           onChange={(documents) => edit({ ...definition, documents })}
         />

@@ -1,8 +1,9 @@
 import { Plus, WarningCircle } from '@phosphor-icons/react'
 import { type FormEvent, type ReactNode, useState } from 'react'
+import { guideTitle } from '../../../../src/offboarding/script-guide.js'
 import { interpolate } from '../../i18n/format.js'
 import { AlertDialog } from '../../ui/alert-dialog.js'
-import { Button } from '../../ui/button.js'
+import { Button, ButtonLink } from '../../ui/button.js'
 import { ConfirmPopover } from '../../ui/confirm-popover.js'
 import { Dialog } from '../../ui/dialog.js'
 import { FieldLabel, FieldNotes, useFieldIds } from '../../ui/field.js'
@@ -11,6 +12,8 @@ import { ModelHead } from '../../ui/model-head.js'
 import { RadioGroup } from '../../ui/radio-group.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { StatusDot } from '../../ui/status-dot.js'
+import { templateLink } from '../admission/journey-step.js'
+import { loadTemplates } from '../settings/api.js'
 import { useReloadable } from '../time/use-reloadable.js'
 import {
   changeExitSettings,
@@ -269,6 +272,32 @@ export const LeadersReadSwitch = ({ settings, change }: SettingProps) => (
   />
 )
 
+export function LeaderScripts({ templates }: { templates: readonly { id: string; name: string }[] }) {
+  if (templates.length === 0) return null
+  return (
+    <section aria-labelledby="of-leader-scripts">
+      <h3 className="of-reasons-title" id="of-leader-scripts">
+        {t.scripts.title}
+      </h3>
+      <ul className="of-reasons">
+        {templates.map((template) => (
+          <li key={template.id} className="of-reason">
+            <span className="of-reason-name">{template.name}</span>
+            <ButtonLink
+              size="sm"
+              variant="tertiary"
+              to={templateLink(template.id, guideTitle('person'))}
+              aria-label={interpolate(t.scripts.editNamed, { name: template.name })}
+            >
+              {t.scripts.edit}
+            </ButtonLink>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
 export function ReasonsView({
   reasons,
   actions,
@@ -337,8 +366,13 @@ export function ReasonsView({
 
 export function ExitReasonsPage() {
   const { resource, reload } = useReloadable(() => async (signal) => {
-    const [reasons, settings] = await Promise.all([loadReasons(signal), loadExitSettings(signal)])
-    return { reasons, settings }
+    const [reasons, settings, flows] = await Promise.all([
+      loadReasons(signal),
+      loadExitSettings(signal),
+      loadTemplates(signal),
+    ])
+    const templates = flows.kinds.find((group) => group.kind === 'offboarding')?.templates ?? []
+    return { reasons, settings, templates }
   })
   const [editing, setEditing] = useState<ExitReason | 'new' | null>(null)
   const reason = editing === 'new' ? null : editing
@@ -347,7 +381,7 @@ export function ExitReasonsPage() {
       <Crumb name={t.title} />
       <div className="e-body">
         <ResourceView resource={resource} loading={t.loading} shape="groups" error={t.failure}>
-          {({ reasons, settings }) => (
+          {({ reasons, settings, templates }) => (
             <ReasonsView
               own={
                 <>
@@ -365,6 +399,7 @@ export function ExitReasonsPage() {
                       reload()
                     }}
                   />
+                  <LeaderScripts templates={templates} />
                 </>
               }
               reasons={reasons}

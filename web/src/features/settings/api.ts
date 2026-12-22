@@ -1,5 +1,10 @@
 import { z } from 'zod'
 import { flowDefinitionSchema, flowKinds } from '../../../../src/flows/model.js'
+import {
+  type ScriptExample,
+  type ScriptExampleInput,
+  scriptExampleSchema,
+} from '../../../../src/offboarding/script-guide.js'
 import { fetchJsonOr } from '../../api/fetch-json.js'
 
 export const templatesApi = '/api/flows/templates'
@@ -43,6 +48,7 @@ export const templateSchema = z.object({
   kind: flowKindSchema,
   name: z.string(),
   versions: z.array(versionSchema),
+  editors: z.record(z.string(), z.string()).default({}),
 })
 export type Template = z.infer<typeof templateSchema>
 
@@ -64,6 +70,13 @@ export const draftTestSchema = z.object({
   ),
 })
 export type DraftTest = z.infer<typeof draftTestSchema>
+
+export async function loadScriptExample(
+  input: ScriptExampleInput,
+  fetcher: typeof fetch = fetch,
+): Promise<ScriptExample> {
+  return send('POST', '/api/offboarding/script/example', scriptExampleSchema, input, fetcher)
+}
 
 export const suggestionSchema = z.object({ text: z.string(), definition: flowDefinitionSchema })
 export type Suggestion = z.infer<typeof suggestionSchema>
