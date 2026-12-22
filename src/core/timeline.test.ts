@@ -55,6 +55,22 @@ describe('person timeline', () => {
     expect(shown.map((e) => e.type)).toEqual(['feedback_given', 'hired'])
   })
 
+  it('hides who gave a feedback from the leaders above the direct one, unless they gave it', () => {
+    const director = { personId: people.director, roles: ['employee' as const] }
+    const ref = 'conversation:00000000-0000-4000-8000-0000000000c1'
+    const held = event(
+      '00000000-0000-4000-8000-0000000000a5',
+      'one_on_one_held',
+      'development',
+      '2026-07-11T12:00:00Z',
+    )
+    const all = [...events.map((item) => (item.type === 'feedback_given' ? { ...item, ref } : item)), held]
+    const typesFor = (given?: ReadonlySet<string>) =>
+      visibleEvents(director, people.analyst, all, lines, given).map((e) => e.type)
+    expect(typesFor()).toEqual(['one_on_one_held', 'hired'])
+    expect(typesFor(new Set([ref]))).toEqual(['one_on_one_held', 'feedback_given', 'hired'])
+  })
+
   it('shows a peer only general events', () => {
     const shown = visibleEvents({ personId: people.peer, roles: ['employee'] }, people.analyst, events, lines)
     expect(shown.map((e) => e.type)).toEqual(['hired'])

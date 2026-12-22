@@ -99,12 +99,12 @@ describe('loadProfile', () => {
     expect(reads).toEqual([])
   })
 
-  it('gives the leaders above the development history, but no personal data and no pay', async () => {
+  it('gives the leaders above the development history, but no personal data, no pay and, past the direct leader, no feedback', async () => {
     for (const leader of ['igor', 'henrique', 'teresa']) {
       const { profile, reads } = await profileOf('lara', viewer(leader))
       expect(profile?.relation).toBe('leader')
       expect(eventTypes(profile)).toContain('one_on_one_held')
-      expect(eventTypes(profile)).toContain('feedback_given')
+      expect(eventTypes(profile).includes('feedback_given')).toBe(leader === 'igor')
       expect(eventTypes(profile)).not.toContain('salary_changed')
       expect(profile?.readable).toEqual([])
       expect(reads).toEqual([])
