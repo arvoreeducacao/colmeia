@@ -15,6 +15,20 @@ export const deadline = (iso: string) =>
     timeZone: 'America/Sao_Paulo',
   }).format(new Date(iso))
 
+export const timeOfDay = (iso: string) =>
+  new Intl.DateTimeFormat(formatLocale(), {
+    hour: getLocale() === 'en' ? 'numeric' : '2-digit',
+    minute: '2-digit',
+    timeZone: 'America/Sao_Paulo',
+  }).format(new Date(iso))
+
+export const dollars = (amount: number) =>
+  new Intl.NumberFormat(formatLocale(), {
+    style: 'currency',
+    currency: 'USD',
+    minimumFractionDigits: Number.isInteger(amount) ? 0 : 2,
+  }).format(amount)
+
 export const stepLabels: Record<StepStatus, string> = {
   pending: 'Não feita',
   in_call: 'Em andamento',
