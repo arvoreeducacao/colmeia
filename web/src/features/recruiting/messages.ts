@@ -1562,7 +1562,7 @@ export const messages = {
     },
     widen: 'Alargar o painel',
     narrow: 'Estreitar o painel',
-    traps: 'Pegadinhas para conversar depois',
+    traps: 'Armadilhas para conversar depois',
     agents: {
       main: 'Principal',
       label: 'Agentes da pessoa',

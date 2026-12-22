@@ -24,3 +24,7 @@ export function callKind(call: { prompt: string | null }): CallKind {
   if (STEP.test(prompt)) return 'step'
   return internalPatterns.some((pattern) => pattern.test(prompt)) ? 'internal' : 'person'
 }
+
+export function personPrompts(calls: readonly { prompt: string | null }[]): string[] {
+  return calls.filter((call) => callKind(call) === 'person').map((call) => call.prompt?.trim() ?? '')
+}

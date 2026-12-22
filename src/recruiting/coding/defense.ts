@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { personPrompts } from './call-kind.js'
 import type { Challenge } from './challenge.js'
 import { candidateText, clip, hiddenChecksTag } from './grading.js'
 import type { AiCall, CheckResult, CodingEvent, Evaluation } from './store.js'
@@ -41,10 +42,9 @@ export function defensePrompt(input: {
   aiCalls: Pick<AiCall, 'prompt'>[]
   pastes: CodingEvent[]
 }): string {
-  const prompts = input.aiCalls
-    .filter((call) => call.prompt && !call.prompt.startsWith('['))
+  const prompts = personPrompts(input.aiCalls)
     .slice(-MAX_PROMPTS)
-    .map((call, index) => `${index + 1}. ${candidateText(clip(call.prompt ?? '', 400))}`)
+    .map((prompt, index) => `${index + 1}. ${candidateText(clip(prompt, 400))}`)
   const pastes = input.pastes.map((event) => {
     const data = event.data as { source?: string; path?: string | null; chars?: number }
     return `- ${data.chars ?? 0} characters into the ${data.source === 'terminal' ? 'terminal' : `editor (${candidateText(clip(data.path ?? 'file', 300))})`}`

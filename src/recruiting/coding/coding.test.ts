@@ -277,6 +277,26 @@ describe('coding interview helpers', () => {
     expect(prompt).toContain('ai_spend_usd="1.23"')
   })
 
+  it('grades only what the person asked, not the calls the agent makes on its own', () => {
+    const prompt = evaluationPrompt({
+      challenge: { title: 'T', brief: 'B', rubric: 'R' },
+      diff: '',
+      checks: [],
+      aiCalls: [
+        { prompt: '<session>\nfix the stock\n</session>', tools: [], createdAt: '' },
+        { prompt: 'fix the stock', tools: ['Bash'], createdAt: '' },
+        { prompt: '[2 tool result(s)]', tools: ['Write'], createdAt: '' },
+        { prompt: '[urgent] check the negative balance', tools: [], createdAt: '' },
+      ],
+      minutesUsed: 2,
+      spentUsd: 0.2,
+    })
+    expect(prompt).toContain(
+      '<candidate_prompts>\n1. fix the stock\n2. [urgent] check the negative balance\n</candidate_prompts>',
+    )
+    expect(prompt).toContain('Bash: 1, Write: 1')
+  })
+
   it('reads the sandbox config only when every variable is set', () => {
     const env = {
       AWS_REGION: 'us-east-1',
