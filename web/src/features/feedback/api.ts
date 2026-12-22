@@ -46,6 +46,12 @@ export const mineSchema = z.object({
 })
 export type Mine = z.infer<typeof mineSchema>
 
+export const receivedBySchema = z.object({
+  items: z.array(itemSchema),
+  recent: z.object({ count: z.number().int(), days: z.number().int() }).nullable(),
+})
+export type ReceivedBy = z.infer<typeof receivedBySchema>
+
 const waitingSchema = z.object({ count: z.number() })
 
 const dev = import.meta.env.DEV
@@ -64,6 +70,14 @@ export function loadWaiting(signal: AbortSignal): Promise<{ count: number }> {
     fallback: dev ? async () => ({ count: (await example()).exampleMine().waiting.length }) : undefined,
   })
 }
+
+export const loadReceivedBy =
+  (personId: string) =>
+  (signal: AbortSignal): Promise<ReceivedBy> =>
+    fetchJsonOr(`${feedbackApi}/people/${encodeURIComponent(personId)}`, receivedBySchema, {
+      signal,
+      fallback: dev ? () => ({ items: [], recent: null }) : undefined,
+    })
 
 const send = (path: string, method: string, body: unknown, fetcher: typeof fetch) =>
   fetchJson(

@@ -27,6 +27,7 @@ import { loadPerson } from './load.js'
 import { messages as peopleMessages } from './messages.js'
 import { PastRecords } from './past-records.js'
 import { PayTab } from './pay-tab.js'
+import { PersonFeedbacks } from './person-feedbacks.js'
 import { PersonPageLoading } from './person-loading.js'
 import { PersonalTab } from './personal-tab.js'
 import { messages as recordsMessages } from './records-messages.js'
@@ -395,6 +396,7 @@ function PersonView({ personId, mine = false }: { personId: string; mine?: boole
                 <ComparisonSection personId={person.id} session={session} leads={relation === 'leader'} />
               ) : null}
               <CareerParts {...parts} />
+              <PersonFeedbacks personId={person.id} />
               <PastRecords personId={person.id} />
             </>
           ),
