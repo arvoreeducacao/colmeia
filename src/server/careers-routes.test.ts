@@ -86,7 +86,7 @@ describe('careers routes in the app', () => {
   it('takes review alert mail with the token only', async () => {
     const { app } = build()
     const post = (authorization: string) =>
-      app.request('/hooks/careers/reviews/inbound', {
+      app.request('/public/careers/reviews/inbound', {
         method: 'POST',
         headers: { 'content-type': 'application/json', authorization },
         body: JSON.stringify({
@@ -109,6 +109,6 @@ describe('careers routes in the app', () => {
       careers: { page: null, reviewAlerts: null },
     })
     expect((await app.request('/public/careers')).status).toBe(404)
-    expect((await app.request('/hooks/careers/reviews/inbound', { method: 'POST' })).status).toBe(404)
+    expect((await app.request('/public/careers/reviews/inbound', { method: 'POST' })).status).toBe(404)
   })
 })

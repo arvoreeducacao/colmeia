@@ -14,7 +14,6 @@ import { SessionStore } from './auth/sessions.js'
 import { createPublicCareers } from './careers/index.js'
 import { createPagesModule } from './careers/pages/index.js'
 import { createPostgresPagesRepository } from './careers/pages/postgres.js'
-import { createReviewAlerts } from './careers/reviews/index.js'
 import { createS3AudioObjects } from './compliance/audio-objects.js'
 import { AI_CASES_DROPPED_BEFORE, ComplianceStore } from './compliance/store.js'
 import { createComplianceVault, loadComplianceConfig } from './compliance/vault.js'
@@ -31,6 +30,7 @@ import { migrate } from './db/migrate.js'
 import { createPool } from './db/pool.js'
 import { createDevelopmentModule } from './development/index.js'
 import { DirectoryPusher, directoryPushConfigOf } from './directory/push.js'
+import { createEmployerBrandModule } from './employer-brand/index.js'
 import { createEvidenceModule } from './evidence/index.js'
 import { createFeedbackModule } from './feedback/index.js'
 import { createMcpRequestBoard, loadRequestBoardConfig } from './flows/board.js'
@@ -293,9 +293,20 @@ if (admission) {
   recruiting.onHired(admission.onHired)
   admission.listen(core.events)
 } else console.warn('SESSION_SECRET is not set: admissions are off')
+const slackConfig = loadSlackConfig()
+const employerBrand = createEmployerBrandModule({
+  pool,
+  gateway: gatewayConfig ? gateway : null,
+  actions: new AgentActionLog(pool),
+  slack: slackConfig ? createSlackWebApi(slackConfig.botToken) : null,
+  company: process.env.ORG_NAME?.trim() || 'the company named in the search terms',
+  baseUrl: config.baseUrl,
+  timeZone: process.env.TIME_ZONE || undefined,
+})
+backgroundLoops.push(() => employerBrand.start())
 const careers = {
   page: createPublicCareers({ openings: recruiting.openingsSource }),
-  reviewAlerts: createReviewAlerts(),
+  reviewAlerts: employerBrand.reviewAlerts,
   pages: createPagesModule({ people: core, repository: createPostgresPagesRepository(pool) }),
 }
 if (!careers.page) console.warn('CAREERS_CONTENT is not set: the careers page is off')
@@ -354,7 +365,6 @@ const offboarding = createOffboardingModule({
   maxWorkedNoticeDays: Number(process.env.OFFBOARDING_MAX_WORKED_NOTICE_DAYS) || undefined,
 })
 const learning = createLearningModule({ people: core, timeline: core, pool, config: loadLearningConfig() })
-const slackConfig = loadSlackConfig()
 async function notifyPerson(personId: string, text: string): Promise<boolean> {
   const person = await core.getPerson(personId)
   if (!slackConfig || !person || person.status === 'offboarded') return false
@@ -827,6 +837,7 @@ const app = createApp(
     memory,
     insights,
     gupy,
+    employerBrand,
     policies,
     launches,
     feedback,

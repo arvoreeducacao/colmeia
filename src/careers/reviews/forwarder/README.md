@@ -7,7 +7,7 @@ Glassdoor emails the employer account when a new review is posted. This Google A
 1. In the Glassdoor employer account, turn on review alerts "as they happen".
 2. Signed in as the mailbox that gets the alerts, create a project at script.google.com and paste `glassdoor-forwarder.gs`.
 3. In Project Settings, add two script properties:
-   - `COLMEIA_REVIEW_INBOUND_URL`: `https://<colmeia host>/hooks/careers/reviews/inbound`
+   - `COLMEIA_REVIEW_INBOUND_URL`: `https://<colmeia host>/public/careers/reviews/inbound`
    - `COLMEIA_REVIEW_INBOUND_TOKEN`: the same value as `CAREERS_REVIEW_INBOUND_TOKEN` on the server
 4. Run `installGlassdoorForwarder` once and accept the Gmail and external request permissions.
 

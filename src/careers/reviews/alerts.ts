@@ -6,6 +6,7 @@ import type { EmployerReviewAlert, InboundEmail } from './types.js'
 export type ReceiveResult =
   | { status: 'ignored' }
   | { status: 'duplicate'; key: string }
+  | { status: 'stored'; alert: EmployerReviewAlert }
   | { status: 'notified'; alert: EmployerReviewAlert }
 
 export type ReviewAlertService = {
@@ -14,15 +15,17 @@ export type ReviewAlertService = {
 
 export function createReviewAlertService(deps: {
   store: ReviewAlertStore
-  notifier: ReviewAlertNotifier
+  notifier: ReviewAlertNotifier | null
 }): ReviewAlertService {
   return {
     async receive(email) {
       const alert = parseGlassdoorAlert(email)
       if (!alert) return { status: 'ignored' }
-      if (await deps.store.has(alert.key)) return { status: 'duplicate', key: alert.key }
+      const { alerted } = await deps.store.add(alert)
+      if (alerted) return { status: 'duplicate', key: alert.key }
+      if (!deps.notifier) return { status: 'stored', alert }
       await deps.notifier.notify(alert)
-      await deps.store.add(alert)
+      await deps.store.markAlerted(alert.key)
       return { status: 'notified', alert }
     },
   }
