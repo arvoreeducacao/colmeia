@@ -25,6 +25,7 @@ import { localToday, tenure } from './format.js'
 import { AbsenceParts, CareerParts } from './leader-view.js'
 import { loadPerson } from './load.js'
 import { messages as peopleMessages } from './messages.js'
+import { PastRecords } from './past-records.js'
 import { PayTab } from './pay-tab.js'
 import { PersonPageLoading } from './person-loading.js'
 import { PersonalTab } from './personal-tab.js'
@@ -394,6 +395,7 @@ function PersonView({ personId, mine = false }: { personId: string; mine?: boole
                 <ComparisonSection personId={person.id} session={session} leads={relation === 'leader'} />
               ) : null}
               <CareerParts {...parts} />
+              <PastRecords personId={person.id} />
             </>
           ),
           data: (
