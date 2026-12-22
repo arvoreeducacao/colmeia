@@ -1,13 +1,14 @@
-import { ClipboardText, WarningCircle } from '@phosphor-icons/react'
+import { ChatCircleText, ClipboardText, NotePencil, WarningCircle } from '@phosphor-icons/react'
 import type { Player as AsciinemaPlayer } from 'asciinema-player'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { ApiError } from '../../api/fetch-json.js'
 import { interpolate, plural } from '../../i18n/format.js'
 import { Button } from '../../ui/button.js'
+import { HelpTip } from '../../ui/help-tip.js'
 import { RadioGroup } from '../../ui/radio-group.js'
 import type { RecruitingClient } from './api/client.js'
-import type { CodingAttempt, CodingPaste } from './api/schemas.js'
-import { elapsedClock } from './coding.js'
+import type { CodingAttempt, CodingPaste, CodingRemark } from './api/schemas.js'
+import { elapsedClock, secondsClock } from './coding.js'
 import { messages } from './messages.js'
 import { useLoader } from './use-loader.js'
 
@@ -29,6 +30,58 @@ export function pasteLabel(paste: CodingPaste): string {
 
 export function pasteMarkers(attempt: Pick<CodingAttempt, 'startedAt' | 'pastes'>): [number, string][] {
   return attempt.pastes.map((paste) => [pasteSeconds(attempt.startedAt, paste), pasteLabel(paste)])
+}
+
+export function RemarksSection({
+  remarks,
+  active = null,
+  onSeek,
+}: {
+  remarks: readonly CodingRemark[]
+  active?: string | null
+  onSeek?: (remark: CodingRemark) => void
+}) {
+  const titleId = useId()
+  const copy = messages.coding.remarks
+  if (remarks.length === 0) return null
+  return (
+    <section className="rc-coding-section rc-remarks" aria-labelledby={titleId}>
+      <h3 id={titleId} className="rc-brief-label rc-live-note-title">
+        {copy.title}
+        <HelpTip label={copy.helpLabel} text={copy.help} />
+      </h3>
+      <ol>
+        {remarks.map((remark) => {
+          const time = secondsClock(remark.atSeconds)
+          const Icon = remark.kind === 'note' ? NotePencil : ChatCircleText
+          return (
+            <li key={remark.id} aria-current={active === remark.id ? 'true' : undefined}>
+              {onSeek ? (
+                <Button
+                  size="sm"
+                  variant="quiet"
+                  className="rc-remark-time e-num"
+                  aria-label={interpolate(copy.seekTo, { time })}
+                  onClick={() => onSeek(remark)}
+                >
+                  {time}
+                </Button>
+              ) : (
+                <span className="rc-remark-time e-num">{time}</span>
+              )}
+              <div className="rc-remark-body">
+                <p className="rc-live-remark-kind">
+                  <Icon aria-hidden="true" />
+                  {copy[remark.kind]} · {remark.authorName ?? copy.someone}
+                </p>
+                <p className="rc-live-remark-text">{remark.text}</p>
+              </div>
+            </li>
+          )
+        })}
+      </ol>
+    </section>
+  )
 }
 
 type Load =
@@ -106,7 +159,7 @@ export function RecordingSection({
   const [speed, setSpeed] = useState<RecordingSpeed>('1')
   const player = useRef<AsciinemaPlayer | null>(null)
   const playerBox = useRef<HTMLDivElement>(null)
-  const [active, setActive] = useState<number | null>(null)
+  const [active, setActive] = useState<number | string | null>(null)
   const [markers] = useState(() => pasteMarkers(attempt))
   const load: Load =
     state.status === 'ready'
@@ -119,7 +172,7 @@ export function RecordingSection({
     player.current = next
   }, [])
 
-  const seek = (index: number, seconds: number) => {
+  const seek = (index: number | string, seconds: number) => {
     setActive(index)
     void player.current?.seek(seconds)
     playerBox.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
@@ -158,6 +211,11 @@ export function RecordingSection({
           ) : null}
         </p>
       )}
+      <RemarksSection
+        remarks={attempt.remarks}
+        active={typeof active === 'string' ? active : null}
+        onSeek={load.status === 'ready' ? (remark) => seek(remark.id, remark.atSeconds) : undefined}
+      />
       {attempt.pastes.length > 0 ? (
         <section
           className="rc-recording-pastes"

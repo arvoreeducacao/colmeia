@@ -561,6 +561,38 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
     })
   })
 
+  it('shows the candidate the message with who wrote it, and keeps the note inside the team', async () => {
+    const id = (await sessionId()) ?? ''
+    const post = (path: string, body: unknown, who = people.peopleTeam) =>
+      h.call(who, 'POST', `/coding/sessions/${id}/${path}`, body)
+    expect((await post('messages', { text: 'Oi' }, people.manager)).status).toBe(403)
+    expect((await post('notes', { text: 'Oi', atSeconds: 1 }, people.manager)).status).toBe(403)
+    expect((await post('messages', { text: '  ' })).status).toBe(400)
+    expect((await post('notes', { text: 'Sem minuto' })).status).toBe(400)
+    expect((await post('messages', { text: 'O ambiente voltou, pode seguir.' })).status).toBe(201)
+    expect((await post('notes', { text: 'Anotação reservada.', atSeconds: 0 })).status).toBe(201)
+    expect((await post('notes', { text: 'Outra anotação.', atSeconds: 999_999 })).status).toBe(201)
+    const seen = await (await open('')).json()
+    expect(seen.messages).toEqual([
+      {
+        id: expect.any(String),
+        authorName: expect.any(String),
+        text: 'O ambiente voltou, pode seguir.',
+        createdAt: expect.any(String),
+      },
+    ])
+    expect(seen.messages[0].authorName).not.toBe('')
+    expect(JSON.stringify(seen)).not.toMatch(/reservada|Outra anotação/)
+    const live = await h.call(people.peopleTeam, 'GET', `/coding/sessions/${id}`)
+    const kinds = live.body.remarks.map((r: { kind: string }) => r.kind).sort()
+    expect(kinds).toEqual(['message', 'note', 'note'])
+    const late = live.body.remarks.find((r: { text: string }) => r.text === 'Outra anotação.')
+    expect(late.atSeconds).toBeLessThan(999_999)
+    expect(late.authorId).toBe(people.peopleTeam)
+    const { rows } = await h.pool.query<{ body: string }>('SELECT body FROM recruiting_coding_remarks')
+    expect(rows.map((row) => row.body).join()).not.toMatch(/reservada|pode seguir/)
+  })
+
   it('runs the hidden checks in a sealed task after the people team ends the attempt, then grades', async () => {
     const id = (await sessionId()) ?? ''
     expect((await h.call(people.peopleTeam, 'POST', `/coding/sessions/${id}/end`)).body.attempt.status).toBe(
@@ -599,6 +631,9 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
     expect(grade?.prompt).toContain('<hidden_checks passed="1" total="2">')
     expect(grade?.prompt).toContain('1. corrija a soma')
     expect(grade?.prompt).toContain('sum(orders)')
+    expect(JSON.stringify(grade)).not.toMatch(/reservada|pode seguir/)
+    const closed = await h.call(people.peopleTeam, 'POST', `/coding/sessions/${id}/messages`, { text: 'Oi' })
+    expect(closed.status).toBe(409)
   })
 
   it('closes the trial with the score and shows the people team the evidence', async () => {
@@ -625,6 +660,7 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
     expect(review.body.attempts[0].pastes.map((p: { data: { chars: number } }) => p.data.chars)).toEqual([
       120, 64,
     ])
+    expect(review.body.attempts[0].remarks).toHaveLength(3)
     const id = (await sessionId()) ?? ''
     const recording = await h.app.request(`/api/recruiting/coding/sessions/${id}/recording`, {
       headers: { cookie: h.cookie(people.peopleTeam) },
@@ -682,6 +718,7 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
     expect(call?.prompt).toContain('<hidden_checks passed="1" total="2">')
     expect(call?.prompt).toContain('corrija a soma')
     expect(call?.prompt).toContain('Pedidos cancelados')
+    expect(JSON.stringify(call)).not.toMatch(/reservada|pode seguir/)
     const { rows } = await h.pool.query<{ defense: string }>(
       'SELECT defense FROM recruiting_coding_sessions WHERE id = $1',
       [id],

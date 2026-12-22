@@ -239,9 +239,11 @@ export function usedMinutes(attempt: CodingAttempt, now: Date): number {
 }
 
 export function elapsedClock(from: string, at: string): string {
-  const seconds = Math.max(0, Math.round((Date.parse(at) - Date.parse(from)) / 1000))
-  const minutes = Math.floor(seconds / 60)
-  return `${minutes}:${String(seconds % 60).padStart(2, '0')}`
+  return secondsClock(Math.max(0, Math.round((Date.parse(at) - Date.parse(from)) / 1000)))
+}
+
+export function secondsClock(seconds: number): string {
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 }
 
 const dollars = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'USD' })

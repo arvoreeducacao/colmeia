@@ -23,7 +23,15 @@ import {
 } from './grading.js'
 import type { PrepKit } from './prep.js'
 import { agentToken, type SandboxDriver, SandboxUnavailableError, type TaskRole } from './sandbox.js'
-import type { CheckResult, CodingDecision, CodingSession, CodingStore, ReviewInput } from './store.js'
+import type {
+  CheckResult,
+  CodingDecision,
+  CodingRemark,
+  CodingSession,
+  CodingStore,
+  RemarkKind,
+  ReviewInput,
+} from './store.js'
 
 export const CODING_INVITE_DAYS = 7
 export const MAX_ATTEMPTS = 2
@@ -121,6 +129,8 @@ export type LiveAttempt = AttemptView & {
   position: number
   practice: boolean
 }
+
+export type RemarkView = CodingRemark & { authorName: string | null }
 
 export class CodingService {
   private readonly busy = new Set<string>()
@@ -244,6 +254,7 @@ export class CodingService {
     const exhausted = current?.status === 'failed' && failuresAt(attempts, position) >= MAX_ATTEMPTS
     const prep = await this.practiceChallenge()
     const practice = (await this.deps.store.practiceOf(trial.id)) ?? null
+    const working = [current, practice].find((attempt) => attempt?.status === 'running')
     return {
       kind: 'coding' as const,
       firstName: trial.candidateName.trim().split(/\s+/)[0] ?? '',
@@ -272,6 +283,7 @@ export class CodingService {
       canPractice:
         this.enabled && prep.challenge !== null && !current && !practice && trial.consentAt !== null,
       attempt: current ? attemptView(current) : null,
+      messages: working ? await this.messagesFor(working) : [],
       canStart:
         this.enabled &&
         !(practice && LIVE_STATUSES.includes(practice.status)) &&
@@ -672,7 +684,53 @@ export class CodingService {
       attempt: await this.liveView(session),
       events: await this.deps.store.events(session.id),
       aiCalls: await this.deps.store.aiCalls(reader, session),
+      remarks: await this.remarksOf(session, reader),
     }
+  }
+
+  private async remarksOf(
+    session: CodingSession,
+    reader: Reader,
+    kinds: RemarkKind[] = ['message', 'note'],
+  ): Promise<RemarkView[]> {
+    const remarks = await this.deps.store.remarks(reader, session, kinds)
+    return Promise.all(
+      remarks.map(async (remark) => ({
+        ...remark,
+        authorName: (await this.deps.funnel?.nameOf(remark.authorId)) ?? null,
+      })),
+    )
+  }
+
+  private async messagesFor(session: CodingSession) {
+    const messages = await this.remarksOf(session, agentReader('coding_message'), ['message'])
+    return messages.map(({ id, authorName, text, createdAt }) => ({ id, authorName, text, createdAt }))
+  }
+
+  sendMessage(sessionId: string, text: string, authorId: string): Promise<void> {
+    return this.remark(sessionId, { kind: 'message', text, authorId })
+  }
+
+  addNote(sessionId: string, text: string, atSeconds: number, authorId: string): Promise<void> {
+    return this.remark(sessionId, { kind: 'note', text, authorId, atSeconds })
+  }
+
+  private async remark(
+    sessionId: string,
+    input: { kind: RemarkKind; text: string; authorId: string; atSeconds?: number },
+  ): Promise<void> {
+    const session = await this.attemptOf(sessionId)
+    if (session.status !== 'running') throw new RecruitingError('invalid_state', 'the attempt is not open')
+    const elapsed = Math.max(
+      0,
+      Math.floor((this.deps.now().getTime() - Date.parse(session.startedAt)) / 1000),
+    )
+    await this.deps.store.addRemark(session, {
+      kind: input.kind,
+      text: input.text,
+      authorId: input.authorId,
+      atSeconds: Math.min(input.atSeconds ?? elapsed, elapsed),
+    })
   }
 
   async extend(sessionId: string, minutes: number, actorId: string): Promise<LiveAttempt> {
@@ -842,6 +900,7 @@ export class CodingService {
           hasRecording: await this.deps.store.hasRecording(attempt.id),
           defense: await this.deps.store.readDefense(reader, attempt),
           pastes: (await this.deps.store.events(attempt.id)).filter((event) => event.kind === 'paste'),
+          remarks: await this.remarksOf(attempt, reader),
           score: attempt.score,
           error: attempt.error,
           finishedAt: attempt.finishedAt,

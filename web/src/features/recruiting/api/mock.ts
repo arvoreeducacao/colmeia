@@ -28,6 +28,7 @@ import {
   type CandidateAnswers,
   type Challenge,
   type CodingAttempt,
+  type CodingRemark,
   type ConversationHold,
   challengeInputSchema,
   challengeZipBytes,
@@ -616,6 +617,21 @@ export function createMockRecruitingClient(
       kind,
       actorId: holder.id,
       data: extra,
+      createdAt: now().toISOString(),
+    })
+  }
+
+  const remarkLive = (sessionId: string, kind: CodingRemark['kind'], text: string, atSeconds?: number) => {
+    const session = liveSession(sessionId)
+    if (session.attempt.status !== 'running') throw new ApiError(409, `/coding/sessions/${sessionId}/${kind}`)
+    const elapsed = Math.floor((now().getTime() - Date.parse(session.attempt.startedAt)) / 1000)
+    session.remarks.push({
+      id: crypto.randomUUID(),
+      kind,
+      authorId: holder.id,
+      authorName: holder.name,
+      atSeconds: Math.min(atSeconds ?? elapsed, elapsed),
+      text,
       createdAt: now().toISOString(),
     })
   }
@@ -1728,8 +1744,8 @@ export function createMockRecruitingClient(
       )
     },
     async getLiveSession(sessionId) {
-      const { attempt, events, aiCalls } = liveSession(sessionId)
-      return clone({ attempt, events, aiCalls })
+      const { attempt, events, aiCalls, remarks } = liveSession(sessionId)
+      return clone({ attempt, events, aiCalls, remarks })
     },
     async extendAttempt(sessionId, minutes) {
       const session = openLive(sessionId)
@@ -1759,6 +1775,12 @@ export function createMockRecruitingClient(
       session.attempt.submittedAt = now().toISOString()
       logLive(session, 'end')
       return clone(session.attempt)
+    },
+    async sendAttemptMessage(sessionId, text) {
+      remarkLive(sessionId, 'message', text)
+    },
+    async addAttemptNote(sessionId, text, atSeconds) {
+      remarkLive(sessionId, 'note', text, atSeconds)
     },
     async getAttemptChanges(sessionId) {
       const session = liveSession(sessionId)
