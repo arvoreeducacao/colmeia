@@ -1,5 +1,5 @@
 const FORWARDED_LABEL = 'colmeia/glassdoor-forwarded'
-const SEARCH = 'from:(glassdoor.com) newer_than:7d -label:colmeia-glassdoor-forwarded'
+const SEARCH = 'from:glassdoor newer_than:7d -label:colmeia-glassdoor-forwarded'
 const PROPERTY_PREFIXES = ['COLMEIA', 'ENXAME']
 const DONE_CODES = [202, 400]
 

@@ -298,7 +298,10 @@ const employerBrand = createEmployerBrandModule({
   gateway: gatewayConfig ? gateway : null,
   actions: new AgentActionLog(pool),
   slack: slackConfig ? createSlackWebApi(slackConfig.botToken) : null,
-  company: process.env.ORG_NAME?.trim() || 'the company named in the search terms',
+  company:
+    process.env.EMPLOYER_BRAND_COMPANY?.trim() ||
+    process.env.ORG_NAME?.trim() ||
+    'the company named in the search terms',
   baseUrl: config.baseUrl,
   timeZone: process.env.TIME_ZONE || undefined,
 })

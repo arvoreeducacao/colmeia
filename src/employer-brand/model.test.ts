@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { canonicalUrl, ignored, publishedOn, siteOf, termsSchema } from './model.js'
+import { searchSystem } from './prompts.js'
 
 const now = new Date('2026-12-22T12:00:00Z')
 
@@ -44,5 +45,13 @@ describe('terms', () => {
   it('trims, drops repeated terms and refuses a term that is too short', () => {
     expect(termsSchema.parse({ search: [' Exemplo ', 'exemplo'], ignore: [] }).search).toEqual(['Exemplo'])
     expect(termsSchema.safeParse({ search: ['a'], ignore: [] }).success).toBe(false)
+  })
+})
+
+describe('the search instructions', () => {
+  it('says which company it is and asks for proof when the name is an ordinary word', () => {
+    const system = searchSystem('Folha, a paper maker, folha.example')
+    expect(system).toContain('The company: Folha, a paper maker, folha.example')
+    expect(system).toContain('The bare word is not proof')
   })
 })

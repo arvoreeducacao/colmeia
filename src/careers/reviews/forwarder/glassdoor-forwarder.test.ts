@@ -85,7 +85,7 @@ describe('glassdoor alert forwarder (Apps Script)', () => {
   it('posts each new Glassdoor email with the token and labels the thread', () => {
     const box = sandbox({ threads: [[{ id: 'm1', header: '<alert-1@mail.example>' }]] })
     expect(run(box)).toBe(1)
-    expect(box.queries[0]).toContain('from:(glassdoor.com)')
+    expect(box.queries[0]).toContain('from:glassdoor ')
     expect(box.queries[0]).toContain('-label:colmeia-glassdoor-forwarded')
     expect(box.posts).toHaveLength(1)
     expect(box.posts[0]?.url).toBe('https://hooks.example/inbound')
