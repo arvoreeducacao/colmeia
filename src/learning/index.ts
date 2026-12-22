@@ -22,6 +22,7 @@ import { LearningService } from './service.js'
 import { starterTracks } from './starter-tracks.js'
 import { SurveyService } from './survey/service.js'
 import { createPostgresSurveyStore, InMemorySurveyStore, type SurveyStore } from './survey/store.js'
+import { createS3VideoStore, type VideoStore } from './videos.js'
 import { VisitService } from './visits/service.js'
 import { createPostgresVisitStore, InMemoryVisitStore, type VisitStore } from './visits/store.js'
 
@@ -37,6 +38,7 @@ export type LearningModuleDeps = {
   phishingRepository?: PhishingRepository
   sendProvider?: SendProvider
   files?: LessonFiles
+  videos?: VideoStore
   vault?: FieldVault
   surveyStore?: SurveyStore
   visitStore?: VisitStore
@@ -95,6 +97,11 @@ export function createLearningModule(deps: LearningModuleDeps): LearningModule {
     (config.filesBucket && config.region
       ? createS3LessonFiles(config.filesBucket, new S3Client({ region: config.region }))
       : undefined)
+  const videos =
+    deps.videos ??
+    (config.filesBucket && config.filesKey && config.region
+      ? createS3VideoStore(config.filesBucket, config.filesKey, new S3Client({ region: config.region }))
+      : undefined)
   const surveyStore =
     deps.surveyStore ??
     (deps.pool && deps.vault ? createPostgresSurveyStore(deps.pool, deps.vault) : new InMemorySurveyStore())
@@ -109,6 +116,7 @@ export function createLearningModule(deps: LearningModuleDeps): LearningModule {
     organization: org.name,
     securityTrackId,
     files,
+    videos,
     surveys: surveyStore,
     visits: visitStore,
     emails: {
@@ -136,7 +144,7 @@ export function createLearningModule(deps: LearningModuleDeps): LearningModule {
     timeZone: config.timeZone ?? 'America/Sao_Paulo',
     now: deps.now,
   })
-  const routes = createLearningRoutes(service, surveys, visits)
+  const routes = createLearningRoutes(service, surveys, visits, videos)
   routes.route('/', createTrackEmailRoutes(phishing))
   let dispatching = false
   const startDispatch = () => {

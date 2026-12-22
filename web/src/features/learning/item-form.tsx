@@ -2,6 +2,7 @@ import { WarningCircle } from '@phosphor-icons/react'
 import { type FormEvent, useState } from 'react'
 import { Button } from '../../ui/button.js'
 import { Checkbox } from '../../ui/checkbox.js'
+import { ChoiceGroup } from '../../ui/choice-group.js'
 import { ConfirmPopover } from '../../ui/confirm-popover.js'
 import { Select } from '../../ui/select.js'
 import {
@@ -17,12 +18,15 @@ import { embedUrl } from './embed.js'
 import { TextField } from './form-field.js'
 import { newRow, type QuestionRow, QuestionRows } from './question-rows.js'
 import { surveyMessages } from './survey-messages.js'
+import { VideoUpload } from './video-upload.js'
 
 const t = buildMessages.item
 
 export type ItemDraft = {
   kind: ItemKind
   url: string
+  source: 'link' | 'file'
+  file: string | null
   title: string
   detail: string
   trackId: string | null
@@ -42,6 +46,8 @@ const questionsOf = (kind: ItemKind, item: BuildItem | null): QuestionRow[] => {
 export const draftOf = (kind: ItemKind, item: BuildItem | null): ItemDraft => ({
   kind,
   url: item?.url ?? '',
+  source: item?.file ? 'file' : 'link',
+  file: item?.file ?? null,
   title: item?.title ?? (kind === 'survey' ? starter.title : ''),
   detail: item?.detail ?? '',
   trackId: item?.linkedTrackId ?? null,
@@ -51,7 +57,7 @@ export const draftOf = (kind: ItemKind, item: BuildItem | null): ItemDraft => ({
   questions: questionsOf(kind, item),
 })
 
-type Problems = Partial<Record<'url' | 'title' | 'minutes' | 'day' | 'track' | 'questions', string>>
+type Problems = Partial<Record<'url' | 'file' | 'title' | 'minutes' | 'day' | 'track' | 'questions', string>>
 
 const whole = (value: string, max: number) => {
   const number = /^\d{1,3}$/.test(value.trim()) ? Number(value) : 0
@@ -66,11 +72,13 @@ export function readItem(draft: ItemDraft, dated: boolean): { input: ItemInput }
   const minutes = whole(draft.minutes, 600)
   const url = draft.url.trim()
   const title = draft.title.trim()
+  const stored = draft.kind === 'video' && draft.source === 'file'
   if (dated && day === null) problems.day = t.problems.day
   if (draft.kind === 'track') {
     if (!draft.trackId) problems.track = t.problems.track
   } else {
-    if (draft.kind !== 'survey' && !secure(url)) problems.url = t.problems.url
+    if (stored && !draft.file) problems.file = t.upload.missing
+    if (draft.kind !== 'survey' && !stored && !secure(url)) problems.url = t.problems.url
     if (!title) problems.title = t.problems.title
   }
   if (
@@ -92,9 +100,9 @@ export function readItem(draft: ItemDraft, dated: boolean): { input: ItemInput }
     }))
     return { input: { ...titled, kind: 'survey', questions } }
   }
-  const named = { ...titled, url }
-  if (draft.kind === 'material') return { input: { ...named, kind: 'material' } }
-  return { input: { ...named, kind: 'video', minutes: minutes ?? 1 } }
+  if (draft.kind === 'material') return { input: { ...titled, url, kind: 'material' } }
+  const place = stored ? { file: draft.file ?? '' } : { url }
+  return { input: { ...titled, ...place, kind: 'video', minutes: minutes ?? 1 } }
 }
 
 const videoHint = (url: string) => {
@@ -110,6 +118,7 @@ export function ItemForm({
   item,
   dated,
   tracks,
+  uploads = false,
   save,
   remove,
   onClose,
@@ -118,6 +127,7 @@ export function ItemForm({
   item: BuildItem | null
   dated: boolean
   tracks: readonly { id: string; title: string }[]
+  uploads?: boolean
   save: (input: ItemInput) => Promise<void>
   remove: () => Promise<void>
   onClose: () => void
@@ -125,6 +135,7 @@ export function ItemForm({
   const [draft, setDraft] = useState(() => draftOf(kind, item))
   const [checked, setChecked] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [sending, setSending] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
   const [asking, setAsking] = useState(false)
   const [notRemoved, setNotRemoved] = useState<string | null>(null)
@@ -147,7 +158,7 @@ export function ItemForm({
   const submit = (event: FormEvent) => {
     event.preventDefault()
     setChecked(true)
-    if (busy || 'problems' in reading) return
+    if (busy || sending || 'problems' in reading) return
     void run(() => save(reading.input), setFailure)
   }
 
@@ -167,7 +178,37 @@ export function ItemForm({
         />
       ) : (
         <>
-          {kind === 'survey' ? null : (
+          {kind === 'video' && (uploads || item?.file) ? (
+            <div className="lr-field">
+              <span className="e-label" aria-hidden="true">
+                {t.source}
+              </span>
+              <ChoiceGroup
+                label={t.source}
+                value={draft.source}
+                disabled={sending}
+                choices={[
+                  { id: 'link', label: t.sources.link },
+                  { id: 'file', label: t.sources.file },
+                ]}
+                onChange={(source) => set({ source })}
+              />
+            </div>
+          ) : null}
+          {kind === 'video' && draft.source === 'file' ? (
+            <VideoUpload
+              file={draft.file}
+              error={problems.file}
+              onSending={setSending}
+              onFile={(file, minutes) =>
+                setDraft((current) => ({
+                  ...current,
+                  file,
+                  minutes: minutes === null ? current.minutes : String(minutes),
+                }))
+              }
+            />
+          ) : kind === 'survey' ? null : (
             <TextField
               label={kind === 'video' ? t.videoUrl : t.materialUrl}
               type="url"
@@ -260,7 +301,12 @@ export function ItemForm({
         <Button variant="quiet" disabled={busy} onClick={onClose}>
           {buildMessages.cancel}
         </Button>
-        <Button type="submit" variant="primary" disabled={busy}>
+        <Button
+          type="submit"
+          variant="primary"
+          disabled={busy || sending}
+          title={sending ? t.upload.wait : undefined}
+        >
           {busy ? t.saving : item ? t.save : t.add}
         </Button>
       </div>

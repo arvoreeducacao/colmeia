@@ -196,6 +196,36 @@ describe('the forms', () => {
     expect(readItem(draftOf('track', null), false)).toEqual({ problems: { track: 'Escolha uma trilha.' } })
   })
 
+  it('takes an uploaded video in place of a link', () => {
+    const file = 'uploads/videos/0d5f7c1e-0000-4000-8000-000000000001.mp4'
+    const base = { ...draftOf('video', null), title: 'Boas-vindas', minutes: '3', source: 'file' as const }
+    expect(readItem(base, false)).toEqual({ problems: { file: 'Escolha o vídeo.' } })
+    expect(readItem({ ...base, file }, false)).toEqual({
+      input: { required: true, title: 'Boas-vindas', file, kind: 'video', minutes: 3 },
+    })
+    const form = (uploads: boolean, stored: string | null = null) =>
+      inRouter(
+        <ItemForm
+          kind="video"
+          item={
+            stored
+              ? { ...(buildExample.items[0] as (typeof buildExample.items)[number]), url: null, file: stored }
+              : null
+          }
+          dated={false}
+          tracks={[]}
+          uploads={uploads}
+          save={nothing}
+          remove={nothing}
+          onClose={() => {}}
+        />,
+      )
+    expect(form(false)).not.toContain('Arquivo')
+    expect(form(true)).toContain('Arquivo')
+    expect(form(true)).toContain('Link do vídeo')
+    expect(form(true, file)).toContain('Vídeo guardado na Colmeia')
+  })
+
   it('offers to remove only what is already in the track', () => {
     const form = (item: (typeof buildExample.items)[number] | null) =>
       inRouter(

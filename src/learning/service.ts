@@ -70,6 +70,7 @@ import type {
 import type { LearningRepository } from './repository.js'
 import { readSurveyValues, type SurveyValues } from './survey/model.js'
 import type { SurveyStore } from './survey/store.js'
+import type { VideoStore } from './videos.js'
 import type { VisitStore } from './visits/store.js'
 
 export type LearningErrorCode =
@@ -80,6 +81,7 @@ export type LearningErrorCode =
   | 'unknown_question'
   | 'wrong_answers'
   | 'not_confirmed'
+  | 'unknown_video'
   | 'invalid_steps'
   | 'invalid_audience'
   | 'invalid_plan'
@@ -204,6 +206,7 @@ export type BuildItem = {
   title: string
   detail: string | null
   url: string | null
+  file: string | null
   minutes: number | null
   day: number | null
   required: boolean
@@ -214,6 +217,7 @@ export type BuildItem = {
 export type TrackBuild = TrackDetails & {
   id: string
   draft: boolean
+  uploads: boolean
   people: number
   items: BuildItem[]
   linkable: { id: string; title: string }[]
@@ -276,6 +280,7 @@ const buildItem = (lesson: Lesson): BuildItem => ({
   title: lesson.title,
   detail: lesson.tip,
   url: lesson.video?.url ?? lesson.material?.url ?? null,
+  file: lesson.video?.file ?? null,
   minutes: lesson.video?.minutes ?? null,
   day: lesson.day ?? null,
   required: isRequired(lesson),
@@ -316,7 +321,12 @@ function lessonOf(
   return {
     ...named,
     kind: 'video',
-    video: { url: input.url, minutes: input.minutes, materials: [], confirmations: [] },
+    video: {
+      ...(input.file ? { file: input.file } : { url: input.url }),
+      minutes: input.minutes,
+      materials: [],
+      confirmations: [],
+    },
   }
 }
 
@@ -354,6 +364,7 @@ export class LearningService {
       securityTrackId?: string
       emails?: TrackEmailsPort
       files?: LessonFiles
+      videos?: Pick<VideoStore, 'exists'>
       surveys?: SurveyStore
       visits?: VisitStore
       now?: () => Date
@@ -591,7 +602,10 @@ export class LearningService {
   }
 
   async file(viewer: Viewer, trackId: string, lessonId: string, name: string): Promise<LessonFile> {
-    const { lesson } = await this.openLesson(viewer, trackId, lessonId)
+    const lesson = canManageLearning(viewer)
+      ? lessonsOf(await this.findTrack(trackId)).find((item) => item.id === lessonId)
+      : (await this.openLesson(viewer, trackId, lessonId)).lesson
+    if (!lesson) throw new LearningError('not_found')
     const { files } = this.deps
     const { video } = lesson
     if (!files || !video) throw new LearningError('not_found')
@@ -968,6 +982,7 @@ export class LearningService {
       required: track.required,
       audience: track.audience,
       draft: isDraft(track),
+      uploads: this.deps.videos !== undefined && viewer.roles.includes('people_team'),
       people: people.filter((person) => reaches(person, published, tracks, context)).length,
       items: lessonsOf(track).map(buildItem),
       linkable: tracks
@@ -1037,7 +1052,14 @@ export class LearningService {
     })
   }
 
+  private async requireVideo(viewer: Viewer, input: ItemInput): Promise<void> {
+    this.guard(viewer)
+    if (input.kind !== 'video' || !input.file) return
+    if (!(await this.deps.videos?.exists(input.file))) throw new LearningError('unknown_video')
+  }
+
   async addItem(viewer: Viewer, trackId: string, input: ItemInput): Promise<TrackBuild> {
+    await this.requireVideo(viewer, input)
     return this.changeLessons(viewer, trackId, (lessons, track, tracks) => [
       ...lessons,
       lessonOf(this.newId(), input, this.linkedFor(input, track, tracks), () => this.newId()),
@@ -1045,6 +1067,7 @@ export class LearningService {
   }
 
   async editItem(viewer: Viewer, trackId: string, itemId: string, input: ItemInput): Promise<TrackBuild> {
+    await this.requireVideo(viewer, input)
     return this.changeLessons(viewer, trackId, (lessons, track, tracks) => {
       const current = lessons.find((lesson) => lesson.id === itemId)
       if (!current) throw new LearningError('not_found')

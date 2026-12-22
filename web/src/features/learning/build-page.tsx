@@ -367,6 +367,7 @@ function Builder({
             item={editing.item}
             dated={build.type === onboardingType}
             tracks={build.linkable}
+            uploads={build.uploads}
             save={async (input) => setBuild(await saveItem(build.id, editing.item?.id ?? null, input))}
             remove={async () => {
               if (editing.item) setBuild(await removeItem(build.id, editing.item.id))

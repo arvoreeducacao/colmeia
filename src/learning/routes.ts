@@ -13,6 +13,7 @@ import {
 import { LearningError, type LearningErrorCode, type LearningService } from './service.js'
 import { surveyValuesSchema } from './survey/model.js'
 import type { SurveyService } from './survey/service.js'
+import { createVideoUploadRoutes, type VideoStore } from './videos.js'
 import type { VisitService } from './visits/service.js'
 import { maxVisitSeconds } from './visits/store.js'
 
@@ -67,6 +68,7 @@ const statusByCode: Record<LearningErrorCode, 403 | 404 | 409 | 422> = {
   unknown_question: 422,
   wrong_answers: 422,
   not_confirmed: 422,
+  unknown_video: 422,
   invalid_steps: 422,
   invalid_audience: 422,
   invalid_plan: 422,
@@ -89,6 +91,7 @@ export function createLearningRoutes(
   service: LearningService,
   surveys?: SurveyService,
   visits?: VisitService,
+  videos?: VideoStore,
 ): Hono<AuthEnv> {
   const app = new Hono<AuthEnv>()
 
@@ -108,6 +111,8 @@ export function createLearningRoutes(
   app.get('/me/tracks/:trackId/certificate', async (c) =>
     c.json(await service.certificate(c.get('viewer'), c.req.param('trackId'))),
   )
+
+  app.route('/uploads', createVideoUploadRoutes(videos))
 
   app.get('/track-types', async (c) => c.json(await service.trackTypes(c.get('viewer'))))
 
