@@ -7,6 +7,7 @@ import {
   DoorOpen,
   Ear,
   HourglassMedium,
+  Medal,
   Scroll,
   SunHorizon,
   Target,
@@ -43,6 +44,7 @@ export const areaIcons: Record<DecisionArea, Icon> = {
   listening: Ear,
   indicators: ChartLineUp,
   policies: Scroll,
+  standout: Medal,
 }
 
 const dayMonthFormat = new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'long', timeZone: 'UTC' })
@@ -297,6 +299,17 @@ export function present(decision: Decision): DecisionView {
           : [],
         to: '/indicators',
         action: t.indicators.action,
+      }
+    }
+    case 'standout': {
+      const { person } = decision
+      return {
+        icon,
+        title: interpolate(t.standout.title, { name: person.name }),
+        detail: [person.positionTitle, person.teamName].filter(Boolean).join(' · ') || null,
+        facts: [{ text: interpolate(t.standout.marked, { date: dayMonth(person.readAt) }), tone: 'ai' }],
+        to: `/people/${person.personId}`,
+        action: t.standout.action,
       }
     }
     case 'policies': {

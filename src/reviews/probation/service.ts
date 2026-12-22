@@ -613,16 +613,24 @@ export class ProbationService {
     }
   }
 
-  async lastReading(viewer: Viewer, personId: string) {
+  lastReading(viewer: Viewer, personId: string) {
+    return this.readingFor({ personId: viewer.personId, purpose: 'hiring_comparison' }, personId)
+  }
+
+  async readingStamp(personId: string): Promise<string[]> {
+    const period = await this.deps.store.latestOfPerson(personId)
+    if (!period) return []
+    return (await this.deps.store.checkpoints([period.id])).flatMap((checkpoint) =>
+      checkpoint.reading === null ? [] : [`${checkpoint.id}:${checkpoint.readAt}`],
+    )
+  }
+
+  async readingFor(reader: Reader, personId: string) {
     const period = await this.deps.store.latestOfPerson(personId)
     if (!period) return null
     const checkpoints = await this.deps.store.checkpoints([period.id])
     const latest = checkpoints.filter((checkpoint) => checkpoint.reading !== null).at(-1)
-    const readings = await this.openReadings(
-      { personId: viewer.personId, purpose: 'hiring_comparison' },
-      period,
-      latest ? [latest] : [],
-    )
+    const readings = await this.openReadings(reader, period, latest ? [latest] : [])
     return {
       id: period.id,
       status: period.status,

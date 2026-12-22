@@ -87,6 +87,23 @@ export class PastReviewStore {
     return rows[0]
   }
 
+  async reviewsOf(personId: string): Promise<Sealed<ReviewRow>[]> {
+    const { rows } = await this.pool.query<Sealed<ReviewRow>>(
+      `SELECT ${reviewColumns}, content FROM past_reviews WHERE person_id = $1 ORDER BY id DESC`,
+      [personId],
+    )
+    return rows
+  }
+
+  async feedbacksOf(personId: string): Promise<(FeedbackRow & { content: string | null })[]> {
+    const { rows } = await this.pool.query<FeedbackRow & { content: string | null }>(
+      `SELECT ${feedbackColumns}, content FROM past_feedbacks WHERE receiver_id = $1
+       ORDER BY given_on DESC, id DESC`,
+      [personId],
+    )
+    return rows
+  }
+
   async surveys(): Promise<SurveyRow[]> {
     const { rows } = await this.pool.query<SurveyRow>(
       `SELECT ${surveyColumns} FROM past_surveys ORDER BY ends_on DESC NULLS LAST, id DESC`,

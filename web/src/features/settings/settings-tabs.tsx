@@ -1,10 +1,13 @@
-import { Browser, Clock, Ear, FlowArrow, Sparkle } from '@phosphor-icons/react'
+import { Browser, Clock, Ear, FlowArrow, Medal, Sparkle } from '@phosphor-icons/react'
 import { NavLink } from 'react-router'
+import { useSession } from '../../session/session-context.js'
+import { readsStandout } from '../standout/api.js'
 import { messages } from './messages.js'
 
 const tabClass = ({ isActive }: { isActive: boolean }) => (isActive ? 'on' : undefined)
 
 export function SettingsTabs() {
+  const session = useSession()
   return (
     <nav className="sg-tabs" aria-label={messages.tabs.label}>
       <NavLink to="/settings/flows" className={tabClass}>
@@ -19,6 +22,12 @@ export function SettingsTabs() {
         <Sparkle aria-hidden="true" />
         {messages.tabs.agents}
       </NavLink>
+      {readsStandout(session) ? (
+        <NavLink to="/settings/standout" className={tabClass}>
+          <Medal aria-hidden="true" />
+          {messages.tabs.standout}
+        </NavLink>
+      ) : null}
       <NavLink to="/settings/time-clock" className={tabClass}>
         <Clock aria-hidden="true" />
         {messages.tabs.timeClock}

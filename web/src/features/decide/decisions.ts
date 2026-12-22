@@ -29,6 +29,7 @@ import {
   type Proposal,
 } from '../reviews/performance-api.js'
 import { loadProbationList, type ProbationSummary } from '../reviews/probation-api.js'
+import { loadWaitingStandouts, readsStandout, type WaitingStandout } from '../standout/api.js'
 import { loadBoard, loadPayroll, type PendingCard } from '../time/api.js'
 import { loadPending, type PendingAdjustment } from '../time/clock-api.js'
 import { canSeeCompanyBoard } from '../time/people-time-off-page.js'
@@ -46,6 +47,7 @@ export const decisionAreas = [
   'listening',
   'indicators',
   'policies',
+  'standout',
 ] as const
 export type DecisionArea = (typeof decisionAreas)[number]
 
@@ -68,6 +70,7 @@ export type Decision =
   | { area: 'indicators'; id: string; finding: Finding }
   | { area: 'policies'; id: string; notice: Notice }
   | { area: 'policies'; id: string; suggestion: Suggestion }
+  | { area: 'standout'; id: string; person: WaitingStandout }
 
 export const caringAreas = ['openings', 'enter_and_leave', 'probation', 'climate'] as const
 export type CaringArea = (typeof caringAreas)[number]
@@ -207,6 +210,10 @@ export function policyDecisions(board: Board): Decision[] {
     suggestion,
   }))
   return [...notices, ...suggestions]
+}
+
+export function standoutDecisions(people: readonly WaitingStandout[]): Decision[] {
+  return people.map((person) => ({ area: 'standout', id: `standout:${person.personId}`, person }))
 }
 
 export function countByArea(decisions: readonly Decision[]): Record<DecisionArea, number> {
@@ -357,6 +364,11 @@ export function decisionSources(session: Session, recruiting: RecruitingClient):
       area: 'policies',
       visible: managesPolicies,
       load: async (signal) => ({ decisions: policyDecisions(await loadPolicyBoard(signal)) }),
+    },
+    {
+      area: 'standout',
+      visible: readsStandout,
+      load: async (signal) => ({ decisions: standoutDecisions(await loadWaitingStandouts(signal)) }),
     },
   ]
 }

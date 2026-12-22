@@ -18,6 +18,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../ui/tabs.js'
 import { PersonMemorySection } from '../memory/memory-page.js'
 import { loadProbationOf } from '../reviews/probation-api.js'
 import { ProbationSection } from '../reviews/probation-panel.js'
+import { readsStandout } from '../standout/api.js'
+import { StandoutSection } from '../standout/section.js'
 import { ComparisonSection } from './comparison-section.js'
 import { localToday, tenure } from './format.js'
 import { AbsenceParts, CareerParts } from './leader-view.js'
@@ -222,6 +224,7 @@ function EventHistory({ events }: { events: Profile['events'] }) {
 }
 
 export type PersonPanels = {
+  standout?: ReactNode
   journey?: ReactNode
   memory?: ReactNode
   absences?: ReactNode
@@ -255,6 +258,7 @@ export function PersonContent({
   const content: Record<PersonTab, ReactNode> = {
     summary: (
       <>
+        {panels.standout}
         {panels.journey}
         {about}
         {panels.memory}
@@ -377,6 +381,10 @@ function PersonView({ personId, mine = false }: { personId: string; mine?: boole
         tab={tab}
         onTab={(next) => setParams({ tab: next }, { replace: true })}
         panels={{
+          standout:
+            readsStandout(session) && relation !== 'self' ? (
+              <StandoutSection personId={person.id} session={session} />
+            ) : null,
           journey: reads ? <ProbationSection resource={probation} /> : null,
           memory: session.roles.includes('people_team') ? <PersonMemorySection personId={person.id} /> : null,
           absences: <AbsenceParts {...parts} />,
