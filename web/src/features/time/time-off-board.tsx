@@ -142,13 +142,14 @@ export function holidaysIn(board: Board): string[] {
   return board.dates.filter((date) => date.holiday).map((date) => dayMonth(date.date))
 }
 
-export function EmptyCalendar({ board }: { board: Board }) {
+export function EmptyCalendar({ board, vacationOnly }: { board: Board; vacationOnly?: boolean }) {
   const holidays = holidaysIn(board)
+  const nobody = vacationOnly ? t.calendar.nobodyOnVacation : t.calendar.nobodyAway
   return (
     <div className="tf-empty">
       <CalendarBlank aria-hidden="true" className="tf-empty-icon" />
       <div className="tf-empty-text">
-        <b>{interpolate(t.calendar.nobodyAway, { date: dayMonth(board.to) })}</b>
+        <b>{interpolate(nobody, { date: dayMonth(board.to) })}</b>
         <span className="e-muted">
           {holidays.length > 0
             ? interpolate(t.calendar.holidays, { dates: listJoin(holidays) })
@@ -173,13 +174,15 @@ export function TeamCalendar({
   board,
   people = board.people,
   today = todayIn(),
+  vacationOnly,
 }: {
   board: Board
   people?: Board['people']
   today?: string
+  vacationOnly?: boolean
 }) {
   if (board.people.length === 0) return <p className="e-muted">{t.calendar.empty}</p>
-  if (!hasAnyItem(board.people)) return <EmptyCalendar board={board} />
+  if (!hasAnyItem(board.people)) return <EmptyCalendar board={board} vacationOnly={vacationOnly} />
   const caption = interpolate(t.calendar.caption, { from: shortDate(board.from), to: shortDate(board.to) })
   const width: CSSProperties = { minWidth: nameWidth + board.dates.length * dayWidth }
   const away = awayDays(board.coverage, board.stats.teamSize, board.minimum)
@@ -496,6 +499,7 @@ export function BoardPanel({
   view: shownView,
   onView,
   today,
+  vacationOnly = false,
 }: {
   board: Board
   query?: string
@@ -503,9 +507,10 @@ export function BoardPanel({
   view?: BoardView
   onView?: (view: BoardView) => void
   today?: string
+  vacationOnly?: boolean
 }) {
   const [ownView, setOwnView] = useState<BoardView>(initialView)
-  const view = shownView ?? ownView
+  const view = vacationOnly ? 'calendar' : (shownView ?? ownView)
   const setView = (next: BoardView) => {
     setOwnView(next)
     onView?.(next)
@@ -519,15 +524,17 @@ export function BoardPanel({
   return (
     <div className="tf-panel">
       <div className="tf-panel-head">
-        <FilterTabs
-          label={t.views.label}
-          value={view}
-          onChange={setView}
-          tabs={[
-            { id: 'calendar', label: t.views.calendar },
-            { id: 'balances', label: t.views.balances, count: balances.length },
-          ]}
-        />
+        {vacationOnly ? null : (
+          <FilterTabs
+            label={t.views.label}
+            value={view}
+            onChange={setView}
+            tabs={[
+              { id: 'calendar', label: t.views.calendar },
+              { id: 'balances', label: t.views.balances, count: balances.length },
+            ]}
+          />
+        )}
         {showCalendar && hasAnyItem(board.people) ? <Legend board={board} /> : null}
       </div>
       <p className="e-visually-hidden" role="status">
@@ -537,7 +544,7 @@ export function BoardPanel({
         searching && people.length === 0 ? (
           noMatch
         ) : (
-          <TeamCalendar board={board} people={people} today={today} />
+          <TeamCalendar board={board} people={people} today={today} vacationOnly={vacationOnly} />
         )
       ) : board.balancesDue.length === 0 ? (
         <p className="e-muted tf-note">{t.noBalances}</p>

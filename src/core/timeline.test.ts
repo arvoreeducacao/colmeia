@@ -71,6 +71,24 @@ describe('person timeline', () => {
     expect(typesFor(new Set([ref]))).toEqual(['one_on_one_held', 'feedback_given', 'hired'])
   })
 
+  it('shows approved time off to the person, their leaders, the people team and payroll, not to a peer', () => {
+    const timeOff = event(
+      '00000000-0000-4000-8000-0000000000a6',
+      'time_off_approved',
+      'general',
+      '2026-08-01T12:00:00Z',
+    )
+    const sees = (personId: string, ...roles: ('people_team' | 'payroll')[]) =>
+      visibleEvents({ personId, roles: ['employee', ...roles] }, people.analyst, [timeOff], lines).length ===
+      1
+    expect(sees(people.analyst)).toBe(true)
+    expect(sees(people.manager)).toBe(true)
+    expect(sees(people.director)).toBe(true)
+    expect(sees(people.peopleTeam, 'people_team')).toBe(true)
+    expect(sees(people.payroll, 'payroll')).toBe(true)
+    expect(sees(people.peer)).toBe(false)
+  })
+
   it('shows a peer only general events', () => {
     const shown = visibleEvents({ personId: people.peer, roles: ['employee'] }, people.analyst, events, lines)
     expect(shown.map((e) => e.type)).toEqual(['hired'])
