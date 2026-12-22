@@ -142,4 +142,44 @@ describe.skipIf(!testDatabaseUrl)('person fields sealed per tier', () => {
     await store.writeField(people.manager, 'phone', null)
     expect(await store.readField(as(people.manager), people.manager, 'phone', 'person_page')).toBeNull()
   })
+
+  it('revises a field one change at a time, with the read recorded', async () => {
+    const payroll = as(people.payroll, 'payroll')
+    const add = (item: string) =>
+      store.reviseField(payroll, people.manager, 'salary_history', 'test', (current) =>
+        JSON.stringify([...(current ? (JSON.parse(current) as string[]) : []), item]),
+      )
+    await Promise.all(['a', 'b', 'c', 'd'].map(add))
+    const stored = await store.readField(payroll, people.manager, 'salary_history', 'test')
+    expect((JSON.parse(stored ?? '[]') as string[]).sort()).toEqual(['a', 'b', 'c', 'd'])
+    const rows = await audit.listForSubject({ kind: 'person', id: people.manager })
+    expect(rows.filter((row) => row.field === 'salary_history' && row.tier === 'pay')).toHaveLength(4)
+  })
+
+  it('keeps the field as it was when the change is refused or fails', async () => {
+    const own = as(people.analyst)
+    await expect(
+      store.reviseField(as(people.manager), people.analyst, 'phone', 'test', () => 'x'),
+    ).rejects.toThrow(FieldReadDenied)
+    await expect(
+      store.reviseField(own, people.analyst, 'phone', 'test', () => {
+        throw new Error('refused')
+      }),
+    ).rejects.toThrow('refused')
+    expect(await store.readField(own, people.analyst, 'phone', 'test')).toBe('+55 21 98888-7777')
+  })
+
+  it('opens a self declaration only to the person who wrote it', async () => {
+    await store.writeField(people.analyst, 'self_declaration', '{}')
+    const everyRole = as(people.payroll, 'people_team', 'payroll', 'listening_recipient', 'admin')
+    await expect(
+      store.readField(everyRole, people.analyst, 'self_declaration', 'person_page'),
+    ).rejects.toThrow(FieldReadDenied)
+    await expect(
+      store.readField(as(people.manager), people.analyst, 'self_declaration', 'person_page'),
+    ).rejects.toThrow(FieldReadDenied)
+    expect(await store.readField(as(people.analyst), people.analyst, 'self_declaration', 'person_page')).toBe(
+      '{}',
+    )
+  })
 })

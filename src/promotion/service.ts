@@ -13,6 +13,7 @@ import {
   requestRef,
 } from '../flows/engine.js'
 import type { FlowRequest, FlowStep } from '../flows/model.js'
+import { recordSalary } from '../profile/pay.js'
 import type { SlackDirect } from '../slack/web-api.js'
 import {
   applyOutputSchema,
@@ -513,7 +514,19 @@ export class PromotionService {
     }
     const salary = parseSalary(text)
     if (!salary) throw new PromotionError('invalid_input', 'the salary is not a value')
-    await this.deps.core.writeField(person.id, 'salary', salary)
+    const today = new Date().toISOString().slice(0, 10)
+    const planned = (await this.proposalOf(requestId))?.output.effectiveDate
+    const effectiveDate = planned && planned < today ? planned : today
+    const recorded = await recordSalary(
+      this.deps.core,
+      viewer,
+      person.id,
+      { effectiveDate, amount: salary, reason: 'promotion' },
+      'replace',
+    )
+    if (recorded.status !== 'ok') {
+      throw new PromotionError('invalid_state', 'the salary history does not take another entry')
+    }
     await this.deps.core.appendEvent({
       id: eventId(`salary_changed:${requestId}`),
       personId: person.id,

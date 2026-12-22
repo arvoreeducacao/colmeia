@@ -40,7 +40,7 @@ describe('profile api', () => {
     expect(response.status).toBe(200)
     const profile = profileSchema.parse(await response.json())
     expect(profile.person.name).toBe('Lara Seixas')
-    expect(profile.fields.map((entry) => entry.field)).not.toContain('salary')
+    expect(profile.readable).toEqual(['personal'])
   })
 
   it('answers the team of the signed-in viewer', async () => {

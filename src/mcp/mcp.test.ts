@@ -101,6 +101,14 @@ describe('MCP endpoint', () => {
     expect(result.data.error).toBe('invalid_arguments')
   })
 
+  it('never offers the self-declared answers to an assistant', async () => {
+    const { call, reads } = setup()
+    const result = await call(people.analyst, 'get_my_profile', { fields: ['self_declaration'] })
+    expect(result.isError).toBe(true)
+    expect(result.data.error).toBe('invalid_arguments')
+    expect(reads).toEqual([])
+  })
+
   it('runs time off through the same routes as the web, as the signed-in person', async () => {
     const { call } = setup()
     const created = await call(people.analyst, 'request_time_off', {

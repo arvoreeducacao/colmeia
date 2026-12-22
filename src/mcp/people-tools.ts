@@ -2,7 +2,9 @@ import { z } from 'zod'
 import { type PersonFieldName, personFieldTiers } from '../core/fields.js'
 import { defineTool, encode, fromApi } from './tools.js'
 
-const fieldNames = Object.keys(personFieldTiers) as [PersonFieldName, ...PersonFieldName[]]
+const fieldNames = Object.keys(personFieldTiers).filter(
+  (field) => personFieldTiers[field as PersonFieldName] !== 'self_declared',
+) as [PersonFieldName, ...PersonFieldName[]]
 const calendarDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'use YYYY-MM-DD')
 
 export const profilePurpose = 'mcp:get_my_profile'

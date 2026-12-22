@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
+import { FieldReadDenied } from '../core/fields.js'
 import type { Role, Viewer } from '../core/types.js'
 import { exampleOrg, examplePeopleIds } from '../org/fixtures.js'
 import { exampleProfileData } from './fixtures.js'
 import { buildPeopleList, loadProfile, peopleGroup, profileSchema } from './profile.js'
-import { FieldReadDenied, inMemoryProfileSource } from './source.js'
+import { inMemoryProfileSource } from './source.js'
 
 const today = '2026-12-15'
 const id = (key: string) => examplePeopleIds[key] as string
@@ -15,8 +16,6 @@ async function profileOf(subject: string, as: Viewer) {
   return { profile, reads: source.reads }
 }
 
-const fieldNames = (profile: Awaited<ReturnType<typeof profileOf>>['profile']) =>
-  profile?.fields.map((entry) => entry.field)
 const eventTypes = (profile: Awaited<ReturnType<typeof profileOf>>['profile']) =>
   profile?.events.map((event) => event.type)
 
@@ -86,9 +85,9 @@ describe('loadProfile', () => {
     expect(profile?.teamSize).toBe(4)
   })
 
-  it('gives a colleague only general history and no sensitive field', async () => {
+  it('gives a colleague only general history and no sensitive data', async () => {
     const { profile, reads } = await profileOf('lara', viewer('diego'))
-    expect(fieldNames(profile)).toEqual([])
+    expect(profile?.readable).toEqual([])
     expect(eventTypes(profile)?.sort()).toEqual([
       'access_granted',
       'admission_completed',
@@ -100,42 +99,45 @@ describe('loadProfile', () => {
     expect(reads).toEqual([])
   })
 
-  it('gives the leaders above the development history, but no personal field', async () => {
+  it('gives the leaders above the development history, but no personal data and no pay', async () => {
     for (const leader of ['igor', 'henrique', 'teresa']) {
       const { profile, reads } = await profileOf('lara', viewer(leader))
       expect(profile?.relation).toBe('leader')
       expect(eventTypes(profile)).toContain('one_on_one_held')
       expect(eventTypes(profile)).toContain('feedback_given')
       expect(eventTypes(profile)).not.toContain('salary_changed')
-      expect(fieldNames(profile)).toEqual([])
+      expect(profile?.readable).toEqual([])
       expect(reads).toEqual([])
     }
   })
 
-  it('gives the people team personal fields and development history, but not pay or health', async () => {
-    const { profile, reads } = await profileOf('hugo', viewer('marta', ['employee', 'people_team']))
-    expect(fieldNames(profile)).toEqual(['phone', 'birth_date', 'address', 'emergency_contact'])
-    expect(profile?.fields.find((entry) => entry.field === 'address')?.value).toBeNull()
+  it('offers the people team personal data and development history, but not pay or health', async () => {
+    const { profile } = await profileOf('hugo', viewer('marta', ['employee', 'people_team']))
+    expect(profile?.readable).toEqual(['personal'])
     expect(eventTypes(profile)).toContain('feedback_given')
     expect(eventTypes(profile)).not.toContain('leave_started')
-    expect(reads.map((read) => read.field)).toEqual(['phone', 'birth_date', 'address', 'emergency_contact'])
-    expect(reads.every((read) => read.purpose === 'person_page' && read.viewerId === id('marta'))).toBe(true)
   })
 
-  it('gives payroll pay and health, but not development history', async () => {
+  it('offers payroll pay and health, but not development history', async () => {
     const { profile } = await profileOf('hugo', viewer('joana', ['employee', 'payroll']))
-    expect(fieldNames(profile)).toContain('salary')
-    expect(profile?.fields.find((entry) => entry.field === 'salary')?.value).toBe('R$ 8.200,00')
+    expect(profile?.readable).toEqual(['personal', 'pay'])
     expect(eventTypes(profile)).toContain('leave_started')
     expect(eventTypes(profile)).not.toContain('feedback_given')
   })
 
-  it('gives the person everything about themselves', async () => {
+  it('offers the self declaration only to the person, whatever the role of the viewer', async () => {
     const { profile } = await profileOf('lara', viewer('lara'))
     expect(profile?.relation).toBe('self')
-    expect(fieldNames(profile)).toEqual(['phone', 'birth_date', 'address', 'emergency_contact', 'salary'])
+    expect(profile?.readable).toEqual(['personal', 'pay', 'self_declared'])
     expect(eventTypes(profile)).toContain('salary_changed')
     expect(eventTypes(profile)).toContain('feedback_given')
+    const everyRole = viewer('marta', ['employee', 'people_team', 'payroll', 'listening_recipient', 'admin'])
+    expect((await profileOf('lara', everyRole)).profile?.readable).toEqual(['personal', 'pay'])
+  })
+
+  it('opens no sensitive field just to open the page', async () => {
+    expect((await profileOf('lara', viewer('lara'))).reads).toEqual([])
+    expect((await profileOf('lara', viewer('marta', ['employee', 'people_team']))).reads).toEqual([])
   })
 
   it('lists history newest first', async () => {
