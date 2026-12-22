@@ -167,8 +167,8 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
   }
   const funnel = new FunnelService(context, {
     onRestored: (loaded) => conversation.start(loaded),
-    onMoved: async (loaded, movedBy, trialPlan) => {
-      await conversation.entered(loaded, trialPlan)
+    onMoved: async (loaded, movedBy, trialPlan, byEmail) => {
+      await conversation.entered(loaded, trialPlan, byEmail)
       await tellLeader(await moveNews(store, loaded.application.id, movedBy))
     },
     onHired: async (applicationId, hiredBy) => {

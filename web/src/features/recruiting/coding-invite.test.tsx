@@ -21,6 +21,8 @@ const person = (n: number, change: Partial<CodingInvitable> = {}): CodingInvitab
   openingTitle: 'Dev Pleno',
   stageName: 'Conversa',
   waiting: false,
+  whatsappClosed: false,
+  hasEmail: true,
   ...change,
 })
 const people = [person(1), person(2, { waiting: true })]
@@ -88,6 +90,30 @@ describe('inviting to the coding interview', () => {
     expect(form(byDefault, uuid(1), sum - 0.5)).toContain('passa do teto por pessoa')
     expect(form(plan, uuid(99))).toContain(messages.codingInvite.noPeople)
     expect(form(null, uuid(1))).toContain(messages.codingInvite.noPlan)
+  })
+
+  it('says before sending when WhatsApp cannot deliver and offers the e-mail', () => {
+    const form = (who: CodingInvitable[]) =>
+      render(
+        <InviteForm
+          client={client}
+          people={who}
+          challenges={challenges}
+          plans={[]}
+          setup={plan}
+          first={uuid(1)}
+          cap={50}
+          onSent={() => undefined}
+        />,
+      )
+    expect(form([person(1)])).not.toContain('há mais de 24 horas')
+    const closed = form([person(1, { whatsappClosed: true })])
+    expect(closed).toContain('Pessoa não escreve no WhatsApp há mais de 24 horas.')
+    expect(closed).toContain(messages.codingInvite.way)
+    expect(closed).toContain(messages.codingInvite.wayHints.emailOnly)
+    const alone = form([person(1, { whatsappClosed: true, hasEmail: false })])
+    expect(alone).toContain('Pessoa: sem e-mail.')
+    expect(alone).not.toContain(messages.codingInvite.way)
   })
 
   it('tells what happened to each person', () => {

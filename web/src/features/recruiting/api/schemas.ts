@@ -495,7 +495,12 @@ export const recentPlanSchema = codingPlanSchema
   .extend({ trialId: z.uuid(), openingTitle: z.string().min(1) })
 export type RecentPlan = z.infer<typeof recentPlanSchema>
 export const recentPlansSchema = z.object({ plans: z.array(recentPlanSchema) })
-export const codingNoticeSchema = z.object({ text: z.string().min(1), locale: z.enum(['pt', 'en']) })
+export const codingNoticeSchema = z.object({
+  text: z.string().min(1),
+  locale: z.enum(['pt', 'en']),
+  whatsappClosed: z.boolean().default(false),
+  hasEmail: z.boolean().default(true),
+})
 export const codingNoticeSentSchema = z.object({ ok: z.literal(true) })
 export type CodingNotice = z.infer<typeof codingNoticeSchema>
 export const maxInvites = 30
@@ -505,6 +510,8 @@ export const codingInvitableSchema = z.object({
   openingTitle: z.string().min(1),
   stageName: z.string(),
   waiting: z.boolean(),
+  whatsappClosed: z.boolean().default(false),
+  hasEmail: z.boolean().default(true),
 })
 export type CodingInvitable = z.infer<typeof codingInvitableSchema>
 export const codingInvitablesSchema = z.object({ people: z.array(codingInvitableSchema) })

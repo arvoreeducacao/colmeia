@@ -14,6 +14,8 @@ export type Invitable = {
   openingTitle: string
   stageName: string
   waiting: boolean
+  whatsappClosed: boolean
+  hasEmail: boolean
 }
 
 export type InviteOutcome = 'sent' | 'waiting_reply' | 'held' | 'started' | 'closed' | 'not_told' | 'failed'
@@ -34,6 +36,8 @@ export function invitableOf(source: InviteSource, now: Date): Invitable | null {
     openingTitle: source.openingTitle,
     stageName: source.stages[current]?.name ?? '',
     waiting,
+    whatsappClosed: source.whatsappClosed,
+    hasEmail: source.hasEmail,
   }
 }
 
@@ -48,7 +52,7 @@ export class CodingInvites {
 
   async people(): Promise<Invitable[]> {
     const now = this.ctx.now()
-    return (await this.store.inviteSources()).flatMap((source) => invitableOf(source, now) ?? [])
+    return (await this.store.inviteSources(now)).flatMap((source) => invitableOf(source, now) ?? [])
   }
 
   async preview(viewer: Viewer, applicationId: string, plan: CodingPlan) {
@@ -64,11 +68,16 @@ export class CodingInvites {
     }
   }
 
-  async invite(viewer: Viewer, applicationIds: readonly string[], plan: CodingPlan): Promise<InviteResult[]> {
+  async invite(
+    viewer: Viewer,
+    applicationIds: readonly string[],
+    plan: CodingPlan,
+    byEmail = false,
+  ): Promise<InviteResult[]> {
     await this.coding.checkPlan(plan)
     const results: InviteResult[] = []
     for (const applicationId of applicationIds) {
-      const outcome = await this.inviteOne(viewer, applicationId, plan).catch((error: unknown) => {
+      const outcome = await this.inviteOne(viewer, applicationId, plan, byEmail).catch((error: unknown) => {
         if (error instanceof RecruitingError && error.code === 'invalid_state') return 'closed' as const
         logFailure('coding invite', applicationId)(error)
         return 'failed' as const
@@ -89,7 +98,12 @@ export class CodingInvites {
     return { loaded, stage, arrived: current === target }
   }
 
-  private async inviteOne(viewer: Viewer, applicationId: string, plan: CodingPlan): Promise<InviteOutcome> {
+  private async inviteOne(
+    viewer: Viewer,
+    applicationId: string,
+    plan: CodingPlan,
+    byEmail: boolean,
+  ): Promise<InviteOutcome> {
     const { loaded, stage, arrived } = await this.target(viewer, applicationId)
     if (loaded.application.takenOverBy && !arrived) return 'held'
     const before = arrived ? await this.trialAt(applicationId, stage) : undefined
@@ -98,21 +112,17 @@ export class CodingInvites {
       if (await this.coding.hasStarted(before.id)) return 'started'
       await this.coding.setPlan(before.id, plan)
       try {
-        await this.conversation.sendCodingNotice(viewer, applicationId)
+        await this.conversation.sendCodingNotice(viewer, applicationId, byEmail)
       } catch (error) {
         if (error instanceof RecruitingError && error.code === 'invalid_state') return 'not_told'
         throw error
       }
     } else if (loaded.application.takenOverBy) return 'held'
-    else if (arrived) await this.conversation.entered(loaded, plan)
-    else await this.enter(viewer, loaded, stage, plan)
+    else if (arrived) await this.conversation.entered(loaded, plan, byEmail)
+    else await this.funnel.move(viewer, applicationId, stage.key, null, plan, byEmail)
     const after = await this.trialAt(applicationId, stage)
     if (after?.status !== 'invited') return 'failed'
     return after.linkSentAt ? 'sent' : 'waiting_reply'
-  }
-
-  private enter(viewer: Viewer, loaded: LoadedApplication, stage: Stage, plan: CodingPlan) {
-    return this.funnel.move(viewer, loaded.application.id, stage.key, null, plan)
   }
 
   private trialAt(applicationId: string, stage: Stage) {

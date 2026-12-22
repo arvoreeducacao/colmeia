@@ -395,6 +395,8 @@ export type InviteSource = {
   trialStatus: string | null
   expiresAt: string | null
   started: boolean
+  whatsappClosed: boolean
+  hasEmail: boolean
 }
 
 export class CodingStore {
@@ -673,17 +675,23 @@ export class CodingStore {
     return rows
   }
 
-  async inviteSources(): Promise<InviteSource[]> {
+  async inviteSources(now: Date): Promise<InviteSource[]> {
     const { rows } = await this.pool.query<Omit<InviteSource, 'expiresAt'> & { expiresAt: Date | null }>(
       `SELECT a.id AS "applicationId", coalesce(a.contact_name, c.name) AS "candidateName", a.stage,
               o.title AS "openingTitle", o.stages, t.status AS "trialStatus", t.expires_at AS "expiresAt",
-              EXISTS (SELECT 1 FROM recruiting_coding_sessions s WHERE s.trial_id = t.id AND NOT s.practice) AS started
+              EXISTS (SELECT 1 FROM recruiting_coding_sessions s WHERE s.trial_id = t.id AND NOT s.practice) AS started,
+              c.email IS NOT NULL AS "hasEmail",
+              coalesce(a.contact_phone, c.phone) IS NOT NULL AND NOT EXISTS (
+                SELECT 1 FROM recruiting_messages m
+                WHERE m.application_id = a.id AND m.channel = 'whatsapp' AND m.direction = 'inbound'
+                  AND m.sent_at > $1::timestamptz - interval '24 hours') AS "whatsappClosed"
        FROM recruiting_applications a
        JOIN recruiting_candidates c ON c.id = a.candidate_id
        JOIN recruiting_openings o ON o.id = a.opening_id
        LEFT JOIN recruiting_trials t ON t.application_id = a.id AND t.stage = a.stage AND t.kind = 'coding'
        WHERE a.status = 'active' AND o.status = 'open' AND o.stages @> '[{"trial": "coding"}]'
        ORDER BY o.title, 2, a.id LIMIT 2000`,
+      [now],
     )
     return rows.map((row) => ({ ...row, expiresAt: row.expiresAt?.toISOString() ?? null }))
   }

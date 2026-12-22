@@ -22,7 +22,7 @@ export const MAX_CALL_LINK_DAYS = 30
 export type PreviewedTrial = Pick<Trial, 'locale' | 'format' | 'scheduledAt' | 'expiresAt'>
 
 export type TrialSteps = {
-  send(loaded: LoadedApplication, text: string): Promise<boolean>
+  send(loaded: LoadedApplication, text: string, byEmail: boolean): Promise<boolean>
   advance(loaded: LoadedApplication, stage: Stage, reason: string): Promise<void>
   reject(loaded: LoadedApplication, stage: Stage, reason: string): Promise<void>
 }
@@ -34,14 +34,14 @@ export class TrialsService {
     private readonly steps: TrialSteps,
   ) {}
 
-  async invite(loaded: LoadedApplication, plan?: TrialPlan): Promise<Trial | undefined> {
+  async invite(loaded: LoadedApplication, plan?: TrialPlan, byEmail = false): Promise<Trial | undefined> {
     const { application, opening } = loaded
     const stage = this.ctx.stageOf(opening, application.stage)
     if (!stage.trial || application.status !== 'active') return undefined
     const existing = await this.ctx.deps.store.getTrial(application.id, stage.key)
     if (existing && existing.status !== 'expired' && existing.status !== 'failed') return existing
     try {
-      return await this.sendInvite(loaded, stage, stage.trial, plan)
+      return await this.sendInvite(loaded, stage, stage.trial, plan, byEmail)
     } catch (error) {
       if (error instanceof TrialUnavailableError) {
         await this.ctx.event(
@@ -220,12 +220,13 @@ export class TrialsService {
     stage: Stage,
     kind: TrialKind,
     plan?: TrialPlan,
+    byEmail = false,
   ): Promise<Trial> {
     const { application } = loaded
     const { store } = this.ctx.deps
     const { trial, link } = await this.renew(loaded, stage, kind, { plan })
     const text = this.textFor(loaded, stage, trial, link)
-    const delivered = await this.steps.send(loaded, text)
+    const delivered = await this.steps.send(loaded, text, byEmail)
     if (delivered) await store.markTrialLinkSent(trial.id)
     await this.ctx.event(
       application.id,
