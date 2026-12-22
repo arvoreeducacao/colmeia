@@ -10,4 +10,8 @@ describe('role grants', () => {
     })
     expect(parseRoleGrants(undefined)).toEqual({})
   })
+
+  it('never gives the listening channel by setting', () => {
+    expect(parseRoleGrants('ana@example.com:listening_recipient')).toEqual({})
+  })
 })

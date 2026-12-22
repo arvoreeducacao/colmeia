@@ -16,10 +16,13 @@ import { loadPeople } from '../people/load.js'
 import { SettingsTabs } from '../settings/settings-tabs.js'
 import {
   addRecipient,
+  approveRecipient,
+  closeRecipientRequest,
   ListeningRequestError,
   loadRecipients,
   type PersonBrief,
   type RecipientChange,
+  type RecipientRequest,
   type Recipients,
   removeRecipient,
 } from './api.js'
@@ -52,7 +55,7 @@ export function candidatesFor(people: readonly Candidate[], recipients: readonly
     }))
 }
 
-type SaveState = { kind: 'idle' } | { kind: 'busy' } | { kind: 'failed'; notFound: boolean }
+type SaveState = { kind: 'idle' } | { kind: 'busy' } | { kind: 'failed'; status: number | null }
 
 function useSave(onSaved: (list: Recipients) => void) {
   const [state, setState] = useState<SaveState>({ kind: 'idle' })
@@ -65,7 +68,7 @@ function useSave(onSaved: (list: Recipients) => void) {
     } catch (error) {
       setState({
         kind: 'failed',
-        notFound: error instanceof ListeningRequestError && error.status === 404,
+        status: error instanceof ListeningRequestError ? error.status : null,
       })
       return false
     }
@@ -73,12 +76,12 @@ function useSave(onSaved: (list: Recipients) => void) {
   return { state, run }
 }
 
-function Problem({ state }: { state: SaveState }) {
+function Problem({ state, notFound = text.notFound }: { state: SaveState; notFound?: string }) {
   if (state.kind !== 'failed') return null
   return (
     <p className="ls-problem" role="alert">
       <WarningCircle aria-hidden="true" />
-      {state.notFound ? text.notFound : text.failed}
+      {state.status === 404 || state.status === 409 ? notFound : text.failed}
     </p>
   )
 }
@@ -95,7 +98,11 @@ function AddRecipient({
   const [personId, setPersonId] = useState<string | null>(null)
   const [missing, setMissing] = useState(false)
   const { state, run } = useSave(onSaved)
-  const options = useMemo(() => candidatesFor(candidates, list.recipients), [candidates, list.recipients])
+  const direct = list.addsDirectly
+  const options = useMemo(
+    () => candidatesFor(candidates, [...list.recipients, ...list.requests.map((request) => request.person)]),
+    [candidates, list.recipients, list.requests],
+  )
   const choose = (id: string | null) => {
     setPersonId(id)
     setMissing(false)
@@ -123,7 +130,13 @@ function AddRecipient({
       />
       <Button type="submit" variant="primary" disabled={state.kind === 'busy'}>
         <Plus aria-hidden="true" />
-        {state.kind === 'busy' ? text.add.busy : text.add.submit}
+        {state.kind === 'busy'
+          ? direct
+            ? text.add.busy
+            : text.add.asking
+          : direct
+            ? text.add.submit
+            : text.add.ask}
       </Button>
       <Problem state={state} />
     </form>
@@ -193,6 +206,96 @@ function RecipientRow({
         </td>
       ) : null}
     </tr>
+  )
+}
+
+export function waitingFor(request: RecipientRequest, now: Date): string {
+  const names = request.approvals.flatMap((person) => (person ? [person.name] : []))
+  if (names.length > 0) return interpolate(text.requests.half, { name: names.join(', ') })
+  if (!request.adminsFrom) return text.requests.waitsAdmins
+  if (new Date(request.adminsFrom) <= now) return text.requests.waitsEither
+  return interpolate(text.requests.waitsRecipient, {
+    date: formatCalendarDate(dayOf(request.adminsFrom), 'long'),
+  })
+}
+
+function RequestRow({
+  request,
+  onSaved,
+}: {
+  request: RecipientRequest
+  onSaved: (list: Recipients) => void
+}) {
+  const [confirming, setConfirming] = useState(false)
+  const { state, run } = useSave(onSaved)
+  const busy = state.kind === 'busy'
+  const name = request.person?.name ?? text.unknownPerson
+  const close = () => void run(() => closeRecipientRequest(request.id))
+  return (
+    <li className="ls-request">
+      <div className="ls-request-who">
+        <span className="ls-person">
+          <Avatar name={name} personId={request.person?.id} size="sm" />
+          <b>{name}</b>
+        </span>
+        <p className="ls-side-hint">
+          {interpolate(text.requests.asked, {
+            name: request.requestedBy?.name ?? text.unknownPerson,
+            when: relativeDay(request.createdAt),
+          })}
+        </p>
+        <p className="ls-side-hint">{waitingFor(request, new Date())}</p>
+        <Problem state={state} notFound={text.requests.closed} />
+      </div>
+      <div className="ls-request-actions">
+        {confirming ? (
+          <span className="ls-confirm">
+            <span>{interpolate(text.requests.confirm, { name })}</span>
+            <Button
+              size="sm"
+              variant="primary"
+              disabled={busy}
+              onClick={() => void run(() => approveRecipient(request.id))}
+            >
+              {text.requests.confirmYes}
+            </Button>
+            <Button size="sm" variant="quiet" disabled={busy} onClick={() => setConfirming(false)}>
+              {text.cancel}
+            </Button>
+          </span>
+        ) : (
+          <>
+            {request.canApprove ? (
+              <Button size="sm" onClick={() => setConfirming(true)}>
+                {text.requests.approve}
+              </Button>
+            ) : null}
+            {request.canRefuse || request.canCancel ? (
+              <Button size="sm" variant="quiet" disabled={busy} onClick={close}>
+                {request.canRefuse ? text.requests.refuse : text.requests.cancel}
+              </Button>
+            ) : null}
+          </>
+        )}
+      </div>
+    </li>
+  )
+}
+
+function RequestList({ list, onSaved }: { list: Recipients; onSaved: (list: Recipients) => void }) {
+  if (list.requests.length === 0) return null
+  return (
+    <section className="ls-settings-card" aria-labelledby="ls-requests-title">
+      <h2 id="ls-requests-title" className="ls-card-title ls-th-help">
+        {text.requests.title}
+        <HelpTip label={text.requests.title} text={text.requests.help} />
+      </h2>
+      <ul className="ls-requests">
+        {list.requests.map((request) => (
+          <RequestRow key={request.id} request={request} onSaved={onSaved} />
+        ))}
+      </ul>
+    </section>
   )
 }
 
@@ -347,6 +450,7 @@ function History({ changes }: { changes: readonly RecipientChange[] }) {
                 <th scope="col">{text.historyColumns.change}</th>
                 <th scope="col">{text.historyColumns.person}</th>
                 <th scope="col">{text.historyColumns.by}</th>
+                <th scope="col">{text.historyColumns.approvedBy}</th>
               </tr>
             </thead>
             <tbody>
@@ -356,6 +460,10 @@ function History({ changes }: { changes: readonly RecipientChange[] }) {
                   <td>{text.change[change.change]}</td>
                   <td>{change.person?.name ?? text.unknownPerson}</td>
                   <td>{change.changedBy?.name ?? text.unknownPerson}</td>
+                  <td>
+                    {change.approvedBy.map((person) => person?.name ?? text.unknownPerson).join(', ') ||
+                      text.noApproval}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -437,6 +545,7 @@ export function RecipientsBody({
           </table>
         )}
       </section>
+      <RequestList list={list} onSaved={onSaved} />
       {recovery ? <RecoveryBlock recovery={recovery} candidates={candidates} onChanged={onRecovery} /> : null}
       <History changes={list.changes} />
     </div>

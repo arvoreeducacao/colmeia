@@ -247,10 +247,48 @@ export const examplePeopleChoices = (): PersonBrief[] =>
 export const exampleRecipientList = (): Recipients => ({
   recipients: exampleRecipients,
   changes: [
-    { person: cecilia, change: 'added', changedBy: marta, changedAt: '2026-12-03T14:10:00.000Z' },
-    { person: brief('gloria'), change: 'removed', changedBy: marta, changedAt: '2026-12-02T18:30:00.000Z' },
-    { person: brief('gloria'), change: 'added', changedBy: marta, changedAt: '2026-11-20T12:00:00.000Z' },
-    { person: marta, change: 'added', changedBy: brief('teresa'), changedAt: '2026-11-20T11:55:00.000Z' },
+    {
+      person: cecilia,
+      change: 'added',
+      changedBy: marta,
+      approvedBy: [marta],
+      changedAt: '2026-12-03T14:10:00.000Z',
+    },
+    {
+      person: brief('gloria'),
+      change: 'removed',
+      changedBy: marta,
+      approvedBy: [],
+      changedAt: '2026-12-02T18:30:00.000Z',
+    },
+    {
+      person: brief('gloria'),
+      change: 'added',
+      changedBy: marta,
+      approvedBy: [marta],
+      changedAt: '2026-11-20T12:00:00.000Z',
+    },
+    {
+      person: marta,
+      change: 'added',
+      changedBy: brief('teresa'),
+      approvedBy: [],
+      changedAt: '2026-11-20T11:55:00.000Z',
+    },
+  ],
+  requests: [
+    {
+      id: 'recipient-request-1',
+      person: brief('teresa'),
+      requestedBy: brief('gloria'),
+      createdAt: '2026-12-14T13:00:00.000Z',
+      approvals: [],
+      adminsFrom: '2026-12-21T13:00:00.000Z',
+      canApprove: true,
+      canRefuse: true,
+      canCancel: true,
+    },
   ],
   canManage: true,
+  addsDirectly: false,
 })
