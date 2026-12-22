@@ -42,9 +42,9 @@ export function exitPrompt(input: {
 
 export const scriptSchema = z.object({ points: z.array(z.string().min(1).max(240)).min(3).max(8) })
 
-export const scriptSystem = `You prepare a leader for the conversation in which a person on their team hears about the end of their work at the company.
+export const scriptSystem = `You prepare a leader for the conversation with a person on their team about the end of that person's work at the company. The input says who decided: the company, and then the person hears it here for the first time; or the person, who asked to leave, and then the leader listens, thanks them and agrees on the handover of the work, without asking them to justify the decision and without a counter-offer.
 
-Write three to eight short talking points in Brazilian Portuguese, in the order of the conversation: open with respect and clarity, the last day and the notice, what happens next (documents, equipment, the exit interview with the people team), when the work e-mail and Slack close, exactly as given,, who to ask, and how to close. Never state or guess why the person is leaving, never mention money or values, and never promise what the people team did not decide. Follow the company material and the lessons when given.`
+Write three to eight short talking points in Brazilian Portuguese, in the order of the conversation: open with respect and clarity, the last day and the notice, what happens next (documents, equipment, the exit interview with the people team), when the work e-mail and Slack close, exactly as given, who to ask, and how to close. Never state or guess why the person is leaving, never mention money or values, and never promise what the people team did not decide. Follow the company material and the lessons when given.`
 
 export function scriptPrompt(input: {
   firstName: string
@@ -52,12 +52,14 @@ export function scriptPrompt(input: {
   notice: Notice
   staysUntilLastDay: boolean
   contractor?: boolean
+  leaverDecided: boolean
   documents: readonly { title: string; body: string }[]
   feedback: string | null
   lessons: readonly string[]
 }): string {
   return [
     `Person: ${input.firstName}`,
+    input.leaverDecided ? 'Who decided: the person asked to leave.' : 'Who decided: the company.',
     input.contractor
       ? `Last day: ${shortDate(input.lastDay)}. The person is a service provider (PJ): never mention CLT, severance, FGTS, unemployment insurance or a medical exam.`
       : `Last day: ${shortDate(input.lastDay)}; ${noticeText(input.notice)}`,
@@ -79,16 +81,31 @@ export function fallbackScript(
   lastDay: string,
   notice: Notice,
   staysUntilLastDay: boolean,
+  leaverDecided = false,
   contractor = false,
 ): string[] {
+  const access = staysUntilLastDay
+    ? `Avise que o e-mail é suspenso às 18h de ${shortDate(lastDay)} e que o Slack fica aberto até as 19h, para as despedidas.`
+    : 'Avise que o e-mail é suspenso logo depois desta conversa e que o Slack fica aberto por mais uma hora, para as despedidas.'
+  if (leaverDecided)
+    return [
+      `Comece agradecendo a ${firstName} por avisar e ouça com calma, sem pedir que justifique a decisão.`,
+      contractor
+        ? `Confirme o último dia, ${shortDate(lastDay)}.`
+        : `Confirme o último dia, ${shortDate(lastDay)}, e como fica o aviso: ${noticeText(notice)}.`,
+      'Combinem o que termina até o último dia, o que passa para outra pessoa e para quem.',
+      access,
+      contractor
+        ? 'Conte que Gente marca uma conversa de saída e que o DP fala sobre o encerramento do contrato.'
+        : 'Conte que Gente marca uma conversa de saída e que o DP fala sobre a rescisão.',
+      `Combine com ${firstName} quando e como contar para o time.`,
+    ]
   return [
     `Comece pelo essencial: conte a ${firstName} a decisão com clareza e respeito, sem rodeios.`,
     contractor
       ? `Diga o último dia, ${shortDate(lastDay)}.`
       : `Diga o último dia, ${shortDate(lastDay)}, e como fica o aviso: ${noticeText(notice)}.`,
-    staysUntilLastDay
-      ? `Avise que o e-mail é suspenso às 18h de ${shortDate(lastDay)} e que o Slack fica aberto até as 19h, para as despedidas.`
-      : 'Avise que o e-mail é suspenso logo depois desta conversa e que o Slack fica aberto por mais uma hora, para as despedidas.',
+    access,
     'Explique os próximos passos: documentos com Gente e devolução de equipamentos.',
     contractor
       ? 'Conte que Gente marca uma entrevista de saída e que o DP fala sobre o encerramento do contrato.'

@@ -1,5 +1,4 @@
 import { createHash } from 'node:crypto'
-import { z } from 'zod'
 import type { FailedRevocations, RevocationRetry } from '../access/index.js'
 import { localClock, zonedTime } from '../admission/time.js'
 import { type AgentActionLog, runAgentStep } from '../agents/actions.js'
@@ -35,6 +34,8 @@ import type { LeaverFilesDesk } from './files.js'
 import type { MailRoutes } from './mail-route.js'
 import {
   askedByLeaver,
+  type BookedMeeting,
+  bookedSchema,
   type ConversationOutput,
   type CutLine,
   type Cutoff,
@@ -53,6 +54,8 @@ import {
   exitOutputSchema,
   exitTypeSchema,
   filesAreSettled,
+  isVoluntaryType,
+  leaverDecided,
   MAX_WORKED_NOTICE_DAYS,
   type ManyRequest,
   mailIsRouted,
@@ -163,20 +166,6 @@ export type OffboardingDetails = {
   adjust: string | null
   maxWorkedNotice: number
 }
-
-const bookedSchema = z.object({
-  meetings: z.array(
-    z.object({
-      key: z.string(),
-      title: z.string(),
-      startsAt: z.string(),
-      endsAt: z.string(),
-      hostId: z.string(),
-      eventId: z.string(),
-    }),
-  ),
-})
-type BookedMeeting = z.infer<typeof bookedSchema>['meetings'][number]
 
 const AGENT = 'offboarding'
 const PURPOSE = 'offboarding'
@@ -509,6 +498,7 @@ export class OffboardingService {
       fields: reason || keepsReason ? ['exit_type', 'exit_reason'] : ['exit_type'],
       approvedBy: null,
       immediate,
+      voluntary: isVoluntaryType(exitType),
     }
     const warnings = [
       failed ? 'A IA não conseguiu ler o pedido: confira tipo, motivo e data antes de aprovar.' : null,
@@ -540,6 +530,7 @@ export class OffboardingService {
   private async prepareConversation(ctx: ActionContext): Promise<ActionResult> {
     const exit = await this.approvedExit(ctx.request.id)
     const person = await this.requirePerson(ctx.request)
+    const asked = leaverDecided(ctx.request, exit)
     let points: string[]
     try {
       const answer = await runAgentStep(this.deps.gateway, this.deps.actions, {
@@ -557,6 +548,7 @@ export class OffboardingService {
             notice: exit.notice,
             staysUntilLastDay: worksUntilLastDay(exit),
             contractor: ctx.definition.contract === 'pj',
+            leaverDecided: asked,
             documents: documentsOutsideEmails(ctx.definition),
             feedback: ctx.step.feedback,
             lessons: ctx.lessons,
@@ -572,6 +564,7 @@ export class OffboardingService {
         exit.lastDay,
         exit.notice,
         worksUntilLastDay(exit),
+        asked,
         ctx.definition.contract === 'pj',
       )
     }
@@ -1118,7 +1111,9 @@ export class OffboardingService {
       patch.reason !== undefined ? patch.reason !== null : exit.output.fields.includes('exit_reason')
     const output: ExitOutput = {
       ...exit.output,
-      ...(patch.exitType ? { immediate: endsAtApproval(patch.exitType) } : {}),
+      ...(patch.exitType
+        ? { immediate: endsAtApproval(patch.exitType), voluntary: isVoluntaryType(patch.exitType) }
+        : {}),
       ...(patch.lastDay ? { lastDay: patch.lastDay } : {}),
       ...(patch.notice ? { notice: splitNotice(patch.notice, this.maxWorkedNotice) } : {}),
       fields: reasonKept ? ['exit_type', 'exit_reason'] : ['exit_type'],

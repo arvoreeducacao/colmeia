@@ -84,8 +84,11 @@ describe('the script without the AI', () => {
   })
 
   it('speaks of the contract, not of the CLT, to a service provider', () => {
-    const script = fallbackScript('Nina', '2027-01-21', { kind: 'none', days: 0 }, true, true).join(' ')
-    expect(script).toContain('encerramento do contrato')
-    expect(script).not.toMatch(/rescis|aviso prévio/)
+    for (const leaverDecided of [true, false]) {
+      const none = { kind: 'none', days: 0 } as const
+      const script = fallbackScript('Nina', '2027-01-21', none, true, leaverDecided, true).join(' ')
+      expect(script).toContain('encerramento do contrato')
+      expect(script).not.toMatch(/rescis|aviso prévio/)
+    }
   })
 })
