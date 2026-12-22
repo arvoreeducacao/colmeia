@@ -12,7 +12,7 @@ import { isAgentKey, MAIN_AGENT, MAX_AGENTS } from './agents.js'
 import { type ChallengeStatus, challengeInputSchema } from './challenge.js'
 import { CHALLENGE_ZIP_BYTES, ChallengeZipError, challengeZipErrorCodes } from './challenge-zip.js'
 import { codingLocaleSchema } from './locale.js'
-import { prepKitSchema } from './prep.js'
+import { prepKitSchema, prepMarks } from './prep.js'
 import { SandboxUnavailableError } from './sandbox.js'
 import { type CodingService, LONG_PASTE_CHARS } from './service.js'
 import {
@@ -131,6 +131,7 @@ const pasteSchema = z.object({
   chars: z.number().int().min(LONG_PASTE_CHARS).max(10_000_000),
 })
 
+const prepStepSchema = z.object({ mark: z.enum(prepMarks) })
 const prepSectionSchema = z.object({ section: z.string().trim().min(1).max(160), read: z.boolean() })
 
 const workEventSchema = z.discriminatedUnion('kind', [
@@ -230,6 +231,10 @@ export function createCodingPublicRoutes(coding: CodingService): Hono {
   api.put('/:token/prep', async (c) => {
     const { section, read } = prepSectionSchema.parse(await c.req.json())
     return c.json({ read: await coding.markPrepSection(c.req.param('token'), section, read) })
+  })
+  api.put('/:token/prep/steps', async (c) => {
+    const { mark } = prepStepSchema.parse(await c.req.json())
+    return c.json({ steps: await coding.markPrepStep(c.req.param('token'), mark) })
   })
   api.post('/:token/start', async (c) => c.json({ attempt: await coding.start(c.req.param('token')) }, 202))
   api.post('/:token/practice', async (c) =>

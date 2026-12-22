@@ -142,6 +142,25 @@ export type CodingAttempt = {
 
 export type TeamMessage = { id: string; authorName: string | null; text: string; createdAt: string }
 
+export type PrepMark = 'welcome' | 'setup' | 'setup_skipped' | 'practice' | 'practice_skipped'
+
+export type PracticeOffer = {
+  free: boolean
+  minutes: number
+  title: string
+  brief: string
+  budgetUsd: number
+  usedMinutes: number | null
+}
+
+export type ChallengeStep = {
+  position: number
+  title: string | null
+  minutes: number
+  status: 'delivered' | 'opened' | 'waiting'
+  seconds: number | null
+}
+
 export type CodingOverview = {
   kind: 'coding'
   locale: Locale
@@ -151,12 +170,21 @@ export type CodingOverview = {
   scheduledAt: string | null
   consented: boolean
   challenge: { title: string; brief: string; durationMinutes: number }
-  set: { position: number; total: number; minutes: number; titles: string[] }
+  set: {
+    position: number
+    total: number
+    minutes: number
+    budgetUsd: number
+    challenges: ChallengeStep[]
+  }
+  available: boolean
+  aiOffAt: string | null
   prep: {
     howWeWork: string
     sections: { title: string; body: string; links: { title: string; url: string; why: string }[] }[]
     read: string[]
-    practice: { free: boolean; minutes: number; title: string; brief: string } | null
+    steps: PrepMark[]
+    practice: PracticeOffer | null
   }
   practice: CodingAttempt | null
   installed: InstalledSetup | null
@@ -250,6 +278,11 @@ export const codingApi = {
     codingRequest<{ read: string[] }>(token, '/prep', {
       method: 'PUT',
       body: JSON.stringify({ section, read }),
+    }),
+  markStep: (token: string, mark: PrepMark) =>
+    codingRequest<{ steps: PrepMark[] }>(token, '/prep/steps', {
+      method: 'PUT',
+      body: JSON.stringify({ mark }),
     }),
   start: (token: string) =>
     codingRequest<{ attempt: CodingAttempt }>(token, '/start', { method: 'POST', body: '{}' }),

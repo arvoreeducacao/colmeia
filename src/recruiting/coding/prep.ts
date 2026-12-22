@@ -43,6 +43,18 @@ export const prepKitSchema = z.object({
   monthlyAiUsd: z.number().min(10).max(5_000).default(200),
 })
 
+export const prepMarks = ['welcome', 'setup', 'setup_skipped', 'practice', 'practice_skipped'] as const
+export type PrepMark = (typeof prepMarks)[number]
+
+const opposites: Partial<Record<PrepMark, PrepMark>> = {
+  setup: 'setup_skipped',
+  setup_skipped: 'setup',
+  practice: 'practice_skipped',
+  practice_skipped: 'practice',
+}
+
+export const oppositeMark = (mark: PrepMark): PrepMark | null => opposites[mark] ?? null
+
 export type PrepKit = z.infer<typeof prepKitSchema>
 
 export const DEFAULT_PREP_KIT: PrepKit = {
