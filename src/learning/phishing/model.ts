@@ -1,3 +1,4 @@
+import { MIN_GROUP_SIZE } from '../../core/groups.js'
 import type { Audience } from '../content.js'
 import type { CampaignPlan } from './plan.js'
 
@@ -77,16 +78,26 @@ export type Outcome = { sendId: string; kind: OutcomeKind; at: string }
 export type Funnel = {
   planned: number
   sent: number
-  clicked: number
-  submitted: number
-  reported: number
+  clicked: number | null
+  submitted: number | null
+  reported: number | null
+}
+
+export const tooFewPeople = (sends: readonly PhishingSend[]) => {
+  const people = new Set(sends.map((send) => send.personId)).size
+  return people > 0 && people < MIN_GROUP_SIZE
 }
 
 export function funnelOf(sends: readonly PhishingSend[], outcomes: readonly Outcome[]): Funnel {
-  const ids = new Set(sends.filter((send) => send.kind === 'bait').map((send) => send.id))
+  const baits = sends.filter((send) => send.kind === 'bait')
+  const ids = new Set(baits.map((send) => send.id))
+  const hidden = tooFewPeople(baits.filter((send) => send.state === 'sent'))
   const count = (kind: OutcomeKind) =>
-    new Set(outcomes.filter((item) => item.kind === kind && ids.has(item.sendId)).map((item) => item.sendId))
-      .size
+    hidden
+      ? null
+      : new Set(
+          outcomes.filter((item) => item.kind === kind && ids.has(item.sendId)).map((item) => item.sendId),
+        ).size
   return {
     planned: sends.filter((send) => send.state !== 'canceled').length,
     sent: sends.filter((send) => send.state === 'sent').length,

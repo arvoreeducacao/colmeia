@@ -24,7 +24,7 @@ export const emailMessages = {
   },
   panel: {
     title: 'Envios',
-    help: 'Os números contam e-mails de isca, não pessoas pelo nome. Ninguém aparece individualmente.',
+    help: 'Os números contam e-mails de isca, não pessoas pelo nome. Ninguém aparece individualmente. O resultado só aparece quando as iscas chegaram a 5 pessoas ou mais.',
     helpLabel: 'Como contamos',
     status: { idle: 'Desligados', running: 'Rodando', paused: 'Pausados', finished: 'Encerrados' },
     next: 'próximo envio {date}',
@@ -37,6 +37,7 @@ export const emailMessages = {
       submitted: 'Digitaram a senha',
       reported: 'Reportaram',
     },
+    hidden: 'escondido, menos de 5 pessoas',
     logged: 'Registrados',
     actions: { start: 'Iniciar envios', pause: 'Pausar', resume: 'Retomar', finish: 'Encerrar' },
     confirmStart: '{summary} Iniciar os envios agora?',

@@ -88,6 +88,10 @@ section > .bt-title {
   color: var(--muted);
 }
 
+.bt-few {
+  margin: 0 0 24px;
+}
+
 .bt-name {
   font-weight: 550;
 }

@@ -312,7 +312,7 @@ describe('track e-mails', () => {
     expect(await service.ownBaits(ids.caio)).toEqual([])
   })
 
-  it('counts each outcome once per bait in the funnel of the track', async () => {
+  it('hides the outcomes of a track whose baits reached fewer than 5 people', async () => {
     const { service, provider, later, begin } = setup()
     await begin(emailTrack())
     later(20)
@@ -325,9 +325,9 @@ describe('track e-mails', () => {
     expect((await service.summary('pilot')).funnel).toEqual({
       planned: 3,
       sent: 3,
-      clicked: 1,
-      submitted: 1,
-      reported: 1,
+      clicked: null,
+      submitted: null,
+      reported: null,
     })
   })
 
@@ -564,7 +564,7 @@ describe('track e-mails', () => {
     expect((await service.baits(peopleTeam)).upcoming.total).toBe(1)
   })
 
-  it('counts people, not e-mails, for each bait and in total', async () => {
+  it('counts people, not e-mails, and leaves out a bait that reached fewer than 5', async () => {
     const { service, repository } = setup()
     const add = async (id: string, personId: string, scenarioKey: string, test = false) =>
       repository.saveSend({
@@ -584,20 +584,28 @@ describe('track e-mails', () => {
     await add('a', ids.ana, 'billing-overdue')
     await add('b', ids.ana, 'billing-overdue')
     await add('c', ids.bruno, 'billing-overdue')
-    await add('d', ids.bruno, 'document-to-sign')
+    for (const extra of ['x1', 'x2', 'x3']) await add(extra, extra, 'billing-overdue')
+    await add('d', ids.caio, 'document-to-sign')
     await add('t', ids.peopleLead, 'document-to-sign', true)
     for (const [sendId, kind] of [
       ['a', 'clicked'],
       ['b', 'submitted'],
       ['c', 'reported'],
+      ['d', 'clicked'],
       ['t', 'clicked'],
     ] as const)
       await repository.addOutcome({ sendId, kind, at: start.toISOString() })
     const board = await service.baits(peopleTeam)
-    expect(board.people).toEqual({ received: 2, fell: 1, reported: 1 })
+    expect(board.people).toEqual({ received: 5, fell: 1, reported: 1 })
     const row = (key: string) => board.baits.find((item) => item.key === key)
-    expect(row('billing-overdue')).toMatchObject({ received: 2, opened: 1, submitted: 1, reported: 1 })
-    expect(row('document-to-sign')).toMatchObject({ received: 1, opened: 0, submitted: 0, reported: 0 })
+    expect(row('billing-overdue')).toMatchObject({ received: 5, opened: 1, submitted: 1, reported: 1 })
+    expect(row('document-to-sign')).toMatchObject({
+      received: null,
+      opened: null,
+      submitted: null,
+      reported: null,
+    })
+    expect(board.baits.at(-1)).toMatchObject({ received: 0, opened: 0 })
   })
 
   it('gives harder baits to whoever reports them', async () => {

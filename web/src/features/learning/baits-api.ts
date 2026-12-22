@@ -25,7 +25,7 @@ export type BaitEventKind = z.infer<typeof baitEventKind>
 const boardSchema = z.object({
   sending: emailBoardSchema.shape.sending,
   settings: z.object({ paused: z.boolean(), review: z.boolean() }),
-  people: z.object({ received: z.number(), fell: z.number(), reported: z.number() }),
+  people: z.object({ received: z.number(), fell: z.number(), reported: z.number() }).nullable(),
   baits: z.array(
     z.object({
       key: z.string(),
@@ -33,10 +33,10 @@ const boardSchema = z.object({
       difficulty: z.number(),
       fromAddress: z.string(),
       ready: z.boolean(),
-      received: z.number(),
-      opened: z.number(),
-      submitted: z.number(),
-      reported: z.number(),
+      received: z.number().nullable(),
+      opened: z.number().nullable(),
+      submitted: z.number().nullable(),
+      reported: z.number().nullable(),
     }),
   ),
   upcoming: z.object({
