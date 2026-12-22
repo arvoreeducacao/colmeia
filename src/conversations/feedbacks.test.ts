@@ -170,7 +170,18 @@ describe.skipIf(!testDatabaseUrl)('feedback heard in a conversation', () => {
       { quote: expect.stringContaining('na segunda'), suggestion: null },
     ])
     expect(await feedback.service.recentCount(people.analyst)).toBe(1)
-    expect(await timeline(people.analyst)).toBe(1)
+    expect(await timeline(people.analyst)).toBe(0)
+    for (const reader of [bruna, marcos, caio])
+      expect(await feedback.service.receivedBy(reader, people.analyst)).toMatchObject({
+        items: [{ giver: { name: 'Caio' }, receiver: { name: 'Bruna' } }],
+        recent: null,
+      })
+    expect(await feedback.service.receivedBy(ana, people.analyst)).toEqual({ items: [], recent: null })
+    expect(await feedback.service.receivedBy(marcos, people.peer)).toEqual({ items: [], recent: null })
+    expect(await feedback.service.receivedBy(lia, people.analyst)).toEqual({
+      items: [],
+      recent: { count: 1, days: 60 },
+    })
     await expect(
       feedback.service.decideHeard(caio, item?.id ?? '', { choice: 'refuse' }),
     ).rejects.toMatchObject({ code: 'too_late' })
@@ -269,7 +280,7 @@ describe.skipIf(!testDatabaseUrl)('feedback heard in a conversation', () => {
       { text: 'A revisão ficou ótima.', suggestion: null, where: 'one_on_one' },
     ])
     expect((await mine(marcos)).team.some((item) => item.text === 'A revisão ficou ótima.')).toBe(true)
-    expect(await timeline(people.peer)).toBe(1)
+    expect(await timeline(people.peer)).toBe(0)
     clock = new Date('2027-03-09T20:10:00Z')
     expect(await conversations.heard.tellGivers()).toBe(0)
   })

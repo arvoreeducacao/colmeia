@@ -126,7 +126,7 @@ export type HeardFeedbacksDeps = {
     | 'countConfirmedFeedbacks'
     | 'countWaitingFeedbacks'
   >
-  core: Pick<CoreStore, 'listPeople' | 'getPerson' | 'appendEvent'>
+  core: Pick<CoreStore, 'listPeople' | 'getPerson'>
   vault: FieldVault
   launches?: Launches
   direct?: SlackDirect | null
@@ -148,11 +148,13 @@ export class HeardFeedbacks {
     this.now = deps.now ?? (() => new Date())
   }
 
-  async mine(viewer: Viewer): Promise<HeardMine> {
+  async mine(viewer: Viewer, receiverId?: string): Promise<HeardMine> {
     const reports = (await this.deps.core.listPeople())
       .filter((person) => person.leaderId === viewer.personId)
       .map((person) => person.id)
-    const rows = await this.deps.store.heardFeedbacks(viewer.personId, reports)
+    const rows = (await this.deps.store.heardFeedbacks(viewer.personId, reports)).filter(
+      (row) => receiverId === undefined || row.receiverId === receiverId,
+    )
     const contents = await openFeedbacks(
       this.deps.vault,
       { personId: viewer.personId, purpose: 'feedback_page' },
@@ -208,8 +210,6 @@ export class HeardFeedbacks {
       }))
     )
       return 'too_late'
-    const giver = await this.deps.core.getPerson(row.giverId)
-    if (giver) await this.deps.core.appendEvent(feedbackEvent(row, giver))
     return 'done'
   }
 

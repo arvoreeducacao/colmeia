@@ -652,8 +652,7 @@ export class ConversationsService {
     const peopleById = new Map(people.map((person) => [person.id, person]))
     for (const row of saved.feedbacks) {
       const giver = peopleById.get(row.giverId)
-      if (giver && (row.state === 'earlier' || row.state === 'confirmed'))
-        await this.deps.core.appendEvent(feedbackEvent(row, giver))
+      if (giver && row.state === 'earlier') await this.deps.core.appendEvent(feedbackEvent(row, giver))
     }
     const keepAudio = await this.keepsAudio(input.source, input.externalId)
     return { status: 'stored', id: conversation.id, kind, ...(keepAudio ? { keepAudio: true } : {}) }

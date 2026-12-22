@@ -302,7 +302,6 @@ describe.skipIf(!testDatabaseUrl)('conversation signals', () => {
     expect(feedbacks.rows[0]?.content).not.toContain('preço')
     const events = await core.listEvents({ personId: people.analyst, roles: ['employee'] }, people.analyst)
     expect(events.map((event) => [event.type, event.tier, event.summary]).sort()).toEqual([
-      ['feedback_given', 'development', 'Feedback de Marcos'],
       ['one_on_one_held', 'development', '1:1 com Marcos'],
     ])
   })
@@ -841,7 +840,7 @@ describe.skipIf(!testDatabaseUrl)('conversation signals', () => {
       "SELECT person_id FROM timeline_events WHERE type = 'feedback_given' AND ref = $1",
       [`conversation:${stored.body.id}`],
     )
-    expect(events.rows).toEqual([{ person_id: people.analyst }])
+    expect(events.rows).toEqual([])
   })
 
   it('keeps a direct message as contact, without the feedback, when the check fails', async () => {

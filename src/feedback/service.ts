@@ -589,13 +589,29 @@ export class FeedbackService {
     })
   }
 
-  async mine(viewer: Viewer) {
-    const [enabled, rows, people, heard] = await Promise.all([
+  async receivedBy(viewer: Viewer, personId: string) {
+    const { received, given, team } = await this.mine(viewer, personId)
+    const items = new Map(
+      [...received, ...given, ...team]
+        .filter((item) => item.receiver.id === personId)
+        .map((item) => [item.id, item] as const),
+    )
+    const counts = viewer.roles.includes('people_team') && viewer.personId !== personId
+    return {
+      items: [...items.values()].sort((a, b) => b.at.localeCompare(a.at)),
+      recent: counts ? { count: await this.recentCount(personId), days: AGENDA_FEEDBACK_DAYS } : null,
+    }
+  }
+
+  async mine(viewer: Viewer, receiverId?: string) {
+    const [enabled, allRows, people, heard] = await Promise.all([
       this.enabled(),
       this.deps.store.ofPerson(viewer.personId),
       this.deps.core.listPeople(),
-      this.deps.heard.mine(viewer),
+      this.deps.heard.mine(viewer, receiverId),
     ])
+    const about = (row: FeedbackRow) => receiverId === undefined || row.receiverId === receiverId
+    const rows = allRows.filter(about)
     const byId = new Map(people.map((person) => [person.id, person]))
     const who = (id: string): PersonName => {
       const person = byId.get(id)
@@ -609,7 +625,7 @@ export class FeedbackService {
     const received = rows.filter((row) => row.receiverId === viewer.personId && row.status === 'delivered')
     const reviewing = rows.filter((row) => row.giverId === viewer.personId && row.status === 'confirming')
     const given = rows.filter((row) => row.giverId === viewer.personId && row.status === 'delivered')
-    const ofTeam = await this.deps.store.deliveredTo(reports)
+    const ofTeam = (await this.deps.store.deliveredTo(reports)).filter(about)
     const written = async (list: readonly FeedbackRow[], purpose: string): Promise<FeedbackItem[]> => {
       const opened = await this.openSbi({ personId: viewer.personId, purpose }, list)
       return list.flatMap((row, index) => {

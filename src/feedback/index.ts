@@ -37,6 +37,9 @@ export function createFeedbackApi(service: FeedbackService): Hono<AuthEnv> {
     throw error
   })
   api.get('/mine', async (c) => c.json(await service.mine(c.get('viewer'))))
+  api.get('/people/:id', async (c) =>
+    c.json(await service.receivedBy(c.get('viewer'), z.uuid().parse(c.req.param('id')))),
+  )
   api.get('/waiting', async (c) => c.json({ count: await service.waitingCount(c.get('viewer')) }))
   api.post('/ask', async (c) => c.json(await service.ask(c.get('viewer'), await c.req.json()), 201))
   api.post('/offer', async (c) => c.json(await service.offer(c.get('viewer'), await c.req.json()), 201))
