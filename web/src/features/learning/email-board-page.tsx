@@ -1,4 +1,4 @@
-import { ArrowLeft, EnvelopeSimple, Play } from '@phosphor-icons/react'
+import { ArrowLeft, EnvelopeSimple, FishSimple, PencilSimple, Play } from '@phosphor-icons/react'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { interpolate, plural } from '../../i18n/format.js'
@@ -25,6 +25,8 @@ import { EmailsPanel, formatMoment } from './track-emails.js'
 import './email-board.css'
 
 const t = emailBoardMessages
+
+const editRoute = (trackId: string) => `/tracks/${encodeURIComponent(trackId)}/edit`
 
 export function eventText({ kind, count, email }: EmailEvent): string {
   if (kind in t.history.counts)
@@ -98,72 +100,83 @@ function Totals({ totals }: { totals: TrackEmailBoard['totals'] }) {
   )
 }
 
-function Sequence({ board }: { board: TrackEmailBoard }) {
+function Sequence({ trackId, board }: { trackId: string; board: TrackEmailBoard }) {
   const s = t.sequence
   const baits = board.steps.some((step) => step.type === 'bait')
   const timing = (step: TrackEmailBoard['steps'][number]) => {
     if (!step.ready) return s.notReady[step.type]
     if (step.timing === 'after_lessons') return s.afterLessons
+    const { windowDays = 0, gapDays = 0 } = board.emails?.plan ?? {}
     return step.timing === 'first'
-      ? interpolate(s.first, { days: board.emails.plan.windowDays })
-      : interpolate(s.next, { days: board.emails.plan.gapDays })
+      ? interpolate(s.first, { days: windowDays })
+      : interpolate(s.next, { days: gapDays })
   }
   return (
     <section aria-labelledby="eb-sequence">
-      <h2 id="eb-sequence" className="eb-title">
-        {s.title}
-        <HelpTip label={s.helpLabel} text={baits ? s.baitHelp : s.help} />
-      </h2>
-      <table className="e-tbl lr-proof-table eb-table">
-        <thead>
-          <tr>
-            <th scope="col">{s.email}</th>
-            {baits ? <th scope="col">{s.type}</th> : null}
-            <th scope="col">{s.when}</th>
-            <th scope="col" className="eb-num">
-              {s.received}
-            </th>
-            <th scope="col" className="eb-num">
-              {s.opened}
-            </th>
-            {baits ? (
-              <>
-                <th scope="col" className="eb-num">
-                  {s.submitted}
-                </th>
-                <th scope="col" className="eb-num">
-                  {s.reported}
-                </th>
-              </>
-            ) : null}
-          </tr>
-        </thead>
-        <tbody>
-          {board.steps.map((step, index) => (
-            <tr key={step.id}>
-              <td>
-                <span className="eb-step">
-                  <span className="e-num eb-order">{index + 1}</span>
-                  <span className="lr-proof-name">
-                    <b>{step.title}</b>
-                    <span className="e-muted">{step.detail}</span>
-                  </span>
-                </span>
-              </td>
-              {baits ? <td data-label={s.type}>{s.types[step.type]}</td> : null}
-              <td data-label={s.when}>{timing(step)}</td>
-              <Num label={s.received} value={step.received} hidden={step.few} lead />
-              <Num label={s.opened} value={step.opened} hidden={step.few} none={t.noLink} />
+      <div className="eb-head">
+        <h2 id="eb-sequence" className="eb-title">
+          {s.title}
+          <HelpTip label={s.helpLabel} text={baits ? s.baitHelp : s.help} />
+        </h2>
+        <ButtonLink size="sm" to={editRoute(trackId)}>
+          <PencilSimple aria-hidden="true" />
+          {s.change}
+        </ButtonLink>
+      </div>
+      {board.steps.length === 0 ? (
+        <p className="lr-proof-note">{s.empty}</p>
+      ) : (
+        <table className="e-tbl lr-proof-table eb-table">
+          <thead>
+            <tr>
+              <th scope="col">{s.email}</th>
+              {baits ? <th scope="col">{s.type}</th> : null}
+              <th scope="col">{s.when}</th>
+              <th scope="col" className="eb-num">
+                {s.received}
+              </th>
+              <th scope="col" className="eb-num">
+                {s.opened}
+              </th>
               {baits ? (
                 <>
-                  <Num label={s.submitted} value={step.submitted} hidden={step.few} />
-                  <Num label={s.reported} value={step.reported} hidden={step.few} />
+                  <th scope="col" className="eb-num">
+                    {s.submitted}
+                  </th>
+                  <th scope="col" className="eb-num">
+                    {s.reported}
+                  </th>
                 </>
               ) : null}
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {board.steps.map((step, index) => (
+              <tr key={step.id}>
+                <td>
+                  <span className="eb-step">
+                    <span className="e-num eb-order">{index + 1}</span>
+                    <span className="lr-proof-name">
+                      <b>{step.title}</b>
+                      <span className="e-muted">{step.detail}</span>
+                    </span>
+                  </span>
+                </td>
+                {baits ? <td data-label={s.type}>{s.types[step.type]}</td> : null}
+                <td data-label={s.when}>{timing(step)}</td>
+                <Num label={s.received} value={step.received} hidden={step.few} lead />
+                <Num label={s.opened} value={step.opened} hidden={step.few} none={t.noLink} />
+                {baits ? (
+                  <>
+                    <Num label={s.submitted} value={step.submitted} hidden={step.few} />
+                    <Num label={s.reported} value={step.reported} hidden={step.few} />
+                  </>
+                ) : null}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
     </section>
   )
 }
@@ -243,6 +256,7 @@ function Upcoming({
 }) {
   const u = t.upcoming
   const { groups, pending } = board.upcoming
+  const first = groups.find((group) => group.review === 'pending')?.id
   return (
     <section aria-labelledby="eb-upcoming">
       <h2 id="eb-upcoming" className="eb-title">
@@ -250,7 +264,9 @@ function Upcoming({
         {pending > 0 ? <Chip>{plural(pending, u.waiting)}</Chip> : null}
       </h2>
       {groups.length === 0 ? (
-        <p className="lr-proof-note">{board.emails.status === 'paused' ? u.emptyPaused : u.empty}</p>
+        <p className="lr-proof-note">
+          {board.settings.allPaused || board.emails?.status === 'paused' ? u.emptyPaused : u.empty}
+        </p>
       ) : (
         <table className="e-tbl lr-proof-table eb-table">
           <thead>
@@ -287,6 +303,7 @@ function Upcoming({
                       <span className="eb-decision">
                         <Button
                           size="sm"
+                          variant={group.id === first ? 'primary' : 'default'}
                           disabled={busy}
                           aria-label={interpolate(u.approveLabel, names)}
                           onClick={() => onReview(group.id, 'approve')}
@@ -316,10 +333,17 @@ function Upcoming({
   )
 }
 
-function Letter({ preview }: { preview: EmailGroup['preview'] }) {
+export function Letter({ group: { type, preview } }: { group: EmailGroup }) {
   const r = t.reading
+  if (!preview) return <p className="lr-proof-note">{r.none}</p>
   return (
     <>
+      {type === 'bait' ? (
+        <p className="eb-bait-note">
+          <FishSimple aria-hidden="true" />
+          {r.bait}
+        </p>
+      ) : null}
       <dl className="eb-letter-head">
         <dt>{r.from}</dt>
         <dd>{preview.from}</dd>
@@ -390,64 +414,84 @@ export function EmailBoardView({
       setBusy(false)
     }
   }
-  if (board.steps.length === 0)
+  const past = board.baits.length > 0 || board.totals.plain !== null
+  if (board.steps.length === 0 && !past)
     return (
       <EmptyState
         icon={EnvelopeSimple}
         title={t.none.title}
         text={t.none.text}
-        action={<ButtonLink to={`/tracks/${encodeURIComponent(trackId)}/edit`}>{t.none.edit}</ButtonLink>}
+        action={<ButtonLink to={editRoute(trackId)}>{t.none.edit}</ButtonLink>}
       />
     )
+  const upcoming = (
+    <Upcoming
+      board={board}
+      busy={busy}
+      onReview={(groupId, decision) => void run(() => reviewEmails(trackId, groupId, decision))}
+      onRead={setReading}
+    />
+  )
+  const waiting = board.upcoming.pending > 0
   return (
     <>
-      <EmailsPanel
-        trackId={trackId}
-        emails={board.emails}
-        sending={board.sending}
-        afterLessons={board.hasLessons}
-        onChanged={onChanged}
-      >
-        <span className="eb-review">
-          <Checkbox
-            checked={board.settings.review}
-            disabled={busy}
-            onChange={(review) => void run(() => changeEmailSettings(trackId, { review }))}
-          >
-            {t.review.label}
-          </Checkbox>
-          <HelpTip label={t.review.helpLabel} text={t.review.help} />
-        </span>
-      </EmailsPanel>
-      {board.settings.baitsPaused && board.baits.length > 0 ? (
+      {board.settings.allPaused ? (
         <section className="eb-state">
-          <p className="lr-proof-note eb-state-text">{t.baitsPaused.text}</p>
+          <p className="lr-proof-note eb-state-text">{t.allPaused.text}</p>
           <Button
             disabled={busy}
-            onClick={() => void run(() => changeEmailSettings(trackId, { baitsPaused: false }))}
+            onClick={() => void run(() => changeEmailSettings(trackId, { allPaused: false }))}
           >
             <Play aria-hidden="true" />
-            {t.baitsPaused.resume}
+            {t.allPaused.resume}
           </Button>
         </section>
+      ) : null}
+      {board.emails ? (
+        <EmailsPanel
+          trackId={trackId}
+          emails={board.emails}
+          sending={board.sending}
+          afterLessons={board.hasLessons}
+          onChanged={onChanged}
+        >
+          <span className="eb-review">
+            <Checkbox
+              checked={board.settings.review}
+              disabled={busy}
+              onChange={(review) => void run(() => changeEmailSettings(trackId, { review }))}
+            >
+              {t.review.label}
+            </Checkbox>
+            <HelpTip label={t.review.helpLabel} text={t.review.help} />
+          </span>
+          {board.settings.allPaused ? null : (
+            <span className="eb-review">
+              <Checkbox
+                checked={false}
+                disabled={busy}
+                onChange={() => void run(() => changeEmailSettings(trackId, { allPaused: true }))}
+              >
+                {t.allPaused.label}
+              </Checkbox>
+              <HelpTip label={t.allPaused.helpLabel} text={t.allPaused.help} />
+            </span>
+          )}
+        </EmailsPanel>
       ) : null}
       {failed ? (
         <p className="ph-error" role="alert">
           {t.failed}
         </p>
       ) : null}
+      {waiting ? upcoming : null}
       <Totals totals={board.totals} />
-      <Sequence board={board} />
-      <Upcoming
-        board={board}
-        busy={busy}
-        onReview={(groupId, decision) => void run(() => reviewEmails(trackId, groupId, decision))}
-        onRead={setReading}
-      />
+      <Sequence trackId={trackId} board={board} />
+      {waiting ? null : upcoming}
       {board.baits.length > 0 ? <Baits baits={board.baits} /> : null}
       <History events={board.history} />
       <Dialog open={reading !== null} title={reading?.title ?? ''} onClose={() => setReading(null)}>
-        {reading ? <Letter preview={reading.preview} /> : null}
+        {reading ? <Letter group={reading} /> : null}
       </Dialog>
     </>
   )

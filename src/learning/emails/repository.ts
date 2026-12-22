@@ -1,28 +1,27 @@
-import type { BaitEvent, BaitSettings, Campaign, Outcome, OutcomeKind, PhishingSend } from './model.js'
+import type { Campaign, EmailEvent, EmailSend, Outcome, OutcomeKind, SendingSettings } from './model.js'
 
-export type PhishingRepository = {
+export type TrackEmailRepository = {
   listCampaigns(): Promise<Campaign[]>
   findCampaign(id: string): Promise<Campaign | undefined>
   saveCampaign(campaign: Campaign): Promise<void>
-  listSends(filter?: { campaignId?: string; personId?: string }): Promise<PhishingSend[]>
-  findSendByToken(token: string): Promise<PhishingSend | undefined>
-  saveSend(send: PhishingSend): Promise<void>
-  addSend(send: PhishingSend): Promise<boolean>
+  listSends(filter?: { campaignId?: string; personId?: string }): Promise<EmailSend[]>
+  findSendByToken(token: string): Promise<EmailSend | undefined>
+  saveSend(send: EmailSend): Promise<void>
+  addSend(send: EmailSend): Promise<boolean>
   listOutcomes(sendIds?: readonly string[]): Promise<Outcome[]>
   addOutcome(outcome: Outcome): Promise<boolean>
-  findSend(id: string): Promise<PhishingSend | undefined>
-  settings(): Promise<BaitSettings>
-  saveSettings(settings: BaitSettings): Promise<void>
-  addEvent(event: BaitEvent): Promise<void>
-  listEvents(limit: number): Promise<BaitEvent[]>
+  settings(): Promise<SendingSettings>
+  saveSettings(settings: SendingSettings): Promise<void>
+  addEvent(event: EmailEvent): Promise<void>
+  listEvents(limit: number, trackId: string): Promise<EmailEvent[]>
 }
 
-export class InMemoryPhishingRepository implements PhishingRepository {
+export class InMemoryTrackEmailRepository implements TrackEmailRepository {
   private readonly campaigns = new Map<string, Campaign>()
-  private readonly sends = new Map<string, PhishingSend>()
+  private readonly sends = new Map<string, EmailSend>()
   private readonly outcomes: Outcome[] = []
-  private readonly events: BaitEvent[] = []
-  private current: BaitSettings = { paused: false, review: false }
+  private readonly events: EmailEvent[] = []
+  private current: SendingSettings = { paused: false, review: false }
 
   async listCampaigns() {
     return [...this.campaigns.values()].map((item) => structuredClone(item))
@@ -49,11 +48,11 @@ export class InMemoryPhishingRepository implements PhishingRepository {
     return found ? { ...found } : undefined
   }
 
-  async saveSend(send: PhishingSend) {
+  async saveSend(send: EmailSend) {
     this.sends.set(send.id, { ...send })
   }
 
-  async addSend(send: PhishingSend) {
+  async addSend(send: EmailSend) {
     const taken = [...this.sends.values()].some(
       (item) =>
         item.id === send.id ||
@@ -81,25 +80,21 @@ export class InMemoryPhishingRepository implements PhishingRepository {
     return true
   }
 
-  async findSend(id: string) {
-    const found = this.sends.get(id)
-    return found ? { ...found } : undefined
-  }
-
   async settings() {
     return { ...this.current }
   }
 
-  async saveSettings(settings: BaitSettings) {
+  async saveSettings(settings: SendingSettings) {
     this.current = { ...settings }
   }
 
-  async addEvent(event: BaitEvent) {
+  async addEvent(event: EmailEvent) {
     this.events.push({ ...event })
   }
 
-  async listEvents(limit: number) {
+  async listEvents(limit: number, trackId: string) {
     return this.events
+      .filter((event) => event.trackId === null || event.trackId === trackId)
       .slice(-limit)
       .reverse()
       .map((event) => ({ ...event }))

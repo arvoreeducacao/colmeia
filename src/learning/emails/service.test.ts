@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { defaultEmailPlan, type EmailPlan, type EmailStep, type Track } from '../content.js'
 import { InMemoryLearningRepository } from '../repository.js'
 import { employee, ids, memoryPeople, peopleTeam, person, sampleTrack } from '../testing.js'
-import { defaultPhishingConfig, type PhishingConfig } from './config.js'
-import { InMemoryPhishingRepository } from './repository.js'
+import { defaultTrackEmailConfig, type TrackEmailConfig } from './config.js'
+import { InMemoryTrackEmailRepository } from './repository.js'
 import type { OutboundEmail, SendProvider } from './send-provider.js'
-import { campaignTrack, PhishingError, PhishingService } from './service.js'
+import { campaignTrack, TrackEmailError, TrackEmailService } from './service.js'
 
 const start = new Date('2026-12-15T15:00:00.000Z')
 
@@ -21,10 +21,10 @@ function recorder(): SendProvider & { sent: OutboundEmail[] } {
   }
 }
 
-function setup(config: Partial<PhishingConfig> = {}, trained: string[] = [ids.bruno, ids.caio]) {
+function setup(config: Partial<TrackEmailConfig> = {}, trained: string[] = [ids.bruno, ids.caio]) {
   let clock = start
   let counter = 0
-  const repository = new InMemoryPhishingRepository()
+  const repository = new InMemoryTrackEmailRepository()
   const tracks = new InMemoryLearningRepository()
   for (const [index, personId] of trained.entries()) {
     void tracks.addTrackCompletion({
@@ -48,13 +48,13 @@ function setup(config: Partial<PhishingConfig> = {}, trained: string[] = [ids.br
     ],
     listPositions: async () => [{ id: ids.sdr, title: 'SDR', level: null, track: 'individual' as const }],
   }
-  const service = new PhishingService({
+  const service = new TrackEmailService({
     repository,
     tracks,
     people,
     provider,
     config: {
-      ...defaultPhishingConfig,
+      ...defaultTrackEmailConfig,
       sendingEnabled: true,
       provider: 'cloudflare',
       senderDomains: ['example-pagamentos.net', 'example-assinaturas.net'],
@@ -127,10 +127,10 @@ describe('track e-mails', () => {
   it('lets only the people team see and run the e-mails of a track', async () => {
     const { service, tracks } = setup()
     await tracks.saveTrack(emailTrack())
-    await expect(service.board(employee)).rejects.toEqual(new PhishingError('forbidden'))
-    await expect(service.run(employee, 'pilot', 'start')).rejects.toEqual(new PhishingError('forbidden'))
+    await expect(service.board(employee)).rejects.toEqual(new TrackEmailError('forbidden'))
+    await expect(service.run(employee, 'pilot', 'start')).rejects.toEqual(new TrackEmailError('forbidden'))
     await expect(service.sendTest(employee, 'billing-overdue')).rejects.toEqual(
-      new PhishingError('forbidden'),
+      new TrackEmailError('forbidden'),
     )
   })
 
@@ -177,19 +177,19 @@ describe('track e-mails', () => {
     }
     expect(await service.locked('pilot')).toBe(true)
     await expect(service.run(peopleTeam, 'pilot', 'start')).rejects.toEqual(
-      new PhishingError('invalid_state'),
+      new TrackEmailError('invalid_state'),
     )
   })
 
   it('refuses to start without a ready step, a sender for plain e-mails or anyone to receive', async () => {
     const { begin } = setup()
     await expect(begin(emailTrack([bait('a', ['meeting-invite'])]))).rejects.toEqual(
-      new PhishingError('no_scenario'),
+      new TrackEmailError('no_scenario'),
     )
-    await expect(begin(emailTrack([plain('a')]))).rejects.toEqual(new PhishingError('no_sender'))
+    await expect(begin(emailTrack([plain('a')]))).rejects.toEqual(new TrackEmailError('no_sender'))
     await expect(
       begin(emailTrack([bait('a')], { audience: { kind: 'people', personIds: [ids.caio] } })),
-    ).rejects.toEqual(new PhishingError('no_audience'))
+    ).rejects.toEqual(new TrackEmailError('no_audience'))
     await expect(
       begin(emailTrack([bait('a')], { emailPlan: { gapDays: 30, everyMonths: 1 } })),
     ).resolves.toBeTruthy()
@@ -228,7 +228,7 @@ describe('track e-mails', () => {
     expect(provider.sent).toHaveLength(0)
     expect(new Set((await repository.listSends()).map((send) => send.state))).toEqual(new Set(['canceled']))
     await expect(service.run(peopleTeam, 'pilot', 'pause')).rejects.toEqual(
-      new PhishingError('invalid_state'),
+      new TrackEmailError('invalid_state'),
     )
   })
 
@@ -242,8 +242,8 @@ describe('track e-mails', () => {
 
   it('marks a send failed when the provider refuses it', async () => {
     const { service, repository, later, tracks } = setup()
-    const failing = new PhishingService({
-      ...(service as unknown as { deps: ConstructorParameters<typeof PhishingService>[0] }).deps,
+    const failing = new TrackEmailService({
+      ...(service as unknown as { deps: ConstructorParameters<typeof TrackEmailService>[0] }).deps,
       provider: {
         id: 'cloudflare',
         send: async () => {
@@ -265,7 +265,7 @@ describe('track e-mails', () => {
     expect(provider.sent.map((email) => email.to)).toEqual(['lia.fontes@example.com'])
     expect(provider.sent[0]?.text).toContain('Olá, Lia,')
     await expect(service.sendTest(peopleTeam, 'meeting-invite')).rejects.toEqual(
-      new PhishingError('no_scenario'),
+      new TrackEmailError('no_scenario'),
     )
   })
 
@@ -414,7 +414,7 @@ describe('track e-mails', () => {
     expect((await empty.service.board(peopleTeam)).securityTrained).toBe(0)
     await expect(
       empty.begin(emailTrack([bait('a')], { audience: { kind: 'security_trained' } })),
-    ).rejects.toEqual(new PhishingError('no_audience'))
+    ).rejects.toEqual(new TrackEmailError('no_audience'))
   })
 
   it('sends an e-mail step only after the person finishes the lessons before it', async () => {
@@ -423,7 +423,7 @@ describe('track e-mails', () => {
     track.units[0].steps.push(bait('after-first'))
     track.units[1].steps.push(plain('after-all'))
     const withSender = setup({ plainFrom: 'trilhas@example.com' })
-    await expect(begin(track)).rejects.toEqual(new PhishingError('no_sender'))
+    await expect(begin(track)).rejects.toEqual(new TrackEmailError('no_sender'))
     await withSender.begin(track)
     expect(await withSender.repository.listSends()).toHaveLength(0)
     for (const lessonId of ['one', 'two'])
@@ -450,7 +450,7 @@ describe('track e-mails', () => {
     const plainEmail = withSender.provider.sent.find((email) => email.subject === 'Falta pouco')
     expect(plainEmail).toMatchObject({ fromAddress: 'trilhas@example.com', fromName: 'Exemplo' })
     expect(plainEmail?.text).toContain('Olá, Ana,')
-    expect(plainEmail?.html).toContain('https://app.example.com/me/tracks?track=basics')
+    expect(plainEmail?.html).toContain('https://app.example.com/me/tracks?track=basics&amp;email=token-')
     expect(plainEmail?.html).not.toContain('/public/phishing/')
     expect((await withSender.service.summary('basics')).funnel).toMatchObject({ planned: 2, sent: 2 })
     expect(await withSender.service.locked('basics')).toBe(true)
@@ -503,69 +503,155 @@ describe('track e-mails', () => {
     expect((await service.summary('isca-00000000')).status).toBe('finished')
   })
 
-  it('pauses every bait at once, plans and sends nothing meanwhile, and says who did it', async () => {
+  it('pauses every track at once, plans and sends nothing meanwhile, and says who did it', async () => {
     const { service, repository, begin, provider, later } = setup()
-    await expect(service.changeSettings(employee, { paused: true })).rejects.toEqual(
-      new PhishingError('forbidden'),
-    )
     await begin(emailTrack())
-    const paused = await service.changeSettings(peopleTeam, { paused: true })
-    expect(paused.settings).toEqual({ paused: true, review: false })
+    await expect(service.changeSettings(employee, 'pilot', { allPaused: true })).rejects.toEqual(
+      new TrackEmailError('forbidden'),
+    )
+    const paused = await service.changeSettings(peopleTeam, 'pilot', { allPaused: true })
+    expect(paused.settings).toEqual({ allPaused: true, review: false })
     later(40)
     expect(await service.dispatchDue()).toEqual({ sent: 0, failed: 0 })
     expect(provider.sent).toHaveLength(0)
-    await begin(emailTrack([bait('other')], { id: 'other' }))
+    await begin(emailTrack([bait('other')], { id: 'other', title: 'Outra' }))
     expect(await repository.listSends()).toHaveLength(3)
-    await service.changeSettings(peopleTeam, { paused: false })
+    await service.changeSettings(peopleTeam, 'other', { allPaused: false })
     expect((await service.dispatchDue()).sent).toBe(3)
-    const { history } = await service.baits(peopleTeam)
+    const { history } = await service.trackBoard(peopleTeam, 'pilot')
     expect(history.map((event) => event.kind)).toEqual([
-      'scheduled',
       'sent',
       'all_resumed',
-      'started',
       'all_paused',
       'scheduled',
       'started',
     ])
-    expect(history.at(-1)).toMatchObject({ track: 'Piloto', actor: 'Lia Fontes', count: null })
+    expect(history.at(-1)).toMatchObject({ actor: 'Lia Fontes', count: null, email: null })
   })
 
-  it('holds each bait for review, sends the approved one in business hours and drops the refused', async () => {
-    const { service, repository, begin, provider, later } = setup()
-    await service.changeSettings(peopleTeam, { review: true })
-    await begin(emailTrack())
-    const held = await service.baits(peopleTeam)
-    expect(held.upcoming).toMatchObject({ total: 3, pending: 3 })
-    expect(JSON.stringify(held.upcoming)).not.toMatch(/Bruno|Ana|person/)
+  it('asks for approval on one track only and holds plain e-mails too', async () => {
+    const { service, repository, begin, tracks } = setup({ plainFrom: 'trilhas@example.com' })
+    await tracks.saveTrack(emailTrack([plain('hello')]))
+    const board = await service.changeSettings(peopleTeam, 'pilot', { review: true })
+    expect(board.settings.review).toBe(true)
+    await service.run(peopleTeam, 'pilot', 'start')
+    await begin(emailTrack([bait('a')], { id: 'other' }))
+    expect((await service.trackBoard(peopleTeam, 'other')).settings.review).toBe(false)
+    const reviews = (await repository.listSends()).map((send) => [send.kind, send.review])
+    expect(reviews.filter(([kind]) => kind === 'plain').every(([, review]) => review === 'pending')).toBe(
+      true,
+    )
+    expect(reviews.filter(([kind]) => kind === 'bait').every(([, review]) => review === null)).toBe(true)
+    expect((await service.trackBoard(peopleTeam, 'pilot')).upcoming).toMatchObject({
+      pending: 1,
+      groups: [
+        {
+          type: 'plain',
+          title: 'Lembrete',
+          count: 3,
+          review: 'pending',
+          preview: { from: 'Exemplo <trilhas@example.com>', subject: 'Falta pouco' },
+        },
+      ],
+    })
+  })
+
+  it('approves a group at once and keeps who joins later waiting for another approval', async () => {
+    const { service, repository, begin, provider, later, tracks } = setup({
+      plainFrom: 'trilhas@example.com',
+    })
+    await begin({
+      ...emailTrack([plain('hello')], { audience: { kind: 'people', personIds: [ids.ana, ids.bruno] } }),
+      emailReview: true,
+    })
+    const waiting = async () => (await service.trackBoard(peopleTeam, 'pilot')).upcoming
+    const [group] = (await waiting()).groups
+    expect(JSON.stringify(await waiting())).not.toMatch(/Bruno|Ana|token-/)
     later(40)
     expect((await service.dispatchDue()).sent).toBe(0)
-    const [first, second] = held.upcoming.sends
-    await service.review(peopleTeam, first?.id ?? '', 'approve')
-    await service.review(peopleTeam, second?.id ?? '', 'reject')
-    await expect(service.review(peopleTeam, second?.id ?? '', 'approve')).rejects.toEqual(
-      new PhishingError('invalid_state'),
+    await expect(service.review(employee, 'pilot', group?.id ?? '', 'approve')).rejects.toEqual(
+      new TrackEmailError('forbidden'),
     )
-    await expect(service.review(peopleTeam, 'nope', 'approve')).rejects.toEqual(
-      new PhishingError('not_found'),
-    )
-    await expect(service.review(employee, first?.id ?? '', 'approve')).rejects.toEqual(
-      new PhishingError('forbidden'),
-    )
-    const approved = await repository.findSend(first?.id ?? '')
-    const moment = localOf(approved?.scheduledFor ?? '')
-    expect(moment.getUTCDay() % 6).not.toBe(0)
-    expect(moment.getUTCHours()).toBeGreaterThanOrEqual(9)
-    expect(moment.getUTCHours()).toBeLessThan(18)
-    later(50)
-    expect(held.upcoming.sends).toHaveLength(3)
-    expect((await service.dispatchDue()).sent).toBe(1)
-    expect(provider.sent).toHaveLength(1)
-    expect((await service.baits(peopleTeam)).upcoming.total).toBe(1)
+    const approved = await service.review(peopleTeam, 'pilot', group?.id ?? '', 'approve')
+    expect(approved.upcoming).toMatchObject({ pending: 0, groups: [{ count: 2, review: 'approved' }] })
+    expect(approved.history[0]).toMatchObject({ kind: 'approved', email: 'Lembrete', count: 2 })
+    for (const send of await repository.listSends()) {
+      const moment = localOf(send.scheduledFor)
+      expect(moment.getUTCDay() % 6).not.toBe(0)
+      expect(moment.getUTCHours()).toBeGreaterThanOrEqual(9)
+      expect(moment.getUTCHours()).toBeLessThan(18)
+    }
+    const [track] = await tracks.listTracks()
+    await tracks.saveTrack({ ...(track as Track), audience: { kind: 'everyone' } })
+    await service.dispatchDue()
+    expect((await waiting()).groups.map((item) => [item.review, item.count])).toEqual([
+      ['pending', 1],
+      ['approved', 2],
+    ])
+    later(60)
+    expect((await service.dispatchDue()).sent).toBe(2)
+    expect(provider.sent.map((email) => email.to).sort()).toEqual([
+      'ana.prado@example.com',
+      'bruno.tavares@example.com',
+    ])
   })
 
-  it('counts people, not e-mails, and leaves out a bait that reached fewer than 5', async () => {
-    const { service, repository } = setup()
+  it('refuses to approve a group that changed since the screen opened, and drops a refused one', async () => {
+    const { service, repository, begin, provider, later } = setup()
+    await begin({ ...emailTrack(), emailReview: true })
+    const before = (await service.trackBoard(peopleTeam, 'pilot')).upcoming.groups[0]
+    const [one] = await repository.listSends()
+    if (one) await repository.saveSend({ ...one, state: 'canceled' })
+    await expect(service.review(peopleTeam, 'pilot', before?.id ?? '', 'approve')).rejects.toEqual(
+      new TrackEmailError('invalid_state'),
+    )
+    const { groups } = (await service.trackBoard(peopleTeam, 'pilot')).upcoming
+    for (const group of groups) {
+      expect(group).toMatchObject({ type: 'bait', scenario: expect.any(String) })
+      await service.review(peopleTeam, 'pilot', group.id, 'reject')
+    }
+    later(40)
+    expect((await service.dispatchDue()).sent).toBe(0)
+    expect(provider.sent).toHaveLength(0)
+    expect((await service.trackBoard(peopleTeam, 'pilot')).upcoming.groups).toHaveLength(0)
+  })
+
+  it('counts who opened the link of a plain e-mail, once and only for its own reader', async () => {
+    const { service, repository, begin, later } = setup({ plainFrom: 'trilhas@example.com' })
+    const track = sampleTrack({ id: 'basics' })
+    track.units[0].steps.unshift(plain('hello'))
+    await begin(track)
+    const own = (await repository.listSends()).find((send) => send.personId === ids.ana)
+    expect(await service.openOwn(ids.ana, own?.token ?? '')).toBe(false)
+    later(20)
+    await service.dispatchDue()
+    expect(await service.openOwn(ids.bruno, own?.token ?? '')).toBe(false)
+    expect(await service.openOwn(ids.ana, own?.token ?? '')).toBe(true)
+    await service.openOwn(ids.ana, own?.token ?? '')
+    const board = await service.trackBoard(peopleTeam, 'basics')
+    expect(board.steps).toMatchObject([
+      { id: 'hello', type: 'plain', detail: 'Falta pouco', timing: 'first', received: 3, opened: 1 },
+    ])
+    expect(board.totals).toEqual({ plain: { received: 3, opened: 1 }, bait: null, baitFew: false })
+    expect(board.baits).toEqual([])
+    expect(await service.landing(own?.token ?? '')).toBeUndefined()
+    expect(await service.ownBaits(ids.ana)).toEqual([])
+  })
+
+  it('says there is no link to count when the track has no lessons', async () => {
+    const { service, begin, later } = setup({ plainFrom: 'trilhas@example.com' })
+    await begin(emailTrack([plain('hello')]))
+    later(20)
+    await service.dispatchDue()
+    const board = await service.trackBoard(peopleTeam, 'pilot')
+    expect(board.totals.plain).toEqual({ received: 3, opened: null })
+    expect(board.steps[0]).toMatchObject({ received: 3, opened: null })
+  })
+
+  it('counts people, not e-mails, and leaves a bait that reached fewer than 5 out of every total', async () => {
+    const { service, repository, tracks } = setup()
+    await tracks.saveTrack(sampleTrack({ id: 'security' }))
+    await tracks.saveTrack(emailTrack())
     const add = async (id: string, personId: string, scenarioKey: string, test = false) =>
       repository.saveSend({
         id,
@@ -595,17 +681,19 @@ describe('track e-mails', () => {
       ['t', 'clicked'],
     ] as const)
       await repository.addOutcome({ sendId, kind, at: start.toISOString() })
-    const board = await service.baits(peopleTeam)
-    expect(board.people).toEqual({ received: 5, fell: 1, reported: 1 })
+    const board = await service.trackBoard(peopleTeam, 'security')
+    expect(board.emails).toBeNull()
+    expect(board.totals).toEqual({
+      plain: null,
+      bait: { received: 5, fell: 1, reported: 1 },
+      baitFew: false,
+    })
     const row = (key: string) => board.baits.find((item) => item.key === key)
     expect(row('billing-overdue')).toMatchObject({ received: 5, opened: 1, submitted: 1, reported: 1 })
-    expect(row('document-to-sign')).toMatchObject({
-      received: null,
-      opened: null,
-      submitted: null,
-      reported: null,
-    })
-    expect(board.baits.at(-1)).toMatchObject({ received: 0, opened: 0 })
+    expect(row('document-to-sign')).toMatchObject({ few: true, received: null, opened: null })
+    expect(board.baits).toHaveLength(2)
+    const other = await service.trackBoard(peopleTeam, 'pilot')
+    expect(other.totals.bait).toEqual({ received: 0, fell: 0, reported: 0 })
   })
 
   it('gives harder baits to whoever reports them', async () => {
@@ -654,11 +742,11 @@ describe('track e-mails', () => {
     })
     await stuck.service.dispatchDue()
     await stuck.service.dispatchDue()
-    expect((await stuck.service.baits(peopleTeam)).history).toMatchObject([
-      { kind: 'skipped', track: 'Piloto', count: 3 },
+    expect((await stuck.service.trackBoard(peopleTeam, 'pilot')).history).toMatchObject([
+      { kind: 'skipped', count: 3 },
     ])
     stuck.later(2)
     await stuck.service.dispatchDue()
-    expect((await stuck.service.baits(peopleTeam)).history).toHaveLength(2)
+    expect((await stuck.service.trackBoard(peopleTeam, 'pilot')).history).toHaveLength(2)
   })
 })

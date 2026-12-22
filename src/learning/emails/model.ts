@@ -26,7 +26,7 @@ export type SendState = 'scheduled' | 'sent' | 'failed' | 'canceled'
 
 export type SendKind = 'bait' | 'plain'
 
-export type PhishingSend = {
+export type EmailSend = {
   id: string
   campaignId: string | null
   personId: string
@@ -42,9 +42,9 @@ export type PhishingSend = {
   review?: 'pending' | 'approved' | null
 }
 
-export type BaitSettings = { paused: boolean; review: boolean }
+export type SendingSettings = { paused: boolean; review: boolean }
 
-export type BaitEventKind =
+export type EmailEventKind =
   | 'started'
   | 'paused'
   | 'resumed'
@@ -61,11 +61,12 @@ export type BaitEventKind =
   | 'approved'
   | 'rejected'
 
-export type BaitEvent = {
+export type EmailEvent = {
   id: string
   at: string
-  kind: BaitEventKind
+  kind: EmailEventKind
   trackId: string | null
+  stepId: string | null
   scenarioKey: string | null
   actorId: string | null
   count: number | null
@@ -83,12 +84,12 @@ export type Funnel = {
   reported: number | null
 }
 
-export const tooFewPeople = (sends: readonly PhishingSend[]) => {
+export const tooFewPeople = (sends: readonly EmailSend[]) => {
   const people = new Set(sends.map((send) => send.personId)).size
   return people > 0 && people < MIN_GROUP_SIZE
 }
 
-export function funnelOf(sends: readonly PhishingSend[], outcomes: readonly Outcome[]): Funnel {
+export function funnelOf(sends: readonly EmailSend[], outcomes: readonly Outcome[]): Funnel {
   const baits = sends.filter((send) => send.kind === 'bait')
   const ids = new Set(baits.map((send) => send.id))
   const hidden = tooFewPeople(baits.filter((send) => send.state === 'sent'))

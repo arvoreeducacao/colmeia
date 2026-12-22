@@ -24,7 +24,7 @@ export function logProvider(log: (line: string) => void = console.info): SendPro
   return {
     id: 'log',
     async send(email) {
-      log(`[phishing:dry-run] to=${maskEmail(email.to)} from=${email.fromAddress}`)
+      log(`[track-email:dry-run] to=${maskEmail(email.to)} from=${email.fromAddress}`)
       return { delivered: false, dryRun: true }
     },
   }
@@ -59,7 +59,7 @@ export function cloudflareProvider(options: {
       if (response.status === 200 && payload?.success) return { delivered: true, dryRun: false }
       const reasons = (payload?.errors ?? []).map((item) => item.message).filter(Boolean)
       throw new Error(
-        `phishing send failed with status ${response.status}${reasons.length ? `: ${reasons.join(', ')}` : ''}`,
+        `e-mail send failed with status ${response.status}${reasons.length ? `: ${reasons.join(', ')}` : ''}`,
       )
     },
   }

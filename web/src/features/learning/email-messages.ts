@@ -9,7 +9,6 @@ export const emailMessages = {
   sending: {
     off: 'O envio está desligado no servidor: os e-mails desta trilha ficam só registrados e não chegam a ninguém.',
     testOnly: 'O envio vale só para a lista de teste do servidor.',
-    on: 'Os e-mails saem de verdade para quem está na trilha.',
   },
   steps: {
     bait: 'isca',
@@ -24,21 +23,10 @@ export const emailMessages = {
   },
   panel: {
     title: 'Envios',
-    help: 'Os números contam e-mails de isca, não pessoas pelo nome. Ninguém aparece individualmente. O resultado só aparece quando as iscas chegaram a 5 pessoas ou mais.',
-    helpLabel: 'Como contamos',
     status: { idle: 'Desligados', running: 'Rodando', paused: 'Pausados', finished: 'Encerrados' },
     next: 'próximo envio {date}',
     nextRound: 'próxima rodada {date}',
     round: 'rodada {round}',
-    funnel: {
-      planned: 'Planejados',
-      sent: 'Enviados',
-      clicked: 'Abriram o link',
-      submitted: 'Digitaram a senha',
-      reported: 'Reportaram',
-    },
-    hidden: 'escondido, menos de 5 pessoas',
-    logged: 'Registrados',
     actions: { start: 'Iniciar envios', pause: 'Pausar', resume: 'Retomar', finish: 'Encerrar' },
     confirmStart: '{summary} Iniciar os envios agora?',
     confirmYes: 'Sim, iniciar',
@@ -67,11 +55,11 @@ export const emailMessages = {
     fixedHelp:
       'Estas regras protegem as pessoas e valem para os e-mails de toda trilha, em qualquer empresa. Por isso elas não se configuram.',
     fixed: [
-      { label: 'Começa com', value: 'uma pessoa clicando em Iniciar envios' },
-      { label: 'Temas da isca', value: 'nunca salário, saúde ou desligamento' },
-      { label: 'Dificuldade', value: 'sobe para quem reporta e volta para quem cai' },
-      { label: 'Recebe', value: 'só quem o servidor libera' },
-      { label: 'Resultados', value: 'só totais, sem nomes' },
+      { label: 'Começa com', value: 'uma pessoa clicando em Iniciar envios', bait: false },
+      { label: 'Temas da isca', value: 'nunca salário, saúde ou desligamento', bait: true },
+      { label: 'Dificuldade', value: 'sobe para quem reporta e volta para quem cai', bait: true },
+      { label: 'Recebe', value: 'só quem o servidor libera', bait: false },
+      { label: 'Resultados', value: 'só totais, sem nomes', bait: false },
     ],
     columns: { rule: 'Regra', value: 'Como fica' },
     locked:

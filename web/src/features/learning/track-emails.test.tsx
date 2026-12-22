@@ -81,13 +81,10 @@ describe('tracks with e-mail steps', () => {
     )
     expect(html).toContain('sai 14 dias depois do anterior')
     expect(html).toContain('href="/tracks/piloto-de-janeiro/edit"')
-    expect(html).toContain('Abriram o link')
-    expect(html).toContain('>14</dd>')
+    expect(html).toContain('href="/tracks/piloto-de-janeiro/emails"')
     expect(html).toContain('próximo envio 16 de dez')
     expect(html).toContain('próxima rodada 15 de mar')
     expect(html).toContain('O envio está desligado no servidor: os e-mails desta trilha ficam só registrados')
-    expect(html).toContain('<dt>Registrados</dt>')
-    expect(html).not.toContain('<dt>Enviados</dt>')
     expect(html).toContain('<span class="lr-cases lr-step-blocked">não sai: falta o remetente</span>')
     expect(html).toContain(
       '<small class="lr-step-detail">Isca: Boleto em aberto, Documento para assinar</small>',
@@ -109,7 +106,7 @@ describe('tracks with e-mail steps', () => {
     const sending = emailBoardExample.sending
     expect(sendingNote(sending)).toContain('desligado')
     expect(sendingNote({ ...sending, enabled: true, testOnly: true })).toContain('lista de teste')
-    expect(sendingNote({ ...sending, enabled: true })).toContain('de verdade')
+    expect(sendingNote({ ...sending, enabled: true })).toBeNull()
     expect(
       emailStepTitle(
         { id: 'x', title: '', kind: 'email', email: { type: 'bait', scenarioKeys: ['invoice_due'] } },
@@ -125,7 +122,7 @@ describe('tracks with e-mail steps', () => {
     expect(actionsFor('finished')).toEqual(['start'])
   })
 
-  it('hides the funnel before the e-mails start', () => {
+  it('offers to start the e-mails that never ran', () => {
     if (!pilot?.emails) throw new Error('missing pilot')
     const html = renderToStaticMarkup(
       <EmailsPanel
@@ -136,7 +133,6 @@ describe('tracks with e-mail steps', () => {
         onChanged={() => {}}
       />,
     )
-    expect(html).not.toContain('ph-funnel')
     expect(html).toContain('Desligados')
     expect(html).toContain('>Iniciar envios</button>')
   })
@@ -177,27 +173,18 @@ describe('track editor', () => {
     expect(editor()).toContain('Desenvolvimento')
   })
 
-  it('starts a new track with one bait of the ready scenarios, the default plan and everyone', () => {
-    const state = initialState(emailBoardExample, null)
+  it('starts a new track with one plain e-mail, the default plan and everyone', () => {
+    const state = initialState(null)
     expect(state.plan).toEqual(defaultEmailPlan)
     expect(state.audience).toEqual({ kind: 'everyone' })
     expect(state.units[0]?.steps).toEqual([
-      {
-        id: 'bait-1',
-        kind: 'email',
-        title: 'Isca 1',
-        email: {
-          type: 'bait',
-          scenarioKeys: ['billing-overdue', 'document-to-sign', 'account-password-expiring'],
-        },
-      },
+      { id: 'email-1', kind: 'email', title: 'E-mail 1', email: { type: 'plain', subject: '', body: [] } },
     ])
     const html = editor()
     expect(html).toContain('Nova trilha')
     expect(html).toContain('>Criar trilha</button>')
     expect(html).not.toContain('Entrega retida')
-    expect(html).toContain('Mandar um teste para mim')
-    expect(html).toMatch(/role="combobox"[^>]*id="[^"]+-repeat"[^>]*><span class="e-select-value">30 dias</)
+    expect(html).not.toMatch(/isca/i)
     expect(html).toMatch(
       /role="combobox"[^>]*id="[^"]+-recurrence"[^>]*><span class="e-select-value">Não repete</,
     )
@@ -208,8 +195,9 @@ describe('track editor', () => {
   })
 
   it('shows the safety rules as fixed chips, never as fields', () => {
-    const html = editor()
+    const html = editor(settingsExample)
     expect(html).toContain('Regras que não mudam')
+    expect(html).toContain('Mesma isca de novo')
     for (const value of [
       'uma pessoa clicando em Iniciar envios',
       'nunca salário, saúde ou desligamento',
@@ -247,10 +235,9 @@ describe('track editor', () => {
   })
 
   it('explains what blocks saving', () => {
-    const base = initialState(emailBoardExample, null)
-    const named = { ...base, title: 'Janeiro' }
-    const bait = named.units[0]?.steps[0]
-    if (bait?.kind !== 'email') throw new Error('missing bait')
+    const base = initialState(null)
+    const bait = newEmailStep([], 'bait', ['billing-overdue'])
+    const named = { ...base, title: 'Janeiro', units: [{ id: 'emails', title: 'E-mails', steps: [bait] }] }
     const withSteps = (steps: (typeof bait)[]) => ({
       ...named,
       units: [{ id: 'emails', title: 'E-mails', steps }],

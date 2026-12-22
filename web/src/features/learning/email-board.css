@@ -175,6 +175,10 @@ section > .eb-title {
     border-left: none;
   }
 
+  .eb-totals.eb-totals-5 li:last-child {
+    grid-column: 1 / -1;
+  }
+
   .eb-totals.eb-totals-5 li:nth-child(n + 3) {
     border-top: 1px solid var(--line);
   }
@@ -229,4 +233,31 @@ section > .eb-title {
   line-height: 1.55;
   overflow-wrap: anywhere;
   white-space: pre-line;
+}
+
+.eb-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 8px;
+}
+
+.eb-bait-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 0 16px;
+  padding: 12px;
+  border-radius: 6px;
+  background: var(--canvas);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.eb-bait-note svg {
+  flex: none;
+  margin-top: 3px;
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { loadPhishingConfig } from './config.js'
+import { loadTrackEmailConfig } from './config.js'
 import { funnelOf } from './model.js'
 import { addMonths, planProblem, resolvePlan, roundDays } from './plan.js'
 import {
@@ -22,7 +22,7 @@ const email = {
   text: 'x',
 }
 
-describe('phishing scenarios', () => {
+describe('bait scenarios', () => {
   it('builds the look-alike domain from the company domain', () => {
     const billing = scenarioByKey('billing-overdue')
     if (!billing) throw new Error('missing scenario')
@@ -54,7 +54,7 @@ describe('phishing scenarios', () => {
   })
 })
 
-describe('phishing schedule', () => {
+describe('e-mail schedule', () => {
   it('always picks a future weekday moment in business hours', () => {
     const from = new Date('2026-12-18T20:00:00.000Z')
     let seed = 0
@@ -78,7 +78,7 @@ describe('phishing schedule', () => {
   })
 })
 
-describe('phishing plan', () => {
+describe('e-mail plan', () => {
   it('keeps every moment inside the chosen days and hours', () => {
     const window = { sendDays: [0, 6], startHour: 20, endHour: 22 }
     const from = new Date('2026-12-15T15:00:00.000Z')
@@ -103,7 +103,7 @@ describe('phishing plan', () => {
   })
 })
 
-describe('phishing funnel and config', () => {
+describe('e-mail funnel and config', () => {
   it('counts distinct sends per step and leaves canceled sends out', () => {
     const send = (id: string, state: 'sent' | 'canceled' | 'scheduled') => ({
       id,
@@ -136,13 +136,13 @@ describe('phishing funnel and config', () => {
   })
 
   it('keeps sending off and logs by default, and reads the lists in lower case', () => {
-    const empty = loadPhishingConfig({})
+    const empty = loadTrackEmailConfig({})
     expect(empty).toMatchObject({ sendingEnabled: false, provider: 'log', senderDomains: [], allowlist: [] })
-    const set = loadPhishingConfig({
-      PHISHING_SENDING_ENABLED: 'true',
-      PHISHING_EMAIL_PROVIDER: 'cloudflare',
-      PHISHING_SENDER_DOMAINS: 'A-pagamentos.net, b-conta.net',
-      PHISHING_SEND_ALLOWLIST: 'Me@Example.com',
+    const set = loadTrackEmailConfig({
+      LEARNING_EMAIL_SENDING_ENABLED: 'true',
+      LEARNING_EMAIL_PROVIDER: 'cloudflare',
+      BAIT_SENDER_DOMAINS: 'A-pagamentos.net, b-conta.net',
+      LEARNING_EMAIL_ALLOWLIST: 'Me@Example.com',
       BASE_URL: 'https://app.example.com',
     })
     expect(set).toMatchObject({
@@ -156,7 +156,7 @@ describe('phishing funnel and config', () => {
   })
 })
 
-describe('phishing send providers', () => {
+describe('e-mail send providers', () => {
   it('masks addresses', () => {
     expect(maskEmail('ana.prado@example.com')).toBe('an*******@example.com')
     expect(maskEmail('nope')).toBe('***')

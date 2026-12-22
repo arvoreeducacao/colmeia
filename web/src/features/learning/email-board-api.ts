@@ -33,8 +33,8 @@ const boardSchema = z.object({
   title: z.string(),
   hasLessons: z.boolean(),
   sending: emailBoardSchema.shape.sending,
-  emails: trackEmailsSchema,
-  settings: z.object({ review: z.boolean(), baitsPaused: z.boolean() }),
+  emails: trackEmailsSchema.nullable(),
+  settings: z.object({ review: z.boolean(), allPaused: z.boolean() }),
   totals: z.object({
     plain: z.object({ received: z.number(), opened: z.number().nullable() }).nullable(),
     bait: z.object({ received: z.number(), fell: z.number(), reported: z.number() }).nullable(),
@@ -75,11 +75,7 @@ const boardSchema = z.object({
         from: z.string(),
         to: z.string(),
         review: z.enum(['pending', 'approved']).nullable(),
-        preview: z.object({
-          from: z.string(),
-          subject: z.string(),
-          text: z.string(),
-        }),
+        preview: z.object({ from: z.string(), subject: z.string(), text: z.string() }).nullable(),
       }),
     ),
   }),
@@ -103,7 +99,7 @@ const path = (trackId: string) => `${learningApi}/tracks/${encodeURIComponent(tr
 export const loadTrackEmails = (trackId: string) => (signal: AbortSignal) =>
   fetchJsonOr(path(trackId), boardSchema, { signal })
 
-export const changeEmailSettings = (trackId: string, change: { review?: boolean; baitsPaused?: false }) =>
+export const changeEmailSettings = (trackId: string, change: { review?: boolean; allPaused?: boolean }) =>
   fetchJson(`${path(trackId)}/settings`, boardSchema, {
     method: 'PUT',
     headers: { 'content-type': 'application/json' },
@@ -113,4 +109,11 @@ export const changeEmailSettings = (trackId: string, change: { review?: boolean;
 export const reviewEmails = (trackId: string, groupId: string, decision: 'approve' | 'reject') =>
   fetchJson(`${path(trackId)}/groups/${encodeURIComponent(groupId)}/${decision}`, boardSchema, {
     method: 'POST',
+  })
+
+export const markEmailOpened = (token: string) =>
+  fetchJson(`${learningApi}/me/emails/opened`, z.object({ ok: z.boolean() }), {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ token }),
   })

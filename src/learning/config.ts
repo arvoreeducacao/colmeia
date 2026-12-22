@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { loadPhishingConfig, type PhishingConfig } from './phishing/config.js'
+import { loadTrackEmailConfig, type TrackEmailConfig } from './emails/config.js'
 
 const learningConfigSchema = z.object({
   timeZone: z.string().min(1).default('America/Sao_Paulo'),
@@ -17,7 +17,7 @@ const learningConfigSchema = z.object({
   region: z.string().min(1).optional(),
 })
 
-export type LearningConfig = z.infer<typeof learningConfigSchema> & { phishing: PhishingConfig }
+export type LearningConfig = z.infer<typeof learningConfigSchema> & { trackEmails: TrackEmailConfig }
 
 export function loadLearningConfig(env: NodeJS.ProcessEnv = process.env): LearningConfig {
   const base = learningConfigSchema.parse({
@@ -30,5 +30,5 @@ export function loadLearningConfig(env: NodeJS.ProcessEnv = process.env): Learni
     filesKey: env.LEARNING_KEY_ARN || undefined,
     region: env.AWS_REGION || undefined,
   })
-  return { ...base, phishing: loadPhishingConfig(env) }
+  return { ...base, trackEmails: loadTrackEmailConfig(env) }
 }

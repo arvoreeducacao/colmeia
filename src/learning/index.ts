@@ -9,13 +9,13 @@ import { SecurityAssistant } from './assistant/service.js'
 import { createPostgresQuestionStore, InMemoryQuestionStore, type QuestionStore } from './assistant/store.js'
 import type { LearningConfig } from './config.js'
 import { orgFrom, securityTrackId } from './curriculum/index.js'
+import { defaultTrackEmailConfig, type TrackEmailConfig } from './emails/config.js'
+import { createPostgresTrackEmailRepository } from './emails/postgres.js'
+import { InMemoryTrackEmailRepository, type TrackEmailRepository } from './emails/repository.js'
+import { createBaitPublicRoutes, createTrackEmailRoutes } from './emails/routes.js'
+import { cloudflareProvider, logProvider, type SendProvider } from './emails/send-provider.js'
+import { TrackEmailService } from './emails/service.js'
 import { createS3LessonFiles } from './files.js'
-import { defaultPhishingConfig, type PhishingConfig } from './phishing/config.js'
-import { createPostgresPhishingRepository } from './phishing/postgres.js'
-import { InMemoryPhishingRepository, type PhishingRepository } from './phishing/repository.js'
-import { createPhishingPublicRoutes, createTrackEmailRoutes } from './phishing/routes.js'
-import { cloudflareProvider, logProvider, type SendProvider } from './phishing/send-provider.js'
-import { PhishingService } from './phishing/service.js'
 import type { LearningPeopleSource, LessonFiles, TimelineWriter } from './ports.js'
 import { createPostgresLearningRepository } from './postgres.js'
 import { InMemoryLearningRepository, type LearningRepository } from './repository.js'
@@ -36,8 +36,8 @@ export type LearningModuleDeps = {
   pool?: Pool
   config?: Partial<LearningConfig>
   repository?: LearningRepository
-  phishing?: Partial<PhishingConfig>
-  phishingRepository?: PhishingRepository
+  trackEmails?: Partial<TrackEmailConfig>
+  emailRepository?: TrackEmailRepository
   sendProvider?: SendProvider
   files?: LessonFiles
   videos?: VideoStore
@@ -56,12 +56,12 @@ export type LearningModule = {
   routes: Hono<AuthEnv>
   publicRoutes: Hono
   service: LearningService
-  phishing: PhishingService
+  trackEmails: TrackEmailService
   startDispatch(): () => void
   startReminders(): () => void
 }
 
-function providerFor(config: PhishingConfig): SendProvider {
+function providerFor(config: TrackEmailConfig): SendProvider {
   if (config.provider === 'cloudflare' && config.cloudflareAccountId && config.cloudflareToken) {
     return cloudflareProvider({ accountId: config.cloudflareAccountId, token: config.cloudflareToken })
   }
@@ -81,15 +81,19 @@ export function createLearningModule(deps: LearningModuleDeps): LearningModule {
     (deps.pool
       ? createPostgresLearningRepository(deps.pool, starterTracks(org))
       : new InMemoryLearningRepository(starterTracks(org)))
-  const phishingConfig: PhishingConfig = { ...defaultPhishingConfig, ...config.phishing, ...deps.phishing }
-  const phishing = new PhishingService({
+  const emailConfig: TrackEmailConfig = {
+    ...defaultTrackEmailConfig,
+    ...config.trackEmails,
+    ...deps.trackEmails,
+  }
+  const trackEmails = new TrackEmailService({
     repository:
-      deps.phishingRepository ??
-      (deps.pool ? createPostgresPhishingRepository(deps.pool) : new InMemoryPhishingRepository()),
+      deps.emailRepository ??
+      (deps.pool ? createPostgresTrackEmailRepository(deps.pool) : new InMemoryTrackEmailRepository()),
     tracks: repository,
     people: deps.people,
-    provider: deps.sendProvider ?? providerFor(phishingConfig),
-    config: phishingConfig,
+    provider: deps.sendProvider ?? providerFor(emailConfig),
+    config: emailConfig,
     orgDomain: org.domain,
     orgName: org.name,
     securityTrackId,
@@ -123,9 +127,9 @@ export function createLearningModule(deps: LearningModuleDeps): LearningModule {
     surveys: surveyStore,
     visits: visitStore,
     emails: {
-      summary: (trackId) => phishing.summary(trackId),
-      locked: (trackId) => phishing.locked(trackId),
-      ownBaits: (personId) => phishing.ownBaits(personId),
+      summary: (trackId) => trackEmails.summary(trackId),
+      locked: (trackId) => trackEmails.locked(trackId),
+      ownBaits: (personId) => trackEmails.ownBaits(personId),
     },
     now: deps.now,
   })
@@ -156,28 +160,28 @@ export function createLearningModule(deps: LearningModuleDeps): LearningModule {
         : new InMemoryQuestionStore()),
     orgDomain: org.domain,
     reportEmail: org.reportEmail || null,
-    reportBait: (personId, token) => phishing.reportOwn(personId, token),
+    reportBait: (personId, token) => trackEmails.reportOwn(personId, token),
     gateway: deps.gateway,
     actions: deps.actions,
     now: deps.now,
   })
   const routes = createLearningRoutes(service, surveys, visits, videos, assistant)
-  routes.route('/', createTrackEmailRoutes(phishing))
+  routes.route('/', createTrackEmailRoutes(trackEmails))
   let dispatching = false
   const startDispatch = () => {
-    void phishing
+    void trackEmails
       .convertCampaigns()
-      .catch((error: unknown) => console.error('phishing campaign conversion failed', error))
+      .catch((error: unknown) => console.error('track e-mail conversion failed', error))
     const timer = setInterval(() => {
       if (dispatching) return
       dispatching = true
-      void phishing
+      void trackEmails
         .dispatchDue()
-        .catch((error: unknown) => console.error('phishing dispatch failed', error))
+        .catch((error: unknown) => console.error('track e-mail dispatch failed', error))
         .finally(() => {
           dispatching = false
         })
-    }, phishingConfig.dispatchMinutes * 60_000)
+    }, emailConfig.dispatchMinutes * 60_000)
     timer.unref()
     return () => clearInterval(timer)
   }
@@ -198,9 +202,9 @@ export function createLearningModule(deps: LearningModuleDeps): LearningModule {
   }
   return {
     routes,
-    publicRoutes: createPhishingPublicRoutes(phishing),
+    publicRoutes: createBaitPublicRoutes(trackEmails),
     service,
-    phishing,
+    trackEmails,
     startDispatch,
     startReminders,
   }

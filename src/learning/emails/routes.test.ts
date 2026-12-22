@@ -11,7 +11,7 @@ function setup() {
     people: memoryPeople([person(ids.peopleLead, 'Lia Fontes'), person(ids.bruno, 'Bruno Tavares')]),
     timeline: memoryTimeline(),
     config: { orgDomain: 'example.com' },
-    phishing: {
+    trackEmails: {
       sendingEnabled: true,
       provider: 'cloudflare',
       senderDomains: ['example-pagamentos.net'],
@@ -235,23 +235,42 @@ describe('track e-mail routes', () => {
     expect(await repository.listTrackCompletions()).toHaveLength(2)
   })
 
-  it('serves the baits, the switches and the questions of a track only to the people team', async () => {
-    const { as } = setup()
-    const put = (body: unknown) => ({
-      method: 'PUT',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(body),
-    })
-    for (const path of ['/baits', `/tracks/${securityTrackId}/content`])
+  it('serves the e-mail screen of a track, its switches and its questions only to the people team', async () => {
+    const { as, json } = setup()
+    const put = (body: unknown) => ({ ...json(body), method: 'PUT' })
+    const emails = `/tracks/${securityTrackId}/emails`
+    for (const path of [emails, `/tracks/${securityTrackId}/content`])
       expect((await as(employee).request(path)).status).toBe(403)
-    expect((await as(employee).request('/baits/settings', put({ paused: true }))).status).toBe(403)
-    expect((await as().request('/baits/settings', put({}))).status).toBe(400)
-    const changed = await (await as().request('/baits/settings', put({ review: true }))).json()
-    expect(changed.settings).toEqual({ paused: false, review: true })
-    expect((await as().request('/baits/sends/nope/approve', { method: 'POST' })).status).toBe(404)
-    expect((await as().request('/baits/sends/nope/burn', { method: 'POST' })).status).toBe(404)
+    expect((await as(employee).request(`${emails}/settings`, put({ allPaused: true }))).status).toBe(403)
+    expect((await as().request(`${emails}/settings`, put({}))).status).toBe(400)
+    const changed = await (await as().request(`${emails}/settings`, put({ review: true }))).json()
+    expect(changed).toMatchObject({ emails: null, settings: { allPaused: false, review: true } })
+    expect((await as().request('/tracks/missing/emails')).status).toBe(404)
+    expect((await as().request(`${emails}/groups/nope/approve`, { method: 'POST' })).status).toBe(409)
+    expect((await as().request(`${emails}/groups/nope/burn`, { method: 'POST' })).status).toBe(404)
+    expect((await as().request('/baits')).status).toBe(404)
     const content = await (await as().request(`/tracks/${securityTrackId}/content`)).json()
     expect(content.lessons).toHaveLength(28)
     expect(Object.keys(content.lessons[0].questions[0])).toEqual(['id', 'kind', 'prompt'])
+  })
+
+  it('keeps the approval of a track when its settings are saved, and records an opened link', async () => {
+    const { as, json } = setup()
+    const emails = `/tracks/${securityTrackId}/emails`
+    await as().request(`${emails}/settings`, { ...json({ review: true }), method: 'PUT' })
+    const settings = await (await as().request(`/tracks/${securityTrackId}/settings`)).json()
+    const units = settings.units.map((unit: { id: string; steps: { id: string }[] }) => ({
+      id: unit.id,
+      steps: unit.steps.map((step) => ({ kind: 'lesson', id: step.id })),
+    }))
+    const saved = await as().request(`/tracks/${securityTrackId}/settings`, {
+      ...json({ ...settings, units }),
+      method: 'PUT',
+    })
+    expect(saved.status).toBe(200)
+    expect((await (await as().request(emails)).json()).settings.review).toBe(true)
+    expect((await as(employee).request('/me/emails/opened', json({ token: 'x' }))).status).toBe(400)
+    const unknown = await as(employee).request('/me/emails/opened', json({ token: 'a'.repeat(32) }))
+    expect(await unknown.json()).toEqual({ ok: false })
   })
 })

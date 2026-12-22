@@ -37,9 +37,9 @@ export function actionsFor(status: EmailStatus): EmailAction[] {
   return ['resume', 'finish']
 }
 
-export function sendingNote(sending: EmailBoard['sending']): string {
+export function sendingNote(sending: EmailBoard['sending']): string | null {
   if (!sending.enabled) return text.sending.off
-  return sending.testOnly ? text.sending.testOnly : text.sending.on
+  return sending.testOnly ? text.sending.testOnly : null
 }
 
 export function emailStepTitle(
@@ -118,6 +118,7 @@ export function EmailsPanel({
     emails.nextRoundAt ? interpolate(text.panel.nextRound, { date: formatMoment(emails.nextRoundAt) }) : null,
   ].filter(Boolean)
   const actions = actionsFor(emails.status)
+  const note = sending ? sendingNote(sending) : null
   return (
     <section className="e-card ph-campaign" aria-labelledby={`emails-${trackId}`}>
       <div className="ph-campaign-head">
@@ -134,10 +135,10 @@ export function EmailsPanel({
           </Fragment>
         ))}
       </p>
-      {sending ? (
+      {sending && note ? (
         <p className={sending.enabled ? 'ph-sending' : 'ph-sending ph-sending-off'}>
           {sending.enabled ? <Info aria-hidden="true" /> : <WarningCircle aria-hidden="true" />}
-          {sendingNote(sending)}
+          {note}
         </p>
       ) : null}
       {children}

@@ -6,12 +6,12 @@ import { plural } from '../../i18n/format.js'
 import { PageHeader } from '../../shell/page-header.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { ResourceView } from '../../ui/resource-view.js'
-import { loadTrackContent, type TrackContent } from './baits-api.js'
-import { baitsMessages } from './baits-messages.js'
+import { loadTrackContent, type TrackContent } from './content-api.js'
+import { contentMessages } from './content-messages.js'
 import { messages } from './messages.js'
 import './email-board.css'
 
-const t = baitsMessages.content
+const t = contentMessages
 
 export function ContentView({ content }: { content: TrackContent }) {
   const { lessons } = content
@@ -64,7 +64,7 @@ export function ContentPage() {
       <div className="e-body lr-proof-body">
         <Link to={`/tracks/${encodeURIComponent(trackId)}`} className="lr-proof-back">
           <ArrowLeft aria-hidden="true" />
-          {baitsMessages.back}
+          {t.back}
         </Link>
         <ResourceView
           resource={resource}

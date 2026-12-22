@@ -91,7 +91,7 @@ const savedType = async (value: string) =>
 
 const defaultType = 'development'
 
-export function initialState(board: EmailBoard, settings: TrackSettings | null): EditorState {
+export function initialState(settings: TrackSettings | null): EditorState {
   if (settings) {
     return {
       title: settings.title,
@@ -103,14 +103,13 @@ export function initialState(board: EmailBoard, settings: TrackSettings | null):
     }
   }
   const unit: EditorUnit = { id: 'emails', title: 'E-mails', steps: [] }
-  const ready = board.scenarios.filter((scenario) => scenario.ready).map((scenario) => scenario.key)
   return {
     title: '',
     type: defaultType,
     required: false,
     audience: { kind: 'everyone' },
     plan: defaultEmailPlan,
-    units: [{ ...unit, steps: [newEmailStep([unit], 'bait', ready)] }],
+    units: [{ ...unit, steps: [newEmailStep([unit], 'plain', [])] }],
   }
 }
 
@@ -569,7 +568,7 @@ export function TrackEditor({
   onCancel: () => void
 }) {
   const id = useId()
-  const [initial] = useState(() => initialState(board, settings))
+  const [initial] = useState(() => initialState(settings))
   const [state, setState] = useState<EditorState>(initial)
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
@@ -577,6 +576,7 @@ export function TrackEditor({
   const hasLessons = settings?.hasLessons ?? false
   const plan = state.plan
   const emails = emailsOf(state)
+  const baited = emails.some((step) => step.email.type === 'bait')
   const setPlan = (change: Partial<EmailPlan>) =>
     setState((current) => ({ ...current, plan: { ...current.plan, ...change } }))
   const submit = async () => {
@@ -664,13 +664,15 @@ export function TrackEditor({
           <HelpTip label={text.fixedLabel} text={text.fixedHelp} />
         </span>
         <ul className="pe-chips">
-          {text.fixed.map((rule) => (
-            <li key={rule.label} className="pe-chip">
-              <LockSimple aria-hidden="true" />
-              <span className="e-muted">{rule.label}</span>
-              {rule.value}
-            </li>
-          ))}
+          {text.fixed
+            .filter((rule) => baited || !rule.bait)
+            .map((rule) => (
+              <li key={rule.label} className="pe-chip">
+                <LockSimple aria-hidden="true" />
+                <span className="e-muted">{rule.label}</span>
+                {rule.value}
+              </li>
+            ))}
         </ul>
       </div>
       <div className="pe-tbl">
@@ -797,16 +799,18 @@ export function TrackEditor({
                 />
               </div>
             </Row>
-            <Row label={text.rows.repeat.label} hint={text.rows.repeat.hint} htmlFor={`${id}-repeat`}>
-              <NumberSelect
-                id={`${id}-repeat`}
-                value={plan.repeatAfterDays}
-                options={repeatOptions}
-                label={(count) => (count === 0 ? text.repeatAny : days(count))}
-                disabled={locked}
-                onChange={(repeatAfterDays) => setPlan({ repeatAfterDays })}
-              />
-            </Row>
+            {baited ? (
+              <Row label={text.rows.repeat.label} hint={text.rows.repeat.hint} htmlFor={`${id}-repeat`}>
+                <NumberSelect
+                  id={`${id}-repeat`}
+                  value={plan.repeatAfterDays}
+                  options={repeatOptions}
+                  label={(count) => (count === 0 ? text.repeatAny : days(count))}
+                  disabled={locked}
+                  onChange={(repeatAfterDays) => setPlan({ repeatAfterDays })}
+                />
+              </Row>
+            ) : null}
             <Row
               label={text.rows.recurrence.label}
               hint={text.rows.recurrence.hint}

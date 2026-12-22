@@ -8,16 +8,19 @@ export const emailBoardMessages = {
   none: {
     title: 'Esta trilha não tem e-mails',
     text: 'Adicione os e-mails na edição da trilha.',
-    edit: 'Editar trilha',
+    edit: 'Adicionar e-mails',
   },
   review: {
     label: 'Aprovar cada e-mail antes de sair',
     helpLabel: 'Como funciona a aprovação',
     help: 'Os próximos e-mails planejados esperam a aprovação do time em Próximos envios. Os que já estavam agendados saem sozinhos.',
   },
-  baitsPaused: {
-    text: 'As iscas de todas as trilhas estão pausadas. Nenhuma sai até alguém retomar.',
-    resume: 'Retomar iscas',
+  allPaused: {
+    label: 'Pausar os envios de todas as trilhas',
+    helpLabel: 'Como funciona a pausa de todas as trilhas',
+    help: 'Nenhum e-mail de nenhuma trilha sai ou é planejado até alguém retomar. Para parar só esta trilha, use Pausar.',
+    text: 'Os envios de todas as trilhas estão pausados. Nenhum e-mail sai até alguém retomar.',
+    resume: 'Retomar todas as trilhas',
   },
   totals: {
     label: 'Resultado dos e-mails',
@@ -36,6 +39,8 @@ export const emailBoardMessages = {
   noLink: 'sem link',
   sequence: {
     title: 'Sequência',
+    change: 'Mudar e-mails',
+    empty: 'Nenhum e-mail na sequência agora. Os números abaixo são de envios antigos.',
     helpLabel: 'Como contamos',
     help: 'Cada pessoa conta uma vez por e-mail. Os números não mostram nomes.',
     baitHelp:
@@ -84,7 +89,12 @@ export const emailBoardMessages = {
     approveLabel: 'Aprovar {email}, {when}',
     rejectLabel: 'Recusar {email}, {when}',
   },
-  reading: { from: 'De', subject: 'Assunto' },
+  reading: {
+    from: 'De',
+    subject: 'Assunto',
+    bait: 'Isto é uma isca: um e-mail falso de treino. Quem recebe não sabe disso.',
+    none: 'Este e-mail saiu da trilha e não tem mais texto para mostrar.',
+  },
   history: {
     title: 'Histórico',
     empty: 'Nada aconteceu com os e-mails ainda.',
@@ -97,8 +107,8 @@ export const emailBoardMessages = {
       paused: 'Envios pausados',
       resumed: 'Envios retomados',
       finished: 'Envios encerrados',
-      all_paused: 'Todas as iscas pausadas',
-      all_resumed: 'Todas as iscas retomadas',
+      all_paused: 'Envios de todas as trilhas pausados',
+      all_resumed: 'Envios de todas as trilhas retomados',
       review_on: 'Aprovação antes de sair ligada',
       review_off: 'Aprovação antes de sair desligada',
       approved: 'Aprovado',
