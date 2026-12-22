@@ -78,11 +78,7 @@ export type VoiceClient = {
 
 export function createVoiceClient(apiKey: string, fetcher: typeof fetch = fetch): VoiceClient {
   let secretId: string | null = null
-  const request = async <T>(
-    method: 'GET' | 'POST' | 'PATCH' | 'DELETE',
-    path: string,
-    body?: unknown,
-  ): Promise<T> => {
+  const request = async <T>(method: 'GET' | 'POST' | 'PATCH' | 'DELETE', path: string, body?: unknown): Promise<T> => {
     const response = await fetcher(`${BASE_URL}${path}`, {
       method,
       headers: {

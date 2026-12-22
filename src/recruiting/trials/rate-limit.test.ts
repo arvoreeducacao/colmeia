@@ -5,10 +5,7 @@ import { TRIAL_CLIENT_LIMIT, TRIAL_TOKEN_LIMIT, TRIAL_WINDOW_MS, trialRateLimit 
 function app() {
   let at = 0
   const api = new Hono()
-  api.use(
-    '/:token',
-    trialRateLimit(() => at),
-  )
+  api.use('/:token', trialRateLimit(() => at))
   api.get('/:token', (c) => c.text('ok'))
   return {
     get: (token: string, ip?: string) =>

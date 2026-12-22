@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { openingDetailSchema, openingSetupSchema } from '../../web/src/features/recruiting/api/schemas.js'
 import type { ModelCall } from '../agents/gateway.js'
+import { openingDetailSchema, openingSetupSchema } from '../../web/src/features/recruiting/api/schemas.js'
 import { people } from '../core/fixtures.js'
 import { testDatabaseUrl } from '../db/test-database.js'
 import { screeningAnswer } from './fixtures.js'

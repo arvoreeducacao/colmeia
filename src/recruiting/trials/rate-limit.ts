@@ -39,7 +39,10 @@ export function trialRateLimit(now: () => number = Date.now): MiddlewareHandler 
   return async (c, next) => {
     const client = c.req.header('cf-connecting-ip')?.trim()
     const at = now()
-    const wait = Math.max(client ? clients.hit(client, at) : 0, tokens.hit(c.req.param('token') ?? '', at))
+    const wait = Math.max(
+      client ? clients.hit(client, at) : 0,
+      tokens.hit(c.req.param('token') ?? '', at),
+    )
     if (wait > 0) return c.json({ error: 'too_many_requests' }, 429, { 'retry-after': String(wait) })
     await next()
   }
