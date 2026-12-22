@@ -32,6 +32,7 @@ export type StandoutEvidence = z.infer<typeof evidenceSchema>
 
 export const standoutSchema = z.object({
   enabled: z.boolean(),
+  tooFewRecords: z.boolean(),
   signal: z
     .object({
       summary: z.string().nullable(),

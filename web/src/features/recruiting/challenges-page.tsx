@@ -1,6 +1,7 @@
 import { BookOpenText, CaretRight, Code, LockKey, Plus, Trash } from '@phosphor-icons/react'
 import { type FormEvent, type ReactNode, useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router'
+import { BriefSummary, BriefText } from '../../../../candidate/src/brief.js'
 import { ApiError } from '../../api/fetch-json.js'
 import { interpolate, plural } from '../../i18n/format.js'
 import { pageTitle } from '../../shell/page-header.js'
@@ -393,9 +394,14 @@ export function ChallengeCard({
         <Chip>{plural(challenge.starterFiles.length, text.files)}</Chip>
         <Chip>{plural(challenge.checks.length, text.checks)}</Chip>
       </p>
-      <p className="rc-scenario-objective rc-coding-brief">{challenge.brief}</p>
+      <p className="rc-scenario-objective">
+        <BriefSummary text={challenge.brief} />
+      </p>
       {open ? (
         <dl id={detailsId} className="rc-scenario-details">
+          <Detail title={text.brief}>
+            <BriefText text={challenge.brief} titled />
+          </Detail>
           <Detail title={text.model}>
             <code>{challenge.model}</code>
           </Detail>

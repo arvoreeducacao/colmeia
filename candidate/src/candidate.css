@@ -326,11 +326,6 @@ body {
   margin: 0 auto;
 }
 
-.c-brief-text p {
-  margin: 0;
-  white-space: pre-wrap;
-}
-
 .c-work {
   display: flex;
   flex-direction: column;

@@ -7,6 +7,7 @@ import {
   TrialRequestError,
   type WorkspaceFile,
 } from './api.js'
+import { BriefText } from './brief.js'
 import { CodingTerminal } from './coding-terminal.js'
 import {
   budgetUsed,
@@ -32,16 +33,10 @@ function Shell({ children, wide = false }: { children: ReactNode; wide?: boolean
   )
 }
 
-function Brief({ text }: { text: string }) {
+function Brief({ text, titled }: { text: string; titled?: boolean }) {
   return (
-    <div className="c-brief c-brief-text">
-      {text
-        .split(/\n{2,}/)
-        .map((block) => block.trim())
-        .filter(Boolean)
-        .map((block) => (
-          <p key={block}>{block}</p>
-        ))}
+    <div className="c-brief">
+      <BriefText text={text} titled={titled} />
     </div>
   )
 }
@@ -139,7 +134,7 @@ function Intro({
   return (
     <section className="c-card">
       <h2>{overview.challenge.title}</h2>
-      <Brief text={overview.challenge.brief} />
+      <Brief text={overview.challenge.brief} titled />
       <h3>Como funciona</h3>
       <ul className="c-rules">
         {overview.set.total > 1 ? (
@@ -468,7 +463,7 @@ function Workspace({
           tempo.
         </p>
       ) : null}
-      {briefOpen ? <Brief text={brief} /> : null}
+      {briefOpen ? <Brief text={brief} titled /> : null}
       <div className="c-work-grid">
         <Editor token={token} />
         <CodingTerminal token={token} active />

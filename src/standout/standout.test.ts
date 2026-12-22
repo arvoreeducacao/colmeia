@@ -46,6 +46,7 @@ describe('what never enters the signal', () => {
       'Pessoa com deficiência',
       'Tem 58 anos de idade',
       'É jovem para o cargo',
+      'Fez quimioterapia e voltou',
     ])
       expect(allowed(text), text).toBe(false)
   })
@@ -60,7 +61,25 @@ describe('what never enters the signal', () => {
       expect(allowed(text), text).toBe(true)
   })
 
-  it('drops the item before the model and hides the name', () => {
+  it('drops only the sentence, so nobody loses the evidence of their work', () => {
+    const [entry] = recordOf(
+      [
+        item(
+          'a',
+          'Resultado: above the role\nEntregou um mês antes. Voltou da licença médica em março. Assumiu outra frente!',
+        ),
+      ],
+      [],
+    )
+    expect(entry?.text).toBe('Resultado: above the role\nEntregou um mês antes. Assumiu outra frente!')
+  })
+
+  it('hides a title about them and keeps the record', () => {
+    const [entry] = recordOf([item('Ciclo de salário', 'Entregou o projeto')], [])
+    expect(entry?.item.name).toBeNull()
+  })
+
+  it('drops an item with nothing left before the model and hides the name', () => {
     const record = recordOf(
       [item('a', 'Ana Souza entregou o projeto; Ana ensinou o time'), item('b', 'Esteve de atestado')],
       ['Ana Souza', 'Ana'],
@@ -287,6 +306,7 @@ describe.skipIf(!testDatabaseUrl)('the standout signal on PostgreSQL', () => {
     const prompt = gateway.calls[0]?.prompt ?? ''
     expect(prompt).toContain('[pessoa] passa do combinado')
     expect(prompt).toContain('Me ensinou a revisar')
+    expect(prompt).toContain('Written by colleague 1\nMe ensinou a revisar')
     expect(prompt).not.toMatch(/Ana|Marcos|Pedro/)
   })
 
@@ -330,6 +350,20 @@ describe.skipIf(!testDatabaseUrl)('the standout signal on PostgreSQL', () => {
     await save({ minimum: 4 })
     expect(await standout.service.sweep()).toBe(1)
     expect((await viewOf(people.analyst)).signal).toBeNull()
+  })
+
+  it('says there are too few records without asking the model', async () => {
+    const calls = gateway.calls.length
+    const { rows } = await pool.query('DELETE FROM past_reviews RETURNING *')
+    await save({ minimum: 3 })
+    expect(await standout.service.sweep()).toBe(0)
+    expect(gateway.calls).toHaveLength(calls)
+    expect(await viewOf(people.analyst)).toMatchObject({ tooFewRecords: true, signal: null })
+    for (const row of rows)
+      await pool.query(
+        'INSERT INTO past_reviews SELECT * FROM json_populate_record(NULL::past_reviews, $1)',
+        [JSON.stringify(row)],
+      )
   })
 
   it('goes on after a failed reading and hides everything when it is off', async () => {

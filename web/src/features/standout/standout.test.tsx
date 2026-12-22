@@ -28,7 +28,9 @@ describe('the standout signal on the person page', () => {
   })
 
   it('shows nothing without a signal and only one line once refused', () => {
-    expect(card({ enabled: true, signal: null, answer: null })).toBe('')
+    const none = { enabled: true, tooFewRecords: false, signal: null, answer: null }
+    expect(card(none)).toBe('')
+    expect(card({ ...none, tooFewRecords: true })).toContain('Ainda não há registros suficientes')
     const html = card({
       ...exampleStandout,
       answer: { value: 'does_not_hold', by: 'Marta', at: '2026-12-22T12:00:00.000Z' },
