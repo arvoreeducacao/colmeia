@@ -537,6 +537,21 @@ a.pb-row-title:focus-visible {
   color: var(--muted);
 }
 
+.pb-extra-draft {
+  display: flex;
+  align-items: baseline;
+  gap: var(--cera-space-2);
+  margin: 0;
+  font-size: var(--cera-text-15);
+  color: var(--ink);
+}
+
+.pb-extra-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cera-space-2);
+}
+
 .pb-extra-group {
   margin-bottom: var(--cera-space-1);
   font-size: var(--cera-text-13);

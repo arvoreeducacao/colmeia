@@ -1,10 +1,11 @@
 import { Plus, X } from '@phosphor-icons/react'
 import { useId } from 'react'
 import { interpolate } from '../../i18n/format.js'
+import { useAutoGrow } from '../../ui/auto-grow.js'
 import { Button } from '../../ui/button.js'
 import { FieldNotes, useFieldIds } from '../../ui/field.js'
 import { HelpTip } from '../../ui/help-tip.js'
-import { Input } from '../../ui/input.js'
+import { Textarea } from '../../ui/input.js'
 import { Select } from '../../ui/select.js'
 import { surveyMessages } from './survey-messages.js'
 import './question-rows.css'
@@ -18,6 +19,35 @@ let created = 0
 export const newRow = (kind: QuestionKind = 'text', text = ''): QuestionRow => {
   created += 1
   return { key: `new-${created}`, text, kind }
+}
+
+function QuestionText({
+  label,
+  value,
+  onChange,
+}: {
+  label: string
+  value: string
+  onChange: (text: string) => void
+}) {
+  const ref = useAutoGrow(value)
+  return (
+    <Textarea
+      ref={ref}
+      className="qr-text"
+      rows={1}
+      aria-label={label}
+      value={value}
+      maxLength={200}
+      autoComplete="off"
+      onKeyDown={(event) => {
+        if (event.key !== 'Enter') return
+        event.preventDefault()
+        event.currentTarget.form?.requestSubmit()
+      }}
+      onChange={(event) => onChange(event.target.value.replace(/\s*\n\s*/g, ' '))}
+    />
+  )
 }
 
 export function QuestionRows({
@@ -51,12 +81,10 @@ export function QuestionRows({
         <ol className="qr-list">
           {rows.map((row, index) => (
             <li key={row.key} className={withKind ? 'qr-row has-kind' : 'qr-row'}>
-              <Input
-                aria-label={interpolate(t.question, { number: index + 1 })}
+              <QuestionText
+                label={interpolate(t.question, { number: index + 1 })}
                 value={row.text}
-                maxLength={200}
-                autoComplete="off"
-                onChange={(event) => change(row.key, { text: event.target.value })}
+                onChange={(text) => change(row.key, { text })}
               />
               {withKind ? (
                 <Select

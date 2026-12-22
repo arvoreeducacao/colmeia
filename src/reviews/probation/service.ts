@@ -24,10 +24,12 @@ import {
   lastCheckpointDay,
   MAX_ANSWER_LENGTH,
   MAX_READ_ATTEMPTS,
+  type QuestionsState,
   type Reading,
   readingSchema,
   schedule,
   startInputSchema,
+  suggestedQuestions,
 } from './model.js'
 import { AGENT, readCheckpoint } from './reader.js'
 import { PROBATION_PREFIX, probationText } from './slack.js'
@@ -262,7 +264,7 @@ export class ProbationService {
     if (!person) return
     const extra =
       checkpoint.day === lastCheckpointDay && checkins.some((checkin) => !checkin.askedAt)
-        ? await this.deps.store.extraQuestions()
+        ? await this.askedQuestions()
         : { person: [], leader: [] }
     for (const checkin of checkins) {
       if (checkin.askedAt) continue
@@ -473,15 +475,33 @@ export class ProbationService {
     }
   }
 
-  async extraQuestions(viewer: Viewer): Promise<ExtraQuestions> {
+  async questions(viewer: Viewer): Promise<QuestionsState> {
     this.requirePeopleTeam(viewer)
+    return this.questionsState()
+  }
+
+  async saveQuestionDraft(viewer: Viewer, body: unknown): Promise<QuestionsState> {
+    this.requirePeopleTeam(viewer)
+    await this.deps.store.saveQuestionDraft(extraQuestionsSchema.parse(body), viewer.personId)
+    return this.questionsState()
+  }
+
+  async approveQuestions(viewer: Viewer, body: unknown): Promise<QuestionsState> {
+    this.requirePeopleTeam(viewer)
+    await this.deps.store.saveExtraQuestions(extraQuestionsSchema.parse(body), viewer.personId)
+    return this.questionsState()
+  }
+
+  askedQuestions(): Promise<ExtraQuestions> {
     return this.deps.store.extraQuestions()
   }
 
-  async saveExtraQuestions(viewer: Viewer, body: unknown): Promise<ExtraQuestions> {
-    this.requirePeopleTeam(viewer)
-    await this.deps.store.saveExtraQuestions(extraQuestionsSchema.parse(body), viewer.personId)
-    return this.deps.store.extraQuestions()
+  private async questionsState(): Promise<QuestionsState> {
+    const [approved, saved] = await Promise.all([this.askedQuestions(), this.deps.store.questionDraft()])
+    if (saved?.approved) return { ...approved, draft: null }
+    if (saved) return { ...approved, draft: { person: saved.person, leader: saved.leader, suggested: false } }
+    const empty = approved.person.length + approved.leader.length === 0
+    return { ...approved, draft: empty ? { ...suggestedQuestions, suggested: true } : null }
   }
 
   private requirePeopleTeam(viewer: Viewer): void {

@@ -2,10 +2,18 @@ import { type FormEvent, useState } from 'react'
 import { useResource } from '../../api/use-resource.js'
 import { plural } from '../../i18n/format.js'
 import { Button } from '../../ui/button.js'
+import { ConfirmPopover } from '../../ui/confirm-popover.js'
 import { Dialog } from '../../ui/dialog.js'
 import { HelpTip } from '../../ui/help-tip.js'
+import { StatusDot } from '../../ui/status-dot.js'
 import { newRow, type QuestionRow, QuestionRows } from '../learning/question-rows.js'
-import { type ExtraQuestions, loadExtraQuestions, saveExtraQuestions } from './probation-api.js'
+import {
+  approveQuestions,
+  type ExtraQuestions,
+  loadExtraQuestions,
+  type QuestionsState,
+  saveQuestionDraft,
+} from './probation-api.js'
 import { probationMessages } from './probation-messages.js'
 
 const t = probationMessages.extra
@@ -74,8 +82,38 @@ export function ExtraQuestionsForm({
   )
 }
 
-export function ExtraQuestionsView({ questions, onEdit }: { questions: ExtraQuestions; onEdit: () => void }) {
-  const total = questions.person.length + questions.leader.length
+const totalOf = (questions: ExtraQuestions) => questions.person.length + questions.leader.length
+
+const noticeOf = (state: QuestionsState) => {
+  if (!state.draft) return null
+  if (state.draft.suggested) return t.draft.suggested
+  return totalOf(state) > 0 ? t.draft.replaces : t.draft.saved
+}
+
+export function ExtraQuestionsView({
+  questions: state,
+  onEdit,
+  approve,
+}: {
+  questions: QuestionsState
+  onEdit: () => void
+  approve: () => Promise<void>
+}) {
+  const [confirming, setConfirming] = useState(false)
+  const [status, setStatus] = useState<'idle' | 'busy' | 'failed'>('idle')
+  const questions = state.draft ?? state
+  const total = totalOf(questions)
+  const notice = noticeOf(state)
+  const confirm = async () => {
+    setStatus('busy')
+    try {
+      await approve()
+      setConfirming(false)
+      setStatus('idle')
+    } catch {
+      setStatus('failed')
+    }
+  }
   return (
     <section className="pb-candidates" aria-labelledby="pb-extra-title">
       <h2 className="pb-section-h" id="pb-extra-title">
@@ -84,6 +122,12 @@ export function ExtraQuestionsView({ questions, onEdit }: { questions: ExtraQues
         <HelpTip label={t.title} text={t.help} />
       </h2>
       <div className="pb-extra">
+        {notice ? (
+          <p className="pb-extra-draft">
+            <StatusDot status="warn" />
+            {notice}
+          </p>
+        ) : null}
         {total === 0 ? (
           <p className="pb-extra-none">{t.empty}</p>
         ) : (
@@ -102,9 +146,33 @@ export function ExtraQuestionsView({ questions, onEdit }: { questions: ExtraQues
             </div>
           ))
         )}
-        <Button size="sm" onClick={onEdit}>
-          {t.edit}
-        </Button>
+        <div className="pb-extra-buttons">
+          {state.draft ? (
+            <ConfirmPopover
+              align="start"
+              open={confirming}
+              onOpenChange={(open) => {
+                setConfirming(open)
+                setStatus('idle')
+              }}
+              trigger={
+                <Button size="sm" variant="primary">
+                  {t.approve}
+                </Button>
+              }
+              title={t.confirm.title}
+              text={t.confirm.text}
+              confirmLabel={status === 'busy' ? t.approving : t.confirm.confirm}
+              cancelLabel={t.confirm.cancel}
+              busy={status === 'busy'}
+              error={status === 'failed' ? t.failed : null}
+              onConfirm={() => void confirm()}
+            />
+          ) : null}
+          <Button size="sm" onClick={onEdit}>
+            {t.edit}
+          </Button>
+        </div>
       </div>
     </section>
   )
@@ -112,18 +180,23 @@ export function ExtraQuestionsView({ questions, onEdit }: { questions: ExtraQues
 
 export function ExtraQuestionsPanel() {
   const resource = useResource(loadExtraQuestions)
-  const [saved, setSaved] = useState<ExtraQuestions | null>(null)
+  const [saved, setSaved] = useState<QuestionsState | null>(null)
   const [editing, setEditing] = useState(false)
   if (resource.status !== 'ready') return null
-  const questions = saved ?? resource.data
+  const state = saved ?? resource.data
+  const shown = state.draft ?? state
   return (
     <>
-      <ExtraQuestionsView questions={questions} onEdit={() => setEditing(true)} />
+      <ExtraQuestionsView
+        questions={state}
+        onEdit={() => setEditing(true)}
+        approve={async () => setSaved(await approveQuestions(shown))}
+      />
       <Dialog open={editing} onClose={() => setEditing(false)} title={t.title} className="pb-extra-dialog">
         {editing ? (
           <ExtraQuestionsForm
-            questions={questions}
-            save={async (next) => setSaved(await saveExtraQuestions(next))}
+            questions={shown}
+            save={async (next) => setSaved(await saveQuestionDraft(next))}
             onClose={() => setEditing(false)}
           />
         ) : null}

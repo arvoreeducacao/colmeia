@@ -76,8 +76,21 @@ export const probationMessages = {
     problem: 'Escreva pelo menos 3 letras em cada pergunta ou remova a linha.',
     failed: 'Não conseguimos salvar. Tente de novo.',
     cancel: 'Cancelar',
-    save: 'Salvar',
+    save: 'Salvar rascunho',
     saving: 'Salvando',
+    draft: {
+      suggested: 'Rascunho sugerido pela Colmeia. Nada é enviado até o time de Gente aprovar.',
+      saved: 'Rascunho. Nada é enviado até o time de Gente aprovar.',
+      replaces: 'Rascunho. Até o time de Gente aprovar, seguem saindo as perguntas aprovadas antes.',
+    },
+    approve: 'Aprovar as perguntas',
+    approving: 'Aprovando',
+    confirm: {
+      title: 'Aprovar as perguntas?',
+      text: 'Elas passam a ir na mensagem do Slack para quem chega aos 90 dias e para a liderança.',
+      confirm: 'Aprovar',
+      cancel: 'Ainda não',
+    },
   },
   situation: {
     overdue: 'Decisão atrasada',

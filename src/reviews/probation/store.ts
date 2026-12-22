@@ -358,6 +358,22 @@ export class ProbationStore {
     return { person: of('person'), leader: of('leader') }
   }
 
+  async questionDraft(): Promise<(ExtraQuestions & { approved: boolean }) | undefined> {
+    const { rows } = await this.pool.query<{ person: string[]; leader: string[]; approved: boolean }>(
+      'SELECT person, leader, approved_at IS NOT NULL AS approved FROM probation_question_drafts',
+    )
+    return rows[0]
+  }
+
+  async saveQuestionDraft(questions: ExtraQuestions, updatedBy: string): Promise<void> {
+    await this.pool.query(
+      `INSERT INTO probation_question_drafts (person, leader, updated_by) VALUES ($1, $2, $3)
+       ON CONFLICT (only_row) DO UPDATE SET person = excluded.person, leader = excluded.leader,
+         updated_by = excluded.updated_by, updated_at = now(), approved_at = NULL`,
+      [questions.person, questions.leader, updatedBy],
+    )
+  }
+
   async saveExtraQuestions(questions: ExtraQuestions, updatedBy: string): Promise<void> {
     const client = await this.pool.connect()
     try {
@@ -372,6 +388,13 @@ export class ProbationStore {
           )
         }
       }
+      await client.query(
+        `INSERT INTO probation_question_drafts (person, leader, updated_by, approved_at)
+         VALUES ($1, $2, $3, now())
+         ON CONFLICT (only_row) DO UPDATE SET person = excluded.person, leader = excluded.leader,
+           updated_by = excluded.updated_by, updated_at = now(), approved_at = now()`,
+        [questions.person, questions.leader, updatedBy],
+      )
       await client.query('COMMIT')
     } catch (error) {
       await client.query('ROLLBACK')

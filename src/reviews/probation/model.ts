@@ -27,6 +27,25 @@ const extraQuestions = z.array(z.string().trim().min(3).max(200)).max(maxExtraQu
 export const extraQuestionsSchema = z.object({ person: extraQuestions, leader: extraQuestions })
 export type ExtraQuestions = z.infer<typeof extraQuestionsSchema>
 
+export type QuestionsState = ExtraQuestions & {
+  draft: (ExtraQuestions & { suggested: boolean }) | null
+}
+
+export const suggestedQuestions: ExtraQuestions = {
+  person: [
+    'O trabalho do dia a dia é o que você esperava quando entrou? O que está diferente?',
+    'Você sabe o que se espera de você e como o seu trabalho é avaliado?',
+    'Como está a sua relação com a liderança e com o time?',
+    'Do que você precisa para os próximos três meses: conhecimento, ferramenta, acesso ou tempo?',
+  ],
+  leader: [
+    'O que a pessoa já faz sem ajuda e em que ainda precisa de apoio?',
+    'O que vocês combinaram na chegada aconteceu? O que ficou para trás?',
+    'Como a pessoa recebe feedback e trabalha com o time?',
+    'Você recomenda que a pessoa continue depois dos 90 dias? Por quê?',
+  ],
+}
+
 export const lastCheckpointDay = Math.max(...DEFAULT_CHECKPOINTS)
 
 export const cancelInputSchema = z.object({ reason: z.string().trim().min(1).max(500) })

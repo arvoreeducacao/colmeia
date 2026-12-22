@@ -167,26 +167,38 @@ export const loadProbationOf = (personId: string, session: Session) => async (si
 const extraQuestionsSchema = z.object({ person: z.array(z.string()), leader: z.array(z.string()) })
 export type ExtraQuestions = z.infer<typeof extraQuestionsSchema>
 
+const questionsStateSchema = extraQuestionsSchema.extend({
+  draft: extraQuestionsSchema.extend({ suggested: z.boolean() }).nullable().default(null),
+})
+export type QuestionsState = z.infer<typeof questionsStateSchema>
+
 const extraQuestionsPath = `${probationPath}/questions`
 
 export const loadExtraQuestions = (signal: AbortSignal) =>
-  fetchJsonOr(extraQuestionsPath, extraQuestionsSchema, {
+  fetchJsonOr(extraQuestionsPath, questionsStateSchema, {
     signal,
-    fallback: dev ? async () => ({ person: [], leader: [] }) : undefined,
+    fallback: dev ? async () => (await examples()).exampleQuestions() : undefined,
   })
 
-export async function saveExtraQuestions(
-  questions: ExtraQuestions,
+export const saveQuestionDraft = (questions: ExtraQuestions, fetcher?: typeof fetch) =>
+  putQuestions(`${extraQuestionsPath}/draft`, questions, fetcher)
+
+export const approveQuestions = (questions: ExtraQuestions, fetcher?: typeof fetch) =>
+  putQuestions(extraQuestionsPath, questions, fetcher)
+
+async function putQuestions(
+  path: string,
+  { person, leader }: ExtraQuestions,
   fetcher: typeof fetch = fetch,
-): Promise<ExtraQuestions> {
-  const response = await fetcher(extraQuestionsPath, {
+): Promise<QuestionsState> {
+  const response = await fetcher(path, {
     method: 'PUT',
     credentials: 'same-origin',
     headers: { accept: 'application/json', 'content-type': 'application/json' },
-    body: JSON.stringify(questions),
+    body: JSON.stringify({ person, leader }),
   })
   if (!response.ok) throw new ProbationRequestError(response.status, null)
-  return extraQuestionsSchema.parse(await response.json())
+  return questionsStateSchema.parse(await response.json())
 }
 
 export class ProbationRequestError extends Error {
