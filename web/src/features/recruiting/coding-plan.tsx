@@ -122,8 +122,8 @@ const modelOptions = [
   ...codingModels.map((model) => ({ value: model as string, label: text.models[model] })),
 ]
 const formatChoices = [
-  { value: 'live' as const, label: text.formats.live },
-  { value: 'home' as const, label: text.formats.home },
+  { id: 'live' as const, label: text.formats.live },
+  { id: 'home' as const, label: text.formats.home },
 ]
 
 function PlanSummary({ rows }: { rows: readonly [string, string][] }) {
