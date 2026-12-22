@@ -131,8 +131,19 @@ export type HeardFeedbacksDeps = {
   launches?: Launches
   direct?: SlackDirect | null
   baseUrl?: string
+  noticesTo?: NoticeAudience
   timeZone: string
   now?: () => Date
+}
+
+export type NoticeAudience = 'everyone' | ReadonlySet<string>
+
+export function noticeAudienceOf(raw: string | undefined): NoticeAudience {
+  const entries = (raw ?? '')
+    .split(',')
+    .map((entry) => entry.trim().toLowerCase())
+    .filter(Boolean)
+  return entries.includes('*') ? 'everyone' : new Set(entries)
 }
 
 const whereOf = (row: HeardFeedbackRow): HeardWhere =>
@@ -253,8 +264,9 @@ export class HeardFeedbacks {
   }
 
   async tellGivers(): Promise<number> {
-    const { direct, baseUrl } = this.deps
+    const { direct, baseUrl, noticesTo = new Set<string>() } = this.deps
     if (!direct || !baseUrl || !this.digestOpen()) return 0
+    if (noticesTo !== 'everyone' && noticesTo.size === 0) return 0
     if (!(await confirmationOn(this.deps.launches))) return 0
     const today = localDate(this.now(), this.deps.timeZone)
     const waiting = await this.deps.store.untoldFeedbacks()
@@ -263,6 +275,7 @@ export class HeardFeedbacks {
       if (giver.lastToldAt && localDate(new Date(giver.lastToldAt), this.deps.timeZone) === today) continue
       const person = await this.deps.core.getPerson(giver.giverId)
       if (!reachable(person)) continue
+      if (noticesTo !== 'everyone' && !noticesTo.has(person.workEmail.toLowerCase())) continue
       const claimed = await this.deps.store.claimFeedbackNotice(giver.giverId, this.now())
       if (claimed.length === 0) continue
       try {
