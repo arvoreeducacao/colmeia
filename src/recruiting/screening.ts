@@ -16,6 +16,7 @@ import {
   type Application,
   type ApplicationInput,
   answersOf,
+  type CandidateContact,
   type Opening,
   type ScreeningResult,
   screeningResultSchema,
@@ -41,6 +42,11 @@ export type ScreeningHooks = {
     applicationId: string,
   ) => Promise<void>
 }
+
+const contactNames: Record<CandidateContact, string> = { name: 'nome', phone: 'telefone' }
+
+const keptContactText = (fields: readonly CandidateContact[]) =>
+  `Esta inscrição veio com outro ${fields.map((field) => contactNames[field]).join(' e outro ')}. Como a pessoa já está em um processo, a Colmeia mantém o contato de antes. Confirme a mudança pelo e-mail dela.`
 
 const decimal = (value: number) => String(value).replace('.', ',')
 
@@ -90,7 +96,7 @@ export class ScreeningService {
       input.referral && this.hooks.referrals
         ? await this.hooks.referrals.resolve(input.referral, opening.id)
         : null
-    const candidate = await store.upsertCandidate({
+    const { candidate, keptContact } = await store.upsertApplicant({
       name: input.name,
       email: input.email,
       phone: input.phone,
@@ -122,6 +128,11 @@ export class ScreeningService {
       `Inscrição com a prova de IA respondida (${input.source})`,
       { source: input.source },
     )
+    if (keptContact.length > 0) {
+      await this.ctx.event(application.id, null, 'contact_kept', keptContactText(keptContact), {
+        fields: keptContact,
+      })
+    }
     await this.hooks
       .onApplied?.(
         opening.id,
