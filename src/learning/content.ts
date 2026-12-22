@@ -317,10 +317,22 @@ export const emailPlanSchema = z
   })
 export type EmailPlan = z.infer<typeof emailPlanSchema>
 
+export type TrackType = { id: string; name: string }
+
+export const defaultTrackTypeId = 'development'
+
+export const builtInTrackTypes: readonly TrackType[] = [
+  { id: 'onboarding', name: 'Onboarding' },
+  { id: defaultTrackTypeId, name: 'Desenvolvimento' },
+  { id: 'year_opening', name: 'Abertura do ano' },
+  { id: 'r3_meetings', name: 'Reuniões de R3' },
+]
+
 export const trackSchema = z
   .object({
     id,
     title: title(120),
+    type: id.default(defaultTrackTypeId),
     required: z.boolean().default(false),
     audience: audienceSchema,
     emailPlan: emailPlanSchema.default(defaultEmailPlan),

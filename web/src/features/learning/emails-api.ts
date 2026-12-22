@@ -109,6 +109,7 @@ export type SettingsLesson = z.infer<typeof settingsLesson>
 export const settingsSchema = z.object({
   id: z.string(),
   title: z.string(),
+  type: z.string(),
   required: z.boolean(),
   audience: audienceSchema,
   emailPlan: emailPlanSchema,
@@ -198,6 +199,7 @@ async function send<Schema extends z.ZodType>(
 
 export type SettingsInput = {
   title: string
+  type: string
   required: boolean
   audience: TrackAudience
   emailPlan: EmailPlan
@@ -206,6 +208,7 @@ export type SettingsInput = {
 
 export type NewTrackInput = {
   title: string
+  type: string
   audience: TrackAudience
   emailPlan: EmailPlan
   steps: EmailStep[]
@@ -215,6 +218,9 @@ const savedSchema = z.object({ id: z.string() })
 
 export const saveSettings = (trackId: string, input: SettingsInput) =>
   send(`/tracks/${encodeURIComponent(trackId)}/settings`, savedSchema, input, 'PUT')
+
+export const createTrackType = (name: string) =>
+  send('/track-types', z.object({ id: z.string(), name: z.string() }), { name })
 
 export const createTrack = (input: NewTrackInput) => send('/tracks', savedSchema, input)
 

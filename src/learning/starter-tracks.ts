@@ -1,4 +1,4 @@
-import { defaultEmailPlan, type Track } from './content.js'
+import { defaultEmailPlan, defaultTrackTypeId, type Track } from './content.js'
 import { danger, safe } from './curriculum/build.js'
 import { type Org, securityTrack } from './curriculum/index.js'
 
@@ -9,6 +9,7 @@ export const leadingTrack: Track = {
   title: 'Liderar conversas',
   required: false,
   audience: { kind: 'leaders' },
+  type: defaultTrackTypeId,
   emailPlan: defaultEmailPlan,
   units: [
     {

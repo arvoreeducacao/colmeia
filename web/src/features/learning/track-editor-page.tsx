@@ -11,7 +11,7 @@ import {
 import { type ReactNode, useCallback, useId, useState } from 'react'
 import { useNavigate, useParams } from 'react-router'
 import { useResource } from '../../api/use-resource.js'
-import { interpolate, plural } from '../../i18n/format.js'
+import { interpolate, normalize, plural } from '../../i18n/format.js'
 import { PageHeader } from '../../shell/page-header.js'
 import { Button, ButtonLink } from '../../ui/button.js'
 import { Checkbox } from '../../ui/checkbox.js'
@@ -19,6 +19,7 @@ import { HelpTip } from '../../ui/help-tip.js'
 import { RadioGroup } from '../../ui/radio-group.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { Select } from '../../ui/select.js'
+import { loadTrackTypes, type TrackType } from './api.js'
 import { emailMessages } from './email-messages.js'
 import {
   bodyParagraphs,
@@ -41,6 +42,7 @@ import {
 } from './email-plan.js'
 import {
   createTrack,
+  createTrackType,
   defaultEmailPlan,
   type EmailBoard,
   type EmailPlan,
@@ -57,18 +59,44 @@ import {
 } from './emails-api.js'
 import { KindIcon } from './icons.js'
 import { messages } from './messages.js'
-import { tracksRoute } from './tracks-page.js'
+import { trackPageRoute, tracksRoute } from './tracks-page.js'
 import './emails.css'
 import { Input, Textarea } from '../../ui/input.js'
 
 const text = emailMessages.editor
 
+const newTypePrefix = 'new:'
+
+export const newTypeOption = (name: string) => ({
+  value: `${newTypePrefix}${name}`,
+  label: interpolate(text.newType, { name }),
+})
+
+export function typeOptions(types: readonly TrackType[], value: string) {
+  const options = types.map((type) => ({ value: type.id, label: type.name }))
+  return value.startsWith(newTypePrefix)
+    ? [...options, { value, label: value.slice(newTypePrefix.length) }]
+    : options
+}
+
+export function typedType(types: readonly TrackType[], query: string) {
+  const name = query.trim().replace(/\s+/g, ' ').slice(0, 40)
+  const known = types.some((type) => normalize(type.name) === normalize(name))
+  return known ? null : newTypeOption(name)
+}
+
+const savedType = async (value: string) =>
+  value.startsWith(newTypePrefix) ? (await createTrackType(value.slice(newTypePrefix.length))).id : value
+
 export const securityTrackId = 'security'
+
+const defaultType = 'development'
 
 export function initialState(board: EmailBoard, settings: TrackSettings | null): EditorState {
   if (settings) {
     return {
       title: settings.title,
+      type: settings.type,
       required: settings.required,
       audience: settings.audience,
       plan: settings.emailPlan,
@@ -79,6 +107,7 @@ export function initialState(board: EmailBoard, settings: TrackSettings | null):
   const ready = board.scenarios.filter((scenario) => scenario.ready).map((scenario) => scenario.key)
   return {
     title: '',
+    type: defaultType,
     required: false,
     audience: { kind: 'everyone' },
     plan: defaultEmailPlan,
@@ -523,11 +552,13 @@ function StepsField({
 
 export function TrackEditor({
   board,
+  types,
   settings,
   onSaved,
   onCancel,
 }: {
   board: EmailBoard
+  types: readonly TrackType[]
   settings: TrackSettings | null
   onSaved: (trackId: string) => void
   onCancel: () => void
@@ -553,9 +584,11 @@ export function TrackEditor({
     setProblem(null)
     const title = state.title.trim()
     try {
+      const type = await savedType(state.type)
       const saved = settings
         ? await saveSettings(settings.id, {
             title,
+            type,
             required: state.required,
             audience: state.audience,
             emailPlan: state.plan,
@@ -566,7 +599,13 @@ export function TrackEditor({
               ),
             })),
           })
-        : await createTrack({ title, audience: state.audience, emailPlan: state.plan, steps: emails })
+        : await createTrack({
+            title,
+            type,
+            audience: state.audience,
+            emailPlan: state.plan,
+            steps: emails,
+          })
       onSaved(saved.id)
     } catch (error) {
       const code = errorCode(error)
@@ -641,6 +680,17 @@ export function TrackEditor({
             value={state.title}
             placeholder={text.namePlaceholder}
             onChange={(event) => setState((current) => ({ ...current, title: event.target.value }))}
+          />
+        </Row>
+        <Row label={text.rows.type.label} hint={text.rows.type.hint} htmlFor={`${id}-type`}>
+          <Select
+            id={`${id}-type`}
+            className="pe-type"
+            searchable
+            value={state.type}
+            options={typeOptions(types, state.type)}
+            createOption={(query) => typedType(types, query)}
+            onChange={(type) => setState((current) => ({ ...current, type }))}
           />
         </Row>
         <Row label={text.rows.audience.label} hint={text.rows.audience.hint}>
@@ -783,19 +833,27 @@ export function TrackEditorPage() {
   const navigate = useNavigate()
   const load = useCallback(
     async (signal: AbortSignal) => {
-      const board = await loadEmailBoard(signal)
-      const settings = trackId ? await loadSettings(trackId)(signal) : null
-      return { board, settings }
+      const [board, types, settings] = await Promise.all([
+        loadEmailBoard(signal),
+        loadTrackTypes(signal),
+        trackId ? loadSettings(trackId)(signal) : null,
+      ])
+      return { board, types, settings }
     },
     [trackId],
   )
   const resource = useResource(load)
-  const back = () => navigate(tracksRoute(trackId ?? undefined))
+  const backRoute = trackId ? trackPageRoute(trackId) : tracksRoute
+  const back = () => navigate(backRoute)
   return (
     <>
       <PageHeader
         title={messages.overview.title}
-        actions={<ButtonLink to={tracksRoute(trackId ?? undefined)}>{emailMessages.backToTracks}</ButtonLink>}
+        actions={
+          <ButtonLink to={backRoute}>
+            {trackId ? emailMessages.backToTrack : emailMessages.backToTracks}
+          </ButtonLink>
+        }
       />
       <div className="e-body">
         <ResourceView
@@ -805,11 +863,12 @@ export function TrackEditorPage() {
           rows={5}
           error={{ title: emailMessages.loadError, ...emailMessages.failure }}
         >
-          {({ board, settings }) => (
+          {({ board, types, settings }) => (
             <TrackEditor
               board={board}
+              types={types}
               settings={settings}
-              onSaved={(id) => navigate(tracksRoute(id))}
+              onSaved={(id) => navigate(trackPageRoute(id))}
               onCancel={back}
             />
           )}

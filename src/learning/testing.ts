@@ -1,7 +1,7 @@
 import { Hono } from 'hono'
 import type { AuthEnv } from '../auth/middleware.js'
 import type { Person, TimelineEvent, Viewer } from '../core/types.js'
-import { type Answer, defaultEmailPlan, type Question, type Track } from './content.js'
+import { type Answer, defaultEmailPlan, defaultTrackTypeId, type Question, type Track } from './content.js'
 import type { LearningPeopleSource, NewTimelineEvent, TimelineWriter } from './ports.js'
 
 export const ids = {
@@ -80,6 +80,7 @@ export function sampleTrack(overrides: Partial<Track> = {}): Track {
     title: 'Básico',
     required: false,
     audience: { kind: 'everyone' },
+    type: defaultTrackTypeId,
     emailPlan: defaultEmailPlan,
     units: [
       {

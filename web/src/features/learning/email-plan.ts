@@ -15,6 +15,7 @@ export type EditorUnit = { id: string; title: string; steps: SettingsStep[] }
 
 export type EditorState = {
   title: string
+  type: string
   required: boolean
   audience: TrackAudience
   plan: EmailPlan

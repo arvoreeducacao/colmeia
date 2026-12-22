@@ -7,13 +7,18 @@ export const learningApi = '/api/learning'
 const lessonKind = z.enum(['judge', 'spot', 'choice', 'chat', 'challenge', 'trophy', 'video'])
 export type LessonKind = z.infer<typeof lessonKind>
 
+export const trackTypeSchema = z.object({ id: z.string(), name: z.string() })
+export type TrackType = z.infer<typeof trackTypeSchema>
+
 const trackPath = z.object({
   id: z.string(),
   title: z.string(),
+  type: z.string(),
   required: z.boolean(),
   done: z.number(),
   total: z.number(),
   completed: z.boolean(),
+  completedOn: z.string().nullable().default(null),
   units: z.array(
     z.object({
       id: z.string(),
@@ -42,6 +47,7 @@ export const mineSchema = z.object({
   streakDays: z.number(),
   waiting: z.number(),
   current: pointer.nullable(),
+  types: z.array(trackTypeSchema),
   tracks: z.array(trackPath),
 })
 export type MyLearning = z.infer<typeof mineSchema>
@@ -58,6 +64,7 @@ export const overviewSchema = z.array(
   z.object({
     id: z.string(),
     title: z.string(),
+    type: z.string(),
     required: z.boolean(),
     audience: z.enum(['everyone', 'positions', 'teams', 'leaders', 'people', 'security_trained']),
     people: z.number(),
@@ -292,6 +299,12 @@ export const loadTeam = (signal: AbortSignal) =>
   fetchJsonOr(`${learningApi}/me/team`, teamSchema, {
     signal,
     fallback: devOnly(async () => (await examples()).teamExample),
+  })
+
+export const loadTrackTypes = (signal: AbortSignal) =>
+  fetchJsonOr(`${learningApi}/track-types`, z.array(trackTypeSchema), {
+    signal,
+    fallback: devOnly(async () => (await examples()).trackTypesExample),
   })
 
 export const loadOverview = (signal: AbortSignal) =>

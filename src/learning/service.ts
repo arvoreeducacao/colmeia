@@ -3,7 +3,9 @@ import type { Person, Viewer } from '../core/types.js'
 import {
   type Answer,
   type Audience,
+  builtInTrackTypes,
   captionsFileName,
+  defaultTrackTypeId,
   type EmailPlan,
   type EmailStep,
   emailStepsOf,
@@ -11,6 +13,7 @@ import {
   type Lesson,
   type LessonKind,
   type Track,
+  type TrackType,
   trackSchema,
   type Unit,
   videoFileName,
@@ -62,6 +65,7 @@ export type LearningErrorCode =
   | 'invalid_steps'
   | 'invalid_audience'
   | 'invalid_plan'
+  | 'unknown_type'
   | 'unknown_scenario'
   | 'emails_running'
 
@@ -77,7 +81,8 @@ export type MyLearning = {
   streakDays: number
   waiting: number
   current: LessonPointer | null
-  tracks: TrackPath[]
+  types: TrackType[]
+  tracks: (TrackPath & { completedOn: string | null })[]
 }
 
 export type Contacts = { report: string | null; privacy: string | null }
@@ -129,6 +134,7 @@ export type SettingsLesson = {
 export type TrackSettings = {
   id: string
   title: string
+  type: string
   required: boolean
   audience: Audience
   emailPlan: EmailPlan
@@ -139,6 +145,7 @@ export type TrackSettings = {
 
 export type SettingsInput = {
   title: string
+  type?: string
   required: boolean
   audience: Audience
   emailPlan: EmailPlan
@@ -147,6 +154,7 @@ export type SettingsInput = {
 
 export type NewTrackInput = {
   title: string
+  type?: string
   audience: Audience
   emailPlan: EmailPlan
   steps: EmailStep[]
@@ -286,8 +294,51 @@ export class LearningService {
       streakDays: this.streak(completions),
       waiting: open.filter((path) => path.required).length,
       current: first ? nowLesson(first) : null,
-      tracks: paths,
+      types: await this.types(),
+      tracks: paths.map((path) => ({ ...path, completedOn: this.completedOn(path, completions) })),
     }
+  }
+
+  private completedOn(path: TrackPath, completions: readonly LessonCompletion[]): string | null {
+    if (!path.completed) return null
+    const lessonIds = new Set(path.units.flatMap((unit) => unit.lessons.map((lesson) => lesson.id)))
+    const last = completions
+      .filter((item) => item.trackId === path.id && lessonIds.has(item.lessonId))
+      .map((item) => item.completedAt)
+      .sort()
+      .at(-1)
+    return last ? localDate(new Date(last), this.deps.timeZone) : null
+  }
+
+  private async types(): Promise<TrackType[]> {
+    return [...builtInTrackTypes, ...(await this.deps.repository.listTrackTypes())]
+  }
+
+  async trackTypes(viewer: Viewer): Promise<TrackType[]> {
+    this.guard(viewer)
+    return this.types()
+  }
+
+  async createTrackType(viewer: Viewer, input: { name: string }): Promise<TrackType> {
+    this.guard(viewer)
+    const types = await this.types()
+    const name = input.name.replace(/\s+/g, ' ')
+    const existing = types.find((type) => type.name.toLowerCase() === name.toLowerCase())
+    if (existing) return existing
+    const id = this.freeId(slugOf(name) || 'tipo', new Set(types.map((type) => type.id)))
+    return this.deps.repository.addTrackType({ id, name }, viewer.personId)
+  }
+
+  private freeId(base: string, taken: ReadonlySet<string>): string {
+    let id = base
+    while (taken.has(id)) {
+      const suffix = this.newId()
+        .replace(/[^a-z0-9]/gi, '')
+        .slice(-6)
+        .toLowerCase()
+      id = `${base.slice(0, 72)}-${suffix}`
+    }
+    return id
   }
 
   async lesson(viewer: Viewer, trackId: string, lessonId: string): Promise<LessonView> {
@@ -436,6 +487,7 @@ export class LearningService {
     return {
       id: track.id,
       title: track.title,
+      type: track.type,
       required: track.required,
       audience: track.audience,
       emailPlan: track.emailPlan,
@@ -486,6 +538,7 @@ export class LearningService {
 
   private async store(track: Track, previous: Track | undefined): Promise<Track> {
     const next = this.validated(track)
+    if (!(await this.types()).some((type) => type.id === next.type)) throw new LearningError('unknown_type')
     if (previous && emailShape(previous) !== emailShape(next) && (await this.locked(previous.id)))
       throw new LearningError('emails_running')
     await this.deps.repository.saveTrack(next)
@@ -510,6 +563,7 @@ export class LearningService {
     const next: Track = {
       ...track,
       title: input.title,
+      type: input.type ?? track.type,
       required: hasLessons(track) ? input.required : false,
       audience: input.audience,
       emailPlan: input.emailPlan,
@@ -521,18 +575,11 @@ export class LearningService {
   async createTrack(viewer: Viewer, input: NewTrackInput): Promise<Track> {
     this.guard(viewer)
     const existing = new Set((await this.deps.repository.listTracks()).map((track) => track.id))
-    const base = slugOf(input.title) || 'trilha'
-    let id = base
-    while (existing.has(id)) {
-      const suffix = this.newId()
-        .replace(/[^a-z0-9]/gi, '')
-        .slice(-6)
-        .toLowerCase()
-      id = `${base.slice(0, 72)}-${suffix}`
-    }
+    const id = this.freeId(slugOf(input.title) || 'trilha', existing.add('new'))
     const track: Track = {
       id,
       title: input.title,
+      type: input.type ?? defaultTrackTypeId,
       required: false,
       audience: input.audience,
       emailPlan: input.emailPlan,

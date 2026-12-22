@@ -27,9 +27,9 @@ import {
   settingsSchema,
 } from './emails-api.js'
 import { emailBoardExample, lessonSettingsExample, settingsExample } from './emails-example.js'
-import { overviewExample } from './example-data.js'
+import { overviewExample, trackTypesExample } from './example-data.js'
 import { feature } from './feature.js'
-import { initialState, TrackEditor } from './track-editor-page.js'
+import { initialState, TrackEditor, typedType, typeOptions } from './track-editor-page.js'
 import {
   actionsFor,
   EmailsPanel,
@@ -38,7 +38,7 @@ import {
   formatMoment,
   sendingNote,
 } from './track-emails.js'
-import { TracksOverview } from './tracks-page.js'
+import { TrackView } from './tracks-page.js'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -51,7 +51,13 @@ const inRouter = (node: React.ReactNode, path = '/tracks') =>
 
 const editor = (settings: Parameters<typeof TrackEditor>[0]['settings'] = null) =>
   renderToStaticMarkup(
-    <TrackEditor board={emailBoardExample} settings={settings} onSaved={() => {}} onCancel={() => {}} />,
+    <TrackEditor
+      board={emailBoardExample}
+      types={trackTypesExample}
+      settings={settings}
+      onSaved={() => {}}
+      onCancel={() => {}}
+    />,
   )
 
 describe('tracks with e-mail steps', () => {
@@ -66,12 +72,9 @@ describe('tracks with e-mail steps', () => {
   })
 
   it('shows the e-mail steps in order next to the lessons, with the e-mails panel of the track', () => {
-    const html = inRouter(
-      <TracksOverview tracks={overviewExample} board={emailBoardExample} />,
-      '/tracks?track=piloto-de-janeiro',
-    )
-    expect(html).toContain('aria-pressed="true"><span class="lr-track-title">Piloto de janeiro</span>')
-    expect(html).toContain('<span class="lr-track-meta">3 e-mails · rodando</span>')
+    if (!pilot) throw new Error('missing pilot')
+    const html = inRouter(<TrackView track={pilot} board={emailBoardExample} />)
+    expect(html).toContain('<h2 class="e-model-title">Piloto de janeiro</h2>')
     expect(html).toContain('Isca: Boleto em aberto, Documento para assinar')
     expect(html).toContain('E-mail: Como reconhecer uma isca')
     expect(html).toContain(
@@ -96,7 +99,9 @@ describe('tracks with e-mail steps', () => {
   })
 
   it('keeps the lessons and the proof for a track without e-mails', () => {
-    const html = inRouter(<TracksOverview tracks={overviewExample} board={emailBoardExample} />)
+    const [security] = overviewExample
+    if (!security) throw new Error('missing example')
+    const html = inRouter(<TrackView track={security} board={emailBoardExample} />)
     expect(html).toContain('Ver quem concluiu')
     expect(html).not.toContain('Envios')
   })
@@ -164,6 +169,15 @@ describe('tracks with e-mail steps', () => {
 })
 
 describe('track editor', () => {
+  it('offers the types and a new one only when the name is new', () => {
+    const created = typedType(trackTypesExample, '  Ação  de março ')
+    expect(created).toEqual({ value: 'new:Ação de março', label: 'Criar o tipo "Ação de março"' })
+    expect(typedType(trackTypesExample, 'reunioes de r3')).toBeNull()
+    expect(typeOptions(trackTypesExample, 'new:Ação de março').at(-1)?.label).toBe('Ação de março')
+    expect(typeOptions(trackTypesExample, 'onboarding')).toHaveLength(4)
+    expect(editor()).toContain('Desenvolvimento')
+  })
+
   it('starts a new track with one bait of the ready scenarios, the default plan and everyone', () => {
     const state = initialState(emailBoardExample, null)
     expect(state.plan).toEqual(defaultEmailPlan)

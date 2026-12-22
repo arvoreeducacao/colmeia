@@ -190,9 +190,12 @@ export function TrainingProof({
         }
       />
       <div className="e-body lr-proof-body">
-        <Link to={scope === 'team' ? '/me/tracks' : '/tracks'} className="lr-proof-back">
+        <Link
+          to={scope === 'team' ? '/me/tracks' : `/tracks/${encodeURIComponent(track.id)}`}
+          className="lr-proof-back"
+        >
           <ArrowLeft aria-hidden="true" />
-          {messages.proof.back}
+          {scope === 'team' ? messages.proof.back : track.title}
         </Link>
         {scope === 'team' ? <p className="lr-proof-note">{messages.proof.team}</p> : null}
         <Summary people={people} />

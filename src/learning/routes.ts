@@ -1,7 +1,14 @@
 import { type Context, Hono } from 'hono'
 import { z } from 'zod'
 import type { AuthEnv } from '../auth/middleware.js'
-import { answerSchema, audienceSchema, emailPlanSchema, emailStepSchema, trackSchema } from './content.js'
+import {
+  answerSchema,
+  audienceSchema,
+  defaultTrackTypeId,
+  emailPlanSchema,
+  emailStepSchema,
+  trackSchema,
+} from './content.js'
 import { LearningError, type LearningErrorCode, type LearningService } from './service.js'
 
 const key = z.string().min(1).max(80)
@@ -12,8 +19,10 @@ const completeBody = z.object({
 })
 const trackBody = z.looseObject({})
 const name = z.string().trim().min(1).max(120)
+const typeBody = z.object({ name: z.string().trim().min(1).max(40) })
 const settingsBody = z.object({
   title: name,
+  type: key.optional(),
   required: z.boolean().default(false),
   audience: audienceSchema,
   emailPlan: emailPlanSchema,
@@ -29,6 +38,7 @@ const settingsBody = z.object({
 })
 const newTrackBody = z.object({
   title: name,
+  type: key.default(defaultTrackTypeId),
   audience: audienceSchema,
   emailPlan: emailPlanSchema,
   steps: z.array(emailStepSchema).min(1).max(6),
@@ -45,6 +55,7 @@ const statusByCode: Record<LearningErrorCode, 403 | 404 | 409 | 422> = {
   invalid_steps: 422,
   invalid_audience: 422,
   invalid_plan: 422,
+  unknown_type: 422,
   unknown_scenario: 422,
   emails_running: 409,
 }
@@ -74,6 +85,14 @@ export function createLearningRoutes(service: LearningService): Hono<AuthEnv> {
   app.get('/me/tracks/:trackId/certificate', async (c) =>
     c.json(await service.certificate(c.get('viewer'), c.req.param('trackId'))),
   )
+
+  app.get('/track-types', async (c) => c.json(await service.trackTypes(c.get('viewer'))))
+
+  app.post('/track-types', async (c) => {
+    const input = await body(c, typeBody)
+    if (!input) return c.json({ error: 'invalid_body' }, 400)
+    return c.json(await service.createTrackType(c.get('viewer'), input), 201)
+  })
 
   app.get('/tracks', async (c) => c.json(await service.overview(c.get('viewer'))))
 

@@ -18,7 +18,7 @@ import {
 import { feature } from './feature.js'
 import { LessonRunner } from './lesson-page.js'
 import { MyTracksView } from './my-tracks-page.js'
-import { TracksOverview } from './tracks-page.js'
+import { TrackView } from './tracks-page.js'
 import { csvCell, trainingCsv } from './training-csv.js'
 import { filterPeople, formatDay, stageCounts, TrainingProof } from './training-page.js'
 
@@ -52,7 +52,7 @@ describe('proof of training', () => {
     expect(html).toContain('href="/tracks/security/people/person-rita-moraes/certificate"')
     expect(html).toContain('aria-label="Ver o certificado de Rita Moraes"')
     expect(html).toContain('<span class="e-num">22 de 28</span>')
-    expect(html).toContain('href="/tracks"')
+    expect(html).toContain('href="/tracks/security"')
     expect(html).toContain('Baixar CSV</button>')
     const noPrivacy = inRouter(
       <TrainingProof
@@ -118,7 +118,9 @@ describe('proof of training', () => {
   })
 
   it('links the overview, my finished track and the last lesson to the proof and the certificate', () => {
-    const overview = inRouter(<TracksOverview tracks={overviewExample} />)
+    const [security] = overviewExample
+    if (!security) throw new Error('missing example')
+    const overview = inRouter(<TrackView track={security} />)
     expect(overview).toContain('38 de 142 concluíram')
     expect(overview).toContain('href="/tracks/security/people"')
     expect(overview).toContain('Ver quem concluiu</a>')

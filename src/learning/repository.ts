@@ -1,10 +1,12 @@
-import type { Track } from './content.js'
+import type { Track, TrackType } from './content.js'
 import type { LessonCompletion } from './model.js'
 
 export type TrackCompletion = { id: string; personId: string; trackId: string; completedAt: string }
 
 export type LearningRepository = {
   listTracks(): Promise<Track[]>
+  listTrackTypes(): Promise<TrackType[]>
+  addTrackType(type: TrackType, createdBy: string): Promise<TrackType>
   saveTrack(track: Track): Promise<void>
   listLessonCompletions(personId?: string): Promise<LessonCompletion[]>
   addLessonCompletion(completion: LessonCompletion): Promise<void>
@@ -13,6 +15,7 @@ export type LearningRepository = {
 }
 
 export class InMemoryLearningRepository implements LearningRepository {
+  private readonly types: TrackType[] = []
   private readonly tracks = new Map<string, Track>()
   private readonly lessons: LessonCompletion[] = []
   private readonly finished = new Map<string, TrackCompletion>()
@@ -23,6 +26,17 @@ export class InMemoryLearningRepository implements LearningRepository {
 
   async listTracks() {
     return [...this.tracks.values()].map((track) => structuredClone(track))
+  }
+
+  async listTrackTypes() {
+    return this.types.map((type) => ({ ...type }))
+  }
+
+  async addTrackType(type: TrackType) {
+    const existing = this.types.find((item) => item.name.toLowerCase() === type.name.toLowerCase())
+    if (existing) return { ...existing }
+    this.types.push({ ...type })
+    return { ...type }
   }
 
   async saveTrack(track: Track) {

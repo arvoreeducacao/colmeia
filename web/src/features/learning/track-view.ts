@@ -1,5 +1,5 @@
 import { plural } from '../../i18n/format.js'
-import type { MyLearning, PathLesson, PathUnit, TrackOverview, TrackPath } from './api.js'
+import type { MyLearning, PathLesson, PathUnit, TrackOverview, TrackPath, TrackType } from './api.js'
 import { messages } from './messages.js'
 
 export function audienceLabel(track: Pick<TrackOverview, 'audience' | 'people' | 'required'>): string {
@@ -7,6 +7,21 @@ export function audienceLabel(track: Pick<TrackOverview, 'audience' | 'people' |
     track.audience === 'leaders' ? messages.overview.audience.leaders : messages.overview.audience.people
   const count = plural(track.people, forms)
   return track.required ? `${count} · ${messages.overview.required}` : count
+}
+
+export function audienceName(track: Pick<TrackOverview, 'audience' | 'people'>): string {
+  return (
+    messages.overview.audienceNames[track.audience] ?? plural(track.people, messages.overview.audience.people)
+  )
+}
+
+export function groupByType<T extends { type: string }>(
+  tracks: readonly T[],
+  types: readonly TrackType[],
+): { type: TrackType; tracks: T[] }[] {
+  return types
+    .map((type) => ({ type, tracks: tracks.filter((track) => track.type === type.id) }))
+    .filter((group) => group.tracks.length > 0)
 }
 
 const zigzag = [0, 60, 90, 60, 0, -60, -90, -60]

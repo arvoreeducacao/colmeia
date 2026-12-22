@@ -1,4 +1,4 @@
-import { defaultEmailPlan, type LessonKind, type Track, type Unit } from '../content.js'
+import { defaultEmailPlan, defaultTrackTypeId, type LessonKind, type Track, type Unit } from '../content.js'
 import { buildOrg, type Org } from './org.js'
 import type { LessonContent } from './types.js'
 import { accountLessons } from './units/account.js'
@@ -242,6 +242,7 @@ export function securityTrack(org: Org): Track {
     title: 'Segurança',
     required: true,
     audience: { kind: 'everyone' },
+    type: defaultTrackTypeId,
     emailPlan: defaultEmailPlan,
     units: catalog.map((unit) => {
       const content = new Map(unit.content(org).map((lesson) => [lesson.key, lesson.questions]))

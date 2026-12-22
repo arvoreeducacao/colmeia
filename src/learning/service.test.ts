@@ -75,6 +75,52 @@ const reason = (promise: Promise<unknown>) =>
 
 const right = { a: risky, b: risky }
 
+describe('track types', () => {
+  it('starts with the built-in types and adds the ones the people team creates once', async () => {
+    const { service } = setup()
+    expect((await service.trackTypes(peopleTeam)).map((type) => type.name)).toEqual([
+      'Onboarding',
+      'Desenvolvimento',
+      'Abertura do ano',
+      'Reuniões de R3',
+    ])
+    const created = await service.createTrackType(peopleTeam, { name: 'Ação  de Março' })
+    expect(created).toEqual({ id: 'acao-de-marco', name: 'Ação de Março' })
+    expect(await service.createTrackType(peopleTeam, { name: 'ação de março' })).toEqual(created)
+    expect(await service.createTrackType(peopleTeam, { name: 'onboarding' })).toMatchObject({
+      id: 'onboarding',
+    })
+    expect((await service.trackTypes(peopleTeam)).at(-1)).toEqual(created)
+    expect(await reason(service.trackTypes(employee))).toBe('forbidden')
+    expect(await reason(service.createTrackType(employee, { name: 'Outro' }))).toBe('forbidden')
+  })
+
+  it('moves a track to another type, even while its e-mails run, and refuses an unknown type', async () => {
+    const { service, lock } = setup()
+    const settings = await service.settings(peopleTeam, 'basics')
+    expect(settings.type).toBe('development')
+    const input = {
+      ...settings,
+      units: settings.units.map((unit) => ({
+        id: unit.id,
+        steps: unit.steps.map((step) =>
+          step.kind === 'lesson' ? { kind: 'lesson' as const, id: step.id } : step,
+        ),
+      })),
+    }
+    lock(true)
+    await service.saveSettings(peopleTeam, 'basics', { ...input, type: 'onboarding' })
+    expect((await service.overview(peopleTeam))[0]?.type).toBe('onboarding')
+    await service.saveSettings(peopleTeam, 'basics', { ...input, type: undefined })
+    const mine = await service.mine(employee)
+    expect(mine.tracks[0]).toMatchObject({ type: 'onboarding', completedOn: null })
+    expect(mine.types).toHaveLength(4)
+    expect(await reason(service.saveSettings(peopleTeam, 'basics', { ...input, type: 'nope' }))).toBe(
+      'unknown_type',
+    )
+  })
+})
+
 describe('learning service', () => {
   it('shows each person only the tracks meant for them, required ones first', async () => {
     const { service } = setup([
@@ -89,7 +135,7 @@ describe('learning service', () => {
     expect(ana.streakDays).toBe(0)
     const bruno = await service.mine(employee)
     expect(bruno.tracks.map((track) => track.id)).toEqual(['security'])
-    expect(await service.mine({ personId: ids.caio, roles: ['employee'] })).toEqual({
+    expect(await service.mine({ personId: ids.caio, roles: ['employee'] })).toMatchObject({
       streakDays: 0,
       waiting: 0,
       current: null,

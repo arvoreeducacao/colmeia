@@ -1,35 +1,31 @@
-import { EnvelopeSimple, Fish, Path, PencilSimple, Plus, UsersThree } from '@phosphor-icons/react'
-import { useCallback, useState } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { CaretRight, EnvelopeSimple, Fish, Path, PencilSimple, Plus, UsersThree } from '@phosphor-icons/react'
+import { Link, Navigate, useParams, useSearchParams } from 'react-router'
 import { useResource } from '../../api/use-resource.js'
-import { interpolate, plural } from '../../i18n/format.js'
+import { interpolate, normalize, plural } from '../../i18n/format.js'
 import { PageHeader } from '../../shell/page-header.js'
 import { ButtonLink } from '../../ui/button.js'
 import { EmptyState } from '../../ui/empty-state.js'
+import { FilterTabs } from '../../ui/filter-tabs.js'
 import { HelpTip } from '../../ui/help-tip.js'
+import { ListLink, useListSearch, useUrlFilters } from '../../ui/list-link.js'
 import { ModelHead } from '../../ui/model-head.js'
 import { ResourceView } from '../../ui/resource-view.js'
-import { loadOverview, type OverviewStep, type TrackOverview } from './api.js'
+import { SearchField } from '../../ui/search-field.js'
+import { useReloadable } from '../time/use-reloadable.js'
+import { loadOverview, loadTrackTypes, type OverviewStep, type TrackOverview, type TrackType } from './api.js'
 import { emailMessages } from './email-messages.js'
 import { type EmailBoard, loadEmailBoard } from './emails-api.js'
 import { KindIcon, UnitIcon } from './icons.js'
 import { messages } from './messages.js'
 import { EmailsPanel, emailStepTitle, emailTiming } from './track-emails.js'
-import { audienceLabel } from './track-view.js'
+import { audienceLabel, audienceName, groupByType } from './track-view.js'
 import { peopleRoute } from './training-page.js'
+import '../recruiting/my-openings.css'
 
 export const newTrackRoute = '/tracks/new'
 export const editTrackRoute = (trackId: string) => `/tracks/${encodeURIComponent(trackId)}/edit`
-export const tracksRoute = (trackId?: string) =>
-  trackId ? `/tracks?track=${encodeURIComponent(trackId)}` : '/tracks'
-
-function ProgressBar({ value, className }: { value: number; className: string }) {
-  return (
-    <span className={className} role="img" aria-label={interpolate(messages.overview.progress, { value })}>
-      <i style={{ width: `${value}%` }} />
-    </span>
-  )
-}
+export const tracksRoute = '/tracks'
+export const trackPageRoute = (trackId: string) => `${tracksRoute}/${encodeURIComponent(trackId)}`
 
 function Completion({ track }: { track: TrackOverview }) {
   const { done } = track.stages
@@ -94,10 +90,6 @@ function StepRow({
   )
 }
 
-const revealTrack = (node: HTMLButtonElement | null) => {
-  node?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
-}
-
 function Units({ track, board }: { track: TrackOverview; board: EmailBoard | null }) {
   if (track.units.length === 0) return <p className="e-muted">{messages.overview.noUnits}</p>
   let number = 0
@@ -108,9 +100,9 @@ function Units({ track, board }: { track: TrackOverview; board: EmailBoard | nul
       <article key={unit.id} className="lr-unit">
         <header className="lr-unit-head">
           <UnitIcon icon={unit.icon} className="lr-unit-icon" />
-          <h2 className="lr-unit-title">
+          <h3 className="lr-unit-title">
             {lessons ? interpolate(messages.overview.unit, { number, title: unit.title }) : unit.title}
-          </h2>
+          </h3>
           {lessons ? (
             <span
               className="lr-unit-progress"
@@ -130,89 +122,147 @@ function Units({ track, board }: { track: TrackOverview; board: EmailBoard | nul
   })
 }
 
+function contentsOf(track: TrackOverview): string {
+  if (!track.hasLessons) {
+    return track.emails
+      ? plural(track.emails.steps, emailMessages.editor.emails)
+      : messages.overview.withoutLessons
+  }
+  const lessons = plural(
+    track.units.reduce((sum, unit) => sum + unit.lessons.length, 0),
+    messages.lessons,
+  )
+  return track.required ? `${messages.requiredTrack} · ${lessons}` : lessons
+}
+
+function Progress({ track }: { track: TrackOverview }) {
+  if (!track.hasLessons) {
+    return (
+      <span className="lr-row-progress">
+        {track.emails
+          ? interpolate(messages.overview.sends, {
+              status: emailMessages.panel.status[track.emails.status].toLowerCase(),
+            })
+          : null}
+      </span>
+    )
+  }
+  const { done } = track.stages
+  const share = track.people === 0 ? 0 : Math.round((100 * done) / track.people)
+  return (
+    <span className="lr-row-progress">
+      {interpolate(messages.proof.summary, {
+        done,
+        total: track.people,
+        verb: plural(done, messages.proof.concluded),
+      })}
+      <span className="lr-bar" aria-hidden="true">
+        <i style={{ width: `${share}%` }} />
+      </span>
+    </span>
+  )
+}
+
+function TrackRow({ track }: { track: TrackOverview }) {
+  return (
+    <li className="mo-row lr-row">
+      <div className="mo-text">
+        <h4 className="mo-title">
+          <ListLink className="mo-title-link" to={trackPageRoute(track.id)}>
+            {track.title}
+          </ListLink>
+        </h4>
+        <p className="mo-muted">{contentsOf(track)}</p>
+      </div>
+      <span className="mo-muted">{audienceName(track)}</span>
+      <Progress track={track} />
+      <CaretRight className="lr-row-caret" aria-hidden="true" />
+    </li>
+  )
+}
+
+const allTypes = 'all'
+
 export function TracksOverview({
   tracks,
-  board = null,
-  onChanged = () => {},
+  types,
 }: {
-  tracks: TrackOverview[]
-  board?: EmailBoard | null
-  onChanged?: () => void
+  tracks: readonly TrackOverview[]
+  types: readonly TrackType[]
 }) {
-  const [params, setParams] = useSearchParams()
-  const selectedId = params.get('track') ?? (tracks.find((track) => track.units.length > 0) ?? tracks[0])?.id
-  const setSelectedId = (id: string) => setParams({ track: id }, { replace: true })
-  const selected = tracks.find((track) => track.id === selectedId) ?? tracks[0]
-  if (!selected) {
+  const [{ type, q }, setFilters] = useUrlFilters({ type: allTypes, q: '' })
+  const current = types.some((item) => item.id === type) ? type : allTypes
+  const needle = normalize(q)
+  const groups = groupByType(
+    tracks.filter((track) => normalize(track.title).includes(needle)),
+    types,
+  ).filter((group) => current === allTypes || group.type.id === current)
+  if (tracks.length === 0) {
     return (
       <EmptyState icon={Path} title={messages.overview.empty.title} text={messages.overview.empty.text} />
     )
   }
   return (
-    <div className="lr-board">
-      <nav className="lr-list" aria-label={messages.overview.tracksLabel}>
-        {tracks.map((track) => {
-          const on = track.id === selected.id
-          return (
-            <button
-              key={track.id}
-              type="button"
-              ref={on ? revealTrack : undefined}
-              className={on ? 'lr-track lr-track-on' : 'lr-track'}
-              aria-pressed={on}
-              onClick={() => setSelectedId(track.id)}
-            >
-              <span className="lr-track-title">{track.title}</span>
-              <span className="lr-track-meta">
-                {!track.hasLessons && track.emails
-                  ? [
-                      plural(track.emails.steps, emailMessages.editor.emails),
-                      emailMessages.panel.status[track.emails.status].toLowerCase(),
-                    ].join(' · ')
-                  : audienceLabel(track)}
-              </span>
-              {track.hasLessons ? <ProgressBar value={track.progress} className="lr-bar" /> : null}
-            </button>
-          )
-        })}
-      </nav>
-      <section className="lr-units" aria-label={selected.title}>
-        <div className="lr-units-head">
-          <h2 className="e-h2 lr-units-title">{selected.title}</h2>
-          <ButtonLink size="sm" to={editTrackRoute(selected.id)}>
-            <PencilSimple aria-hidden="true" />
-            {emailMessages.editTrack}
-          </ButtonLink>
-        </div>
-        {selected.hasLessons ? <Completion track={selected} /> : null}
-        {selected.emails ? (
-          <EmailsPanel
-            key={selected.id}
-            trackId={selected.id}
-            emails={selected.emails}
-            sending={board?.sending ?? null}
-            afterLessons={selected.hasLessons}
-            onChanged={onChanged}
-          />
-        ) : null}
-        <Units track={selected} board={board} />
-      </section>
+    <div className="lr-types">
+      <div className="lr-types-bar">
+        <FilterTabs
+          label={messages.overview.typesLabel}
+          value={current}
+          onChange={(next) => setFilters({ type: next })}
+          tabs={[
+            { id: allTypes, label: messages.overview.allTypes, count: tracks.length },
+            ...types.map((item) => ({
+              id: item.id,
+              label: item.name,
+              count: tracks.filter((track) => track.type === item.id).length,
+            })),
+          ]}
+        />
+        <SearchField
+          label={messages.overview.search}
+          value={q}
+          onChange={(next) => setFilters({ q: next })}
+        />
+      </div>
+      {groups.length === 0 ? (
+        <p className="mo-muted" role="status">
+          {needle
+            ? interpolate(messages.overview.noMatch, { query: q.trim() })
+            : messages.overview.noneOfType}
+        </p>
+      ) : null}
+      {groups.map((group) => (
+        <section key={group.type.id} className="mo-group" aria-labelledby={`lr-type-${group.type.id}`}>
+          <h3 className="mo-group-title lr-type-title" id={`lr-type-${group.type.id}`}>
+            {group.type.name}
+          </h3>
+          <ul className="mo-list">
+            {group.tracks.map((track) => (
+              <TrackRow key={track.id} track={track} />
+            ))}
+          </ul>
+        </section>
+      ))}
     </div>
   )
 }
 
+export function overviewSummary(tracks: readonly TrackOverview[]): string {
+  const required = tracks.filter((track) => track.required).length
+  const count = plural(tracks.length, messages.overview.count)
+  return required > 0 ? `${count}, ${plural(required, messages.overview.requiredCount)}.` : `${count}.`
+}
+
+const loadTracks = async (signal: AbortSignal) => {
+  const [tracks, types] = await Promise.all([loadOverview(signal), loadTrackTypes(signal)])
+  return { tracks, types }
+}
+
 export function TracksPage() {
-  const [load, setLoad] = useState(() => loadOverview)
-  const resource = useResource(load)
-  const board = useResource(loadEmailBoard)
-  const reload = useCallback(() => setLoad(() => (signal: AbortSignal) => loadOverview(signal)), [])
-  const meta =
-    resource.status === 'ready' ? (
-      <>
-        {plural(resource.data.length, messages.overview.count)}
-        <HelpTip label={messages.overview.progressLabel} text={messages.overview.progressHelp} />
-      </>
-    ) : undefined
+  const [params] = useSearchParams()
+  const resource = useResource(loadTracks)
+  const requested = params.get('track')
+  if (requested) return <Navigate to={trackPageRoute(requested)} replace />
   return (
     <>
       <PageHeader
@@ -224,26 +274,112 @@ export function TracksPage() {
           </ButtonLink>
         }
       />
-      <div className="e-body lr-body">
+      <div className="e-body">
         <ModelHead
           eyebrow={messages.overview.eyebrow}
           title={messages.overview.title}
           pending={resource.status === 'loading'}
-          summary={meta}
+          summary={resource.status === 'ready' ? overviewSummary(resource.data.tracks) : undefined}
         />
         <ResourceView
           resource={resource}
           loading={messages.loading}
-          shape="split"
+          shape="groups"
           error={{ title: messages.overview.loadError, ...messages.failure }}
         >
-          {(tracks) => (
-            <TracksOverview
-              tracks={tracks}
-              board={board.status === 'ready' ? board.data : null}
-              onChanged={reload}
-            />
-          )}
+          {({ tracks, types }) => <TracksOverview tracks={tracks} types={types} />}
+        </ResourceView>
+      </div>
+    </>
+  )
+}
+
+export function TrackView({
+  track,
+  typeName,
+  board = null,
+  onChanged = () => {},
+}: {
+  track: TrackOverview
+  typeName?: string
+  board?: EmailBoard | null
+  onChanged?: () => void
+}) {
+  return (
+    <>
+      <ModelHead
+        eyebrow={typeName}
+        title={track.title}
+        summary={
+          track.hasLessons ? (
+            <>
+              {audienceLabel(track)} · {interpolate(messages.overview.progress, { value: track.progress })}
+              <HelpTip label={messages.overview.progressLabel} text={messages.overview.progressHelp} />
+            </>
+          ) : (
+            audienceLabel(track)
+          )
+        }
+        actions={
+          <ButtonLink to={editTrackRoute(track.id)}>
+            <PencilSimple aria-hidden="true" />
+            {emailMessages.editTrack}
+          </ButtonLink>
+        }
+      />
+      <div className="lr-track-page">
+        {track.hasLessons ? <Completion track={track} /> : null}
+        {track.emails ? (
+          <EmailsPanel
+            trackId={track.id}
+            emails={track.emails}
+            sending={board?.sending ?? null}
+            afterLessons={track.hasLessons}
+            onChanged={onChanged}
+          />
+        ) : null}
+        <Units track={track} board={board} />
+      </div>
+    </>
+  )
+}
+
+export function TrackPage() {
+  const { trackId = '' } = useParams()
+  const { resource, reload } = useReloadable(() => loadTracks)
+  const board = useResource(loadEmailBoard)
+  const search = useListSearch()
+  return (
+    <>
+      <PageHeader
+        title={messages.overview.title}
+        actions={<ButtonLink to={`${tracksRoute}${search}`}>{emailMessages.backToTracks}</ButtonLink>}
+      />
+      <div className="e-body">
+        <ResourceView
+          resource={resource}
+          loading={messages.loading}
+          shape="list"
+          error={{ title: messages.overview.loadError, ...messages.failure }}
+        >
+          {({ tracks, types }) => {
+            const track = tracks.find((item) => item.id === trackId)
+            return track ? (
+              <TrackView
+                key={track.id}
+                track={track}
+                typeName={types.find((type) => type.id === track.type)?.name}
+                board={board.status === 'ready' ? board.data : null}
+                onChanged={reload}
+              />
+            ) : (
+              <EmptyState
+                icon={Path}
+                title={messages.overview.notFound.title}
+                text={messages.overview.notFound.text}
+              />
+            )
+          }}
         </ResourceView>
       </div>
     </>

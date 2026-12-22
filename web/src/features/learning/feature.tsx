@@ -6,7 +6,7 @@ import { CertificatePage } from './certificate-page.js'
 import { LessonPage } from './lesson-page.js'
 import { MyTracksPage } from './my-tracks-page.js'
 import { TrackEditorPage } from './track-editor-page.js'
-import { TracksPage } from './tracks-page.js'
+import { TrackPage, TracksPage } from './tracks-page.js'
 import { TrainingPage } from './training-page.js'
 import './learning.css'
 
@@ -23,6 +23,7 @@ export const feature: Feature = {
   routes: [
     { path: 'tracks', element: <TracksPage /> },
     { path: 'tracks/new', element: <TrackEditorPage /> },
+    { path: 'tracks/:trackId', element: <TrackPage /> },
     { path: 'tracks/:trackId/edit', element: <TrackEditorPage /> },
     { path: 'tracks/:trackId/people', element: <TrainingPage /> },
     { path: 'tracks/:trackId/people/:personId/certificate', element: <CertificatePage /> },
