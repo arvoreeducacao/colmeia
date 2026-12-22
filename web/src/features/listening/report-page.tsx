@@ -22,7 +22,7 @@ import {
   replyToReport,
   setReportStatus,
 } from './api.js'
-import { InvolvedBox } from './context.js'
+import { InvolvedBox } from './involved.js'
 import { sendSealedReply } from './e2e-api.js'
 import { listeningMessages } from './messages.js'
 import { legacyOpened, type Opened, openReport, type Piece } from './report-open.js'

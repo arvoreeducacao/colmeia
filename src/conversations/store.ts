@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto'
-import { insertConductFindings, type NewConductFinding } from '../conduct/store.js'
 import type { Pool } from '../db/pool.js'
 import type { RubricDefinition } from './rubric.js'
 
@@ -34,7 +33,6 @@ export type ConversationRow = {
   link: string | null
   rubricVersion: number | null
   signals: string | null
-  conductJudgeVersion: number | null
 }
 
 export type FeedbackRow = {
@@ -131,7 +129,6 @@ type ConversationRowDb = {
   link: string | null
   rubric_version: number | null
   signals: string | null
-  conduct_judge_version: number | null
 }
 
 type FeedbackRowDb = {
@@ -170,7 +167,6 @@ const conversationFromRow = (row: ConversationRowDb): ConversationRow => ({
   link: row.link,
   rubricVersion: row.rubric_version,
   signals: row.signals,
-  conductJudgeVersion: row.conduct_judge_version,
 })
 
 const feedbackFromRow = (row: FeedbackRowDb): FeedbackRow => ({
@@ -271,8 +267,6 @@ export class ConversationStore {
     input: NewConversation,
     seal: (id: string) => Promise<string | null>,
     feedbacks: (id: string) => Promise<Omit<FeedbackRow, 'id' | 'conversationId'>[]>,
-    findings: readonly NewConductFinding[],
-    conductJudgeVersion: number | null = null,
   ): Promise<{ conversation: ConversationRow; created: boolean; feedbacks: FeedbackRow[] }> {
     const existing = await this.findConversation(input.source, input.externalId)
     const id = existing?.id ?? randomUUID()
@@ -283,11 +277,10 @@ export class ConversationStore {
       await client.query('BEGIN')
       const { rows } = await client.query<ConversationRowDb>(
         `INSERT INTO conversations (id, source, external_id, channel, kind, leader_id, person_id, participant_ids,
-           held_at, minutes, link, rubric_version, signals, received_at, conduct_judge_version)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, COALESCE($14::timestamptz, now()), $15)
+           held_at, minutes, link, rubric_version, signals, received_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, COALESCE($14::timestamptz, now()))
          ON CONFLICT (source, external_id) DO UPDATE SET channel = $4, kind = $5, leader_id = $6, person_id = $7,
-           participant_ids = $8, held_at = $9, minutes = $10, link = $11, rubric_version = $12, signals = $13,
-           conduct_judge_version = COALESCE($15, conversations.conduct_judge_version)
+           participant_ids = $8, held_at = $9, minutes = $10, link = $11, rubric_version = $12, signals = $13
          RETURNING *`,
         [
           id,
@@ -304,7 +297,6 @@ export class ConversationStore {
           input.rubricVersion,
           signals,
           input.receivedAt ?? null,
-          conductJudgeVersion,
         ],
       )
       const stored = conversationFromRow(rows[0] as ConversationRowDb)
@@ -327,7 +319,6 @@ export class ConversationStore {
         )
         savedFeedbacks.push({ ...feedback, id: feedbackId, conversationId: stored.id })
       }
-      await insertConductFindings(client, findings)
       await client.query('COMMIT')
       return { conversation: stored, created: !existing, feedbacks: savedFeedbacks }
     } catch (error) {

@@ -1,7 +1,6 @@
 import { AgentActionLog } from '../agents/actions.js'
 import type { ModelGateway } from '../agents/gateway.js'
-import { ComplianceStore } from '../compliance/store.js'
-import type { ComplianceVault } from '../compliance/vault.js'
+import type { ComplianceStore } from '../compliance/store.js'
 import type { CoreStore } from '../core/store.js'
 import type { Pool } from '../db/pool.js'
 import type { Launches } from '../launches/store.js'
@@ -40,9 +39,7 @@ export type ConversationsModuleDeps = {
   launches?: Launches
   calendar?: MeetingCalendar | null
   agenda?: AgendaSource
-  compliance?: ComplianceVault | null
-  conductCutoff?: Date
-  conductJudge?: boolean
+  cases?: Pick<ComplianceStore, 'has'> | null
   keepAudio?: boolean
   now?: () => Date
   timeZone?: string
@@ -56,9 +53,7 @@ export function createConversationsModule(deps: ConversationsModuleDeps) {
     vault: deps.vault,
     gateway: deps.gateway,
     actions: new AgentActionLog(deps.pool),
-    compliance: deps.compliance ? { vault: deps.compliance, store: new ComplianceStore(deps.pool) } : null,
-    conductCutoff: deps.conductCutoff,
-    conductJudge: deps.conductJudge,
+    cases: deps.cases,
     keepAudio: deps.keepAudio,
     calendar: deps.calendar,
     now: deps.now,

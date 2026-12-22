@@ -1,21 +1,9 @@
 import { createHash, randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import type { AgentActionLog } from '../agents/actions.js'
-import { runAgentStep } from '../agents/actions.js'
 import type { ModelGateway } from '../agents/gateway.js'
-import { type CaseIndex, type ComplianceCases, sealCaseOnce } from '../compliance/case.js'
-import type { ComplianceEvidence, EvidenceFinding } from '../compliance/vault.js'
-import {
-  CONDUCT_JUDGE_CUTOFF,
-  CONDUCT_JUDGE_VERSION,
-  type ConductFinding,
-  heldAfterCutoff,
-  judgeCall,
-  meetingRange,
-  sustainFindings,
-} from '../conduct/judge.js'
-import { evidenceFindings, findingRows } from '../conduct/rows.js'
-import type { NewConductFinding } from '../conduct/store.js'
+import { caseKey } from '../compliance/case.js'
+import type { ComplianceStore } from '../compliance/store.js'
 import { directReports, type ReportingLines } from '../core/org.js'
 import { canReadConversation, canReadDevelopmentSummary } from '../core/policy.js'
 import type { CoreStore } from '../core/store.js'
@@ -254,10 +242,8 @@ export type ConversationsDeps = {
   vault: FieldVault
   gateway: ModelGateway
   actions: AgentActionLog
-  compliance?: ComplianceCases | null
-  conductJudge?: boolean
+  cases?: Pick<ComplianceStore, 'has'> | null
   keepAudio?: boolean
-  conductCutoff?: Date
   calendar?: MeetingCalendar | null
   now?: () => Date
   timeZone?: string
@@ -297,17 +283,6 @@ export function effectiveRubric(versions: readonly RubricVersion[], date: string
 
 export function meetingRubric(versions: readonly RubricVersion[], date: string): RubricVersion | null {
   return effectiveRubric(versions, date) ?? versions.findLast((version) => version.publishedAt) ?? null
-}
-
-type JudgingContext = {
-  source: string
-  externalId: string
-  heldOn: string
-  people: readonly Person[]
-  minutes: number | null
-  transcript: string
-  heldAt: string
-  link: string | null
 }
 
 export type IngestResult = {
@@ -360,7 +335,6 @@ function contactBaseline(lastAt: string | null, person: Person, first: string | 
 
 export class ConversationsService {
   private readonly now: () => Date
-  private readonly cutoff: Date
   readonly timeZone: string
   private readonly noteListeners: ((personId: string) => Promise<void>)[] = []
   private readonly calendarCache = new Map<string, { at: number; items: CalendarOneOnOne[] }>()
@@ -368,7 +342,6 @@ export class ConversationsService {
 
   constructor(private readonly deps: ConversationsDeps) {
     this.now = deps.now ?? (() => new Date())
-    this.cutoff = deps.conductCutoff ?? CONDUCT_JUDGE_CUTOFF
     this.timeZone = deps.timeZone ?? 'America/Sao_Paulo'
   }
 
@@ -510,23 +483,6 @@ export class ConversationsService {
       ? renderLines(input.lines, input.startedAt, byEmail)
       : (input.transcript ?? null)
     const meeting = input.channel === 'meeting'
-    const judging: JudgingContext | null =
-      this.deps.conductJudge === true &&
-      meeting &&
-      transcript &&
-      !known &&
-      heldAfterCutoff(new Date(heldAt), this.cutoff)
-        ? {
-            source: input.source,
-            externalId: input.externalId,
-            heldOn: localDate(new Date(heldAt), this.timeZone),
-            people: participants,
-            minutes: input.minutes ?? null,
-            transcript,
-            heldAt,
-            link: input.link ?? null,
-          }
-        : null
     if (known && !needsRescoring(known, rubric) && !(await this.lacksContext(known, transcript))) {
       const keepAudio = await this.keepsAudio(input.source, input.externalId)
       return { status: 'duplicate', id: known.id, ...(keepAudio ? { keepAudio: true } : {}) }
@@ -586,12 +542,6 @@ export class ConversationsService {
       findings = await this.withContext(findings, transcript, definition ?? starterRubric, byEmail, {
         subjectRef: `conversation:${input.source}:${input.externalId}`,
       })
-    }
-    let conductFindings: NewConductFinding[] = []
-    let judgeVersion: number | null = null
-    if (judging) {
-      conductFindings = await this.raise(judging, await this.judge(judging))
-      judgeVersion = CONDUCT_JUDGE_VERSION
     }
     let kind: ConversationKind = 'other'
     if (meeting && leader && led && input.kind !== 'other' && input.kind !== 'results_meeting') {
@@ -689,8 +639,6 @@ export class ConversationsService {
             ),
           })),
         ),
-      conductFindings,
-      judgeVersion,
     )
     const { conversation } = saved
     if (meeting && transcript) {
@@ -741,73 +689,9 @@ export class ConversationsService {
   }
 
   private async keepsAudio(source: string, externalId: string): Promise<boolean> {
-    const compliance = this.deps.compliance
-    if (!this.deps.keepAudio || !compliance) return false
-    return compliance.store.has(this.deps.vault.index('compliance_case', `${source}:${externalId}`))
-  }
-
-  private caseIndex(): CaseIndex {
-    return (field, value) => this.deps.vault.index(field, value)
-  }
-
-  private async judge(context: JudgingContext): Promise<ConductFinding[]> {
-    const input = {
-      setting: 'meeting' as const,
-      participants: context.people.map((person) => ({
-        email: person.workEmail.toLowerCase(),
-        name: person.name,
-      })),
-      transcript: context.transcript,
-      validAt: meetingRange(context.transcript, context.minutes),
-    }
-    const judgment = await runAgentStep(this.deps.gateway, this.deps.actions, {
-      agent: AGENT,
-      action: 'judge_conduct',
-      subjectRef: `conversation:${context.source}:${context.externalId}`,
-      recordedInput: { participants: input.participants.length, length: context.transcript.length },
-      recordedOutput: (output) => ({ findings: output.findings.length }),
-      call: judgeCall(input),
-    })
-    return sustainFindings(judgment.findings, input)
-  }
-
-  private caseEvidence(context: JudgingContext, findings: readonly EvidenceFinding[]): ComplianceEvidence {
-    return {
-      source: context.source,
-      externalId: context.externalId,
-      heldOn: context.heldOn,
-      participants: context.people.map((person) => person.workEmail.toLowerCase()),
-      conduct: [...new Set(findings.map((finding) => finding.at))],
-      findings: [...findings],
-      transcript: context.transcript,
-    }
-  }
-
-  private async raise(
-    context: JudgingContext,
-    findings: readonly ConductFinding[],
-  ): Promise<NewConductFinding[]> {
-    if (findings.length === 0) return []
-    const compliance = this.deps.compliance
-    if (!compliance) return []
-    const speakers = new Map(context.people.map((person) => [person.workEmail.toLowerCase(), person.id]))
-    const outcome = await sealCaseOnce(
-      compliance,
-      this.caseIndex(),
-      this.caseEvidence(context, evidenceFindings(findings, speakers)),
-    )
-    if (!outcome?.findingsEndToEnd) return []
-    return findingRows({
-      findings,
-      speakers,
-      index: this.caseIndex(),
-      source: context.source,
-      externalId: context.externalId,
-      caseId: outcome.id,
-      kind: 'meeting',
-      heldAt: context.heldAt,
-      link: context.link,
-    })
+    const cases = this.deps.cases
+    if (!this.deps.keepAudio || !cases) return false
+    return cases.has(caseKey((field, value) => this.deps.vault.index(field, value), source, externalId))
   }
 
   private findingsOf(reading: MeetingReading): Findings {
