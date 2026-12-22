@@ -53,16 +53,24 @@ describe('the MCP servers a candidate brings', () => {
     expect(server).toEqual({
       name: 'notes',
       kind: 'remote',
+      transport: 'http',
       url: 'https://mcp.example.com/s/abc?key=v',
       headers: { authorization: 'Bearer v' },
     })
     if (!server) throw new Error('no server')
     expect(mcpServerView(server)).toEqual({ name: 'notes', kind: 'http', detail: 'mcp.example.com' })
     expect(withoutKeys([server])).toEqual([
-      { name: 'notes', kind: 'remote', url: 'https://mcp.example.com/', headers: {} },
+      { name: 'notes', kind: 'remote', transport: 'http', url: 'https://mcp.example.com/', headers: {} },
     ])
-    expect(installedServers([server], true)).toEqual([{ name: 'notes', kind: 'relay' }])
+    expect(installedServers([server], true)).toEqual([{ name: 'notes', kind: 'relay', transport: 'http' }])
     expect(installedServers([server], false)).toEqual([])
+  })
+
+  it('takes a server of the old event stream', () => {
+    const [server] = paste({ notes: { type: 'sse', url: 'https://mcp.example.com/sse' } }, true)
+    if (!server) throw new Error('no server')
+    expect(mcpServerView(server).kind).toBe('sse')
+    expect(installedServers([server], true)).toEqual([{ name: 'notes', kind: 'relay', transport: 'sse' }])
   })
 
   it.each<[string, Record<string, unknown>, string]>([
@@ -71,7 +79,7 @@ describe('the MCP servers a candidate brings', () => {
     ['a login in the address', { url: 'https://u:p@mcp.example.com' }, 'mcp_address'],
     ['an address by number', { url: 'https://169.254.169.254/' }, 'mcp_address'],
     ['localhost', { url: 'https://localhost/' }, 'mcp_address'],
-    ['the old event stream', { type: 'sse', url: 'https://mcp.example.com' }, 'mcp_sse'],
+    ['a kind that does not exist', { type: 'ws', url: 'https://mcp.example.com' }, 'mcp_kind'],
     ['a header of the relay', { url: 'https://mcp.example.com', headers: { Host: 'x' } }, 'mcp_header'],
     ['a line break', { url: 'https://mcp.example.com', headers: { a: 'x\r\nHost: y' } }, 'mcp_header'],
   ])('refuses %s in a server at an address', (_name, config, code) => {

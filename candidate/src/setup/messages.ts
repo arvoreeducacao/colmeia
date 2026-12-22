@@ -188,10 +188,10 @@ const failures: Record<string, (item: string) => string> = {
       `Os headers de “${item}” não são aceitos. Use até 10, cada um com um texto simples.`,
       `The headers of “${item}” are not accepted. Use up to 10, each with plain text.`,
     ),
-  mcp_sse: (item) =>
+  mcp_kind: (item) =>
     say(
-      `“${item}” usa um tipo antigo de conexão. Use o endereço do tipo http dele.`,
-      `“${item}” uses an old kind of connection. Use its http address.`,
+      `“${item}” usa um tipo de conexão que não aceitamos. Use http ou sse.`,
+      `“${item}” uses a kind of connection we do not accept. Use http or sse.`,
     ),
   mcp_command: (item) =>
     say(

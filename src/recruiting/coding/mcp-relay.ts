@@ -11,6 +11,9 @@ export const RELAY_LIMITS = {
   redirects: 3,
   calls: 1_000,
   atOnce: 4,
+  streams: 20,
+  streamBytes: 32 * 1024 * 1024,
+  beatMs: 20_000,
 } as const
 export type RelayLimits = { [Key in keyof typeof RELAY_LIMITS]: number }
 
@@ -133,10 +136,14 @@ async function readReply(
 
 const secretsOf = (server: RemoteMcpServer): string[] => {
   const url = new URL(server.url)
+  const queries = [...url.searchParams.values()]
   return [
-    ...Object.values(server.headers).flatMap((value) => [value, value.replace(/^\S+\s+/, '')]),
-    ...url.searchParams.values(),
-    `${url.pathname}${url.search}`,
+    ...new Set([
+      ...Object.values(server.headers).flatMap((value) => [value, value.replace(/^\S+\s+/, '')]),
+      ...queries,
+      ...queries.map(encodeURIComponent),
+      `${url.pathname}${url.search}`,
+    ]),
   ]
     .filter((secret) => secret.length >= 8)
     .sort((a, b) => b.length - a.length)
@@ -157,90 +164,260 @@ export type RelayReply = {
   contentType: string | null
   sessionId: string | null
 }
+export type RelayOptions = { resolve?: Resolve; send?: Send; limits?: RelayLimits }
 
 const PASSED_STATUS = new Set([200, 202, 204, 400, 404, 405])
 const REDIRECTS = new Set([307, 308])
 const ANY_REDIRECT = new Set([301, 302, 303, 307, 308])
 
+type Request = {
+  start: URL
+  method: string
+  body: string | null
+  headers: Record<string, string>
+  ownHeaders?: Record<string, string>
+  signal: AbortSignal
+}
+
+async function reach(
+  server: RemoteMcpServer,
+  { start, method, body, headers, ownHeaders = {}, signal }: Request,
+  { resolve = resolveIpv4, send = sendPinned, limits = RELAY_LIMITS }: RelayOptions,
+): Promise<{ reply: IncomingMessage; url: URL }> {
+  const home = new URL(server.url)
+  let url = start
+  for (let hop = 0; hop <= limits.redirects; hop += 1) {
+    const address = await publicAddressOf(url, resolve)
+    if (!address) throw new RelayError(hop ? 'redirect' : 'address')
+    const own = url.origin === home.origin
+    const reply = await send(url, address, {
+      method,
+      body,
+      signal,
+      headers: {
+        ...(own ? server.headers : {}),
+        'accept-encoding': 'identity',
+        'user-agent': 'mcp-relay',
+        ...(body === null
+          ? {}
+          : {
+              'content-type': 'application/json',
+              'content-length': String(Buffer.byteLength(body, 'utf8')),
+            }),
+        ...headers,
+        ...(own ? ownHeaders : {}),
+      },
+    })
+    if (!ANY_REDIRECT.has(reply.statusCode ?? 0)) return { reply, url }
+    reply.destroy()
+    const next = reply.headers.location
+    if (!next || !REDIRECTS.has(reply.statusCode ?? 0) || !URL.canParse(next, url))
+      throw new RelayError('redirect')
+    url = new URL(next, url)
+  }
+  throw new RelayError('redirect')
+}
+
+async function withinTime<T>(limits: RelayLimits, work: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const stop = new AbortController()
+  let timer: NodeJS.Timeout | undefined
+  const tooSlow = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new RelayError('too_slow'))
+      stop.abort()
+    }, limits.timeoutMs)
+  })
+  try {
+    return await Promise.race([work(stop.signal), tooSlow])
+  } catch (error) {
+    if (error instanceof RelayError) throw error
+    throw new RelayError(stop.signal.aborted ? 'too_slow' : 'unreachable')
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+const typeOf = (reply: IncomingMessage) =>
+  String(reply.headers['content-type'] ?? '')
+    .split(';')[0]
+    ?.trim()
+    .toLowerCase()
+const isPlain = (reply: IncomingMessage) => (reply.headers['content-encoding'] ?? 'identity') === 'identity'
+
 export async function relayMcpCall(
   server: RemoteMcpServer,
   call: RelayCall,
-  {
-    resolve = resolveIpv4,
-    send = sendPinned,
-    limits = RELAY_LIMITS,
-  }: { resolve?: Resolve; send?: Send; limits?: RelayLimits } = {},
+  options: RelayOptions = {},
 ): Promise<RelayReply> {
-  const signal = AbortSignal.timeout(limits.timeoutMs)
-  const tooSlow = new Promise<never>((_, reject) => {
-    signal.addEventListener('abort', () => reject(new RelayError('too_slow')), { once: true })
-  })
-  const home = new URL(server.url)
-
-  const run = async (): Promise<RelayReply> => {
-    let url = home
-    for (let hop = 0; hop <= limits.redirects; hop += 1) {
-      const address = await publicAddressOf(url, resolve)
-      if (!address) throw new RelayError(hop ? 'redirect' : 'address')
-      const own = url.origin === home.origin
-      const reply = await send(url, address, {
+  const limits = options.limits ?? RELAY_LIMITS
+  return withinTime(limits, async (signal) => {
+    const { reply } = await reach(
+      server,
+      {
+        start: new URL(server.url),
         method: call.method,
         body: call.body,
         signal,
         headers: {
-          ...(own ? server.headers : {}),
           accept: 'application/json, text/event-stream',
-          'accept-encoding': 'identity',
-          'user-agent': 'mcp-relay',
-          ...(call.body === null
-            ? {}
-            : {
-                'content-type': 'application/json',
-                'content-length': String(Buffer.byteLength(call.body, 'utf8')),
-              }),
           ...(call.protocolVersion ? { 'mcp-protocol-version': call.protocolVersion } : {}),
-          ...(own && call.sessionId ? { 'mcp-session-id': call.sessionId } : {}),
         },
-      })
-      try {
-        const status = reply.statusCode ?? 0
-        if (ANY_REDIRECT.has(status)) {
-          const next = reply.headers.location
-          if (!next || !REDIRECTS.has(status) || !URL.canParse(next, url)) throw new RelayError('redirect')
-          url = new URL(next, url)
-          continue
-        }
-        if (!PASSED_STATUS.has(status)) throw new RelayError('refused')
-        const type = String(reply.headers['content-type'] ?? '')
-          .split(';')[0]
-          ?.trim()
-          .toLowerCase()
-        const events = type === 'text/event-stream'
-        if (status === 200 && call.method === 'POST' && !events && type !== 'application/json')
-          throw new RelayError('unreadable')
-        if ((reply.headers['content-encoding'] ?? 'identity') !== 'identity')
-          throw new RelayError('unreadable')
-        const text = await readReply(reply, limits.replyBytes, events ? idsOf(call.body) : null)
-        const known = events || type === 'application/json'
-        const mcpSession = reply.headers['mcp-session-id']
-        return {
-          status,
-          body: known ? withoutSecrets(text, server) : '',
-          contentType: known ? (type ?? null) : null,
-          sessionId:
-            typeof mcpSession === 'string' && /^[\x21-\x7e]{1,512}$/.test(mcpSession) ? mcpSession : null,
-        }
-      } finally {
-        reply.destroy()
+        ownHeaders: call.sessionId ? { 'mcp-session-id': call.sessionId } : {},
+      },
+      options,
+    )
+    try {
+      const status = reply.statusCode ?? 0
+      if (!PASSED_STATUS.has(status)) throw new RelayError('refused')
+      const type = typeOf(reply)
+      const events = type === 'text/event-stream'
+      if (status === 200 && call.method === 'POST' && !events && type !== 'application/json')
+        throw new RelayError('unreadable')
+      if (!isPlain(reply)) throw new RelayError('unreadable')
+      const text = await readReply(reply, limits.replyBytes, events ? idsOf(call.body) : null)
+      const known = events || type === 'application/json'
+      const mcpSession = reply.headers['mcp-session-id']
+      return {
+        status,
+        body: known ? withoutSecrets(text, server) : '',
+        contentType: known ? (type ?? null) : null,
+        sessionId:
+          typeof mcpSession === 'string' && /^[\x21-\x7e]{1,512}$/.test(mcpSession) ? mcpSession : null,
       }
+    } finally {
+      reply.destroy()
     }
-    throw new RelayError('redirect')
-  }
+  })
+}
 
-  try {
-    return await Promise.race([run(), tooSlow])
-  } catch (error) {
-    if (error instanceof RelayError) throw error
-    throw new RelayError(signal.aborted ? 'too_slow' : 'unreachable')
+const slotOf = (index: number) => `{secret-${index}}`
+
+const hiddenEndpoint = (target: string, server: RemoteMcpServer): string =>
+  secretsOf(server).reduce((left, secret, index) => left.replaceAll(secret, slotOf(index)), target)
+
+function endpointOf(hidden: string, server: RemoteMcpServer): URL {
+  const target = secretsOf(server).reduce(
+    (left, secret, index) => left.replaceAll(slotOf(index), secret),
+    hidden,
+  )
+  const home = new URL(server.url)
+  if (!target.startsWith('/') || !URL.canParse(target, home)) throw new RelayError('address')
+  const url = new URL(target, home)
+  if (url.origin !== home.origin) throw new RelayError('address')
+  return url
+}
+
+export async function relayStreamMessage(
+  server: RemoteMcpServer,
+  { endpoint, body }: { endpoint: string; body: string },
+  options: RelayOptions = {},
+): Promise<void> {
+  const start = endpointOf(endpoint, server)
+  await withinTime(options.limits ?? RELAY_LIMITS, async (signal) => {
+    const { reply } = await reach(
+      server,
+      { start, method: 'POST', body, signal, headers: { accept: 'application/json, text/event-stream' } },
+      options,
+    )
+    reply.destroy()
+    const status = reply.statusCode ?? 0
+    if (status < 200 || status > 299) throw new RelayError('refused')
+  })
+}
+
+const BLANK_LINE = /\r?\n\r?\n/
+
+function relayedEvent(event: string, server: RemoteMcpServer, from: URL): string {
+  const lines = event.split(/\r?\n/)
+  if (!lines.some((line) => /^event: ?endpoint$/.test(line))) return `${withoutSecrets(event, server)}\n\n`
+  const data = lines
+    .find((line) => line.startsWith('data:'))
+    ?.slice(5)
+    .trim()
+  if (!data || !URL.canParse(data, from)) throw new RelayError('unreadable')
+  const target = new URL(data, from)
+  if (target.origin !== new URL(server.url).origin) throw new RelayError('redirect')
+  const hidden = hiddenEndpoint(`${target.pathname}${target.search}`, server)
+  return `event: endpoint\ndata: message?to=${encodeURIComponent(hidden)}\n\n`
+}
+
+export async function openMcpStream(
+  server: RemoteMcpServer,
+  { isOpen, onClose }: { isOpen: () => Promise<boolean>; onClose: () => void },
+  options: RelayOptions = {},
+): Promise<ReadableStream<Uint8Array>> {
+  const limits = options.limits ?? RELAY_LIMITS
+  const stop = new AbortController()
+  const { reply, url } = await withinTime(limits, async (signal) => {
+    signal.addEventListener('abort', () => stop.abort(), { once: true })
+    const found = await reach(
+      server,
+      {
+        start: new URL(server.url),
+        method: 'GET',
+        body: null,
+        signal: stop.signal,
+        headers: { accept: 'text/event-stream' },
+      },
+      options,
+    )
+    const readable =
+      found.reply.statusCode === 200 && typeOf(found.reply) === 'text/event-stream' && isPlain(found.reply)
+    if (readable) return found
+    found.reply.destroy()
+    throw new RelayError(found.reply.statusCode === 200 ? 'unreadable' : 'refused')
+  })
+  const encoder = new TextEncoder()
+  let beat: NodeJS.Timeout | undefined
+  let closed = false
+  const close = () => {
+    if (closed) return
+    closed = true
+    clearInterval(beat)
+    stop.abort()
+    reply.destroy()
+    onClose()
   }
+  return new ReadableStream<Uint8Array>({
+    start(controller) {
+      const end = () => {
+        if (closed) return
+        close()
+        controller.close()
+      }
+      beat = setInterval(() => {
+        isOpen().then(
+          (open) => {
+            if (!open) end()
+            else if (!closed) controller.enqueue(encoder.encode(': open\n\n'))
+          },
+          () => end(),
+        )
+      }, limits.beatMs)
+      let rest = Buffer.alloc(0)
+      let total = 0
+      reply.on('data', (chunk: Buffer) => {
+        if (closed) return
+        total += chunk.length
+        rest = Buffer.concat([rest, chunk])
+        if (total > limits.streamBytes || rest.length > limits.replyBytes) return end()
+        const text = rest.toString('latin1')
+        const events = text.split(BLANK_LINE)
+        const left = events.pop() ?? ''
+        rest = Buffer.from(left, 'latin1')
+        try {
+          for (const event of events) {
+            const whole = Buffer.from(event, 'latin1').toString('utf8')
+            if (whole.trim()) controller.enqueue(encoder.encode(relayedEvent(whole, server, url)))
+          }
+        } catch {
+          end()
+        }
+      })
+      reply.on('end', end)
+      reply.on('error', end)
+      reply.on('close', end)
+    },
+    cancel: close,
+  })
 }
