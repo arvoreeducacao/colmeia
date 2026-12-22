@@ -69,7 +69,13 @@ export const probationMessages = {
     title: 'Formulário dos 90 dias',
     help: 'Dez dias antes de a experiência acabar, a Colmeia pergunta no Slack à pessoa e à liderança como está sendo. As perguntas daqui vão no fim dessa mesma mensagem, e as respostas entram na leitura dos 90 dias.',
     empty: 'Nenhuma pergunta a mais. A Colmeia só pergunta como está sendo.',
-    groups: { person: 'Para a pessoa', leader: 'Para a liderança' },
+    groups: { person: 'Para a pessoa', leader: 'Para a liderança (opcional)' },
+    whoReads: 'Quem lê',
+    readers: {
+      person:
+        'A liderança e o time de Gente leem as respostas. A mensagem avisa isso antes da primeira pergunta.',
+      leader: 'Só a liderança e o time de Gente leem as respostas. A pessoa não lê.',
+    },
     none: 'Nenhuma pergunta a mais',
     count: { zero: 'nenhuma pergunta', one: '1 pergunta', other: '{count} perguntas' },
     edit: 'Editar as perguntas',

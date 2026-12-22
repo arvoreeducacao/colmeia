@@ -16,6 +16,7 @@ import type { SlackRequestHandler } from '../slack/door.js'
 import { SlackThreads } from '../slack/threads.js'
 import { createReviewsModule, type ReviewsModule } from './index.js'
 import { schedule } from './probation/model.js'
+import { probationText } from './probation/slack.js'
 
 const config: Config = {
   port: 3000,
@@ -228,6 +229,14 @@ describe.skipIf(!testDatabaseUrl)('probation check-ins', () => {
     expect(await reviews.probation.askedQuestions()).toEqual(questions)
   })
 
+  it('says who reads before the first question', () => {
+    for (const hasLeader of [true, false]) {
+      const text = probationText.askPerson('Bruna', 90, hasLeader)
+      expect(text.indexOf('tudo o que você escrever nesta conversa')).toBeGreaterThan(0)
+      expect(text.indexOf('tudo o que você escrever nesta conversa')).toBeLessThan(text.indexOf('?'))
+    }
+  })
+
   it('schedules the checkpoints at 45 and 90 days, asking ten days before each', () => {
     expect(schedule('2027-01-04', [45, 90], '2027-01-20')).toEqual([
       { day: 45, askOn: '2027-02-07', readOn: '2027-02-12', dueOn: '2027-02-17', status: 'scheduled' },
@@ -350,6 +359,9 @@ describe.skipIf(!testDatabaseUrl)('probation check-ins', () => {
     })
     await reviews.probation.tick()
     const prompt = String(gateway.calls.at(-1)?.prompt)
+    expect(String(gateway.calls.at(-1)?.system)).toContain(
+      'never recommend, hint or conclude that the person should be confirmed, kept, extended, dismissed or let go',
+    )
     expect(prompt).toContain('Screening score 8.2 of 10')
     expect(prompt).toContain('Trial sales_call (call), score 8.7 of 10')
     expect(prompt).toContain('não entendi como a meta é contada')

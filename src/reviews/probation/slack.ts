@@ -6,7 +6,7 @@ export const PROBATION_PREFIX = 'probation:'
 
 export const probationText = {
   askPerson: (name: string, day: number, hasLeader: boolean) =>
-    `Oi, ${name}! Você está chegando aos ${day} dias por aqui. Como está sendo? Conte o que vai bem, o que está difícil e o que ajudaria agora. ${hasLeader ? 'A sua liderança e o time de Gente leem' : 'O time de Gente lê'} a sua resposta.`,
+    `Oi, ${name}! Você está chegando aos ${day} dias por aqui. ${hasLeader ? 'A sua liderança e o time de Gente leem' : 'O time de Gente lê'} tudo o que você escrever nesta conversa. Como está sendo? Conte o que vai bem, o que está difícil e o que ajudaria agora.`,
   askLeader: (name: string, person: string, day: number, due: string) =>
     `Oi, ${name}! ${person} chega aos ${day} dias de experiência em ${shortDate(due)}. Como você vê esse começo? Conte o que vai bem e o que preocupa. A sua resposta fica com a liderança e com o time de Gente; ${person} não lê.`,
   extra: (questions: readonly string[]) =>
