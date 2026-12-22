@@ -76,12 +76,16 @@ function jobColumns() {
         <span className={row.original.hired ? undefined : 'e-muted'}>{row.original.hired}</span>
       ),
     }),
-    column.accessor((row) => reasonLabel(row.topReason), {
+    column.accessor((row) => (row.topReason ? reasonLabel(row.topReason) : ''), {
       id: 'reason',
       header: c.topReason,
       sortFn: byText,
       meta: { label: c.topReason },
-      cell: ({ row }) => <span className="e-muted">{reasonLabel(row.original.topReason)}</span>,
+      cell: ({ row }) => (
+        <span className="e-muted">
+          {row.original.topReason ? reasonLabel(row.original.topReason) : c.noRejection}
+        </span>
+      ),
     }),
   ])
 }

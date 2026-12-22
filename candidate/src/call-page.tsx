@@ -1,7 +1,8 @@
 import { Microphone, MicrophoneSlash, Phone, PhoneDisconnect } from '@phosphor-icons/react'
 import { type ReactNode, useCallback, useEffect, useState } from 'react'
 import { type CallStep, type Overview, TrialRequestError, trialApi } from './api.js'
-import { callCount, clock, deadline, nextStep, startFailures, stepLabels } from './copy.js'
+import { callCount, clock, deadline, eraseCopy, nextStep, startFailures, stepLabels } from './copy.js'
+import { EraseData } from './erase-data.js'
 import { ExercisePanel } from './exercise-panel.js'
 import { useCall } from './use-call.js'
 
@@ -188,6 +189,7 @@ function Intro({ overview, onConsent }: { overview: Overview; onConsent: () => P
 
 export function CallPage({ token }: { token: string }) {
   const [load, setLoad] = useState<Load>({ state: 'loading' })
+  const [erased, setErased] = useState(false)
 
   const refresh = useCallback(async () => {
     try {
@@ -212,6 +214,16 @@ export function CallPage({ token }: { token: string }) {
     return () => clearInterval(timer)
   }, [refresh, waiting])
 
+  if (erased) {
+    return (
+      <Shell>
+        <section className="c-card" role="status">
+          <h1>{eraseCopy.doneTitle}</h1>
+          <p className="c-muted">{eraseCopy.doneText}</p>
+        </section>
+      </Shell>
+    )
+  }
   if (load.state === 'loading') {
     return (
       <Shell>
@@ -232,6 +244,7 @@ export function CallPage({ token }: { token: string }) {
               : 'Confira a internet e recarregue a página.'}
           </p>
         </section>
+        {load.state === 'gone' ? <EraseData token={token} onErased={() => setErased(true)} /> : null}
       </Shell>
     )
   }
@@ -278,6 +291,7 @@ export function CallPage({ token }: { token: string }) {
           </p>
         </section>
       )}
+      {overview.consented ? <EraseData token={token} onErased={() => setErased(true)} /> : null}
     </Shell>
   )
 }

@@ -171,6 +171,15 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
     gateway: deps.gateway,
     voice: deps.voice ?? null,
     now: context.now,
+    onErased: async (session) => {
+      await context.event(
+        session.applicationId,
+        null,
+        'trial_erased',
+        'A pessoa candidata apagou os dados da ligação simulada',
+        { stage: session.stage },
+      )
+    },
   })
   const codingStore = new CodingStore(deps.pool, deps.vault)
   const coding = new CodingService({

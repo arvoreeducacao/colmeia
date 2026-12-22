@@ -107,6 +107,14 @@ async function request<T>(token: string, path: string, body?: unknown, keepalive
 
 export const trialApi = {
   overview: (token: string) => request<Overview>(token, ''),
+  storedData: (token: string) => request<{ stored: boolean }>(token, '/data'),
+  erase: async (token: string) => {
+    const response = await fetch(`/public/recruiting/trials/${encodeURIComponent(token)}/data`, {
+      method: 'DELETE',
+    })
+    const data = (await response.json().catch(() => ({}))) as { error?: string }
+    if (!response.ok) throw new TrialRequestError(response.status, data.error ?? 'unknown')
+  },
   consent: (token: string) => request<{ consented: true }>(token, '/consent', {}),
   start: (token: string, step: number) => request<CallStart>(token, `/calls/${step}/start`, {}),
   finish: (

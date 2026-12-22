@@ -209,31 +209,3 @@ export const addInvolved = (reportId: string, personId: string, fetcher: typeof 
 
 export const removeInvolved = (reportId: string, personId: string, fetcher: typeof fetch = fetch) =>
   send('DELETE', involvedPath(reportId, personId), involvedSchema, fetcher)
-
-const sealedFindingSchema = z.object({
-  subject: z.object({ kind: z.literal('case'), id: z.string(), field: z.string() }),
-  ciphertext: z.string(),
-  keyId: z.string().nullable(),
-  envelope: z.string().nullable(),
-})
-
-const contextFindingSchema = z.object({
-  id: z.string(),
-  kind: z.enum(['meeting', 'direct']),
-  heldAt: z.string(),
-  atSecond: z.number().nullable(),
-  link: z.string().nullable(),
-  sealed: sealedFindingSchema,
-})
-export type ContextFinding = z.infer<typeof contextFindingSchema>
-
-export const contextSchema = z.object({
-  searchedAt: z.string(),
-  searchedBy: personBriefSchema.nullable(),
-  days: z.number().int(),
-  results: z.array(z.object({ person: personBriefSchema, findings: z.array(contextFindingSchema) })),
-})
-export type ContextSearch = z.infer<typeof contextSchema>
-
-export const searchContext = (reportId: string, fetcher: typeof fetch = fetch) =>
-  send('POST', `${reportPath(reportId)}/context`, contextSchema, fetcher)

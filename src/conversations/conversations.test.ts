@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createFakeGateway, type FakeGateway } from '../agents/fake-gateway.js'
 import { SessionStore } from '../auth/sessions.js'
-import type { ComplianceEvidence } from '../compliance/vault.js'
 import type { Config } from '../config.js'
 import { people } from '../core/fixtures.js'
 import { CoreStore } from '../core/store.js'
@@ -107,7 +106,6 @@ describe.skipIf(!testDatabaseUrl)('conversation signals', () => {
   let clock = new Date('2027-03-01T12:00:00Z')
   let sessions: SessionStore
   let calendarItems: CalendarOneOnOne[] = []
-  const sealed: ComplianceEvidence[] = []
   const cookies = new Map<string, string>()
   const signIn = async (...ids: string[]) => {
     for (const id of ids) cookies.set(id, `colmeia_session=${(await sessions.create(id)).token}`)
@@ -158,20 +156,13 @@ describe.skipIf(!testDatabaseUrl)('conversation signals', () => {
       people.peopleTeam,
       people.admin,
     )
-    gateway = createFakeGateway({ conversations_judge_conduct: { findings: [] } })
+    gateway = createFakeGateway()
     conversations = createConversationsModule({
       pool,
       core,
       vault: await createTestVault(pool),
       gateway,
       inboundToken: token,
-      conductJudge: true,
-      compliance: {
-        async seal(evidence) {
-          sealed.push(evidence)
-          return { id: randomUUID(), objectKey: `cases/${sealed.length}/evidence.json`, recipients: ['lia'] }
-        },
-      },
       calendar: {
         lastMeetings: async () => new Map(),
         oneOnOnes: async () => calendarItems,
@@ -339,18 +330,6 @@ describe.skipIf(!testDatabaseUrl)('conversation signals', () => {
       ],
       agreements: [],
     })
-    gateway.answer('conversations_judge_conduct', {
-      findings: [
-        {
-          at: 300,
-          speaker: 'marcos@example.com',
-          target: 'caio@example.com',
-          category: 'humiliation',
-          quote: 'Caio, você precisa ser mais proativo.',
-          reason: 'Marcos expõe Caio diante do grupo com uma cobrança pessoal.',
-        },
-      ],
-    })
     gateway.answer('conversations_read_climate', {
       sentiment: 2,
       themes: ['Carga de trabalho', 'Caio sobrecarregado', '"sem tempo"'],
@@ -405,38 +384,8 @@ describe.skipIf(!testDatabaseUrl)('conversation signals', () => {
     )
     expect(JSON.stringify(logged.rows)).not.toContain('proativo')
     expect(logged.rows[0]?.input).toMatchObject({ length: transcript.length, participants: 2 })
-    expect(sealed).toEqual([
-      {
-        source: 'recorder',
-        externalId: 'meeting-3',
-        heldOn: '2027-03-05',
-        participants: ['marcos@example.com', 'caio@example.com'],
-        conduct: [300],
-        findings: [
-          {
-            at: 300,
-            speaker: 'marcos@example.com',
-            speakerId: people.manager,
-            target: 'caio@example.com',
-            category: 'humiliation',
-            quote: 'Caio, você precisa ser mais proativo.',
-            reason: 'Marcos expõe Caio diante do grupo com uma cobrança pessoal.',
-          },
-        ],
-        transcript,
-      },
-    ])
-    const judgeCall = gateway.calls.filter((call) => call.feature === 'conversations_judge_conduct').at(-1)
-    expect(judgeCall).toMatchObject({ effort: 'high' })
-    expect(
-      gateway.calls.filter((call) => call.feature === 'conversations_read_meeting').at(-1)?.system,
-    ).not.toContain('conduct')
-    const cases = await pool.query<{ dedupe_key: string; opened_on: string }>(
-      "SELECT dedupe_key, to_char(opened_on, 'YYYY-MM-DD') AS opened_on FROM compliance_cases",
-    )
-    expect(cases.rows).toHaveLength(1)
-    expect(cases.rows[0]?.opened_on).toBe('2027-03-05')
-    expect(JSON.stringify(cases.rows)).not.toContain('meeting-3')
+    expect(gateway.calls.some((call) => call.feature.includes('conduct'))).toBe(false)
+    expect((await pool.query('SELECT 1 FROM compliance_cases')).rowCount).toBe(0)
     const ignored = await hook('POST', '', {
       source: 'recorder',
       externalId: 'meeting-4',
@@ -666,7 +615,7 @@ describe.skipIf(!testDatabaseUrl)('conversation signals', () => {
     )
   })
 
-  it('exposes no conduct alert on any route and keeps no alert table', async () => {
+  it('exposes no alert on any route and keeps no alert table', async () => {
     for (const person of [people.manager, people.peopleTeam, people.admin]) {
       const headers = { cookie: cookies.get(person) ?? '' }
       expect((await app.request('/api/conversations/alerts', { headers })).status).toBe(400)

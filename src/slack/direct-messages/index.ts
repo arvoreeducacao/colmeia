@@ -1,24 +1,18 @@
 import type { AgentAction } from '../../agents/actions.js'
-import type { ModelGateway } from '../../agents/gateway.js'
-import { type CaseIndex, type ComplianceCases, sealCaseOnce } from '../../compliance/case.js'
-import type { ComplianceEvidence, EvidenceFinding } from '../../compliance/vault.js'
-import { CONDUCT_JUDGE_CUTOFF, type ConductFinding, judgeConduct } from '../../conduct/judge.js'
-import { evidenceFindings, findingRows } from '../../conduct/rows.js'
-import type { ConductFindingStore } from '../../conduct/store.js'
 import type { Person } from '../../core/types.js'
 import { addDays, localDate, localTime } from '../../time/clock.js'
 import { SlackApiError } from '../web-api.js'
 import { createDirectReader, type DirectChannel, type DirectMessage, type DirectReader } from './client.js'
 
-export const DIRECT_CONDUCT_AGENT = 'slack_direct_conduct'
-export const DIRECT_CONDUCT_SOURCE = 'slack_dm'
+export const DIRECT_MESSAGES_AGENT = 'slack_direct_messages'
+export const DIRECT_MESSAGES_SOURCE = 'slack_dm'
+
+const EARLIER_AGENT = 'slack_direct_conduct'
 
 const READ_DAY = 'read_day'
 const MAX_FAILED_RUNS = 3
 const CATCH_UP_DAYS = 7
 const MISSED_ERROR = 'the day left the catch-up window without a read'
-const EARLIER_DAY = '[earlier day]'
-const CHUNK_CHARACTERS = 60_000
 const CHAT_FEEDBACK_CHARACTERS = 60_000
 
 export type DirectDayLine = { conversation: string; user: string; text: string; ts: string }
@@ -27,7 +21,7 @@ export type DirectDayConversation = { id: string; participants: string[] }
 
 export type DirectDay = { day: string; conversations: DirectDayConversation[]; lines: DirectDayLine[] }
 
-export type DirectConductDeps = {
+export type DirectMessagesDeps = {
   connections: {
     listConnected(): Promise<{ personId: string; slackUserId: string; token: string }[]>
   }
@@ -35,7 +29,6 @@ export type DirectConductDeps = {
     getPerson(id: string): Promise<Pick<Person, 'workEmail' | 'status' | 'leaderId'> | undefined>
   }
   contacts?: { ingest(raw: unknown): Promise<unknown> }
-  gateway: ModelGateway
   actions: {
     list(subjectRef: string, actions?: readonly string[]): Promise<AgentAction[]>
     done(agents: readonly string[], since: string): Promise<{ action: string; subjectRef: string }[]>
@@ -48,33 +41,25 @@ export type DirectConductDeps = {
       error: string | null
     }): Promise<unknown>
   }
-  compliance: ComplianceCases | null
-  judge?: boolean
-  findings?: Pick<ConductFindingStore, 'save'>
-  index: CaseIndex
   reader?: DirectReader
   onDay?: (day: DirectDay) => Promise<void>
   timeZone?: string
   now?: () => Date
-  cutoff?: Date
 }
 
-export type DirectConductRun =
-  | { status: 'off' | 'already_read' | 'gave_up' | 'missed'; day: string }
+export type DirectMessagesRun =
+  | { status: 'already_read' | 'gave_up' | 'missed'; day: string }
   | {
       status: 'read' | 'failed'
       day: string
       conversations: number
       read: number
-      cases: number
       failed: number
     }
 
 type Member = { email: string; token: string; personId: string; leaderId: string | null }
 
 type Eligible = { id: string; token: string; ids: string[] }
-
-type ChannelLine = { number: number; at: number; context: boolean; text: string }
 
 type Survey = { members: Map<string, Member>; eligible: Eligible[]; failed: number }
 
@@ -96,44 +81,23 @@ export function dayWindow(day: string, timeZone: string): { from: number; until:
   return { from: firstInstantOf(day, timeZone), until: firstInstantOf(addDays(day, 1), timeZone) }
 }
 
-function chunked<T extends { text: string }>(lines: readonly T[]): T[][] {
-  const chunks: T[][] = []
-  let current: T[] = []
-  let size = 0
-  for (const line of lines) {
-    if (current.length > 0 && size + line.text.length > CHUNK_CHARACTERS) {
-      chunks.push(current)
-      current = []
-      size = 0
-    }
-    current.push(line)
-    size += line.text.length + 8
-  }
-  if (current.length > 0) chunks.push(current)
-  return chunks
-}
-
-export class DirectConduct {
+export class DirectMessages {
   private readonly reader: DirectReader
   private readonly timeZone: string
   private readonly now: () => Date
-  private readonly cutoff: Date
   private timer: ReturnType<typeof setInterval> | null = null
   private running = false
 
-  constructor(private readonly deps: DirectConductDeps) {
+  constructor(private readonly deps: DirectMessagesDeps) {
     this.reader = deps.reader ?? createDirectReader()
     this.timeZone = deps.timeZone ?? 'America/Sao_Paulo'
     this.now = deps.now ?? (() => new Date())
-    this.cutoff = deps.cutoff ?? CONDUCT_JUDGE_CUTOFF
   }
 
-  async runOnce(): Promise<DirectConductRun[]> {
-    const compliance = this.deps.compliance
+  async runOnce(): Promise<DirectMessagesRun[]> {
     const today = localDate(this.now(), this.timeZone)
     const days = Array.from({ length: CATCH_UP_DAYS }, (_, index) => addDays(today, index - CATCH_UP_DAYS))
-    if (!compliance) return [{ status: 'off', day: addDays(today, -1) }]
-    const runs: DirectConductRun[] = []
+    const runs: DirectMessagesRun[] = []
     const missed = await this.flagMissed(addDays(today, -CATCH_UP_DAYS - 1))
     if (missed) runs.push(missed)
     const pending: string[] = []
@@ -147,7 +111,7 @@ export class DirectConduct {
     }
     if (pending.length === 0) return runs
     const survey = await this.survey()
-    for (const day of pending) runs.push(await this.readDay(compliance, survey, day))
+    for (const day of pending) runs.push(await this.readDay(survey, day))
     return runs
   }
 
@@ -176,22 +140,22 @@ export class DirectConduct {
     return `slack_direct_day:${day}`
   }
 
-  private async flagMissed(day: string): Promise<DirectConductRun | null> {
+  private async flagMissed(day: string): Promise<DirectMessagesRun | null> {
     const subjectRef = this.subjectOf(day)
     const history = await this.deps.actions.list(subjectRef)
     if (history.some((entry) => entry.action === READ_DAY && (!entry.error || entry.error === MISSED_ERROR)))
       return null
     const since = new Date(this.now().getTime() - 60 * 24 * 60 * 60 * 1000).toISOString()
-    const earlier = (await this.deps.actions.done([DIRECT_CONDUCT_AGENT], since)).some(
+    const earlier = (await this.deps.actions.done([DIRECT_MESSAGES_AGENT, EARLIER_AGENT], since)).some(
       (entry) => entry.action === READ_DAY && entry.subjectRef < subjectRef,
     )
     if (!earlier) return null
     await this.deps.actions.record({
-      agent: DIRECT_CONDUCT_AGENT,
+      agent: DIRECT_MESSAGES_AGENT,
       action: READ_DAY,
       subjectRef,
       input: { day },
-      output: { conversations: 0, read: 0, cases: 0, failed: 0 },
+      output: { conversations: 0, read: 0, failed: 0 },
       error: MISSED_ERROR,
     })
     return { status: 'missed', day }
@@ -227,8 +191,8 @@ export class DirectConduct {
     return { members, eligible, failed }
   }
 
-  private async readDay(compliance: ComplianceCases, survey: Survey, day: string): Promise<DirectConductRun> {
-    const totals = { conversations: survey.eligible.length, read: 0, cases: 0, failed: survey.failed }
+  private async readDay(survey: Survey, day: string): Promise<DirectMessagesRun> {
+    const totals = { conversations: survey.eligible.length, read: 0, failed: survey.failed }
     const window = dayWindow(day, this.timeZone)
     const lines: DirectDayLine[] = []
     const conversations: DirectDayConversation[] = []
@@ -246,20 +210,14 @@ export class DirectConduct {
               ts: message.ts,
             })
         totals.read += 1
-        const judged = this.deps.judge === true
-        const sealed =
-          judged &&
-          window.from >= this.cutoff.getTime() &&
-          (await this.readChannel(compliance, channel.id, day, channel.ids, survey.members, messages))
-        if (sealed) totals.cases += 1
-        await this.recordContact(channel.id, day, channel.ids, survey.members, messages, !sealed)
+        await this.recordContact(channel.id, day, channel.ids, survey.members, messages)
       } catch (error) {
         totals.failed += 1
         this.logFailure('reading', error)
       }
     }
     await this.deps.actions.record({
-      agent: DIRECT_CONDUCT_AGENT,
+      agent: DIRECT_MESSAGES_AGENT,
       action: READ_DAY,
       subjectRef: this.subjectOf(day),
       input: { day },
@@ -299,104 +257,20 @@ export class DirectConduct {
     return [...new Set(await this.reader.members(token, channel.id))]
   }
 
-  private emailsOf(ids: readonly string[], members: Map<string, Member>): string[] {
-    return ids.map((id) => members.get(id)?.email).filter((email): email is string => Boolean(email))
-  }
-
-  private linesOf(members: Map<string, Member>, messages: readonly DirectMessage[]): ChannelLine[] {
-    return messages.flatMap((message, number) => {
-      const author = members.get(message.user)
-      if (!author) return []
-      const text = decode(message.text).replace(/<@([A-Z0-9]+)(?:\|[^>]*)?>/g, (_, id: string) => {
-        const mentioned = members.get(id)
-        return mentioned ? `@${mentioned.email}` : '@someone'
+  private transcriptOf(members: Map<string, Member>, messages: readonly DirectMessage[]): string {
+    return messages
+      .flatMap((message) => {
+        const author = members.get(message.user)
+        if (!author) return []
+        const text = decode(message.text).replace(/<@([A-Z0-9]+)(?:\|[^>]*)?>/g, (_, id: string) => {
+          const mentioned = members.get(id)
+          return mentioned ? `@${mentioned.email}` : '@someone'
+        })
+        const time = localTime(new Date(Number(message.ts) * 1000), this.timeZone)
+        return [`${time} ${author.email}: ${text}`]
       })
-      const time = localTime(new Date(Number(message.ts) * 1000), this.timeZone)
-      const marker = message.earlier ? `${EARLIER_DAY} ` : ''
-      return [
-        {
-          number,
-          at: Math.floor(Number(message.ts)),
-          context: message.earlier === true,
-          text: `${marker}${time} ${author.email}: ${text}`,
-        },
-      ]
-    })
-  }
-
-  private async judgeLines(
-    emails: readonly string[],
-    lines: readonly ChannelLine[],
-  ): Promise<ConductFinding[]> {
-    const found: ConductFinding[] = []
-    for (const chunk of chunked(lines)) {
-      const own = new Map(chunk.filter((line) => !line.context).map((line) => [line.number, line]))
-      if (own.size === 0) continue
-      const findings = await judgeConduct(this.deps.gateway, {
-        setting: 'direct',
-        participants: emails.map((email) => ({ email })),
-        transcript: chunk.map((line) => `[${line.number}] ${line.text}`).join('\n'),
-        validAt: (at) => own.has(at),
-      })
-      for (const finding of findings) found.push({ ...finding, at: own.get(finding.at)?.at ?? 0 })
-    }
-    return found
-  }
-
-  private evidenceOf(
-    channelId: string,
-    day: string,
-    emails: readonly string[],
-    lines: readonly ChannelLine[],
-    findings: readonly EvidenceFinding[],
-  ): ComplianceEvidence {
-    return {
-      source: DIRECT_CONDUCT_SOURCE,
-      externalId: `${channelId}:${day}`,
-      heldOn: day,
-      participants: [...emails],
-      conduct: [...new Set(findings.map((finding) => finding.at))].sort((a, b) => a - b),
-      findings: [...findings],
-      transcript: lines.map((line) => line.text).join('\n'),
-    }
-  }
-
-  private async readChannel(
-    compliance: ComplianceCases,
-    channelId: string,
-    day: string,
-    ids: readonly string[],
-    members: Map<string, Member>,
-    messages: readonly DirectMessage[],
-  ): Promise<boolean> {
-    const emails = this.emailsOf(ids, members)
-    const lines = this.linesOf(members, messages)
-    if (!lines.some((line) => !line.context)) return false
-    const findings = await this.judgeLines(emails, lines)
-    if (findings.length === 0) return false
-    const speakers = new Map(
-      ids.flatMap((id) => {
-        const member = members.get(id)
-        return member ? [[member.email, member.personId] as const] : []
-      }),
-    )
-    const evidence = this.evidenceOf(channelId, day, emails, lines, evidenceFindings(findings, speakers))
-    const sealed = await sealCaseOnce(compliance, this.deps.index, evidence)
-    if (sealed?.findingsEndToEnd)
-      await this.deps.findings?.save(
-        findingRows({
-          findings,
-          speakers,
-          index: this.deps.index,
-          source: DIRECT_CONDUCT_SOURCE,
-          externalId: evidence.externalId,
-          caseId: sealed.id,
-          kind: 'direct',
-          heldAt: new Date(dayWindow(day, this.timeZone).from).toISOString(),
-          link: null,
-        }),
-      )
-    return sealed !== null
+      .join('\n')
+      .slice(0, CHAT_FEEDBACK_CHARACTERS)
   }
 
   private async recordContact(
@@ -405,7 +279,6 @@ export class DirectConduct {
     ids: readonly string[],
     members: Map<string, Member>,
     messages: readonly DirectMessage[],
-    withText: boolean,
   ) {
     const contacts = this.deps.contacts
     if (!contacts || ids.length !== 2) return
@@ -414,14 +287,9 @@ export class DirectConduct {
     const own = messages.filter((message) => !message.earlier)
     if (!ids.every((id) => own.some((message) => message.user === id))) return
     const last = Math.max(...own.map((message) => Number(message.ts)))
-    const transcript = !withText
-      ? ''
-      : this.linesOf(members, own)
-          .map((line) => line.text)
-          .join('\n')
-          .slice(0, CHAT_FEEDBACK_CHARACTERS)
+    const transcript = this.transcriptOf(members, own)
     await contacts.ingest({
-      source: DIRECT_CONDUCT_SOURCE,
+      source: DIRECT_MESSAGES_SOURCE,
       externalId: `${channelId}:${day}`,
       channel: 'chat',
       startedAt: new Date(last * 1000).toISOString(),
@@ -433,6 +301,6 @@ export class DirectConduct {
   private logFailure(step: string, error: unknown) {
     const reason =
       error instanceof SlackApiError ? error.code : error instanceof Error ? error.name : 'unknown'
-    console.error(`slack direct conduct ${step} failed: ${reason}`)
+    console.error(`slack direct messages ${step} failed: ${reason}`)
   }
 }

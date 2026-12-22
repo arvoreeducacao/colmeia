@@ -49,9 +49,6 @@ export function createListeningApi(
   api.delete('/reports/:id/people/:personId', async (c) =>
     c.json(await service.removeInvolved(c.get('viewer'), id(c.req.param('id')), id(c.req.param('personId')))),
   )
-  api.post('/reports/:id/context', async (c) =>
-    c.json(await service.searchContext(c.get('viewer'), id(c.req.param('id')))),
-  )
   api.post('/reports/:id/messages', async (c) =>
     c.json(await service.reply(c.get('viewer'), id(c.req.param('id')), await c.req.json()), 201),
   )

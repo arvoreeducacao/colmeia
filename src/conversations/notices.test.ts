@@ -40,21 +40,10 @@ describe.skipIf(!testDatabaseUrl)('conversation notices in Slack', () => {
   const gateway = createFakeGateway({
     conversations_read_meeting: { resultsMeeting: false, criteria: [], feedbacks: [], agreements: [] },
     conversations_read_climate: { sentiment: 3, themes: [] },
-    conversations_judge_conduct: { findings: [] },
   })
 
-  const meeting = (externalId: string, startedAt: string, participants: string[], conduct: number[] = []) => {
-    const [speaker = '', target = ''] = participants
-    gateway.answer('conversations_judge_conduct', {
-      findings: conduct.map((at) => ({
-        at,
-        speaker,
-        target,
-        category: 'threat',
-        quote: 'vou acabar com você',
-        reason: 'Ameaça direta a um colega.',
-      })),
-    })
+  const meeting = (externalId: string, startedAt: string, participants: string[]) => {
+    const [speaker = ''] = participants
     return conversations.service.ingest({
       source: 'recorder',
       externalId,
@@ -62,12 +51,7 @@ describe.skipIf(!testDatabaseUrl)('conversation notices in Slack', () => {
       startedAt,
       minutes: 30,
       participants,
-      transcript: [5, ...conduct]
-        .map(
-          (at) =>
-            `[${String(Math.floor(at / 60)).padStart(2, '0')}:${String(at % 60).padStart(2, '0')}] ${speaker}: vou acabar com você`,
-        )
-        .join('\n'),
+      transcript: `[00:05] ${speaker}: vou acabar com você`,
     })
   }
 
@@ -112,12 +96,12 @@ describe.skipIf(!testDatabaseUrl)('conversation notices in Slack', () => {
     expect(slack.sent).toEqual([])
   })
 
-  it('tells nobody in Slack about severe conduct found in a meeting', async () => {
-    await meeting('m-1', '2027-03-01T14:00:00Z', ['marcos@example.com', 'bruna@example.com'], [300])
+  it('tells nobody in Slack about what was said in a meeting', async () => {
+    await meeting('m-1', '2027-03-01T14:00:00Z', ['marcos@example.com', 'bruna@example.com'])
     slack.unknown.add('rui@example.com')
     expect(await run()).toEqual({ late: 0, calendar: 0, unreachable: 0 })
     expect(slack.sent).toEqual([])
-    await meeting('m-2', '2027-03-01T16:00:00Z', ['marcos@example.com', 'caio@example.com'], [60])
+    await meeting('m-2', '2027-03-01T16:00:00Z', ['marcos@example.com', 'caio@example.com'])
     expect(await run()).toEqual({ late: 0, calendar: 0, unreachable: 0 })
     expect(slack.sent).toEqual([])
   })

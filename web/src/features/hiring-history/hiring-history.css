@@ -39,6 +39,10 @@
   height: 56px;
 }
 
+.hh-jobs-table th:last-child {
+  width: 25%;
+}
+
 .hh-jobs-table th:first-child,
 .hh-jobs-table td:first-child,
 .hh-people th:first-child,
