@@ -4,14 +4,14 @@ import type { GoogleFederationConfig } from '../accounts/google-federation.js'
 import type { Person } from '../core/types.js'
 import { createAccessModule } from './index.js'
 import type { AccessExecutor, AccountReadingSource, ReadSystem } from './ports.js'
-import { ExecutorFailure } from './ports.js'
+import { DAILY_LIMIT, ExecutorFailure } from './ports.js'
 import { InMemoryAccessRepository } from './repository.js'
-import { AccessService } from './service.js'
+import { AccessService, limitReason } from './service.js'
 import { ids, memoryPeople, memoryTimeline, peopleTeam, person } from './testing.js'
 
 const now = () => new Date('2026-12-15T15:00:00.000Z')
 
-type Behavior = { revoke?: 'removed' | 'absent' | 'fail'; grant?: 'created' | 'fail' }
+type Behavior = { revoke?: 'removed' | 'absent' | 'fail' | 'limit'; grant?: 'created' | 'fail' }
 
 function finder(systemId: string, behavior: Behavior = {}) {
   const calls = { revoke: [] as Person[], grant: [] as { person: Person; groups?: string[] }[] }
@@ -27,6 +27,7 @@ function finder(systemId: string, behavior: Behavior = {}) {
     async revoke(target) {
       calls.revoke.push(target)
       if (behavior.revoke === 'fail') throw new ExecutorFailure('needs_person', 'Há um app preso na conta.')
+      if (behavior.revoke === 'limit') throw new ExecutorFailure(DAILY_LIMIT, 'Limite do dia.')
       return { outcome: behavior.revoke ?? 'absent' }
     },
   }
@@ -190,6 +191,30 @@ describe('revokes the approval orders in every system that finds the account', (
     expect(await ctx.repository.listTasks({ personId: ids.bruno })).toHaveLength(1)
     expect(dokploy.calls.revoke).toHaveLength(2)
     expect(await ctx.repository.getRevocationApproval(ids.bruno)).toBeDefined()
+  })
+
+  it('tries a revoke stopped by the daily limit again by itself, and only that one', async () => {
+    const waiting: Behavior = { revoke: 'limit' }
+    const github = finder('github', waiting)
+    const dokploy = finder('dokploy', { revoke: 'fail' })
+    const ctx = await setup([github.executor, dokploy.executor])
+    await ctx.leave()
+    await ctx.service.approveRevocations(ids.bruno, ids.peopleLead)
+    const open = async () =>
+      (await ctx.service.openTasksFor(ids.bruno)).map((task) => [task.systemId, task.state, task.error])
+    expect(await open()).toContainEqual(['github', 'error', limitReason])
+
+    expect(await ctx.service.retryLimited()).toEqual({ done: 0, failed: 1 })
+    expect(await open()).toContainEqual(['github', 'error', limitReason])
+
+    waiting.revoke = 'removed'
+    Object.assign(ctx.bruno(), { status: 'active' })
+    expect(await ctx.service.retryLimited()).toEqual({ done: 0, failed: 0 })
+    Object.assign(ctx.bruno(), { status: 'offboarded' })
+    expect(await ctx.service.retryLimited()).toEqual({ done: 1, failed: 0 })
+    expect(await open()).toEqual([['dokploy', 'error', 'Há um app preso na conta.']])
+    expect(dokploy.calls.revoke).toHaveLength(1)
+    expect(await ctx.service.retryLimited()).toEqual({ done: 0, failed: 0 })
   })
 
   it('does not order the same system again in the same tenure, and does after a rehire', async () => {

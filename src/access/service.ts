@@ -21,6 +21,7 @@ import {
   type AccessExecutor,
   type AccessPeopleSource,
   type AccountReadingSource,
+  DAILY_LIMIT,
   ExecutorFailure,
   type PeopleRegistry,
   type ReadSystem,
@@ -47,6 +48,13 @@ export class AccessError extends Error {
     super(reason ? `${code}: ${reason}` : code)
   }
 }
+
+export const limitReason =
+  'O limite de pessoas do dia foi atingido, e o acesso continua aberto. A Colmeia tenta de novo sozinha a cada hora.'
+
+const isExitRevoke = (task: AccessTask) => task.action === 'revoke' && task.reason === 'offboarded'
+const waitsForLimit = (task: AccessTask) =>
+  isExitRevoke(task) && task.status === 'open' && task.state === 'error' && task.error === limitReason
 
 const genericFailure = 'Não deu para concluir no sistema. Tente de novo.'
 
@@ -332,6 +340,28 @@ export class AccessService {
         if (!(error instanceof AccessError) || error.code !== 'executor_failed') throw error
         run.failed += 1
       }
+    }
+    return run
+  }
+
+  async retryLimited(): Promise<RevocationRun> {
+    const run: RevocationRun = { done: 0, failed: 0 }
+    const { repository, people } = this.deps
+    for (const { id, personId } of (await repository.listTasks({ status: 'open' })).filter(waitsForLimit)) {
+      await this.serial(personId, async () => {
+        const task = await repository.getTask(id)
+        const person = (await people.listPeople()).find((item) => item.id === personId)
+        if (!task || !waitsForLimit(task) || !person || keepsAccessOf(person)) return
+        if (!this.executorFor(task.systemId) || (await this.held(personId, task.systemId))) return
+        const approval = await repository.getRevocationApproval(personId)
+        try {
+          await this.close(approval?.approvedBy ?? null, id)
+          run.done += 1
+        } catch (error) {
+          if (!(error instanceof AccessError) || error.code !== 'executor_failed') throw error
+          run.failed += 1
+        }
+      })
     }
     return run
   }
@@ -701,7 +731,12 @@ export class AccessService {
           hadAccount = current !== undefined || result.outcome === 'removed' || !executor.findsAccount
         }
       } catch (error) {
-        const reason = error instanceof ExecutorFailure ? error.message : genericFailure
+        const limited = error instanceof ExecutorFailure && error.code === DAILY_LIMIT && isExitRevoke(task)
+        const reason = limited
+          ? limitReason
+          : error instanceof ExecutorFailure
+            ? error.message
+            : genericFailure
         await repository.saveTask({ ...task, state: 'error', error: reason })
         throw new AccessError('executor_failed', reason)
       }

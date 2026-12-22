@@ -3,7 +3,7 @@ import { InvokeCommand, LambdaClient } from '@aws-sdk/client-lambda'
 import { ExecutorFailure } from '../access/ports.js'
 import { createAwsReader } from './aws.js'
 import { type CloudflareReaderConfig, createCloudflareReader } from './cloudflare.js'
-import type { ExecutorServiceClient } from './executor-service.js'
+import { type ExecutorServiceClient, personFailure } from './executor-service.js'
 import {
   createGitHubReader,
   GITHUB_API,
@@ -67,7 +67,7 @@ export function googleServiceRemover(
     async remove(account) {
       const email = account.emails[0]?.trim().toLowerCase()
       if (!email) return 'absent'
-      const { outcome, detail } = await service.order({
+      const result = await service.order({
         action: 'revoke',
         system: 'google',
         email,
@@ -75,13 +75,10 @@ export function googleServiceRemover(
         scope: null,
         githubLogin: null,
       })
-      if (outcome === 'done') return 'removed'
-      if (outcome === 'absent') return 'absent'
-      if (outcome === 'needs_person')
-        throw new ExecutorFailure(
-          'needs_person',
-          detail ?? 'A conta do Google precisa de alguém da engenharia antes.',
-        )
+      if (result.outcome === 'done') return 'removed'
+      if (result.outcome === 'absent') return 'absent'
+      if (result.outcome === 'needs_person')
+        throw personFailure(result, 'A conta do Google precisa de alguém da engenharia antes.')
       throw new ExecutorFailure('unexpected_answer', 'O serviço de acessos respondeu de um jeito inesperado.')
     },
   }
