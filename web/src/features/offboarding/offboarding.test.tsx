@@ -6,6 +6,7 @@ import type { CutLine, ExitApproval, LeaverFiles, MailRoute } from '../../../../
 import type { RequestView, StepView } from '../admission/api.js'
 import type { FilesOfLeaver, OffboardingDetails } from './api.js'
 import { ConfirmConversation, cutoffMoves, cutoffOf, cutPlanOf, informNote, lineText } from './cutoff.js'
+import { type ExitPhase, exitPhases } from './exit-journey.js'
 import { feature } from './feature.js'
 import { LeaverFilesView, startsMarked, whenUsed, whoUses } from './files-page.js'
 import { ChooseReceiver, receiverOptions } from './mail-route.js'
@@ -181,9 +182,9 @@ function data(step: StepView, d: OffboardingDetails | null = details()): Offboar
   return { view, details: d }
 }
 
-function page(d: OffboardingData, peopleTeam = false) {
+function pageAt(d: OffboardingData, peopleTeam = false, phase: ExitPhase | null = null) {
   return renderToStaticMarkup(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[phase ? `/?phase=${phase}` : '/']}>
       <OffboardingView
         data={d}
         today={today}
@@ -194,6 +195,9 @@ function page(d: OffboardingData, peopleTeam = false) {
     </MemoryRouter>,
   )
 }
+
+const page = (d: OffboardingData, peopleTeam = false) =>
+  exitPhases.map((phase) => pageAt(d, peopleTeam, phase)).join('')
 
 describe('offboarding page', () => {
   it('shows the payroll the severance', () => {
@@ -251,8 +255,12 @@ describe('offboarding page', () => {
   it('registers the routes and the nav slot', () => {
     expect(feature.routes.map((route) => route.path)).toEqual([
       'offboardings',
+      'offboardings/numbers',
       'offboardings/settings',
+      'offboardings/settings/old-reasons',
       'offboardings/:requestId',
+      'offboardings/:requestId/emails/:stepKey',
+      'offboardings/:requestId/talk',
       'offboardings/:requestId/files',
     ])
     expect(feature.nav?.[0]?.slot).toBe('offboardings')

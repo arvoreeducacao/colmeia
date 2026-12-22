@@ -914,6 +914,10 @@
   grid-template-columns: 112px minmax(0, 1fr) minmax(150px, 220px) 32px;
 }
 
+.jo-columns .mo-row.adm-email {
+  grid-template-columns: 96px minmax(0, 1fr) 156px 28px;
+}
+
 .adm-email-date {
   font-size: var(--cera-text-13);
   font-variant-numeric: tabular-nums;
@@ -998,7 +1002,8 @@
 }
 
 @media (max-width: 720px) {
-  .mo-row.adm-email {
+  .mo-row.adm-email,
+  .jo-columns .mo-row.adm-email {
     grid-template-columns: minmax(0, 1fr);
   }
 

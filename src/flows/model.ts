@@ -60,7 +60,9 @@ export type FlowStepDefinition = z.infer<typeof flowStepSchema>
 export const flowDocumentSchema = z.object({
   title: z.string().trim().min(1).max(120),
   body: z.string().trim().min(1).max(20000),
+  changed: z.object({ by: z.string(), at: z.string() }).optional(),
 })
+export type FlowDocument = z.infer<typeof flowDocumentSchema>
 
 export const flowDefinitionSchema = z
   .object({
@@ -68,6 +70,7 @@ export const flowDefinitionSchema = z
     anchor: flowAnchorSchema,
     planApprover: flowApproverSchema.nullable(),
     board: z.string().trim().min(1).max(60).nullable(),
+    contract: z.literal('pj').optional(),
     documents: z.array(flowDocumentSchema).max(40),
     steps: z.array(flowStepSchema).min(1).max(40),
   })

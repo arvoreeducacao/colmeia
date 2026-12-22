@@ -84,6 +84,22 @@ export class ExitAsks {
     )
   }
 
+  async leadersReadReason(): Promise<boolean> {
+    const { rows } = await this.pool.query<{ leaders_read_reason: boolean }>(
+      'SELECT leaders_read_reason FROM exit_settings',
+    )
+    return rows[0]?.leaders_read_reason ?? false
+  }
+
+  async shareReason(shared: boolean, by: string): Promise<void> {
+    await this.pool.query(
+      `INSERT INTO exit_settings (own_asks, leaders_read_reason, updated_by) VALUES (false, $1, $2)
+       ON CONFLICT (id) DO UPDATE
+       SET leaders_read_reason = EXCLUDED.leaders_read_reason, updated_by = EXCLUDED.updated_by, updated_at = now()`,
+      [shared, by],
+    )
+  }
+
   async add(input: NewAsk): Promise<string> {
     const id = randomUUID()
     const { personId, askedBy, lastDay, askedAt } = input
@@ -140,6 +156,15 @@ export class ExitAsks {
       [requestId],
     )
     return rows.map(askFromRow)
+  }
+
+  async expectedDays(): Promise<Record<string, string>> {
+    const { rows } = await this.pool.query<{ request_id: string; last_day: string }>(
+      `SELECT DISTINCT ON (request_id) request_id, last_day FROM exit_asks
+       WHERE request_id IS NOT NULL AND cancelled_at IS NULL AND last_day IS NOT NULL
+       ORDER BY request_id, (person_id = asked_by) DESC, asked_at DESC`,
+    )
+    return Object.fromEntries(rows.map((row) => [row.request_id, row.last_day]))
   }
 
   async openFor(requestId: string, personId: string): Promise<ExitAsk[]> {

@@ -1,8 +1,15 @@
 import { z } from 'zod'
+import { type ExitNumbers, exitNumbersSchema } from '../../../../src/offboarding/numbers-model.js'
+import {
+  type MergePair,
+  type OldReasons,
+  oldReasonsSchema,
+} from '../../../../src/offboarding/old-reasons-model.js'
 import {
   type DecidedBy,
   type ExitReason,
   type ExitSettings,
+  type ExitSettingsPatch,
   exitReasonSchema,
   exitSettingsViewSchema,
   type ReasonPatch,
@@ -11,9 +18,11 @@ import {
   registeredAskSchema,
   registeredContactSchema,
 } from '../../../../src/offboarding/register-model.js'
+import { type TalkInput, type TalkPage, talkPageSchema } from '../../../../src/offboarding/talk-model.js'
 import { ApiError, fetchJsonOr } from '../../api/fetch-json.js'
+import { flowsApi } from '../admission/api.js'
 
-export type { DecidedBy, ExitReason, ExitSettings, RegisteredAsk, RegisteredContact }
+export type { DecidedBy, ExitReason, ExitSettings, RegisteredAsk, RegisteredContact, TalkInput, TalkPage }
 
 export const offboardingApi = '/api/offboarding'
 
@@ -103,6 +112,107 @@ export async function confirmContact(
   throw new ApiError(response.status, path)
 }
 
+export class ExitEmailProblem extends Error {
+  constructor(readonly code: string) {
+    super(`exit e-mail: ${code}`)
+  }
+}
+
+export async function approveExitEmail(
+  requestId: string,
+  stepKey: string,
+  input: { text: string | null; byHand?: boolean },
+  fetcher: typeof fetch = fetch,
+): Promise<void> {
+  const path = `${detailsPath(requestId)}/emails/${encodeURIComponent(stepKey)}/approve`
+  const response = await fetcher(path, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(input),
+  })
+  if (response.ok) return
+  const answer = (await response.json().catch(() => null)) as { error?: string } | null
+  if (answer?.error) throw new ExitEmailProblem(answer.error)
+  throw new ApiError(response.status, path)
+}
+
+export async function loadExpectedDays(signal: AbortSignal): Promise<Record<string, string>> {
+  try {
+    const { days } = await fetchJsonOr(
+      `${offboardingApi}/expected`,
+      z.object({ days: z.record(z.string(), z.string()) }),
+      { signal },
+    )
+    return days
+  } catch {
+    return {}
+  }
+}
+
+const requestPath = (requestId: string) => `${flowsApi}/requests/${encodeURIComponent(requestId)}`
+
+export const approveExitPlan = (requestId: string, fetcher: typeof fetch = fetch) =>
+  send(
+    `${requestPath(requestId)}/plan/approve`,
+    { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' },
+    fetcher,
+  )
+
+export const cancelExit = (requestId: string, reason: string, fetcher: typeof fetch = fetch) =>
+  send(
+    `${requestPath(requestId)}/cancel`,
+    { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ reason }) },
+    fetcher,
+  )
+
+export const loadTalk = (requestId: string, signal: AbortSignal): Promise<TalkPage> =>
+  fetchJsonOr(`${detailsPath(requestId)}/talk`, talkPageSchema, { signal })
+
+export const saveTalk = (requestId: string, input: TalkInput, fetcher: typeof fetch = fetch) =>
+  send(
+    `${detailsPath(requestId)}/talk`,
+    { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(input) },
+    fetcher,
+  )
+
+export const leaveTalkOut = (
+  requestId: string,
+  stepKey: string,
+  reason: string,
+  fetcher: typeof fetch = fetch,
+) =>
+  send(
+    `${requestPath(requestId)}/steps/${encodeURIComponent(stepKey)}/skip`,
+    { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ reason }) },
+    fetcher,
+  )
+
+export const loadNumbers = (period: string, signal: AbortSignal): Promise<ExitNumbers> =>
+  fetchJsonOr(`${offboardingApi}/numbers?period=${encodeURIComponent(period)}`, exitNumbersSchema, { signal })
+
+const oldReasonsPath = `${offboardingApi}/old-reasons`
+
+export const loadOldReasons = (signal: AbortSignal): Promise<OldReasons> =>
+  fetchJsonOr(oldReasonsPath, oldReasonsSchema, { signal })
+
+async function changeOldReasons(path: string, payload: unknown, fetcher: typeof fetch): Promise<OldReasons> {
+  const response = await fetcher(`${oldReasonsPath}/${path}`, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(payload),
+  })
+  if (!response.ok) throw new ApiError(response.status, oldReasonsPath)
+  return oldReasonsSchema.parse(await response.json())
+}
+
+export const mergeOldReasons = (pairs: readonly MergePair[], fetcher: typeof fetch = fetch) =>
+  changeOldReasons('merge', { pairs }, fetcher)
+
+export const undoOldReason = (key: string, fetcher: typeof fetch = fetch) =>
+  changeOldReasons('undo', { key }, fetcher)
+
 const reasonsPath = `${offboardingApi}/reasons`
 
 export const loadReasons = async (signal: AbortSignal): Promise<ExitReason[]> =>
@@ -120,15 +230,20 @@ const settingsPath = `${offboardingApi}/settings`
 export const loadExitSettings = (signal: AbortSignal): Promise<ExitSettings> =>
   fetchJsonOr(settingsPath, exitSettingsViewSchema, {
     signal,
-    fallback: import.meta.env.DEV ? async () => ({ ownAsks: false, canChange: true }) : undefined,
+    fallback: import.meta.env.DEV
+      ? async () => ({ ownAsks: false, leadersReadReason: false, canChange: true })
+      : undefined,
   })
 
-export async function openOwnAsks(ownAsks: boolean, fetcher: typeof fetch = fetch): Promise<void> {
+export async function changeExitSettings(
+  patch: ExitSettingsPatch,
+  fetcher: typeof fetch = fetch,
+): Promise<void> {
   const response = await fetcher(settingsPath, {
     method: 'PUT',
     credentials: 'same-origin',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ ownAsks }),
+    body: JSON.stringify(patch),
   })
   if (!response.ok) throw new ApiError(response.status, settingsPath)
 }

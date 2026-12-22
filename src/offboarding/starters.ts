@@ -1,4 +1,6 @@
 import type { FlowDefinition, FlowStepDefinition } from '../flows/model.js'
+import { contractorEmailDocuments, exitEmailDocuments, exitEmailNames } from './email-starter.js'
+import { RECORD_TALK, TALK_STEP_NAME } from './talk-model.js'
 
 const step = (input: Partial<FlowStepDefinition> & Pick<FlowStepDefinition, 'key' | 'name' | 'day'>) => ({
   detail: null,
@@ -17,7 +19,7 @@ export const offboardingStarter: FlowDefinition = {
   anchor: 'end_date',
   planApprover: 'people_team',
   board: null,
-  documents: [],
+  documents: exitEmailDocuments.map((document) => ({ ...document })),
   steps: [
     step({
       key: 'exit',
@@ -55,6 +57,14 @@ export const offboardingStarter: FlowDefinition = {
       ],
     }),
     step({
+      key: 'exit_talk',
+      name: TALK_STEP_NAME,
+      detail: 'Só quando a pessoa pediu para sair',
+      day: -1,
+      owner: 'people_team',
+      action: RECORD_TALK,
+    }),
+    step({
       key: 'payroll_conversation',
       name: 'Conversa de desligamento com o DP',
       detail: 'Documentos, rescisão e devolução do equipamento',
@@ -79,6 +89,15 @@ export const offboardingStarter: FlowDefinition = {
       day: -3,
       action: 'inform_person',
       prepares: 'A mensagem no Slack da pessoa com o último dia e as reuniões marcadas',
+      approval: 'people_team',
+    }),
+    step({
+      key: 'severance_email',
+      name: exitEmailNames.severance,
+      detail: 'Prazo da rescisão, exame e equipamentos',
+      day: -3,
+      action: 'draft_email',
+      prepares: 'O e-mail com os próximos passos, para o endereço pessoal, depois da conversa',
       approval: 'people_team',
     }),
     step({
@@ -123,6 +142,16 @@ export const offboardingStarter: FlowDefinition = {
       owner: 'people_team',
     }),
     step({
+      key: 'questions_email',
+      name: exitEmailNames.questions,
+      detail: 'Plano de saúde, FGTS e holerites',
+      day: 0,
+      until: false,
+      action: 'draft_email',
+      prepares: 'O e-mail com as dúvidas comuns, para o endereço pessoal, na manhã do último dia',
+      approval: 'people_team',
+    }),
+    step({
       key: 'end',
       name: 'Último dia e acessos',
       detail: 'No fim do último dia, a pessoa sai da Colmeia e os acessos são revogados',
@@ -143,4 +172,30 @@ export const offboardingStarter: FlowDefinition = {
   ],
 }
 
-export const offboardingStarters = [{ name: 'Desligamento', definition: offboardingStarter }]
+const contractorSteps: Record<string, Partial<FlowStepDefinition>> = {
+  exit: { detail: 'Aviso conforme o contrato de prestação de serviços' },
+  payroll_conversation: { detail: 'Documentos, último pagamento e devolução do equipamento' },
+  severance_email: {
+    name: exitEmailNames.nextSteps,
+    detail: 'Encerramento do contrato, última nota fiscal e equipamentos',
+  },
+  documents: {
+    name: 'Documentos do encerramento',
+    detail: 'Encerramento do contrato assinado e última nota fiscal',
+  },
+  questions_email: { detail: 'Último pagamento, benefícios e contato' },
+}
+
+export const contractorStarter: FlowDefinition = {
+  ...offboardingStarter,
+  contract: 'pj',
+  documents: contractorEmailDocuments.map((document) => ({ ...document })),
+  steps: offboardingStarter.steps
+    .filter((item) => item.action !== 'prepare_severance')
+    .map((item) => ({ ...item, ...contractorSteps[item.key] })),
+}
+
+export const offboardingStarters = [
+  { name: 'Desligamento', definition: offboardingStarter },
+  { name: 'Desligamento PJ', definition: contractorStarter },
+]

@@ -21,7 +21,7 @@ import { createSandboxGatewayRoutes } from './coding/gateway.js'
 import { CodingInvites } from './coding/invites.js'
 import { type openMcpStream, relayMcpCall, type relayStreamMessage } from './coding/mcp-relay.js'
 import { createTerminalRelay, type ViewerOf } from './coding/relay.js'
-import type { SandboxDriver } from './coding/sandbox.js'
+import type { SandboxDriver, SandboxNetwork } from './coding/sandbox.js'
 import { CodingService } from './coding/service.js'
 import { CodingStore } from './coding/store.js'
 import { logFailure, type PolicyLookup, RecruitingContext } from './context.js'
@@ -108,7 +108,7 @@ export type CodingConfig = {
   baseUrl: string
   agentSecret: string
   sandbox: SandboxDriver | null
-  network: { proxyUrl: string; gatewayUrl: string } | null
+  network: SandboxNetwork | null
   upstream: { baseUrl: string; apiKey: string } | null
   remoteMcp?: boolean
   relayMcp?: typeof relayMcpCall
@@ -167,8 +167,8 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
   }
   const funnel = new FunnelService(context, {
     onRestored: (loaded) => conversation.start(loaded),
-    onMoved: async (loaded, movedBy, trialPlan) => {
-      await conversation.entered(loaded, trialPlan)
+    onMoved: async (loaded, movedBy, trialPlan, byEmail) => {
+      await conversation.entered(loaded, trialPlan, byEmail)
       await tellLeader(await moveNews(store, loaded.application.id, movedBy))
     },
     onHired: async (applicationId, hiredBy) => {
@@ -310,6 +310,14 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
       now: deps.now,
       emailFacts: mailboxes ? (externalId) => mailboxes.emailFacts(externalId) : undefined,
     }),
+    personalMail:
+      mailboxes && email
+        ? {
+            ready: (personId: string) => mailboxes.ready(personId),
+            send: ({ from, ...message }: { from: string; to: string; subject: string; body: string }) =>
+              email.send({ channel: 'email', senderId: from, ...message }),
+          }
+        : undefined,
     evidence: createRecruitingEvidence({ store, coding: codingStore }),
     interviewNotes: (viewer: Viewer, applicationId: string) => views.interviewNotes(viewer, applicationId),
     onHired(listener: (applicationId: string, hiredBy: string) => Promise<void>) {

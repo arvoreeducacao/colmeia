@@ -1,9 +1,12 @@
 import { z } from 'zod'
-import { addDays } from '../flows/model.js'
+import { addDays, type FlowStep } from '../flows/model.js'
 
 const calendarDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
 
 export const OFFBOARDING_PREFIX = 'offboarding:'
+
+export const askedByLeaver = (request: { requestedBy?: string | null; personId: string | null }) =>
+  request.personId !== null && request.requestedBy === request.personId
 
 export const exitTypes = [
   'Demissão pela empresa',
@@ -33,8 +36,36 @@ export const exitOutputSchema = z.object({
   fields: z.array(z.enum(['exit_type', 'exit_reason'])),
   approvedBy: z.uuid().nullable(),
   immediate: z.boolean().default(false),
+  voluntary: z.boolean().default(false),
 })
 export type ExitOutput = z.infer<typeof exitOutputSchema>
+
+export const isVoluntaryType = (type: string) => type === 'Pedido de demissão'
+
+export const leaverDecided = (
+  request: { requestedBy?: string | null; personId: string | null },
+  exit: Pick<ExitOutput, 'voluntary'> | null | undefined,
+) => askedByLeaver(request) || exit?.voluntary === true
+
+export const bookedSchema = z.object({
+  meetings: z.array(
+    z.object({
+      key: z.string(),
+      title: z.string(),
+      startsAt: z.string(),
+      endsAt: z.string(),
+      hostId: z.string(),
+      eventId: z.string(),
+    }),
+  ),
+})
+export type BookedMeeting = z.infer<typeof bookedSchema>['meetings'][number]
+
+export const bookedMeetings = (step: Pick<FlowStep, 'output' | 'definition'>) =>
+  (bookedSchema.safeParse(step.output).data?.meetings ?? []).map((meeting) => ({
+    ...meeting,
+    with: step.definition.meetings.find((item) => item.key === meeting.key)?.with ?? null,
+  }))
 
 export const cutSystemSchema = z.enum(['google', 'slack'])
 export type CutSystem = z.infer<typeof cutSystemSchema>
@@ -285,8 +316,11 @@ export function noticeText(notice: Notice): string {
   return paid > 0 ? `${base} e indenizado de ${paid} dias` : base
 }
 
-export function exitNote(output: ExitOutput): string {
-  return `Último dia ${shortDate(output.lastDay)}, ${noticeText(output.notice)}. Tipo e motivo ficam na ficha da pessoa, para Gente e DP.`
+export function exitNote(output: ExitOutput, contractor = false): string {
+  const notice = contractor
+    ? '. O aviso segue o contrato de prestação de serviços'
+    : `, ${noticeText(output.notice)}`
+  return `Último dia ${shortDate(output.lastDay)}${notice}. Tipo e motivo ficam na ficha da pessoa, para Gente e DP.`
 }
 
 export function severanceItems(exitType: ExitType, notice: Notice): string[] {

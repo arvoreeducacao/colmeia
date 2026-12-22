@@ -13,8 +13,10 @@ import {
   type StepDetail,
   type StepFollowUps,
 } from '../flows/slack.js'
+import { EXIT_EMAIL } from './emails.js'
 import type { MailRoutes } from './mail-route.js'
 import {
+  askedByLeaver,
   type ConversationOutput,
   conversationOutputSchema,
   exitOutputSchema,
@@ -22,8 +24,8 @@ import {
   OFFBOARDING_PREFIX,
   shortDate,
 } from './model.js'
-import { askedByLeaver } from './register.js'
 import type { OffboardingService } from './service.js'
+import { RECORD_TALK } from './talk-model.js'
 
 export type OffboardingSlackDeps = {
   service: OffboardingService
@@ -56,10 +58,10 @@ export const offboardingSlackText = {
     `Abri o pedido de desligamento de ${name}. A IA propõe o último dia e o aviso, Gente confere antes de qualquer passo, e eu aviso aqui a cada etapa. ${name} não fica sabendo pela Colmeia antes da sua conversa.`,
   ownRequest: (name: string) =>
     `${name} pediu para sair. Só o time de Gente e o DP sabem. A liderança só vê depois que você aprovar.`,
-  exit: (lastDay: string, notice: string) =>
-    `A IA propôs o último dia em ${shortDate(lastDay)}, ${notice}. Gente confere.`,
-  approved: (lastDay: string, notice: string) =>
-    `Gente aprovou: último dia em ${shortDate(lastDay)}, ${notice}.`,
+  exit: (lastDay: string, notice: string | null) =>
+    `A IA propôs o último dia em ${[shortDate(lastDay), notice].filter(Boolean).join(', ')}. Gente confere.`,
+  approved: (lastDay: string, notice: string | null) =>
+    `Gente aprovou: último dia em ${[shortDate(lastDay), notice].filter(Boolean).join(', ')}.`,
   ended: (lastDay: string) => `Vínculo encerrado em ${shortDate(lastDay)}. Os acessos estão sendo revogados.`,
   confirmAfterTalk: (plan: { lastDay: string; onLastDay: boolean }) =>
     plan.onLastDay
@@ -86,6 +88,8 @@ export const offboardingSlackText = {
   askMail: (name: string) =>
     `Alguém precisa receber os e-mails que chegarem para ${name}? O time de Gente confirma antes.`,
   mine: 'Eu recebo',
+  readEmail: 'Ler o e-mail',
+  recordTalk: 'Registrar a conversa',
   someoneElse: 'Outra pessoa',
   nobody: 'Ninguém precisa',
   mailMine: (name: string) =>
@@ -106,7 +110,7 @@ export async function offboardingProgress(
   const exitStep = byAction(steps, 'draft_exit')
   const exit = exitStep ? exitOutputSchema.safeParse(exitStep.output) : undefined
   if (!exitStep || !exit?.success) return { status: 'plan', text: null }
-  const notice = noticeText(exit.data.notice)
+  const notice = byAction(steps, 'prepare_severance') ? noticeText(exit.data.notice) : null
   if (exitStep.status === 'awaiting_approval') {
     return { status: `exit:${exit.data.lastDay}`, text: offboardingSlackText.exit(exit.data.lastDay, notice) }
   }
@@ -192,7 +196,20 @@ export function offboardingSlack(deps: OffboardingSlackDeps) {
       return choice === 'mine' ? offboardingSlackText.mailMine(name) : offboardingSlackText.mailNobody(name)
     },
   }
-  const kind: FlowSlackKind = { kind: 'offboarding', detail, confirm, followUp }
+  const kind: FlowSlackKind = {
+    kind: 'offboarding',
+    detail,
+    confirm,
+    followUp,
+    review: (request, step) => {
+      const url = deps.linkTo?.(request.id)
+      if (!url) return null
+      const { action } = step.definition
+      if (action === EXIT_EMAIL)
+        return { text: offboardingSlackText.readEmail, url: `${url}/emails/${step.key}` }
+      return action === RECORD_TALK ? { text: offboardingSlackText.recordTalk, url: `${url}/talk` } : null
+    },
+  }
   const handler = createFlowRequestSlackHandler({
     engine: deps.engine,
     core: deps.core,

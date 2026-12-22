@@ -8,14 +8,18 @@ import type { FieldVault } from '../security/vault.js'
 import { createOffboardingApi } from './api.js'
 import { ExitAsks } from './asks.js'
 import { CutoffRunner } from './cutoff.js'
+import { ExitEmails, type PersonalMail } from './emails.js'
 import { ExitDesk, type ExitPowers } from './exit-desk.js'
 import { type FilesUsage, LeaverFilesDesk } from './files.js'
 import { MailRoutes } from './mail-route.js'
 import { filesAreSettled, mailIsRouted } from './model.js'
+import { NumbersDesk } from './numbers.js'
+import { OldReasonsDesk } from './old-reasons.js'
 import { ExitReasons } from './reasons.js'
 import { ExitRegister } from './register.js'
 import { AskReminder } from './reminder.js'
 import { type AccessState, OffboardingService, type RoleHolders, type TechBotAccess } from './service.js'
+import { ExitTalks, TalkDesk } from './talk.js'
 
 export type OffboardingModuleDeps = {
   pool: Pool
@@ -30,10 +34,12 @@ export type OffboardingModuleDeps = {
   techBot?: TechBotAccess
   files?: FilesUsage
   exits?: ExitPowers
+  personalMail?: PersonalMail
   timeZone?: string
   maxWorkedNoticeDays?: number
   notify?: (personId: string, text: string) => Promise<unknown>
   baseUrl?: string
+  contractType?: (personId: string) => Promise<string | null>
   asked?: () => void
   daysOff?: () => Promise<string[]>
   now?: () => Date
@@ -55,11 +61,41 @@ export function createOffboardingModule(deps: OffboardingModuleDeps) {
     confirmedElsewhere: deps.exits !== undefined,
   })
   service.attachMail(mail)
+  const asks = new ExitAsks(deps.pool, deps.vault)
+  const emails = new ExitEmails({
+    engine: deps.engine,
+    core: deps.core,
+    asks,
+    mail: deps.personalMail,
+    timeZone: service.timeZone,
+  })
+  const reasons = new ExitReasons(deps.pool)
+  const records = new ExitTalks(deps.pool, deps.vault)
+  const talks = new TalkDesk({
+    engine: deps.engine,
+    core: deps.core,
+    talks: records,
+    asks,
+    reasons,
+    peopleTeam,
+    timeZone: service.timeZone,
+    now: deps.now,
+  })
+  const numbers = new NumbersDesk({
+    engine: deps.engine,
+    core: deps.core,
+    talks: records,
+    reasons,
+    timeZone: service.timeZone,
+    now: deps.now,
+  })
+  const oldReasons = new OldReasonsDesk({ core: deps.core, reasons })
+  deps.engine.addActions('offboarding', [emails.action(), talks.action()])
   const register = new ExitRegister({
     engine: deps.engine,
     core: deps.core,
-    asks: new ExitAsks(deps.pool, deps.vault),
-    reasons: new ExitReasons(deps.pool),
+    asks,
+    reasons,
     authorize: (viewer, personId) => service.subjectFor(viewer, personId),
     peopleTeam,
     notify: deps.notify,
@@ -138,7 +174,17 @@ export function createOffboardingModule(deps: OffboardingModuleDeps) {
     linkTo,
     ownPage: baseUrl ? `${baseUrl}/me/exit` : undefined,
     openBeforeDeletion,
-    routes: createOffboardingApi(service, register, mail, files, exits),
+    routes: createOffboardingApi({
+      service,
+      register,
+      emails,
+      talks,
+      numbers,
+      oldReasons,
+      mail,
+      files,
+      exits,
+    }),
   }
 }
 

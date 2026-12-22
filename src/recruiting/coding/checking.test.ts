@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { canPublish } from './challenge.js'
-import { briefLeaks, looseFiles } from './checking.js'
+import { briefLeaks, ChallengeChecker, type CheckerDeps, looseFiles } from './checking.js'
+import type { SandboxDriver } from './sandbox.js'
 
 const file = (path: string) => ({ path, content: '' })
 
@@ -24,6 +25,33 @@ describe('challenge answer checks', () => {
       referenceFiles: [file('orders.py')],
     }
     expect(briefLeaks(challenge)).toEqual(['test_stock.py'])
+  })
+
+  it('checks a challenge with packages only, even when a person has the internet', async () => {
+    const started: Parameters<SandboxDriver['start']>[0][] = []
+    const deps = {
+      store: {
+        challenge: async () => ({ id: 'c1', status: 'draft' }),
+        startChallengeCheck: async () => true,
+      },
+      sandbox: {
+        start: async (input: (typeof started)[number]) => {
+          started.push(input)
+          return 'arn:1'
+        },
+      },
+      network: {
+        proxyUrl: 'http://packages:3128',
+        gatewayUrl: 'http://app:3128',
+        internetProxyUrl: 'http://exit:3128',
+      },
+      agentSecret: 'a'.repeat(32),
+    } as unknown as CheckerDeps
+    await new ChallengeChecker(deps).start('c1')
+    expect(started).toHaveLength(1)
+    expect(started[0]?.internet).toBeFalsy()
+    expect(started[0]?.env.HTTPS_PROXY).toBe('http://packages:3128')
+    expect(JSON.stringify(started)).not.toContain('exit')
   })
 
   it('publishes with a warning but not with a failure', () => {

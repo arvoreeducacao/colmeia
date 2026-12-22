@@ -15,6 +15,7 @@ import type {
 import { formatDollars } from './coding.js'
 import { codingInvitePath } from './coding-nav.js'
 import { formatChoices, modelLabel, repeatable, titleOf, totalsOf } from './coding-plan-form.js'
+import { useWay, WayPicker } from './coding-way.js'
 import { messages } from './messages.js'
 import { useLoader } from './use-loader.js'
 
@@ -45,14 +46,15 @@ export function QuickInviteForm({
   const [format, setFormat] = useState<CodingPlan['format']>(setup?.format ?? 'home')
   const [outcome, setOutcome] = useState<{ name: string; result: CodingInviteOutcome } | null>(null)
   const [sending, setSending] = useState(false)
+  const chosen = people.find((item) => item.applicationId === person)
+  const way = useWay(chosen ? [chosen] : [])
   const send = () => {
-    const chosen = people.find((item) => item.applicationId === person)
     if (!chosen || !setup || sending) return
     const { trialId: _trial, openingTitle: _opening, ...terms } = setup
     setSending(true)
     setOutcome(null)
     client
-      .sendCodingInvites([chosen.applicationId], { ...terms, format, scheduledAt: null })
+      .sendCodingInvites([chosen.applicationId], { ...terms, format, scheduledAt: null }, way.byEmail)
       .then(
         ([result]) => result?.outcome ?? 'failed',
         () => 'failed' as const,
@@ -98,6 +100,7 @@ export function QuickInviteForm({
         }}
       />
       <ChoiceGroup label={plan.format} choices={formatChoices} value={format} onChange={setFormat} />
+      <WayPicker state={way} />
       <Button type="submit" variant="primary" disabled={!person || !setup || sending}>
         {sending ? text.sending : text.quick.send}
       </Button>

@@ -58,7 +58,12 @@ const feedbackIsLeaving = () =>
 
 export type FunnelHooks = {
   onRestored?: (loaded: LoadedApplication) => Promise<void>
-  onMoved?: (loaded: LoadedApplication, movedBy: string, trialPlan?: TrialPlan) => Promise<void>
+  onMoved?: (
+    loaded: LoadedApplication,
+    movedBy: string,
+    trialPlan?: TrialPlan,
+    byEmail?: boolean,
+  ) => Promise<void>
   onHired?: (applicationId: string, hiredBy: string) => Promise<void>
 }
 
@@ -74,6 +79,7 @@ export class FunnelService {
     toStage: string,
     note?: string | null,
     trialPlan?: TrialPlan,
+    byEmail = false,
   ): Promise<Application> {
     const loaded = await this.ctx.requireApplication(viewer, id)
     const { application, opening } = loaded
@@ -95,7 +101,7 @@ export class FunnelService {
     const moved = await this.ctx.deps.store.updateApplication(id, { stage: to.key })
     await this.ctx.deps.store.dropReplyDraft(id)
     await this.hooks
-      .onMoved?.({ ...loaded, application: moved }, viewer.personId, trialPlan)
+      .onMoved?.({ ...loaded, application: moved }, viewer.personId, trialPlan, byEmail)
       .catch(logFailure('stage entry', id))
     return moved
   }

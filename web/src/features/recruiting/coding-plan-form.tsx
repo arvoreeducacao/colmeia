@@ -305,7 +305,8 @@ export function PlanFields({
   const box = useRef<HTMLDivElement>(null)
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 4 } }))
   const { minutes: sum } = totalsOf(ids, challenges)
-  const budgetMessage = !budgetError ? text.budgetHint : budget?.trim() ? text.budgetInvalid : text.budgetOver
+  const hint = ids.length ? text.budgetHint : text.budgetHintEmpty
+  const budgetMessage = !budgetError ? hint : budget?.trim() ? text.budgetInvalid : text.budgetOver
   const left = challenges.filter((challenge) => !ids.includes(challenge.id))
 
   const announcements: Announcements = {

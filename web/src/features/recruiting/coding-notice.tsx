@@ -1,3 +1,4 @@
+import { WhatsappLogo } from '@phosphor-icons/react'
 import { useState } from 'react'
 import { ApiError } from '../../api/fetch-json.js'
 import { Button } from '../../ui/button.js'
@@ -40,7 +41,7 @@ export function CodingNoticeButton({
   }
   const send = () => {
     setPhase('sending')
-    client.sendCodingNotice(applicationId).then(
+    client.sendCodingNotice(applicationId, notice?.whatsappClosed ?? false).then(
       () => {
         setPhase('closed')
         setSent(true)
@@ -56,6 +57,8 @@ export function CodingNoticeButton({
         : phase === 'loadFailed'
           ? text.loadFailed
           : null
+  const closed = notice?.whatsappClosed ?? false
+  const noWay = closed && !notice?.hasEmail
   return (
     <>
       <Button disabled={disabled} onClick={open}>
@@ -83,6 +86,14 @@ export function CodingNoticeButton({
             {notice.text}
           </p>
         ) : null}
+        {closed ? (
+          <div className="rc-way" role="status">
+            <p>
+              <WhatsappLogo aria-hidden="true" />
+              <span>{noWay ? text.noWay : text.byEmail}</span>
+            </p>
+          </div>
+        ) : null}
         {problem ? (
           <p className="rc-error" role="alert">
             {problem}
@@ -94,10 +105,10 @@ export function CodingNoticeButton({
           </Button>
           <Button
             variant="primary"
-            disabled={!notice || phase === 'sending' || phase === 'refused'}
+            disabled={!notice || noWay || phase === 'sending' || phase === 'refused'}
             onClick={send}
           >
-            {phase === 'sending' ? text.sending : text.send}
+            {phase === 'sending' ? text.sending : closed ? text.sendEmail : text.send}
           </Button>
         </div>
       </Dialog>

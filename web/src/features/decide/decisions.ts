@@ -1,6 +1,7 @@
 import type { Session } from '../../session/session.js'
 import { canFollowAdmissions } from '../admission/access.js'
 import { type AdmissionRequest, loadOpenRequests, type OpenRequest, type StepView } from '../admission/api.js'
+import { emailState, isEmail } from '../admission/emails.js'
 import { loadSurveys, managesClimate, type SurveySummary } from '../climate/climate-api.js'
 import { type GroupReading, loadSignals } from '../climate/signals-api.js'
 import { type Finding, loadInsights, readsIndicators } from '../indicators/api.js'
@@ -129,8 +130,24 @@ export function admissionDecision(
       ? { area: 'enter_and_leave', id: `admission:${request.id}`, request, step: null }
       : null
   }
-  const step = steps ? pendingStep(steps) : null
+  const leaving = request.kind === 'offboarding'
+  const step = steps ? pendingStep(leaving ? steps.filter((item) => !isEmail(item)) : steps) : null
   return step ? { area: 'enter_and_leave', id: `admission:${request.id}`, request, step } : null
+}
+
+const readableEmail = (step: StepView, peopleTeam: boolean) =>
+  isEmail(step) &&
+  ((step.status === 'awaiting_approval' && step.canDecide) || (peopleTeam && emailState(step) === 'failed'))
+
+export function exitEmailDecisions(
+  request: AdmissionRequest,
+  steps: readonly StepView[],
+  peopleTeam: boolean,
+): Decision[] {
+  if (request.kind !== 'offboarding' || request.status !== 'running') return []
+  return steps
+    .filter((step) => readableEmail(step, peopleTeam))
+    .map((step) => ({ area: 'enter_and_leave', id: `email:${request.id}:${step.key}`, request, step }))
 }
 
 export function probationDecisions(periods: readonly ProbationSummary[]): Decision[] {
@@ -250,11 +267,14 @@ type Source = {
   load: (signal: AbortSignal) => Promise<Loaded>
 }
 
-async function admissionsDecisions(signal: AbortSignal): Promise<Loaded> {
+async function admissionsDecisions(signal: AbortSignal, peopleTeam: boolean): Promise<Loaded> {
   const { requests } = await loadOpenRequests(signal)
   const open = requests.filter((request) => openRequestStatuses.includes(request.status))
   const caring = open.filter((request) => request.status !== 'awaiting_plan_approval').length
-  const decisions = open.map((request) => admissionDecision(request, request.steps, request.canDecidePlan))
+  const decisions = open.flatMap((request) => [
+    admissionDecision(request, request.steps, request.canDecidePlan),
+    ...exitEmailDecisions(request, request.steps, peopleTeam),
+  ])
   const live = open.flatMap((request) => {
     const run = liveRun(request)
     return run ? [run] : []
@@ -278,7 +298,11 @@ export function decisionSources(session: Session, recruiting: RecruitingClient):
         }
       },
     },
-    { area: 'enter_and_leave', visible: canFollowAdmissions, load: admissionsDecisions },
+    {
+      area: 'enter_and_leave',
+      visible: canFollowAdmissions,
+      load: (signal) => admissionsDecisions(signal, session.roles.includes('people_team')),
+    },
     {
       area: 'probation',
       visible: canFollowReviews,

@@ -11,7 +11,15 @@ import { exampleReports } from '../listening/example-data.js'
 import { createMockRecruitingClient } from '../recruiting/api/mock.js'
 import { exampleList } from '../reviews/probation-example.js'
 import { boardExample } from '../time/example-data.js'
-import { DecideBox, DecideLoading, freshKeys, hasHero, lastHadHero, nextShown, rememberHero } from './decide-page.js'
+import {
+  DecideBox,
+  DecideLoading,
+  freshKeys,
+  hasHero,
+  lastHadHero,
+  nextShown,
+  rememberHero,
+} from './decide-page.js'
 import {
   admissionDecision,
   climateDecisions,
@@ -19,6 +27,7 @@ import {
   countByArea,
   type Decision,
   decisionSources,
+  exitEmailDecisions,
   joinDecisions,
   leadershipDecisions,
   listeningDecisions,
@@ -200,6 +209,43 @@ describe('decisions', () => {
     expect(workPath({ ...item, agent: 'offboarding', subjectRef: 'flow_request:abc' })).toBe(
       '/offboardings/abc',
     )
+  })
+
+  it('shows each late e-mail of an exit on its own row, even behind another step', () => {
+    const [first] = admissionListExample().requests
+    const [base] = admissionViewExample().steps
+    if (!first || !base) throw new Error('no admission in the example')
+    const leaving = { ...first, kind: 'offboarding', status: 'running', anchorDate: '2026-12-10' } as const
+    const step = (key: string, patch: Partial<typeof base>, action: string | null = null) => ({
+      ...base,
+      status: 'awaiting_approval' as const,
+      canDecide: true,
+      canAct: false,
+      ...patch,
+      key,
+      definition: { ...base.definition, key, name: key, action },
+    })
+    const draft = { draft: 'Oi!', approvedAt: null, sentAt: null }
+    const steps = [
+      step('documents', { status: 'waiting', canAct: true, canDecide: false, dueDate: '2026-12-30' }),
+      step('severance_email', { output: draft, dueDate: '2026-12-07' }, 'draft_email'),
+      step(
+        'questions_email',
+        { status: 'waiting', canDecide: false, output: draft, dueDate: '2026-12-10' },
+        'draft_email',
+      ),
+    ]
+    expect(admissionDecision(leaving, steps)).toMatchObject({ step: { key: 'documents' } })
+    const emails = exitEmailDecisions(leaving, steps, true)
+    expect(emails.map((decision) => present(decision).to)).toEqual([
+      `/offboardings/${first.id}/emails/severance_email`,
+      `/offboardings/${first.id}/emails/questions_email`,
+    ])
+    const html = box(emails)
+    expect(html).toContain('Prazo era 7 de dezembro')
+    expect(html).toContain('Prazo era 10 de dezembro')
+    expect(exitEmailDecisions(leaving, steps, false)).toHaveLength(1)
+    expect(exitEmailDecisions({ ...leaving, kind: 'admission' }, steps, true)).toEqual([])
   })
 
   it('leaves a plan approval out for someone who cannot approve the plan', () => {

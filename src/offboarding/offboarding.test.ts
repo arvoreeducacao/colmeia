@@ -269,7 +269,7 @@ describe.skipIf(!testDatabaseUrl)('offboarding flow', () => {
       ),
     )
     app = createApp({ config, core, sessions, flows, offboarding })
-    expect(await flows.engine.seedStarters()).toBe(1)
+    expect(await flows.engine.seedStarters()).toBe(2)
   })
 
   afterAll(async () => {
@@ -542,6 +542,8 @@ describe.skipIf(!testDatabaseUrl)('offboarding flow', () => {
       (await call(people.payroll, 'POST', `/api/flows/requests/${id}/steps/severance/approve`)).status,
     ).toBe(200)
     expect(await flows.engine.requestOf(id)).toMatchObject({ status: 'running' })
+    for (const key of ['severance_email', 'questions_email'])
+      await flows.engine.skipStep(viewer(people.peopleTeam, 'people_team'), id, key, 'Fora deste teste')
     clock = new Date('2027-02-01T13:00:00Z')
     await flows.engine.tick()
     expect((await stepsOf(id)).benefits?.status).toBe('done')
@@ -813,6 +815,15 @@ describe.skipIf(!testDatabaseUrl)('offboarding flow', () => {
     expect(await offboarding.mail.of(id)).toMatchObject({ to: people.manager, state: 'asked' })
     expect((await flows.engine.stepsOf(id)).find((step) => step.key === 'conversation')?.status).toBe('done')
     expect(await steps.update(conversationRef, 'asked')).toMatchObject({ status: 'closed' })
+
+    direct.length = 0
+    await flowSlack.dispatch()
+    const email = direct.find((item) => item.message.text.includes('E-mail da rescisão'))
+    expect(email?.userId).toBe('U-luana@example.com')
+    const emailBlocks = JSON.stringify(email?.message.blocks)
+    expect(emailBlocks).toContain(`https://people.example.com/offboardings/${id}/emails/severance_email`)
+    expect(emailBlocks).toContain('Ler o e-mail')
+    expect(emailBlocks).not.toContain('Aprovar')
   })
 
   it('keeps the accounts of who works the notice until the end of the last day', async () => {

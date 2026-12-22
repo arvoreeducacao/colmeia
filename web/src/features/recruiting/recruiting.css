@@ -6268,6 +6268,39 @@
   color: var(--muted);
 }
 
+.rc-way {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+}
+
+.rc-way > p {
+  margin: 0;
+}
+
+.rc-way > p:first-child {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.rc-way svg {
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+}
+
+.rc-plan-message + .rc-way {
+  margin-top: 12px;
+}
+
+.rc-quick-invite > .rc-way {
+  grid-column: 1 / -1;
+  grid-row: 2;
+}
+
 .rc-plan-note {
   display: flex;
   flex-wrap: wrap;

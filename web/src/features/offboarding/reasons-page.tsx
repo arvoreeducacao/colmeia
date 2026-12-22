@@ -1,8 +1,10 @@
 import { Plus, WarningCircle } from '@phosphor-icons/react'
 import { type FormEvent, type ReactNode, useState } from 'react'
+import { guideTitle } from '../../../../src/offboarding/script-guide.js'
 import { interpolate } from '../../i18n/format.js'
+import { useSession } from '../../session/session-context.js'
 import { AlertDialog } from '../../ui/alert-dialog.js'
-import { Button } from '../../ui/button.js'
+import { Button, ButtonLink } from '../../ui/button.js'
 import { ConfirmPopover } from '../../ui/confirm-popover.js'
 import { Dialog } from '../../ui/dialog.js'
 import { FieldLabel, FieldNotes, useFieldIds } from '../../ui/field.js'
@@ -11,8 +13,11 @@ import { ModelHead } from '../../ui/model-head.js'
 import { RadioGroup } from '../../ui/radio-group.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { StatusDot } from '../../ui/status-dot.js'
+import { templateLink } from '../admission/journey-step.js'
+import { loadTemplates } from '../settings/api.js'
 import { useReloadable } from '../time/use-reloadable.js'
 import {
+  changeExitSettings,
   changeReason,
   createReason,
   type DecidedBy,
@@ -21,7 +26,6 @@ import {
   type ExitSettings,
   loadExitSettings,
   loadReasons,
-  openOwnAsks,
 } from './api.js'
 import { messages } from './messages.js'
 import { Crumb } from './offboarding-page.js'
@@ -188,15 +192,24 @@ function RestoreReason({ reason, archive }: { reason: ExitReason; archive: Reaso
   )
 }
 
-export function OwnAsksSwitch({
-  settings,
+type SwitchText = Record<
+  'title' | 'on' | 'off' | 'turnOn' | 'turnOff' | 'onTitle' | 'onText' | 'offTitle' | 'offText' | 'saving',
+  string
+>
+
+function SettingSwitch({
+  id,
+  text: o,
+  on,
+  canChange,
   change,
 }: {
-  settings: ExitSettings
-  change: (open: boolean) => Promise<void>
+  id: string
+  text: SwitchText
+  on: boolean
+  canChange: boolean
+  change: (on: boolean) => Promise<void>
 }) {
-  const o = t.own
-  const on = settings.ownAsks
   const [asking, setAsking] = useState(false)
   const [state, setState] = useState<'idle' | 'busy' | 'failed'>('idle')
   const run = async () => {
@@ -210,17 +223,15 @@ export function OwnAsksSwitch({
     }
   }
   return (
-    <section aria-labelledby="of-own-asks">
-      <h3 className="of-reasons-title" id="of-own-asks">
+    <section aria-labelledby={id}>
+      <h3 className="of-reasons-title" id={id}>
         {o.title}
       </h3>
       <div className="of-reason of-own-asks">
         <span className="of-reason-name">
           <StatusDot status={on ? 'ok' : 'idle'} /> {on ? o.on : o.off}
         </span>
-        {settings.canChange ? (
-          <Button onClick={() => setAsking(true)}>{on ? o.turnOff : o.turnOn}</Button>
-        ) : null}
+        {canChange ? <Button onClick={() => setAsking(true)}>{on ? o.turnOff : o.turnOn}</Button> : null}
       </div>
       <AlertDialog
         open={asking}
@@ -240,12 +251,76 @@ export function OwnAsksSwitch({
   )
 }
 
+type SettingProps = { settings: ExitSettings; change: (on: boolean) => Promise<void> }
+
+export const OwnAsksSwitch = ({ settings, change }: SettingProps) => (
+  <SettingSwitch
+    id="of-own-asks"
+    text={t.own}
+    on={settings.ownAsks}
+    canChange={settings.canChange}
+    change={change}
+  />
+)
+
+export const LeadersReadSwitch = ({ settings, change }: SettingProps) => (
+  <SettingSwitch
+    id="of-leaders-read"
+    text={t.leaders}
+    on={settings.leadersReadReason}
+    canChange={settings.canChange}
+    change={change}
+  />
+)
+
+export function LeaderScripts({ templates }: { templates: readonly { id: string; name: string }[] }) {
+  if (templates.length === 0) return null
+  return (
+    <section aria-labelledby="of-leader-scripts">
+      <h3 className="of-reasons-title" id="of-leader-scripts">
+        {t.scripts.title}
+      </h3>
+      <ul className="of-reasons">
+        {templates.map((template) => (
+          <li key={template.id} className="of-reason">
+            <span className="of-reason-name">{template.name}</span>
+            <ButtonLink
+              size="sm"
+              variant="tertiary"
+              to={templateLink(template.id, guideTitle('person'))}
+              aria-label={interpolate(t.scripts.editNamed, { name: template.name })}
+            >
+              {t.scripts.edit}
+            </ButtonLink>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+export const OldReasonsLink = () => (
+  <section aria-labelledby="of-old-reasons">
+    <h3 className="of-reasons-title" id="of-old-reasons">
+      {t.old.title}
+    </h3>
+    <div className="of-reason">
+      <span className="of-reason-name">{t.old.row}</span>
+      <ButtonLink size="sm" variant="tertiary" to="/offboardings/settings/old-reasons">
+        {t.old.open}
+      </ButtonLink>
+    </div>
+  </section>
+)
+
 export function ReasonsView({
   reasons,
   actions,
   own = null,
+  old = null,
 }: {
   own?: ReactNode
+  old?: ReactNode
   reasons: readonly ExitReason[]
   actions: ReasonActions
 }) {
@@ -302,33 +377,51 @@ export function ReasonsView({
           </ul>
         </section>
       ))}
+      {old}
     </div>
   )
 }
 
 export function ExitReasonsPage() {
   const { resource, reload } = useReloadable(() => async (signal) => {
-    const [reasons, settings] = await Promise.all([loadReasons(signal), loadExitSettings(signal)])
-    return { reasons, settings }
+    const [reasons, settings, flows] = await Promise.all([
+      loadReasons(signal),
+      loadExitSettings(signal),
+      loadTemplates(signal),
+    ])
+    const templates = flows.kinds.find((group) => group.kind === 'offboarding')?.templates ?? []
+    return { reasons, settings, templates }
   })
   const [editing, setEditing] = useState<ExitReason | 'new' | null>(null)
+  const mergesReasons = useSession().roles.includes('people_team')
   const reason = editing === 'new' ? null : editing
   return (
     <>
       <Crumb name={t.title} />
       <div className="e-body">
         <ResourceView resource={resource} loading={t.loading} shape="groups" error={t.failure}>
-          {({ reasons, settings }) => (
+          {({ reasons, settings, templates }) => (
             <ReasonsView
               own={
-                <OwnAsksSwitch
-                  settings={settings}
-                  change={async (open) => {
-                    await openOwnAsks(open)
-                    reload()
-                  }}
-                />
+                <>
+                  <OwnAsksSwitch
+                    settings={settings}
+                    change={async (ownAsks) => {
+                      await changeExitSettings({ ownAsks })
+                      reload()
+                    }}
+                  />
+                  <LeadersReadSwitch
+                    settings={settings}
+                    change={async (leadersReadReason) => {
+                      await changeExitSettings({ leadersReadReason })
+                      reload()
+                    }}
+                  />
+                  <LeaderScripts templates={templates} />
+                </>
               }
+              old={mergesReasons ? <OldReasonsLink /> : null}
               reasons={reasons}
               actions={{
                 add: () => setEditing('new'),

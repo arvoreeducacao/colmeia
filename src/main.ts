@@ -181,7 +181,11 @@ const recruiting = createRecruitingModule({
         baseUrl: config.baseUrl,
         agentSecret: config.sessionSecret as string,
         sandbox: createEcsSandbox(sandbox, new ECSClient({ region: sandbox.region })),
-        network: { proxyUrl: sandbox.proxyUrl, gatewayUrl: sandbox.gatewayUrl },
+        network: {
+          proxyUrl: sandbox.proxyUrl,
+          gatewayUrl: sandbox.gatewayUrl,
+          internetProxyUrl: sandbox.internet?.proxyUrl ?? null,
+        },
         remoteMcp: sandbox.remoteMcp,
         upstream: gatewayConfig ? { baseUrl: gatewayConfig.baseUrl, apiKey: gatewayConfig.apiKey } : null,
       }
@@ -386,10 +390,13 @@ const offboarding = createOffboardingModule({
     ? { bot: createSlackTechBot(techBotConfig), githubLogin: (person) => accounts.githubLogin(person) }
     : undefined,
   exits: accounts.exits,
+  personalMail: recruiting.personalMail,
   timeZone: process.env.TIME_ZONE || undefined,
   maxWorkedNoticeDays: Number(process.env.OFFBOARDING_MAX_WORKED_NOTICE_DAYS) || undefined,
   notify: notifyPerson,
   baseUrl: config.baseUrl,
+  contractType: async (personId) =>
+    (await time.contracts.listContractTypes([personId])).get(personId) ?? null,
   asked: () => sendFlowMessages(),
   daysOff,
 })

@@ -1311,6 +1311,7 @@ export const messages = {
       },
       modelOfChallenge: 'O de cada desafio',
       budget: 'Limite de IA por pessoa, em dólares',
+      budgetHintEmpty: 'De {min} a {max}, para a prova inteira. No limite, só a IA para.',
       budgetHint:
         'De {min} a {max}, para a prova inteira. O padrão é a soma dos desafios: {sum}. No limite, só a IA para.',
       budgetOver: 'O padrão dos desafios, {sum}, passa do teto por pessoa. Use até {max}.',
@@ -1349,7 +1350,12 @@ export const messages = {
         failed: 'Não deu para enviar. Tente de novo.',
         loadFailed: 'Não deu para montar a mensagem. Feche e tente de novo.',
         closed:
-          'Não dá para avisar agora: a pessoa já começou, o prazo acabou ou ela ainda não respondeu no WhatsApp nas últimas 24 horas.',
+          'Não dá para avisar agora: a pessoa já começou, o prazo acabou ou ela não escreve no WhatsApp há mais de 24 horas.',
+        byEmail:
+          'A pessoa não escreve no WhatsApp há mais de 24 horas, e fora desse prazo ele não entrega esta mensagem. Mande por e-mail.',
+        noWay:
+          'A pessoa não escreve no WhatsApp há mais de 24 horas, e fora desse prazo ele não entrega esta mensagem. Ela também não deixou e-mail.',
+        sendEmail: 'Enviar por e-mail',
       },
       empty: 'Adicione ao menos um desafio para salvar.',
       emptySaved: 'Adicione ao menos um desafio para salvar. Até lá, vale o plano salvo.',
@@ -2227,6 +2233,19 @@ export const messages = {
     noPlan: 'Escolha ao menos um desafio e o tempo da prova.',
     noPeople: 'Escolha ao menos uma pessoa.',
     send: { zero: 'Enviar convites', one: 'Enviar {count} convite', other: 'Enviar {count} convites' },
+    way: 'Por onde mandar',
+    ways: { email: 'E-mail', whatsapp: 'WhatsApp' },
+    closed: {
+      zero: '',
+      one: '{names} não escreve no WhatsApp há mais de 24 horas.',
+      other: '{count} pessoas não escrevem no WhatsApp há mais de 24 horas: {names}.',
+    },
+    wayHints: {
+      email: 'O convite sai agora, com o link. As outras pessoas recebem pelo WhatsApp.',
+      emailOnly: 'O convite sai agora, com o link.',
+      whatsapp: 'Fora desse prazo, o link só vai depois que a pessoa responder.',
+    },
+    noEmail: '{names}: sem e-mail. O link só vai depois que a pessoa responder no WhatsApp.',
     sending: 'Enviando',
     failed: 'Não deu para enviar os convites. Confira a lista de provas antes de tentar de novo.',
     preview: 'O que a pessoa recebe',

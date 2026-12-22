@@ -21,7 +21,14 @@ const step = {
   definition: { action: 'request_accounts', name: 'Pedir as contas ao TI', detail: 'e-mail e Slack' },
 } as unknown as FlowStep
 
-const context = { request, step, lessons: [], now: new Date('2027-01-20T12:00:00Z'), today: '2027-01-20' }
+const context = {
+  request,
+  step,
+  definition: {},
+  lessons: [],
+  now: new Date('2027-01-20T12:00:00Z'),
+  today: '2027-01-20',
+}
 
 const actions = createHandoffActions(
   {

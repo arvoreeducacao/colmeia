@@ -1840,6 +1840,8 @@ export function createMockRecruitingClient(
       const first = owner.candidate.name.split(' ')[0]
       return {
         locale,
+        whatsappClosed: false,
+        hasEmail: true,
         text:
           locale === 'en'
             ? `Hi, ${first}! The next step for ${owner.opening.title} is the coding interview. The link is the one we already sent you.`
@@ -1894,6 +1896,8 @@ export function createMockRecruitingClient(
                 openingTitle: item.opening.title,
                 stageName: 'Prova de código',
                 waiting: true,
+                whatsappClosed: false,
+                hasEmail: true,
               },
             ]
           : [],
