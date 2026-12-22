@@ -299,7 +299,7 @@ type TrialRow = {
   link_sent_at: Date | null
   expires_at: Date
   completed_at: Date | null
-  plan: { locale?: string; scheduledAt?: string | null }
+  plan: { locale?: string; scheduledAt?: string | null; format?: string }
 }
 
 const trialFromRow = (row: TrialRow): Trial => ({
@@ -315,6 +315,7 @@ const trialFromRow = (row: TrialRow): Trial => ({
   linkSentAt: iso(row.link_sent_at),
   expiresAt: row.expires_at.toISOString(),
   locale: row.plan.locale === 'en' ? 'en' : 'pt',
+  format: row.plan.format === 'live' ? 'live' : 'home',
   scheduledAt: row.plan.scheduledAt ?? null,
   completedAt: iso(row.completed_at),
 })

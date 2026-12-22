@@ -8,6 +8,7 @@ const facts: InviteFacts = {
   openingTitle: 'Dev Pleno',
   stageName: 'Entrevista de código',
   locale: 'pt',
+  format: 'home',
   scheduledAt: null,
   expiresAt: '2026-12-29T21:00:00.000Z',
   link: 'https://example.com/l',
@@ -25,6 +26,18 @@ describe('invite text', () => {
     expect(body).toContain('está marcada para 28/12 às 14h30, no horário de Brasília.')
     expect(body).toContain('Nesse horário, abra o link que já enviamos. Até lá, ele mostra o preparo.')
     expect(body).not.toContain('29/12')
+  })
+
+  it('asks to agree on a time when the interview is live', () => {
+    const body = text({ format: 'live' })
+    expect(body).toContain(
+      'Vamos estar com você numa chamada. Combine um horário com a gente até 29/12 às 18h',
+    )
+    expect(body).not.toContain('Faça até')
+    expect(text({ format: 'live', scheduledAt: '2026-12-28T17:30:00.000Z' })).toContain(
+      'Vamos estar com você numa chamada. Nesse horário, abra o link abaixo.',
+    )
+    expect(text({ format: 'live', locale: 'en' })).toContain('We will be on a call with you.')
   })
 
   it('writes the whole message in English', () => {

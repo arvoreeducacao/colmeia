@@ -13,6 +13,9 @@ export type TrialPlan = {
   minutes?: number
   locale?: 'pt' | 'en'
   scheduledAt?: string | null
+  format?: 'live' | 'home'
+  model?: string | null
+  budgetUsd?: number | null
 }
 
 export type TrialSession = {

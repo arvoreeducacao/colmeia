@@ -11,7 +11,7 @@ import type { TrialResult } from '../types.js'
 import type { AgentClient, AgentFactory } from './agent.js'
 import { type AgentView, CandidateAgents, MAIN_AGENT } from './agents.js'
 import { callKind } from './call-kind.js'
-import type { Challenge } from './challenge.js'
+import { type Challenge, CODING_MODELS, type CodingFormat, type CodingModel } from './challenge.js'
 import { changesOutside, IGNORED } from './changes.js'
 import { ChallengeChecker } from './checking.js'
 import { type Defense, defensePrompt, defenseSchema, defenseSystem } from './defense.js'
@@ -48,6 +48,7 @@ import type {
   RemarkKind,
   ReviewInput,
 } from './store.js'
+import { withModel } from './store.js'
 import { testCounts, visibleCommandOf } from './visible-tests.js'
 import { Watchers } from './watchers.js'
 
@@ -61,8 +62,28 @@ export type CodingPlan = {
   minutes: number
   locale: CodingLocale
   scheduledAt: string | null
+  format: CodingFormat
+  model: CodingModel | null
+  budgetUsd: number | null
 }
 export type RecentPlan = Omit<CodingPlan, 'scheduledAt'> & { trialId: string; openingTitle: string }
+
+const MIN_BUDGET_USD = 0.01
+
+export function leftOf(
+  budgetUsd: number | null | undefined,
+  attempts: readonly Pick<CodingSession, 'spentUsd'>[],
+): number | undefined {
+  if (!budgetUsd) return undefined
+  const spent = attempts.reduce((sum, attempt) => sum + attempt.spentUsd, 0)
+  return Math.max(MIN_BUDGET_USD, Math.floor((budgetUsd - spent) * 100) / 100)
+}
+
+const termsOf = (plan: TrialSession['plan']): Pick<CodingPlan, 'format' | 'model' | 'budgetUsd'> => ({
+  format: plan.format ?? 'home',
+  model: CODING_MODELS.find((model) => model === plan.model) ?? null,
+  budgetUsd: plan.budgetUsd ?? null,
+})
 
 export function schedulable(at: string | null, now: Date): boolean {
   if (at === null) return true
@@ -267,7 +288,18 @@ export class CodingService {
     return chosen
   }
 
-  private async planOf(trial: TrialSession): Promise<{ challenges: Challenge[]; minutes: number }> {
+  private async planOf(
+    trial: TrialSession,
+  ): Promise<{ challenges: Challenge[]; minutes: number; budgetUsd: number }> {
+    const { challenges, minutes } = await this.plannedOf(trial)
+    return {
+      challenges: challenges.map((challenge) => withModel(challenge, trial.plan.model)),
+      minutes,
+      budgetUsd: trial.plan.budgetUsd ?? challenges.reduce((sum, item) => sum + item.budgetUsd, 0),
+    }
+  }
+
+  private async plannedOf(trial: TrialSession): Promise<{ challenges: Challenge[]; minutes: number }> {
     if (trial.plan.challengeIds?.length) {
       const challenges = await Promise.all(trial.plan.challengeIds.map((id) => this.deps.store.challenge(id)))
       if (challenges.some((challenge) => !challenge))
@@ -304,9 +336,19 @@ export class CodingService {
       const locale = codingLocaleOf(row.plan.locale)
       const { challengeIds, minutes } = row.plan
       if (!challengeIds?.length || !minutes) continue
-      const key = `${challengeIds.join(',')}:${minutes}:${locale}`
+      const terms = termsOf(row.plan)
+      const key = [challengeIds.join(','), minutes, locale, terms.format, terms.model, terms.budgetUsd].join(
+        ':',
+      )
       if (!seen.has(key))
-        seen.set(key, { trialId: row.id, openingTitle: row.openingTitle, challengeIds, minutes, locale })
+        seen.set(key, {
+          trialId: row.id,
+          openingTitle: row.openingTitle,
+          challengeIds,
+          minutes,
+          locale,
+          ...terms,
+        })
     }
     return [...seen.values()].slice(0, MAX_RECENT_PLANS)
   }
@@ -324,6 +366,7 @@ export class CodingService {
         ...planned,
         locale: codingLocaleOf(trial.plan.locale),
         scheduledAt: trial.plan.scheduledAt ?? null,
+        ...termsOf(trial.plan),
       },
     }
   }
@@ -361,7 +404,7 @@ export class CodingService {
         position,
         total: plan.challenges.length,
         minutes: plan.minutes,
-        budgetUsd: plan.challenges.reduce((sum, item) => sum + item.budgetUsd, 0),
+        budgetUsd: plan.budgetUsd,
         challenges: plan.challenges.map((item, at) => challengeStep(item, at, attempts)),
       },
       available: this.enabled,
@@ -483,11 +526,16 @@ export class CodingService {
             (Date.parse(latest?.deadlineAt ?? '') - Date.parse(latest?.finishedAt ?? '')) / 60_000,
           )
     return attemptView(
-      await this.launch(trial.id, plan.challenges[position] as Challenge, {
-        position,
-        deadlineAt: new Date(now + minutes * 60_000),
-        extraMinutes: latest?.extraMinutes ?? 0,
-      }),
+      await this.launch(
+        trial.id,
+        plan.challenges[position] as Challenge,
+        {
+          position,
+          deadlineAt: new Date(now + minutes * 60_000),
+          extraMinutes: latest?.extraMinutes ?? 0,
+        },
+        { budgetUsd: leftOf(trial.plan.budgetUsd, attempts) },
+      ),
     )
   }
 
@@ -602,7 +650,8 @@ export class CodingService {
 
   async submit(token: string): Promise<AttemptView> {
     const trial = await this.open(token)
-    const current = (await this.deps.store.sessionsOfTrial(trial.id)).at(-1)
+    const attempts = await this.deps.store.sessionsOfTrial(trial.id)
+    const current = attempts.at(-1)
     if (current?.status !== 'running') throw new RecruitingError('invalid_state', 'nothing to submit')
     const now = this.deps.now()
     if (!(await this.deps.store.update(current.id, ['running'], { status: 'grading', submittedAt: now })))
@@ -613,11 +662,16 @@ export class CodingService {
     const left = Date.parse(current.deadlineAt) - now.getTime()
     if (!next || left < NEXT_FLOOR_MS) return graded
     return attemptView(
-      await this.launch(trial.id, next, {
-        position: current.position + 1,
-        deadlineAt: new Date(current.deadlineAt),
-        extraMinutes: current.extraMinutes,
-      }),
+      await this.launch(
+        trial.id,
+        next,
+        {
+          position: current.position + 1,
+          deadlineAt: new Date(current.deadlineAt),
+          extraMinutes: current.extraMinutes,
+        },
+        { budgetUsd: leftOf(trial.plan.budgetUsd, attempts) },
+      ),
     )
   }
 

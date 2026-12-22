@@ -368,6 +368,7 @@ export type Trial = {
   linkSentAt: string | null
   expiresAt: string
   locale: 'pt' | 'en'
+  format: 'live' | 'home'
   scheduledAt: string | null
   completedAt: string | null
 }

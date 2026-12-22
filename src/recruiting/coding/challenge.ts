@@ -1,3 +1,12 @@
+export const CODING_MODELS = [
+  'anthropic/claude-sonnet-5.5',
+  'anthropic/claude-opus-5.5',
+  'anthropic/claude-haiku-5.5',
+] as const
+export type CodingModel = (typeof CODING_MODELS)[number]
+export const CODING_FORMATS = ['live', 'home'] as const
+export type CodingFormat = (typeof CODING_FORMATS)[number]
+
 import { z } from 'zod'
 
 const filePath = z

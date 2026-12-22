@@ -100,6 +100,7 @@ export class TrialsService {
         openingTitle: opening.title,
         stageName: stage.name,
         locale: trial.locale,
+        format: trial.format,
         scheduledAt: trial.scheduledAt,
         expiresAt: trial.expiresAt,
         link,

@@ -23,13 +23,17 @@ import type { RecruitingClient } from './api/client.js'
 import {
   type Challenge,
   type CodingAttempt,
+  type CodingModel,
   type CodingPlan,
   type CodingTrial,
+  codingModels,
   maxPlannedChallenges,
   maxScheduleDays,
+  planBudget,
   planMinutes,
   type RecentPlan,
 } from './api/schemas.js'
+import { formatDollars } from './coding.js'
 import { CodingNoticeButton } from './coding-notice.js'
 import { messages } from './messages.js'
 import { draftOf, formatSchedule, scheduleBounds, scheduleOf } from './plan-schedule.js'
@@ -99,6 +103,40 @@ export function parseMinutes(value: string): number | null {
   if (!/^\d+$/.test(trimmed)) return null
   const minutes = Number(trimmed)
   return minutes >= planMinutes.min && minutes <= planMinutes.max ? minutes : null
+}
+
+export function parseBudget(value: string): number | null {
+  const normalized = value.trim().replace(',', '.')
+  if (!/^\d+(\.\d{1,2})?$/.test(normalized)) return null
+  const budget = Number(normalized)
+  return budget >= planBudget.min && budget <= planBudget.max ? budget : null
+}
+
+const budgetDraft = (budget: number | null | undefined) => (budget ? String(budget).replace('.', ',') : '')
+
+export const modelLabel = (model: CodingModel | null) => (model ? text.models[model] : text.modelOfChallenge)
+
+const OWN_MODEL = 'challenge'
+const modelOptions = [
+  { value: OWN_MODEL, label: text.modelOfChallenge },
+  ...codingModels.map((model) => ({ value: model as string, label: text.models[model] })),
+]
+const formatChoices = [
+  { id: 'live' as const, label: text.formats.live },
+  { id: 'home' as const, label: text.formats.home },
+]
+
+function PlanSummary({ rows }: { rows: readonly [string, string][] }) {
+  return (
+    <dl className="rc-plan-summary" aria-label={text.summary.title}>
+      {rows.map(([name, value]) => (
+        <div key={name}>
+          <dt>{name}</dt>
+          <dd className="e-num">{value}</dd>
+        </div>
+      ))}
+    </dl>
+  )
 }
 
 export function planLocked(trial: Pick<CodingTrial, 'status' | 'started'>): boolean {
@@ -228,6 +266,13 @@ function LockedPlan({
       </ol>
       <p className="rc-plan-total e-num">{interpolate(text.totalLocked, { minutes: plan.minutes })}</p>
       <p className="rc-plan-hint">{interpolate(text.localeLocked, { locale: text.locales[plan.locale] })}</p>
+      <p className="rc-plan-hint">
+        {interpolate(text.termsLocked, {
+          format: text.formats[plan.format],
+          model: modelLabel(plan.model),
+          budget: plan.budgetUsd ? formatDollars(plan.budgetUsd) : text.budgetOfChallenges,
+        })}
+      </p>
       {plan.scheduledAt ? (
         <p className="rc-plan-hint">
           {interpolate(text.scheduleLocked, { when: formatSchedule(plan.scheduledAt) })}
@@ -250,6 +295,7 @@ export function CodingPlanSection({
 }) {
   const titleId = useId()
   const minutesId = useId()
+  const budgetId = useId()
   const fetchChallenges = useCallback(
     () => Promise.all([client.listChallenges('active'), client.listRecentPlans().catch(() => [])]),
     [client],
@@ -261,6 +307,9 @@ export function CodingPlanSection({
   const [minutesTouched, setMinutesTouched] = useState(trial.plan !== null)
   const [locale, setLocale] = useState(trial.plan?.locale ?? 'pt')
   const [when, setWhen] = useState(() => draftOf(trial.plan?.scheduledAt ?? null))
+  const [format, setFormat] = useState(trial.plan?.format ?? 'home')
+  const [model, setModel] = useState<CodingModel | null>(trial.plan?.model ?? null)
+  const [budget, setBudget] = useState(() => budgetDraft(trial.plan?.budgetUsd))
   const [save, setSave] = useState<SaveState>('idle')
   const [startedMeanwhile, setStartedMeanwhile] = useState(false)
   const [notice, setNotice] = useState('')
@@ -290,6 +339,9 @@ export function CodingPlanSection({
     setMinutes(String(plan.minutes))
     setMinutesTouched(true)
     setLocale(plan.locale)
+    setFormat(plan.format)
+    setModel(plan.model)
+    setBudget(budgetDraft(plan.budgetUsd))
     setSave('idle')
     setNotice(text.repeated)
   }
@@ -345,11 +397,16 @@ export function CodingPlanSection({
   const parsedMinutes = parseMinutes(minutes)
   const schedule = scheduleOf(when, saved?.scheduledAt ?? null, Date.now())
   const minutesError = minutesTouched && minutes !== '' && parsedMinutes === null
+  const parsedBudget = parseBudget(budget)
+  const budgetError = budget.trim() !== '' && parsedBudget === null
   const unchanged =
     saved !== null &&
     saved.minutes === parsedMinutes &&
     saved.locale === locale &&
     saved.scheduledAt === schedule.at &&
+    saved.format === format &&
+    saved.model === model &&
+    saved.budgetUsd === parsedBudget &&
     saved.challengeIds.length === ids.length &&
     saved.challengeIds.every((id, index) => ids[index] === id)
   const dirty = saved ? !unchanged : ids.length > 0 || Boolean(when.date || when.time)
@@ -357,11 +414,16 @@ export function CodingPlanSection({
     !locked &&
     ids.length > 0 &&
     parsedMinutes !== null &&
+    !budgetError &&
     schedule.problem === null &&
     !unchanged &&
     save !== 'saving'
   const sum = ids.reduce(
     (all, id) => all + (challenges.find((challenge) => challenge.id === id)?.durationMinutes ?? 0),
+    0,
+  )
+  const ownBudget = ids.reduce(
+    (all, id) => all + (challenges.find((challenge) => challenge.id === id)?.budgetUsd ?? 0),
     0,
   )
   const left = challenges.filter((challenge) => !ids.includes(challenge.id))
@@ -375,6 +437,9 @@ export function CodingPlanSection({
         minutes: parsedMinutes,
         locale,
         scheduledAt: schedule.at,
+        format,
+        model,
+        budgetUsd: parsedBudget,
       })
       .then(
         (plan) => {
@@ -587,6 +652,72 @@ export function CodingPlanSection({
                   : text.scheduleHint}
             </p>
           </fieldset>
+          <div className="rc-plan-minutes">
+            <span className="rc-plan-label" aria-hidden="true">
+              {text.format}
+            </span>
+            <ChoiceGroup
+              label={text.format}
+              choices={formatChoices}
+              value={format}
+              onChange={(next) => {
+                setFormat(next)
+                setSave('idle')
+              }}
+            />
+            <p className="rc-plan-hint">{text.formatHints[format]}</p>
+          </div>
+          <div className="rc-plan-minutes">
+            <Select
+              className="rc-plan-add"
+              label={text.model}
+              options={modelOptions}
+              value={model ?? OWN_MODEL}
+              onChange={(next) => {
+                setModel(codingModels.find((item) => item === next) ?? null)
+                setSave('idle')
+              }}
+            />
+          </div>
+          <div className="rc-plan-minutes">
+            <label htmlFor={budgetId} className="rc-plan-label">
+              {text.budget}
+            </label>
+            <Input
+              id={budgetId}
+              className="rc-plan-minutes-input e-num"
+              inputMode="decimal"
+              autoComplete="off"
+              maxLength={5}
+              value={budget}
+              aria-invalid={budgetError || undefined}
+              aria-describedby={`${budgetId}-hint`}
+              onChange={(event) => {
+                setBudget(event.target.value)
+                setSave('idle')
+              }}
+            />
+            <p id={`${budgetId}-hint`} className={budgetError ? 'rc-plan-hint rc-error' : 'rc-plan-hint'}>
+              {interpolate(budgetError ? text.budgetInvalid : text.budgetHint, {
+                min: formatDollars(planBudget.min),
+                max: formatDollars(planBudget.max),
+                sum: formatDollars(ownBudget),
+              })}
+            </p>
+          </div>
+          {ids.length > 0 && parsedMinutes !== null && !budgetError && !schedule.problem ? (
+            <PlanSummary
+              rows={[
+                [text.summary.challenges, String(ids.length)],
+                [text.format, text.formats[format]],
+                [text.summary.when, schedule.at ? formatSchedule(schedule.at) : text.summary.anytime],
+                [text.summary.minutes, interpolate(text.duration, { minutes: parsedMinutes })],
+                [text.locale, text.locales[locale]],
+                [text.model, modelLabel(model)],
+                [text.summary.budget, formatDollars(parsedBudget ?? ownBudget)],
+              ]}
+            />
+          ) : null}
           <div className="rc-plan-foot">
             <Button type="submit" variant="primary" disabled={!canSave}>
               {save === 'saving' ? text.saving : text.save}

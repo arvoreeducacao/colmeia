@@ -385,6 +385,7 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
       now: context.now,
       fetch: deps.fetch,
       async modelOf(session) {
+        if (session.model) return session.model
         const key = session.challengeId ?? 'free-practice'
         const known = challengeModels.get(key)
         if (known) return known
