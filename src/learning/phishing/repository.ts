@@ -1,4 +1,4 @@
-import type { Campaign, Outcome, OutcomeKind, PhishingSend } from './model.js'
+import type { BaitEvent, BaitSettings, Campaign, Outcome, OutcomeKind, PhishingSend } from './model.js'
 
 export type PhishingRepository = {
   listCampaigns(): Promise<Campaign[]>
@@ -10,12 +10,19 @@ export type PhishingRepository = {
   addSend(send: PhishingSend): Promise<boolean>
   listOutcomes(sendIds?: readonly string[]): Promise<Outcome[]>
   addOutcome(outcome: Outcome): Promise<boolean>
+  findSend(id: string): Promise<PhishingSend | undefined>
+  settings(): Promise<BaitSettings>
+  saveSettings(settings: BaitSettings): Promise<void>
+  addEvent(event: BaitEvent): Promise<void>
+  listEvents(limit: number): Promise<BaitEvent[]>
 }
 
 export class InMemoryPhishingRepository implements PhishingRepository {
   private readonly campaigns = new Map<string, Campaign>()
   private readonly sends = new Map<string, PhishingSend>()
   private readonly outcomes: Outcome[] = []
+  private readonly events: BaitEvent[] = []
+  private current: BaitSettings = { paused: false, review: false }
 
   async listCampaigns() {
     return [...this.campaigns.values()].map((item) => structuredClone(item))
@@ -72,5 +79,29 @@ export class InMemoryPhishingRepository implements PhishingRepository {
     if (exists(outcome.kind)) return false
     this.outcomes.push({ ...outcome })
     return true
+  }
+
+  async findSend(id: string) {
+    const found = this.sends.get(id)
+    return found ? { ...found } : undefined
+  }
+
+  async settings() {
+    return { ...this.current }
+  }
+
+  async saveSettings(settings: BaitSettings) {
+    this.current = { ...settings }
+  }
+
+  async addEvent(event: BaitEvent) {
+    this.events.push({ ...event })
+  }
+
+  async listEvents(limit: number) {
+    return this.events
+      .slice(-limit)
+      .reverse()
+      .map((event) => ({ ...event }))
   }
 }

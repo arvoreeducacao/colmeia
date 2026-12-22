@@ -185,6 +185,10 @@ export function createLearningRoutes(
     return c.json(await service.removeItem(c.get('viewer'), trackId, itemId))
   })
 
+  app.get('/tracks/:trackId/content', async (c) =>
+    c.json(await service.content(c.get('viewer'), c.req.param('trackId'))),
+  )
+
   app.get('/tracks/:trackId/preview', async (c) =>
     c.json(await service.preview(c.get('viewer'), c.req.param('trackId'))),
   )

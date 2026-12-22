@@ -502,4 +502,155 @@ describe('track e-mails', () => {
     expect(provider.sent).toHaveLength(2)
     expect((await service.summary('isca-00000000')).status).toBe('finished')
   })
+
+  it('pauses every bait at once, plans and sends nothing meanwhile, and says who did it', async () => {
+    const { service, repository, begin, provider, later } = setup()
+    await expect(service.changeSettings(employee, { paused: true })).rejects.toEqual(
+      new PhishingError('forbidden'),
+    )
+    await begin(emailTrack())
+    const paused = await service.changeSettings(peopleTeam, { paused: true })
+    expect(paused.settings).toEqual({ paused: true, review: false })
+    later(40)
+    expect(await service.dispatchDue()).toEqual({ sent: 0, failed: 0 })
+    expect(provider.sent).toHaveLength(0)
+    await begin(emailTrack([bait('other')], { id: 'other' }))
+    expect(await repository.listSends()).toHaveLength(3)
+    await service.changeSettings(peopleTeam, { paused: false })
+    expect((await service.dispatchDue()).sent).toBe(3)
+    const { history } = await service.baits(peopleTeam)
+    expect(history.map((event) => event.kind)).toEqual([
+      'scheduled',
+      'sent',
+      'all_resumed',
+      'started',
+      'all_paused',
+      'scheduled',
+      'started',
+    ])
+    expect(history.at(-1)).toMatchObject({ track: 'Piloto', actor: 'Lia Fontes', count: null })
+  })
+
+  it('holds each bait for review, sends the approved one in business hours and drops the refused', async () => {
+    const { service, repository, begin, provider, later } = setup()
+    await service.changeSettings(peopleTeam, { review: true })
+    await begin(emailTrack())
+    const held = await service.baits(peopleTeam)
+    expect(held.upcoming).toMatchObject({ total: 3, pending: 3 })
+    expect(JSON.stringify(held.upcoming)).not.toMatch(/Bruno|Ana|person/)
+    later(40)
+    expect((await service.dispatchDue()).sent).toBe(0)
+    const [first, second] = held.upcoming.sends
+    await service.review(peopleTeam, first?.id ?? '', 'approve')
+    await service.review(peopleTeam, second?.id ?? '', 'reject')
+    await expect(service.review(peopleTeam, second?.id ?? '', 'approve')).rejects.toEqual(
+      new PhishingError('invalid_state'),
+    )
+    await expect(service.review(peopleTeam, 'nope', 'approve')).rejects.toEqual(
+      new PhishingError('not_found'),
+    )
+    await expect(service.review(employee, first?.id ?? '', 'approve')).rejects.toEqual(
+      new PhishingError('forbidden'),
+    )
+    const approved = await repository.findSend(first?.id ?? '')
+    const moment = localOf(approved?.scheduledFor ?? '')
+    expect(moment.getUTCDay() % 6).not.toBe(0)
+    expect(moment.getUTCHours()).toBeGreaterThanOrEqual(9)
+    expect(moment.getUTCHours()).toBeLessThan(18)
+    later(50)
+    expect(held.upcoming.sends).toHaveLength(3)
+    expect((await service.dispatchDue()).sent).toBe(1)
+    expect(provider.sent).toHaveLength(1)
+    expect((await service.baits(peopleTeam)).upcoming.total).toBe(1)
+  })
+
+  it('counts people, not e-mails, for each bait and in total', async () => {
+    const { service, repository } = setup()
+    const add = async (id: string, personId: string, scenarioKey: string, test = false) =>
+      repository.saveSend({
+        id,
+        campaignId: null,
+        personId,
+        kind: 'bait',
+        stepId: null,
+        round: null,
+        scenarioKey,
+        token: id,
+        scheduledFor: start.toISOString(),
+        state: 'sent',
+        sentAt: start.toISOString(),
+        test,
+      })
+    await add('a', ids.ana, 'billing-overdue')
+    await add('b', ids.ana, 'billing-overdue')
+    await add('c', ids.bruno, 'billing-overdue')
+    await add('d', ids.bruno, 'document-to-sign')
+    await add('t', ids.peopleLead, 'document-to-sign', true)
+    for (const [sendId, kind] of [
+      ['a', 'clicked'],
+      ['b', 'submitted'],
+      ['c', 'reported'],
+      ['t', 'clicked'],
+    ] as const)
+      await repository.addOutcome({ sendId, kind, at: start.toISOString() })
+    const board = await service.baits(peopleTeam)
+    expect(board.people).toEqual({ received: 2, fell: 1, reported: 1 })
+    const row = (key: string) => board.baits.find((item) => item.key === key)
+    expect(row('billing-overdue')).toMatchObject({ received: 2, opened: 1, submitted: 1, reported: 1 })
+    expect(row('document-to-sign')).toMatchObject({ received: 1, opened: 0, submitted: 0, reported: 0 })
+  })
+
+  it('gives harder baits to whoever reports them', async () => {
+    const { service, repository, begin } = setup({ sendingEnabled: false })
+    for (const id of ['r1', 'r2']) {
+      await repository.saveSend({
+        id,
+        campaignId: null,
+        personId: ids.bruno,
+        kind: 'bait',
+        stepId: null,
+        round: null,
+        scenarioKey: 'billing-overdue',
+        token: id,
+        scheduledFor: '2026-10-01T13:00:00.000Z',
+        state: 'sent',
+        sentAt: '2026-10-01T13:00:00.000Z',
+        test: false,
+      })
+      await repository.addOutcome({ sendId: id, kind: 'reported', at: start.toISOString() })
+    }
+    await begin(emailTrack([bait('first', ['billing-overdue', 'meeting-invite'])]))
+    const chosen = async (personId: string) =>
+      (await repository.listSends({ personId })).find((send) => send.campaignId)?.scenarioKey
+    expect(await chosen(ids.bruno)).toBe('meeting-invite')
+    expect(await chosen(ids.ana)).toBe('billing-overdue')
+  })
+
+  it('tells once a day that a bait could not be planned', async () => {
+    const stuck = setup({ senderDomains: [] })
+    await stuck.tracks.saveTrack(emailTrack())
+    await stuck.repository.saveCampaign({
+      id: 'run',
+      trackId: 'pilot',
+      name: 'Piloto',
+      scenarioKeys: ['billing-overdue'],
+      audience: { kind: 'everyone' },
+      plan: { ...defaultEmailPlan, emailsPerPerson: 1 },
+      status: 'running',
+      createdBy: ids.peopleLead,
+      createdAt: start.toISOString(),
+      startedBy: ids.peopleLead,
+      startedAt: start.toISOString(),
+      round: 1,
+      nextRoundAt: null,
+    })
+    await stuck.service.dispatchDue()
+    await stuck.service.dispatchDue()
+    expect((await stuck.service.baits(peopleTeam)).history).toMatchObject([
+      { kind: 'skipped', track: 'Piloto', count: 3 },
+    ])
+    stuck.later(2)
+    await stuck.service.dispatchDue()
+    expect((await stuck.service.baits(peopleTeam)).history).toHaveLength(2)
+  })
 })

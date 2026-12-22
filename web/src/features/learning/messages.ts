@@ -329,6 +329,7 @@ export const messages = {
       completed: 'Concluída em',
       certificate: 'Certificado',
     },
+    privacySummary: 'LGPD: {done} de {total} {verb}',
     privacyHelpLabel: 'Como contamos a LGPD',
     privacyHelp:
       'Dia em que a pessoa terminou pela primeira vez a última lição das unidades sobre dados pessoais.',

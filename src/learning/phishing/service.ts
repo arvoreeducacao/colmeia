@@ -20,7 +20,15 @@ import type {
 import type { LearningRepository } from '../repository.js'
 import { canManageLearning } from '../service.js'
 import type { PhishingConfig } from './config.js'
-import { type Campaign, funnelOf, type OutcomeKind, type PhishingSend } from './model.js'
+import {
+  type BaitEvent,
+  type BaitEventKind,
+  type BaitSettings,
+  type Campaign,
+  funnelOf,
+  type OutcomeKind,
+  type PhishingSend,
+} from './model.js'
 import { addDays, addMonths, type CampaignPlan, planProblem } from './plan.js'
 import type { PhishingRepository } from './repository.js'
 import {
@@ -64,6 +72,42 @@ export type EmailBoard = {
   securityTrained: number
 }
 
+export type BaitRow = ScenarioView & {
+  received: number
+  opened: number
+  submitted: number
+  reported: number
+}
+
+export type BaitsBoard = {
+  sending: EmailBoard['sending']
+  settings: BaitSettings
+  people: { received: number; fell: number; reported: number }
+  baits: BaitRow[]
+  upcoming: {
+    total: number
+    pending: number
+    sends: {
+      id: string
+      scenario: string
+      track: string
+      scheduledFor: string
+      review: 'pending' | 'approved' | null
+    }[]
+  }
+  history: {
+    id: string
+    at: string
+    kind: BaitEventKind
+    track: string | null
+    scenario: string | null
+    actor: string | null
+    count: number | null
+  }[]
+}
+
+export type SettingsChange = Partial<BaitSettings>
+
 export type Landing = {
   scenario: { label: string; clues: ScenarioClue[] } | null
   retrainUrl: string | null
@@ -74,6 +118,8 @@ export type TestResult = { to: string; delivered: boolean; dryRun: boolean }
 
 export type EmailAction = 'start' | 'pause' | 'resume' | 'finish'
 
+const upcomingLimit = 40
+const historyLimit = 40
 const dayMs = 24 * 60 * 60 * 1000
 const emptyFunnel = { planned: 0, sent: 0, clicked: 0, submitted: 0, reported: 0 }
 
@@ -198,19 +244,8 @@ export class PhishingService {
     const people = await this.deps.people.listPeople()
     const trained = await this.trained()
     return {
-      sending: {
-        enabled: this.deps.config.sendingEnabled,
-        provider: this.deps.provider.id,
-        testOnly: this.deps.config.allowlist.length > 0,
-        plainReady: Boolean(this.deps.config.plainFrom),
-      },
-      scenarios: scenarios.map((scenario) => ({
-        key: scenario.key,
-        label: scenario.label,
-        difficulty: scenario.difficulty,
-        fromAddress: fromAddress(scenario, this.deps.orgDomain),
-        ready: this.isReady(scenario),
-      })),
+      sending: this.sendingState(),
+      scenarios: this.scenarioViews(),
       teams: (await (this.deps.people.listTeams?.() ?? Promise.resolve([])))
         .map((team) => ({ id: team.id, name: team.name }))
         .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')),
@@ -227,6 +262,154 @@ export class PhishingService {
         .sort((a, b) => a.name.localeCompare(b.name, 'pt-BR')),
       securityTrained: this.reachable(people).filter((person) => trained.has(person.id)).length,
     }
+  }
+
+  private sendingState(): EmailBoard['sending'] {
+    return {
+      enabled: this.deps.config.sendingEnabled,
+      provider: this.deps.provider.id,
+      testOnly: this.deps.config.allowlist.length > 0,
+      plainReady: Boolean(this.deps.config.plainFrom),
+    }
+  }
+
+  private scenarioViews(): ScenarioView[] {
+    return scenarios.map((scenario) => ({
+      key: scenario.key,
+      label: scenario.label,
+      difficulty: scenario.difficulty,
+      fromAddress: fromAddress(scenario, this.deps.orgDomain),
+      ready: this.isReady(scenario),
+    }))
+  }
+
+  private async log(
+    kind: BaitEventKind,
+    details: Partial<Pick<BaitEvent, 'trackId' | 'scenarioKey' | 'actorId' | 'count'>> = {},
+  ) {
+    await this.deps.repository.addEvent({
+      id: this.newId(),
+      at: this.now().toISOString(),
+      kind,
+      trackId: details.trackId ?? null,
+      scenarioKey: details.scenarioKey ?? null,
+      actorId: details.actorId ?? null,
+      count: details.count ?? null,
+    })
+  }
+
+  async baits(viewer: Viewer): Promise<BaitsBoard> {
+    this.guard(viewer)
+    const { repository } = this.deps
+    const [settings, campaigns, everySend, events, people, tracks] = await Promise.all([
+      repository.settings(),
+      repository.listCampaigns(),
+      repository.listSends(),
+      repository.listEvents(historyLimit),
+      this.deps.people.listPeople(),
+      this.deps.tracks.listTracks(),
+    ])
+    const sends = everySend.filter((send) => send.kind === 'bait' && !send.test)
+    const received = sends.filter((send) => send.state === 'sent')
+    const outcomes = await repository.listOutcomes(received.map((send) => send.id))
+    const kindsOf = new Map<string, Set<OutcomeKind>>()
+    for (const item of outcomes)
+      kindsOf.set(item.sendId, (kindsOf.get(item.sendId) ?? new Set()).add(item.kind))
+    const countPeople = (list: readonly PhishingSend[], kinds?: readonly OutcomeKind[]) =>
+      new Set(
+        list
+          .filter((send) => !kinds || kinds.some((kind) => kindsOf.get(send.id)?.has(kind)))
+          .map((send) => send.personId),
+      ).size
+    const label = (key: string | null) => (key ? (scenarioByKey(key)?.label ?? key) : null)
+    const titles = new Map(tracks.map((track) => [track.id, track.title]))
+    const trackOf = new Map(campaigns.map((run) => [run.id, run.trackId]))
+    const title = (trackId: string | null | undefined) => (trackId ? (titles.get(trackId) ?? null) : null)
+    const names = new Map(people.map((person) => [person.id, person.preferredName ?? person.name]))
+    const waiting = sends
+      .filter((send) => send.state === 'scheduled')
+      .sort((a, b) => a.scheduledFor.localeCompare(b.scheduledFor))
+    const pending = waiting.filter((send) => send.review === 'pending')
+    const listed = [...pending, ...waiting.filter((send) => send.review !== 'pending')]
+    return {
+      sending: this.sendingState(),
+      settings,
+      people: {
+        received: countPeople(received),
+        fell: countPeople(received, ['clicked', 'submitted']),
+        reported: countPeople(received, ['reported']),
+      },
+      baits: this.scenarioViews().map((scenario) => {
+        const own = received.filter((send) => send.scenarioKey === scenario.key)
+        return {
+          ...scenario,
+          received: countPeople(own),
+          opened: countPeople(own, ['clicked', 'submitted']),
+          submitted: countPeople(own, ['submitted']),
+          reported: countPeople(own, ['reported']),
+        }
+      }),
+      upcoming: {
+        total: waiting.length,
+        pending: pending.length,
+        sends: listed.slice(0, upcomingLimit).map((send) => ({
+          id: send.id,
+          scenario: label(send.scenarioKey) ?? '',
+          track: title(send.campaignId ? trackOf.get(send.campaignId) : null) ?? '',
+          scheduledFor: send.scheduledFor,
+          review: send.review ?? null,
+        })),
+      },
+      history: events.map((event) => ({
+        id: event.id,
+        at: event.at,
+        kind: event.kind,
+        track: title(event.trackId),
+        scenario: label(event.scenarioKey),
+        actor: event.actorId ? (names.get(event.actorId) ?? null) : null,
+        count: event.count,
+      })),
+    }
+  }
+
+  async changeSettings(viewer: Viewer, change: SettingsChange): Promise<BaitsBoard> {
+    this.guard(viewer)
+    const before = await this.deps.repository.settings()
+    const after: BaitSettings = {
+      paused: change.paused ?? before.paused,
+      review: change.review ?? before.review,
+    }
+    await this.deps.repository.saveSettings(after)
+    const actorId = viewer.personId
+    if (after.paused !== before.paused)
+      await this.log(after.paused ? 'all_paused' : 'all_resumed', { actorId })
+    if (after.review !== before.review) await this.log(after.review ? 'review_on' : 'review_off', { actorId })
+    return this.baits(viewer)
+  }
+
+  async review(viewer: Viewer, sendId: string, decision: 'approve' | 'reject'): Promise<BaitsBoard> {
+    this.guard(viewer)
+    const send = await this.deps.repository.findSend(sendId)
+    if (!send) throw new PhishingError('not_found')
+    if (send.state !== 'scheduled' || send.review !== 'pending') throw new PhishingError('invalid_state')
+    const run = send.campaignId ? await this.deps.repository.findCampaign(send.campaignId) : undefined
+    if (decision === 'reject') await this.deps.repository.saveSend({ ...send, state: 'canceled' })
+    else {
+      const now = this.now()
+      const late = new Date(send.scheduledFor).getTime() <= now.getTime()
+      await this.deps.repository.saveSend({
+        ...send,
+        review: 'approved',
+        scheduledFor:
+          late && run ? momentWithin(now, 3, run.plan, () => this.random()).toISOString() : send.scheduledFor,
+      })
+    }
+    await this.log(decision === 'approve' ? 'approved' : 'rejected', {
+      trackId: run?.trackId,
+      scenarioKey: send.scenarioKey,
+      actorId: viewer.personId,
+    })
+    return this.baits(viewer)
   }
 
   private async runs(trackId: string): Promise<Campaign[]> {
@@ -281,7 +464,11 @@ export class PhishingService {
   async run(viewer: Viewer, trackId: string, action: EmailAction): Promise<TrackEmailSummary> {
     this.guard(viewer)
     if (action === 'start') await this.start(viewer, trackId)
-    else await this.move(trackId, action)
+    else {
+      await this.move(trackId, action)
+      const kind = { pause: 'paused', resume: 'resumed', finish: 'finished' } as const
+      await this.log(kind[action], { trackId, actorId: viewer.personId })
+    }
     return this.summary(trackId)
   }
 
@@ -316,7 +503,8 @@ export class PhishingService {
       nextRoundAt: plan.everyMonths > 0 ? addMonths(now, plan.everyMonths).toISOString() : null,
     }
     await this.deps.repository.saveCampaign(run)
-    await this.schedule(run, track, now)
+    await this.log('started', { trackId: track.id, actorId: viewer.personId })
+    if (!(await this.deps.repository.settings()).paused) await this.schedule(run, track, now)
     return run
   }
 
@@ -346,11 +534,20 @@ export class PhishingService {
       .map((send) => ({ key: send.scenarioKey as string, at: new Date(send.scheduledFor).getTime() }))
   }
 
+  private async level(personId: string): Promise<number> {
+    const sends = (await this.deps.repository.listSends({ personId })).filter((send) => !send.test)
+    if (sends.length === 0) return 1
+    const outcomes = await this.deps.repository.listOutcomes(sends.map((send) => send.id))
+    const score = outcomes.reduce((sum, item) => sum + (item.kind === 'reported' ? 1 : -1), 0)
+    return Math.min(3, Math.max(1, score + 1))
+  }
+
   private pick(
     pool: Scenario[],
     used: { key: string; at: number }[],
     at: Date,
     plan: CampaignPlan,
+    level: number,
   ): Scenario | undefined {
     const distance = (scenario: Scenario) =>
       Math.min(
@@ -358,7 +555,11 @@ export class PhishingService {
         ...used.filter((item) => item.key === scenario.key).map((item) => Math.abs(item.at - at.getTime())),
       )
     const fresh = pool.filter((scenario) => distance(scenario) >= plan.repeatAfterDays * dayMs)
-    if (fresh.length > 0) return fresh[Math.floor(this.random() * fresh.length) % fresh.length]
+    if (fresh.length > 0) {
+      const closest = Math.min(...fresh.map((scenario) => Math.abs(scenario.difficulty - level)))
+      const fitting = fresh.filter((scenario) => Math.abs(scenario.difficulty - level) === closest)
+      return fitting[Math.floor(this.random() * fitting.length) % fitting.length]
+    }
     return [...pool].sort((a, b) => distance(b) - distance(a))[0]
   }
 
@@ -381,13 +582,17 @@ export class PhishingService {
     }
     const plan = planOf(track)
     const random = () => this.random()
+    const { review } = await this.deps.repository.settings()
     let planned = 0
+    let baits = 0
+    let blocked = 0
     for (const person of people) {
       const finished = done.get(person.id) ?? new Set<string>()
       const mine = new Map(
         sends.filter((send) => send.personId === person.id).map((send) => [send.stepId, send]),
       )
       let used: { key: string; at: number }[] | null = null
+      let level = 1
       let previous: Date | null = null
       for (const step of stepsOf(track)) {
         if (isLesson(step)) {
@@ -399,7 +604,10 @@ export class PhishingService {
           previous = new Date(existing.scheduledFor)
           continue
         }
-        if (!this.stepReady(step)) break
+        if (!this.stepReady(step)) {
+          blocked += 1
+          break
+        }
         const at: Date = previous
           ? momentWithin(
               new Date(Math.max(addDays(previous, plan.gapDays).getTime(), now.getTime())),
@@ -411,8 +619,11 @@ export class PhishingService {
           : momentWithin(now, plan.windowDays, plan, random)
         let scenarioKey: string | null = null
         if (step.email.type === 'bait') {
-          used ??= await this.history(person.id)
-          const scenario = this.pick(this.poolOf(step), used, at, plan)
+          if (!used) {
+            used = await this.history(person.id)
+            level = await this.level(person.id)
+          }
+          const scenario = this.pick(this.poolOf(step), used, at, plan, level)
           if (!scenario) break
           scenarioKey = scenario.key
           used.push({ key: scenario.key, at: at.getTime() })
@@ -430,13 +641,27 @@ export class PhishingService {
           state: 'scheduled',
           sentAt: null,
           test: false,
+          review: review && step.email.type === 'bait' ? 'pending' : null,
         })
         if (!added) break
         previous = at
         planned += 1
+        if (step.email.type === 'bait') baits += 1
       }
     }
+    if (baits > 0) await this.log(review ? 'held' : 'scheduled', { trackId: track.id, count: baits })
+    if (blocked > 0) await this.logSkipped(track.id, blocked, now)
     return planned
+  }
+
+  private async logSkipped(trackId: string, count: number, now: Date) {
+    const told = (await this.deps.repository.listEvents(historyLimit)).some(
+      (event) =>
+        event.kind === 'skipped' &&
+        event.trackId === trackId &&
+        now.getTime() - new Date(event.at).getTime() < dayMs,
+    )
+    if (!told) await this.log('skipped', { trackId, count })
   }
 
   private renderPlain(step: EmailStep, track: Track, person: Person): RenderedEmail {
@@ -561,6 +786,7 @@ export class PhishingService {
 
   async dispatchDue(): Promise<{ sent: number; failed: number }> {
     await this.convertCampaigns()
+    if ((await this.deps.repository.settings()).paused) return { sent: 0, failed: 0 }
     const now = this.now()
     const runs = (await this.deps.repository.listCampaigns()).filter(
       (campaign) => campaign.status === 'running' && campaign.startedBy && campaign.trackId,
@@ -576,7 +802,9 @@ export class PhishingService {
       const run = await this.nextRound(found, now)
       await this.schedule(run, track, now)
       const sends = await this.deps.repository.listSends({ campaignId: run.id })
+      const before = { sent, failed }
       for (const send of sends) {
+        if (send.review === 'pending') continue
         if (send.state !== 'scheduled' || new Date(send.scheduledFor).getTime() > now.getTime()) continue
         const person = people.get(send.personId)
         if (person?.status !== 'active' || !person.workEmail || !this.allowed(person.workEmail)) {
@@ -592,6 +820,9 @@ export class PhishingService {
           failed += 1
         }
       }
+      if (sent > before.sent) await this.log('sent', { trackId: track.id, count: sent - before.sent })
+      if (failed > before.failed)
+        await this.log('failed', { trackId: track.id, count: failed - before.failed })
       if (!run.nextRoundAt && (await this.roundDone(run, track, peopleList)))
         await this.deps.repository.saveCampaign({ ...run, status: 'finished' })
     }

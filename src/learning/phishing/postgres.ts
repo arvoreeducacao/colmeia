@@ -1,5 +1,5 @@
 import type { Pool } from '../../db/pool.js'
-import type { Campaign, CampaignAudience, Outcome, PhishingSend } from './model.js'
+import type { BaitEvent, BaitSettings, Campaign, CampaignAudience, Outcome, PhishingSend } from './model.js'
 import type { CampaignPlan } from './plan.js'
 import type { PhishingRepository } from './repository.js'
 
@@ -32,6 +32,17 @@ type SendRow = {
   state: PhishingSend['state']
   sent_at: Date | null
   test: boolean
+  review: 'pending' | 'approved' | null
+}
+
+type EventRow = {
+  id: string
+  at: Date
+  kind: BaitEvent['kind']
+  track_id: string | null
+  scenario_key: string | null
+  actor_id: string | null
+  count: number | null
 }
 
 type OutcomeRow = { send_id: string; kind: Outcome['kind']; at: Date }
@@ -67,6 +78,7 @@ const toSend = (row: SendRow): PhishingSend => ({
   state: row.state,
   sentAt: row.sent_at?.toISOString() ?? null,
   test: row.test,
+  review: row.review,
 })
 
 const toOutcome = (row: OutcomeRow): Outcome => ({
@@ -76,8 +88,8 @@ const toOutcome = (row: OutcomeRow): Outcome => ({
 })
 
 const insertSend = `INSERT INTO phishing_sends (id, campaign_id, person_id, kind, step_id, round, scenario_key, token,
-    scheduled_for, state, sent_at, test)
-  VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`
+    scheduled_for, state, sent_at, test, review)
+  VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`
 
 const sendValues = (send: PhishingSend) => [
   send.id,
@@ -92,6 +104,7 @@ const sendValues = (send: PhishingSend) => [
   send.state,
   send.sentAt,
   send.test,
+  send.review ?? null,
 ]
 
 export function createPostgresPhishingRepository(pool: Pool): PhishingRepository {
@@ -161,7 +174,7 @@ export function createPostgresPhishingRepository(pool: Pool): PhishingRepository
          SET campaign_id = EXCLUDED.campaign_id, person_id = EXCLUDED.person_id, kind = EXCLUDED.kind,
              step_id = EXCLUDED.step_id, round = EXCLUDED.round, scenario_key = EXCLUDED.scenario_key,
              token = EXCLUDED.token, scheduled_for = EXCLUDED.scheduled_for, state = EXCLUDED.state,
-             sent_at = EXCLUDED.sent_at, test = EXCLUDED.test`,
+             sent_at = EXCLUDED.sent_at, test = EXCLUDED.test, review = EXCLUDED.review`,
         sendValues(send),
       )
     },
@@ -189,6 +202,49 @@ export function createPostgresPhishingRepository(pool: Pool): PhishingRepository
         [outcome.sendId, outcome.kind, outcome.at],
       )
       return (result.rowCount ?? 0) > 0
+    },
+
+    async findSend(id) {
+      if (!uuidPattern.test(id)) return undefined
+      const { rows } = await pool.query<SendRow>('SELECT * FROM phishing_sends WHERE id = $1', [id])
+      return rows[0] ? toSend(rows[0]) : undefined
+    },
+
+    async settings() {
+      const { rows } = await pool.query<BaitSettings>('SELECT paused, review FROM phishing_settings')
+      return rows[0] ?? { paused: false, review: false }
+    },
+
+    async saveSettings(settings) {
+      await pool.query(
+        `INSERT INTO phishing_settings (paused, review) VALUES ($1, $2)
+         ON CONFLICT (id) DO UPDATE SET paused = EXCLUDED.paused, review = EXCLUDED.review`,
+        [settings.paused, settings.review],
+      )
+    },
+
+    async addEvent(event) {
+      await pool.query(
+        `INSERT INTO phishing_events (id, at, kind, track_id, scenario_key, actor_id, count)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [event.id, event.at, event.kind, event.trackId, event.scenarioKey, event.actorId, event.count],
+      )
+    },
+
+    async listEvents(limit) {
+      const { rows } = await pool.query<EventRow>(
+        'SELECT * FROM phishing_events ORDER BY at DESC, id LIMIT $1',
+        [limit],
+      )
+      return rows.map((row) => ({
+        id: row.id,
+        at: row.at.toISOString(),
+        kind: row.kind,
+        trackId: row.track_id,
+        scenarioKey: row.scenario_key,
+        actorId: row.actor_id,
+        count: row.count,
+      }))
     },
   }
 }
