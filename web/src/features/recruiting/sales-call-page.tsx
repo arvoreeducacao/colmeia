@@ -1,8 +1,10 @@
 import { CaretRight, Check, LockKey, MagnifyingGlass, PhoneSlash, WarningCircle } from '@phosphor-icons/react'
 import { useCallback, useEffect, useId, useRef, useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useLocation, useParams } from 'react-router'
 import { ApiError } from '../../api/fetch-json.js'
+import { isMissing, OutsideTeam } from '../../app/team-scope.js'
 import { interpolate } from '../../i18n/format.js'
+import { followsHiring } from '../../session/session.js'
 import { pageTitle } from '../../shell/page-header.js'
 import { AudioPlayer, type AudioPlayerHandle, clock } from '../../ui/audio-player.js'
 import { ButtonLink } from '../../ui/button.js'
@@ -142,7 +144,9 @@ export function SalesCallView({
   data,
   audioUrl,
   initialCall,
+  base = '/openings',
 }: {
+  base?: string
   data: SalesCallData
   audioUrl: (callId: string) => string | null
   initialCall?: string
@@ -160,11 +164,11 @@ export function SalesCallView({
     <>
       <header className="e-top">
         <nav aria-label={messages.opening.breadcrumb} className="rc-crumb">
-          <Link className="rc-crumb-link" to={`/openings/${opening.id}`}>
+          <Link className="rc-crumb-link" to={`${base}/${opening.id}`}>
             {opening.title}
           </Link>
           <CaretRight aria-hidden="true" />
-          <Link className="rc-crumb-link" to={`/openings/${opening.id}/applications/${application.id}`}>
+          <Link className="rc-crumb-link" to={`${base}/${opening.id}/applications/${application.id}`}>
             {application.candidate.name}
           </Link>
           <CaretRight aria-hidden="true" />
@@ -245,17 +249,19 @@ function Blocked({ kind, back }: { kind: 'notFound' | 'forbidden'; back: string 
   )
 }
 
-export function SalesCallPage() {
+export function SalesCallPage({ mine = false }: { mine?: boolean }) {
+  const base = mine ? '/me/openings' : '/openings'
   const { openingId = '', applicationId = '', trialId = '' } = useParams()
+  const { pathname } = useLocation()
   const { client } = useRecruiting()
   const load = useCallback(async (): Promise<SalesCallData> => {
     const [application, review, scenarios] = await Promise.all([
-      client.getApplication(applicationId),
+      client.getApplication(applicationId, mine ? 'team' : 'all'),
       client.getTrialCalls(trialId),
       client.listScenarios().catch(() => []),
     ])
     return { application, review, personas: personaNames(scenarios) }
-  }, [client, applicationId, trialId])
+  }, [client, applicationId, trialId, mine])
   const { state, reload } = useLoader(load)
   const name = state.status === 'ready' ? state.data.application.candidate.name : null
 
@@ -265,12 +271,22 @@ export function SalesCallPage() {
 
   if (state.status === 'loading') return <ReviewLoading />
   if (state.status === 'error') {
-    const back = `/openings/${openingId}/applications/${applicationId}`
-    if (state.error instanceof ApiError && state.error.status === 404)
-      return <Blocked kind="notFound" back={back} />
+    const back = `${base}/${openingId}/applications/${applicationId}`
+    if (isMissing(state))
+      return (
+        <OutsideTeam follows={(viewer) => mine && followsHiring(viewer)} to={pathname.replace(/^\/me/, '')}>
+          <Blocked kind="notFound" back={back} />
+        </OutsideTeam>
+      )
     if (state.error instanceof ApiError && state.error.status === 403)
       return <Blocked kind="forbidden" back={back} />
     return <LoadError onRetry={reload} />
   }
-  return <SalesCallView data={state.data} audioUrl={(callId) => client.callAudioUrl(trialId, callId)} />
+  return (
+    <SalesCallView
+      base={base}
+      data={state.data}
+      audioUrl={(callId) => client.callAudioUrl(trialId, callId)}
+    />
+  )
 }

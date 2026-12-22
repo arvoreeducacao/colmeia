@@ -4,6 +4,8 @@ import { useId, useMemo, useState } from 'react'
 import type { OfficeMap } from '../../../../src/org/office.js'
 import { useResource } from '../../api/use-resource.js'
 import { interpolate } from '../../i18n/format.js'
+import { messages as shellMessages } from '../../shell/messages.js'
+import { useOpensInPeopleOps } from '../../shell/nav-context.js'
 import { Button, ButtonLink } from '../../ui/button.js'
 import { ChoiceGroup } from '../../ui/choice-group.js'
 import { EmptyState } from '../../ui/empty-state.js'
@@ -19,6 +21,19 @@ import { messages } from './messages.js'
 
 const t = messages.desk
 const orgText = orgMessages.office
+
+function OfficeLink({ size }: { size?: 'sm' }) {
+  const away = useOpensInPeopleOps('/office')
+  return (
+    <ButtonLink
+      size={size}
+      to="/office"
+      aria-label={away ? `${shellMessages.seeInPeopleOps}: ${shellMessages.nav.slots.office}` : undefined}
+    >
+      {away ? shellMessages.seeInPeopleOps : t.openOffice}
+    </ButtonLink>
+  )
+}
 
 export function DeskView({ map, viewer, deps }: { map: OfficeMap; viewer: OfficeViewer; deps?: MyDeskDeps }) {
   const titleId = useId()
@@ -37,12 +52,7 @@ export function DeskView({ map, viewer, deps }: { map: OfficeMap; viewer: Office
   if (!floor) {
     return (
       <section className="tc-desk" aria-label={t.noPlan.title}>
-        <EmptyState
-          icon={MapTrifold}
-          title={t.noPlan.title}
-          text={t.noPlan.text}
-          action={<ButtonLink to="/office">{t.openOffice}</ButtonLink>}
-        />
+        <EmptyState icon={MapTrifold} title={t.noPlan.title} text={t.noPlan.text} action={<OfficeLink />} />
       </section>
     )
   }
@@ -115,9 +125,7 @@ export function DeskView({ map, viewer, deps }: { map: OfficeMap; viewer: Office
             {busy ? orgText.myDesk.saving : orgText.myDesk.leave}
           </Button>
         ) : null}
-        <ButtonLink size="sm" to="/office">
-          {t.openOffice}
-        </ButtonLink>
+        <OfficeLink size="sm" />
       </div>
       <MyDeskToast desk={desk} />
     </section>

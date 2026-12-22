@@ -1,8 +1,10 @@
 import { CaretRight, Check, Code, LockKey, MagnifyingGlass, WarningCircle, X } from '@phosphor-icons/react'
 import { Fragment, useCallback, useEffect, useId, useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useLocation, useParams } from 'react-router'
 import { ApiError } from '../../api/fetch-json.js'
+import { isMissing, OutsideTeam } from '../../app/team-scope.js'
 import { interpolate, plural } from '../../i18n/format.js'
+import { followsHiring } from '../../session/session.js'
 import { useSession } from '../../session/session-context.js'
 import { pageTitle } from '../../shell/page-header.js'
 import { Button, ButtonLink } from '../../ui/button.js'
@@ -364,7 +366,9 @@ export function CodingAttemptsView({
   now,
   initialAttempt,
   review,
+  base = '/openings',
 }: {
+  base?: string
   data: CodingData
   now: Date
   initialAttempt?: string
@@ -398,11 +402,11 @@ export function CodingAttemptsView({
     <>
       <header className="e-top">
         <nav aria-label={messages.opening.breadcrumb} className="rc-crumb">
-          <Link className="rc-crumb-link" to={`/openings/${opening.id}`}>
+          <Link className="rc-crumb-link" to={`${base}/${opening.id}`}>
             {opening.title}
           </Link>
           <CaretRight aria-hidden="true" />
-          <Link className="rc-crumb-link" to={`/openings/${opening.id}/applications/${application.id}`}>
+          <Link className="rc-crumb-link" to={`${base}/${opening.id}/applications/${application.id}`}>
             {application.candidate.name}
           </Link>
           <CaretRight aria-hidden="true" />
@@ -558,17 +562,19 @@ function Blocked({ kind, back }: { kind: 'notFound' | 'forbidden'; back: string 
   )
 }
 
-export function CodingPage() {
+export function CodingPage({ mine = false }: { mine?: boolean }) {
+  const base = mine ? '/me/openings' : '/openings'
   const { openingId = '', applicationId = '', trialId = '' } = useParams()
+  const { pathname } = useLocation()
   const { client } = useRecruiting()
   const session = useSession()
   const load = useCallback(async (): Promise<CodingData> => {
     const [application, { attempts, prep }] = await Promise.all([
-      client.getApplication(applicationId),
+      client.getApplication(applicationId, mine ? 'team' : 'all'),
       client.getCodingTrial(trialId),
     ])
     return { application, attempts, prep }
-  }, [client, applicationId, trialId])
+  }, [client, applicationId, trialId, mine])
   const { state, reload } = useLoader(load)
   const name = state.status === 'ready' ? state.data.application.candidate.name : null
 
@@ -578,14 +584,23 @@ export function CodingPage() {
 
   if (state.status === 'loading') return <ReviewLoading />
   if (state.status === 'error') {
-    const back = `/openings/${openingId}/applications/${applicationId}`
-    if (state.error instanceof ApiError && state.error.status === 404)
-      return <Blocked kind="notFound" back={back} />
+    const back = `${base}/${openingId}/applications/${applicationId}`
+    if (isMissing(state))
+      return (
+        <OutsideTeam follows={(viewer) => mine && followsHiring(viewer)} to={pathname.replace(/^\/me/, '')}>
+          <Blocked kind="notFound" back={back} />
+        </OutsideTeam>
+      )
     if (state.error instanceof ApiError && state.error.status === 403)
       return <Blocked kind="forbidden" back={back} />
     return <LoadError onRetry={reload} />
   }
   return (
-    <CodingAttemptsView data={state.data} now={new Date()} review={{ client, viewerId: session.person.id }} />
+    <CodingAttemptsView
+      base={base}
+      data={state.data}
+      now={new Date()}
+      review={{ client, viewerId: session.person.id }}
+    />
   )
 }

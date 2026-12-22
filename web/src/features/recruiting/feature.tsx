@@ -68,6 +68,14 @@ export const feature: Feature = {
     { path: 'me/openings/new', element: <OpeningRequestPage back="/me/openings" /> },
     { path: 'me/openings/:openingId', element: <MyOpeningPage /> },
     { path: 'me/openings/:openingId/applications/:applicationId', element: <ApplicationPage mine /> },
+    {
+      path: 'me/openings/:openingId/applications/:applicationId/calls/:trialId',
+      element: <SalesCallPage mine />,
+    },
+    {
+      path: 'me/openings/:openingId/applications/:applicationId/coding/:trialId',
+      element: <CodingPage mine />,
+    },
     { path: 'assessments', element: <AssessmentsPage /> },
     { path: 'assessments/sales-call', element: <ScenariosPage /> },
     { path: 'assessments/writing', element: <WritingLibraryPage /> },

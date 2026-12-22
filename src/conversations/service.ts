@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import type { AgentActionLog } from '../agents/actions.js'
 import type { ModelGateway } from '../agents/gateway.js'
-import { directReports, type ReportingLines } from '../core/org.js'
+import { directReports, isLeaderOf, type ReportingLines } from '../core/org.js'
 import { canReadConversation, canReadDevelopmentSummary } from '../core/policy.js'
 import type { CoreStore } from '../core/store.js'
 import type { Person, Viewer } from '../core/types.js'
@@ -77,6 +77,9 @@ export class ConversationsError extends Error {
 }
 
 export const periodDays = { '15d': 15, month: 30, quarter: 90 } as const
+export const leadersScopes = ['all', 'team'] as const
+export type LeadersScope = (typeof leadersScopes)[number]
+
 export const periodSchema = z.enum(['15d', 'month', 'quarter']).default('15d')
 export type PeriodKey = keyof typeof periodDays
 
@@ -1106,12 +1109,16 @@ export class ConversationsService {
     return { limit, contacts }
   }
 
-  async leaders(viewer: Viewer, period: PeriodKey) {
+  async leaders(viewer: Viewer, period: PeriodKey, scope: LeadersScope = 'all') {
     const ctx = await this.context()
     const window = this.window(period)
     const leaders = ctx.people
       .filter((person) => presentStatuses.has(person.status) && this.reportsOf(person.id, ctx).length > 0)
-      .filter((person) => canReadDevelopmentSummary(viewer, person.id, ctx.lines))
+      .filter((person) =>
+        scope === 'team'
+          ? isLeaderOf(viewer.personId, person.id, ctx.lines)
+          : canReadDevelopmentSummary(viewer, person.id, ctx.lines),
+      )
       .sort((a, b) => a.name.localeCompare(b.name))
     const { rows, scores } = await this.summaries(leaders, ctx, window, 'leaders_overview')
     return {

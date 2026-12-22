@@ -58,6 +58,11 @@ export function defaultCallTab(tabs: readonly CallTab[]): string | undefined {
   return tabs.filter((tab) => tab.step === first.step && tab.call.status === 'done').at(-1)?.id
 }
 
-export function trialCallsPath(openingId: string, applicationId: string, trialId: string): string {
-  return `/openings/${openingId}/applications/${applicationId}/calls/${trialId}`
+export function trialCallsPath(
+  openingId: string,
+  applicationId: string,
+  trialId: string,
+  base = '/openings',
+): string {
+  return `${base}/${openingId}/applications/${applicationId}/calls/${trialId}`
 }

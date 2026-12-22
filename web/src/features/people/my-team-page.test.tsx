@@ -17,10 +17,10 @@ const today = '2026-12-15'
 const id = (key: string) => examplePeopleIds[key] as string
 const teamOf = (key: string) => buildMyTeam({ ...exampleOrg, viewerId: id(key), today })
 
-const render = (team: MyTeam, viewerId: string, actions?: TeamActions) =>
+const render = (team: MyTeam, actions?: TeamActions) =>
   renderToStaticMarkup(
     <MemoryRouter>
-      <MyTeamContent team={team} viewerId={viewerId} today={today} actions={actions} />
+      <MyTeamContent team={team} today={today} actions={actions} />
     </MemoryRouter>,
   )
 
@@ -39,7 +39,7 @@ const member = (overrides: Partial<TeamMember>): TeamMember => ({
 
 describe('my team page', () => {
   it('shows the people who report to the viewer first, then each leader below', () => {
-    const html = render(teamOf('jorge'), id('jorge'))
+    const html = render(teamOf('jorge'))
     const direct = html.indexOf('Com você')
     const livia = html.indexOf('Com Lívia Moraes')
     const sofia = html.indexOf('Com Sofia Rangel')
@@ -50,7 +50,7 @@ describe('my team page', () => {
   })
 
   it('links every person to their page', () => {
-    const html = render(teamOf('jorge'), id('jorge'))
+    const html = render(teamOf('jorge'))
     for (const key of ['livia', 'sofia', 'diego', 'murilo', 'clara']) {
       expect(html).toContain(`href="/people/${id(key)}"`)
     }
@@ -75,9 +75,9 @@ describe('my team page', () => {
   })
 
   it('offers the viewer their own page when nobody reports to them', () => {
-    const html = render(teamOf('lara'), id('lara'))
+    const html = render(teamOf('lara'))
     expect(html).toContain('Ninguém responde a você')
-    expect(html).toContain(`href="/people/${id('lara')}"`)
+    expect(html).toContain('href="/me/data"')
     expect(html).toContain('Ver minha página')
   })
 
@@ -92,7 +92,7 @@ describe('my team page', () => {
       reviews: exampleReviewsToSign(),
       periods: examplePeriods(),
     })
-    const html = render(teamOf('marta'), id('marta'), actions)
+    const html = render(teamOf('marta'), actions)
     expect(html).toContain('Pedido de férias ou folga para aprovar')
     expect(html).toContain('href="/me/team/time-off"')
     expect(html).toContain('Avaliação para assinar')
@@ -104,7 +104,7 @@ describe('my team page', () => {
   })
 
   it('keeps the card as it was for a member with nothing waiting', () => {
-    const html = render(teamOf('marta'), id('marta'), {})
+    const html = render(teamOf('marta'), {})
     expect(html).not.toContain('mt-actions')
   })
 
@@ -132,6 +132,7 @@ describe('my team page', () => {
         status: 'risk',
         text: 'Decisão da experiência atrasada, era até 10 de dez',
         to: `/people/${id('lara')}`,
+        person: true,
       },
     ])
     expect(memberActionLines(member({}), undefined)).toEqual([])
@@ -205,7 +206,7 @@ describe('team actions', () => {
       reviews: exampleReviewsToSign(),
       periods: examplePeriods(),
     })
-    const html = render(teamOf('marta'), id('marta'), actions)
+    const html = render(teamOf('marta'), actions)
     const rows = html.match(/<a class="mt-action"[^>]*>.*?<\/a>/g) ?? []
     expect(rows).toHaveLength(4)
     for (const row of rows) {
