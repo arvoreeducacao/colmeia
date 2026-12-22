@@ -539,11 +539,21 @@ export class PerformanceService {
   }
 
   async lastSigned(personId: string) {
+    const last = await this.openLastSigned({ agent: 'recruiting', purpose: 'internal_match' }, personId)
+    if (!last) return null
+    const { cycle, signedAt, performance, culture, strongest } = last
+    return { cycle, signedAt, performance, culture, strongest }
+  }
+
+  lastSignedFor(viewer: Viewer, personId: string) {
+    return this.openLastSigned({ personId: viewer.personId, purpose: 'hiring_comparison' }, personId)
+  }
+
+  private async openLastSigned(reader: Reader, personId: string) {
     const signed = (await this.deps.store.ofPerson(personId))
       .filter((review) => review.status === 'signed' || review.status === 'closed')
       .sort((a, b) => (b.signedAt ?? '').localeCompare(a.signedAt ?? ''))[0]
     if (!signed) return null
-    const reader: Reader = { agent: 'recruiting', purpose: 'internal_match' }
     const [cycle, content, placement] = await Promise.all([
       this.requireCycle(signed.cycleId),
       this.openJson<ReviewContent>(reader, signed, CONTENT_FIELD, signed.content),
@@ -556,6 +566,8 @@ export class PerformanceService {
       performance: cell?.performance ?? null,
       culture: cell?.culture ?? null,
       strongest: content?.strongest ?? '',
+      toDevelop: content?.toDevelop ?? '',
+      cycleId: cycle.id,
     }
   }
 

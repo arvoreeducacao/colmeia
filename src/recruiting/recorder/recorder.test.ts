@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { people } from '../../core/fixtures.js'
+import type { Role } from '../../core/types.js'
 import { testDatabaseUrl } from '../../db/test-database.js'
 import { candidate, createHarness, type Harness } from '../test-harness.js'
 import { fakeRecorder } from './fake-recorder.js'
@@ -120,6 +121,15 @@ describe.skipIf(!testDatabaseUrl)('the recorder joins the interviews Colmeia boo
     expect(team.body.evidence.interviews[0]).toMatchObject({ transcript: true, video: true })
     const record = await h.call(people.peopleTeam, 'GET', `/applications/${applicationId}/record`)
     expect(record.body.events.map((e: { type: string }) => e.type)).toContain('interview_recorded')
+  })
+
+  it('gives the notes of the interview only to who follows the opening', async () => {
+    const notes = (personId: string, roles: Role[] = ['employee']) =>
+      h.recruiting.interviewNotes({ personId, roles }, applicationId)
+    const expected = { openingId, interviews: [{ suggestion: 'advance', total: reading.criteria.length }] }
+    expect(await notes(people.manager)).toMatchObject(expected)
+    expect(await notes(people.peopleTeam, ['employee', 'people_team'])).toMatchObject(expected)
+    expect(await notes(people.peer)).toBeNull()
   })
 
   it('asks whoever runs the interview to decide, with the suggestion from the reading', async () => {
