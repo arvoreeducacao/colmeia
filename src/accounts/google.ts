@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { type ServiceAccountKey, serviceAccountTokens } from '../recruiting/channels/google.js'
+import { federatedGoogleToken, type GoogleFederationConfig } from './google-federation.js'
 import { type AccountReader, type ExternalAccount, readerError } from './types.js'
 
 export const DIRECTORY_SCOPE = 'https://www.googleapis.com/auth/admin.directory.user.readonly'
@@ -32,18 +33,27 @@ const titleOf = (organizations: { title?: string; primary?: boolean }[]) =>
   (organizations.find((item) => item.primary && item.title) ?? organizations.find((item) => item.title))
     ?.title ?? null
 
-export type GoogleDirectoryConfig = { key: ServiceAccountKey; admin: string; customer: string }
+export type GoogleDirectoryConfig = { admin: string; customer: string } & (
+  | { key: ServiceAccountKey }
+  | { federation: GoogleFederationConfig }
+)
+
+function directoryToken(config: GoogleDirectoryConfig, fetcher: typeof fetch): () => Promise<string> {
+  if ('federation' in config) return federatedGoogleToken(config.federation, DIRECTORY_SCOPE, fetcher)
+  const tokens = serviceAccountTokens(config.key, fetcher)
+  return () => tokens(config.admin, DIRECTORY_SCOPE)
+}
 
 export function createGoogleReader(
   config: GoogleDirectoryConfig,
   fetcher: typeof fetch = fetch,
   timeoutMs = 20_000,
 ): AccountReader {
-  const tokens = serviceAccountTokens(config.key, fetcher)
+  const directory = directoryToken(config, fetcher)
   return {
     systemId: 'google',
     async read() {
-      const token = await tokens(config.admin, DIRECTORY_SCOPE)
+      const token = await directory()
       const accounts: ExternalAccount[] = []
       let pageToken: string | undefined
       do {
