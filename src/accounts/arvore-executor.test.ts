@@ -51,6 +51,8 @@ describe('arvore executor', () => {
       [409, 'not_staff_or_left'],
       [400, 'email_outside_domain'],
       [403, 'key_refused'],
+      [429, 'daily_limit_reached'],
+      [503, 'daily_limit_unavailable'],
       [500, 'platform_error'],
     ] as const) {
       const { fetcher } = fakeFetch({ [base]: [{ status, body: { message: 'internal detail' } }] })
@@ -60,6 +62,20 @@ describe('arvore executor', () => {
       expect(failure).toBeInstanceOf(ExecutorFailure)
       expect((failure as ExecutorFailure).code).toBe(code)
       expect((failure as ExecutorFailure).message).not.toContain('internal detail')
+    }
+  })
+
+  it('explains why the platform refused to remove an account', async () => {
+    for (const [status, code] of [
+      [409, 'never_left_admin'],
+      [423, 'protected_account'],
+      [429, 'daily_limit_reached'],
+      [503, 'daily_limit_unavailable'],
+    ] as const) {
+      const { fetcher } = fakeFetch({ [base]: [{ status, body: { message: 'internal detail' } }] })
+      await expect(createArvoreExecutor(config, fetcher).revoke(ana, grantOf('12'))).rejects.toMatchObject({
+        code,
+      })
     }
   })
 

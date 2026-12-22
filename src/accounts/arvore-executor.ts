@@ -24,7 +24,19 @@ export function arvoreExecutorConfigOf(env: NodeJS.ProcessEnv): ArvoreExecutorCo
   }
 }
 
+const limitReasons: Record<number, [string, string]> = {
+  429: [
+    'daily_limit_reached',
+    'A plataforma já atendeu o limite de pessoas das últimas 24 horas. Nada foi feito: tente amanhã ou chame a engenharia.',
+  ],
+  503: [
+    'daily_limit_unavailable',
+    'A plataforma não conseguiu conferir o limite do dia, então nada foi feito. Tente de novo em alguns minutos.',
+  ],
+}
+
 const grantReasons: Record<number, [string, string]> = {
+  ...limitReasons,
   400: ['email_outside_domain', 'O e-mail de trabalho não é do domínio da empresa na plataforma.'],
   401: ['key_refused', 'A plataforma recusou a chave de escrita da Colmeia.'],
   403: ['key_refused', 'A plataforma recusou a chave de escrita da Colmeia.'],
@@ -32,9 +44,14 @@ const grantReasons: Record<number, [string, string]> = {
 }
 
 const revokeReasons: Record<number, [string, string]> = {
+  ...limitReasons,
   401: ['key_refused', 'A plataforma recusou a chave de escrita da Colmeia.'],
   403: ['key_refused', 'A plataforma recusou a chave de escrita da Colmeia.'],
   409: ['never_left_admin', 'A conta na plataforma não é de administrador ou nunca saiu da equipe.'],
+  423: [
+    'protected_account',
+    'Esta conta é protegida na plataforma. Nada foi feito: a engenharia precisa cuidar à mão.',
+  ],
 }
 
 function failureOf(status: number, reasons: Record<number, [string, string]>): ExecutorFailure {
