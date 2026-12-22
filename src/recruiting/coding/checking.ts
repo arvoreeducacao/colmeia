@@ -2,7 +2,7 @@ import { logFailure, RecruitingError } from '../context.js'
 import type { AgentClient, AgentFactory } from './agent.js'
 import type { Challenge, ChallengeCheckItem, ChallengeCheckReport } from './challenge.js'
 import { clip } from './grading.js'
-import { agentToken, type SandboxDriver, SandboxUnavailableError } from './sandbox.js'
+import { agentToken, type SandboxDriver, type SandboxNetwork, SandboxUnavailableError } from './sandbox.js'
 import type { CodingStore } from './store.js'
 import { hiddenCounts, type TestCounts } from './visible-tests.js'
 
@@ -22,7 +22,7 @@ const SECRET_PATTERNS = [
 export type CheckerDeps = {
   store: CodingStore
   sandbox: SandboxDriver | null
-  network: { proxyUrl: string; gatewayUrl: string } | null
+  network: SandboxNetwork | null
   agentSecret: string
   agents: AgentFactory
   now: () => Date

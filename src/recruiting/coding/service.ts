@@ -37,7 +37,13 @@ import {
 import { type CodingLocale, codingLocaleOf } from './locale.js'
 import { installedServers, type RemoteMcpServer } from './mcp-servers.js'
 import { localizedKit, oppositeMark, type PrepKit, type PrepMark, prepOpensAt } from './prep.js'
-import { agentToken, type SandboxDriver, SandboxUnavailableError, type TaskRole } from './sandbox.js'
+import {
+  agentToken,
+  type SandboxDriver,
+  type SandboxNetwork,
+  SandboxUnavailableError,
+  type TaskRole,
+} from './sandbox.js'
 import {
   allowedSetup,
   type BringPolicy,
@@ -164,7 +170,7 @@ export type CodingDeps = {
   trials: TrialStore
   gateway: ModelGateway
   sandbox: SandboxDriver | null
-  network: { proxyUrl: string; gatewayUrl: string } | null
+  network: SandboxNetwork | null
   remoteMcp: boolean
   agentSecret: string
   agents: AgentFactory
@@ -700,19 +706,21 @@ export class CodingService {
     const { network } = this.deps
     if (!network) throw new SandboxUnavailableError()
     const gatewayHost = new URL(network.gatewayUrl).hostname
+    const proxyUrl = network.internetProxyUrl ?? network.proxyUrl
     const taskArn = await this.sandboxOf().start({
       sessionId: session.id,
       role: 'main',
+      internet: Boolean(network.internetProxyUrl),
       env: {
         AGENT_TOKEN: agentToken(this.deps.agentSecret, session.id, 'main'),
         ANTHROPIC_BASE_URL: gatewayBaseUrl(network.gatewayUrl),
         ANTHROPIC_AUTH_TOKEN: key,
         ANTHROPIC_MODEL: agentModel(challenge.model),
         ANTHROPIC_SMALL_FAST_MODEL: agentModel(challenge.model),
-        HTTP_PROXY: network.proxyUrl,
-        HTTPS_PROXY: network.proxyUrl,
-        http_proxy: network.proxyUrl,
-        https_proxy: network.proxyUrl,
+        HTTP_PROXY: proxyUrl,
+        HTTPS_PROXY: proxyUrl,
+        http_proxy: proxyUrl,
+        https_proxy: proxyUrl,
         NODE_USE_ENV_PROXY: '1',
         NO_PROXY: `localhost,127.0.0.1,${gatewayHost}`,
         no_proxy: `localhost,127.0.0.1,${gatewayHost}`,

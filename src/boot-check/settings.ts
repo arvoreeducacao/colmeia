@@ -60,6 +60,8 @@ export function fictionalSettings(databaseUrl: string, port: number): Record<str
     SANDBOX_SECURITY_GROUP_ID: 'sg-fictional',
     SANDBOX_SEALED_SECURITY_GROUP_ID: 'sg-fictional-sealed',
     SANDBOX_PROXY_URL: 'http://proxy.fictional.example:3128',
+    SANDBOX_INTERNET_PROXY_URL: 'http://exit.fictional.example:3128',
+    SANDBOX_INTERNET_SECURITY_GROUP_ID: 'sg-fictional-internet',
     SANDBOX_GATEWAY_URL: 'https://gateway.fictional.example',
     LINKEDIN_SERVICE_URL: 'https://linkedin.fictional.example',
     LINKEDIN_SERVICE_TOKEN: 'fictional',

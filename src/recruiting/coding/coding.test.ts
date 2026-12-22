@@ -15,6 +15,7 @@ import {
   loadSandboxConfig,
   type SandboxConfig,
   type SandboxDriver,
+  type SandboxNetwork,
   type TaskState,
 } from './sandbox.js'
 import { gatewayBaseUrl } from './service.js'
@@ -63,14 +64,20 @@ function browserTab(app: { request: Harness['app']['request'] }) {
   }
 }
 
-type FakeTask = { role: string; env: Record<string, string>; state: TaskState; stopped?: string }
+type FakeTask = {
+  role: string
+  env: Record<string, string>
+  state: TaskState
+  internet?: boolean
+  stopped?: string
+}
 
 function fakeSandbox() {
   const tasks = new Map<string, FakeTask>()
   const driver: SandboxDriver = {
-    async start({ role, env }) {
+    async start({ role, env, internet }) {
       const arn = `arn:task/${tasks.size + 1}`
-      tasks.set(arn, { role, env, state: { status: 'pending' } })
+      tasks.set(arn, { role, env, internet, state: { status: 'pending' } })
       return arn
     },
     async state(arn) {
@@ -330,7 +337,49 @@ describe('coding interview helpers', () => {
     })
     expect(loadSandboxConfig({ ...env, SANDBOX_PROXY_URL: '' })).toBeNull()
     expect(loadSandboxConfig(env)?.remoteMcp).toBe(false)
+    expect(loadSandboxConfig(env)?.internet).toBeNull()
+    const exit = {
+      SANDBOX_INTERNET_PROXY_URL: 'http://exit:3128',
+      SANDBOX_INTERNET_SECURITY_GROUP_ID: 'sg-exit',
+    }
+    expect(loadSandboxConfig({ ...env, ...exit })?.internet).toEqual({
+      proxyUrl: 'http://exit:3128',
+      securityGroupId: 'sg-exit',
+    })
+    expect(() =>
+      loadSandboxConfig({ ...env, SANDBOX_INTERNET_PROXY_URL: exit.SANDBOX_INTERNET_PROXY_URL }),
+    ).toThrow('set both')
     expect(loadSandboxConfig({ ...env, SANDBOX_REMOTE_MCP: 'on' })?.remoteMcp).toBe(true)
+  })
+
+  it('adds the group of the internet exit only to the environment of a person', async () => {
+    const groups: unknown[] = []
+    const config: SandboxConfig = {
+      region: 'us-east-1',
+      cluster: 'sandbox',
+      taskDefinition: 'sandbox',
+      subnetIds: ['subnet-a'],
+      securityGroupId: 'sg-main',
+      sealedSecurityGroupId: 'sg-sealed',
+      proxyUrl: 'http://proxy:3128',
+      gatewayUrl: 'http://app:3000',
+      internet: { proxyUrl: 'http://exit:3128', securityGroupId: 'sg-exit' },
+    }
+    const client = {
+      send: async (command: {
+        input: { networkConfiguration: { awsvpcConfiguration: { securityGroups: string[] } } }
+      }) => {
+        groups.push(command.input.networkConfiguration.awsvpcConfiguration.securityGroups)
+        return { tasks: [{ taskArn: 'arn:1' }] }
+      },
+    } as never
+    const start = (driver: SandboxDriver, role: 'main' | 'sealed', internet?: boolean) =>
+      driver.start({ sessionId: 's1', role, env: {}, internet })
+    await start(createEcsSandbox(config, client), 'main', true)
+    await start(createEcsSandbox(config, client), 'main')
+    await start(createEcsSandbox(config, client), 'sealed', true)
+    await start(createEcsSandbox({ ...config, internet: null }, client), 'main', true)
+    expect(groups).toEqual([['sg-main', 'sg-exit'], ['sg-main'], ['sg-sealed'], ['sg-main']])
   })
 
   it('runs tasks on Fargate with the right network and reads their private address', async () => {
@@ -2147,7 +2196,12 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
   })
 
   it('calls an MCP server at an address for the environment, only when it is on, and forgets the key', async () => {
-    const deps = Reflect.get(h.recruiting.coding, 'deps') as { remoteMcp: boolean; store: CodingStore }
+    const deps = Reflect.get(h.recruiting.coding, 'deps') as {
+      remoteMcp: boolean
+      network: SandboxNetwork
+      store: CodingStore
+    }
+    const { network } = deps
     const opening = await h.openOpening()
     await h.call(people.manager, 'POST', `/openings/${opening.id}/trials`, { kind: 'coding', minScore: null })
     await h.apply(opening.slug, candidate('Nina Alves', 'nina@example.com', { phone: null }))
@@ -2184,8 +2238,15 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
         ],
       })
       await call('/consent', 'POST')
+      expect(sandbox.byRole('main')?.[1].internet).toBe(false)
+      deps.network = { ...network, internetProxyUrl: 'http://exit.internal:3128' }
       expect((await call('/start', 'POST')).status).toBe(202)
+      deps.network = network
       const task = sandbox.byRole('main')
+      expect(task?.[1]).toMatchObject({
+        internet: true,
+        env: { HTTPS_PROXY: 'http://exit.internal:3128', NO_PROXY: 'localhost,127.0.0.1,app.internal' },
+      })
       if (task) task[1].state = { status: 'running', host: '10.0.9.9' }
       await h.recruiting.coding.poll()
       const inside = JSON.stringify([agents.agentAt('10.0.9.9').setup, task?.[1].env])

@@ -102,10 +102,52 @@ const idsOf = (body: string | null): Set<unknown> => {
   return new Set(messages.flatMap((message) => (message?.method && message.id != null ? [message.id] : [])))
 }
 
-function answers(events: string, waiting: Set<unknown>): boolean {
-  if (!waiting.size) return false
-  const left = new Set(waiting)
-  for (const event of events.split(/\r?\n\r?\n/).slice(0, -1)) {
+const BLANK_LINE = /\r?\n\r?\n/
+
+class ByteStore {
+  private held = Buffer.alloc(16 * 1024)
+  size = 0
+
+  add(chunk: Buffer): void {
+    const needed = this.size + chunk.length
+    if (needed > this.held.length) {
+      const larger = Buffer.alloc(Math.max(needed, this.held.length * 2))
+      this.held.copy(larger, 0, 0, this.size)
+      this.held = larger
+    }
+    chunk.copy(this.held, this.size)
+    this.size = needed
+  }
+
+  from(start: number): Buffer {
+    return this.held.subarray(start, this.size)
+  }
+
+  drop(count: number): void {
+    this.held.copy(this.held, 0, count, this.size)
+    this.size -= count
+  }
+}
+
+class EventReader {
+  private readonly pending = new ByteStore()
+
+  get size(): number {
+    return this.pending.size
+  }
+
+  add(chunk: Buffer): string[] {
+    const edge = Math.max(0, this.pending.size - 3)
+    this.pending.add(chunk)
+    if (!BLANK_LINE.test(this.pending.from(edge).toString('latin1'))) return []
+    const events = this.pending.from(0).toString('latin1').split(BLANK_LINE)
+    this.pending.drop(this.pending.size - (events.pop() ?? '').length)
+    return events.map((event) => Buffer.from(event, 'latin1').toString('utf8'))
+  }
+}
+
+function settle(events: string[], left: Set<unknown>): boolean {
+  for (const event of events) {
     const data = event
       .split(/\r?\n/)
       .flatMap((line) => (line.startsWith('data:') ? [line.slice(5).trimStart()] : []))
@@ -123,15 +165,14 @@ async function readReply(
   limit: number,
   waiting: Set<unknown> | null,
 ): Promise<string> {
-  const chunks: Buffer[] = []
-  let size = 0
+  const whole = new ByteStore()
+  const events = waiting?.size ? new EventReader() : null
   for await (const chunk of reply as AsyncIterable<Buffer>) {
-    size += chunk.length
-    if (size > limit) throw new RelayError('too_large')
-    chunks.push(chunk)
-    if (waiting && chunk.includes('\n') && answers(Buffer.concat(chunks).toString('utf8'), waiting)) break
+    if (whole.size + chunk.length > limit) throw new RelayError('too_large')
+    whole.add(chunk)
+    if (events && waiting && settle(events.add(chunk), waiting)) break
   }
-  return Buffer.concat(chunks).toString('utf8')
+  return whole.from(0).toString('utf8')
 }
 
 const secretsOf = (server: RemoteMcpServer): string[] => {
@@ -325,8 +366,6 @@ export async function relayStreamMessage(
   })
 }
 
-const BLANK_LINE = /\r?\n\r?\n/
-
 function relayedEvent(event: string, server: RemoteMcpServer, from: URL): string {
   const lines = event.split(/\r?\n/)
   if (!lines.some((line) => /^event: ?endpoint$/.test(line))) return `${withoutSecrets(event, server)}\n\n`
@@ -394,20 +433,14 @@ export async function openMcpStream(
           () => end(),
         )
       }, limits.beatMs)
-      let rest = Buffer.alloc(0)
+      const reader = new EventReader()
       let total = 0
       reply.on('data', (chunk: Buffer) => {
         if (closed) return
         total += chunk.length
-        rest = Buffer.concat([rest, chunk])
-        if (total > limits.streamBytes || rest.length > limits.replyBytes) return end()
-        const text = rest.toString('latin1')
-        const events = text.split(BLANK_LINE)
-        const left = events.pop() ?? ''
-        rest = Buffer.from(left, 'latin1')
+        if (total > limits.streamBytes || reader.size + chunk.length > limits.replyBytes) return end()
         try {
-          for (const event of events) {
-            const whole = Buffer.from(event, 'latin1').toString('utf8')
+          for (const whole of reader.add(chunk)) {
             if (whole.trim()) controller.enqueue(encoder.encode(relayedEvent(whole, server, url)))
           }
         } catch {
