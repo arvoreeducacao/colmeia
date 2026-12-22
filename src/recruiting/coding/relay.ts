@@ -10,6 +10,8 @@ import type { CodingSession } from './store.js'
 
 const CANDIDATE_PATH = /^\/public\/recruiting\/coding\/([A-Za-z0-9_-]{10,200})\/(terminal|browser)$/
 const WATCH_PATH = /^\/api\/recruiting\/coding\/sessions\/([0-9a-f-]{36})\/(terminal|browser\/live)$/
+const MAX_AGENT_MESSAGE = 8 * 1024 * 1024
+const MAX_WAITING = 16 * 1024 * 1024
 const MAX_TIMER_MS = 2 ** 31 - 1
 
 export type ViewerOf = (req: IncomingMessage) => Promise<Viewer | undefined>
@@ -83,6 +85,7 @@ export function createTerminalRelay(coding: CodingService, baseUrl: string, view
     const upstream = new WebSocket(target.url, {
       headers: { authorization: `Bearer ${target.token}` },
       handshakeTimeout: 10_000,
+      maxPayload: MAX_AGENT_MESSAGE,
     })
     upstream.once('error', () => refuse(socket, '502 Bad Gateway'))
     upstream.once('open', () => {
@@ -111,7 +114,9 @@ export function createTerminalRelay(coding: CodingService, baseUrl: string, view
           if (!target.watch && upstream.readyState === WebSocket.OPEN) upstream.send(data, { binary })
         })
         upstream.on('message', (data, binary) => {
-          if (client.readyState === WebSocket.OPEN) client.send(data, { binary })
+          if (client.readyState !== WebSocket.OPEN) return
+          if (client.bufferedAmount > MAX_WAITING) return client.terminate()
+          client.send(data, { binary })
         })
         client.on('close', close)
         upstream.on('close', close)

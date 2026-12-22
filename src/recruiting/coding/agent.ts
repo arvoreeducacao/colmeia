@@ -1,5 +1,17 @@
 import { AGENT_PORT } from './sandbox.js'
 
+const MB = 1024 * 1024
+export const replyLimits = {
+  exec: 4 * MB,
+  files: 16 * MB,
+  file: 2 * MB,
+  rawFile: 26 * MB,
+  browser: 8 * MB,
+  terminals: 256 * 1024,
+  recording: 32 * MB,
+  workspace: 512 * MB,
+}
+
 export type ExecResult = { exitCode: number; output: string; timedOut: boolean }
 export type SandboxFile = { path: string; content: string }
 export type WorkspaceEntry = { path: string; size: number; mtime?: number }
@@ -35,15 +47,37 @@ export type AgentClient = {
   token: string
 }
 
+export function capped(body: ReadableStream<Uint8Array>, limit: number): ReadableStream<Uint8Array> {
+  let size = 0
+  return body.pipeThrough(
+    new TransformStream<Uint8Array, Uint8Array>({
+      transform(chunk, controller) {
+        size += chunk.byteLength
+        if (size > limit) controller.error(new AgentError(502, 'sandbox agent sent too much'))
+        else controller.enqueue(chunk)
+      },
+    }),
+  )
+}
+
+const cappedReply = (response: Response, limit: number) =>
+  new Response(response.body ? capped(response.body, limit) : null)
+
 export type AgentFactory = (host: string, token: string) => AgentClient
 
-export function createAgentClient(host: string, token: string, fetcher: typeof fetch = fetch): AgentClient {
+export function createAgentClient(
+  host: string,
+  token: string,
+  fetcher: typeof fetch = fetch,
+  limits: typeof replyLimits = replyLimits,
+): AgentClient {
   const address = host.includes(':') ? host : `${host}:${AGENT_PORT}`
   const base = `http://${address}`
   const call = async (path: string, init: RequestInit & { timeoutMs?: number } = {}) => {
     const { timeoutMs = 30_000, ...rest } = init
     const response = await fetcher(`${base}${path}`, {
       ...rest,
+      redirect: 'manual',
       headers: { authorization: `Bearer ${token}`, ...(rest.headers ?? {}) },
       signal: AbortSignal.timeout(timeoutMs),
     })
@@ -78,11 +112,11 @@ export function createAgentClient(host: string, token: string, fetcher: typeof f
         }),
         'exec',
       )
-      return (await response.json()) as ExecResult
+      return (await cappedReply(response, limits.exec).json()) as ExecResult
     },
     async files() {
       const response = await ok(await call('/files'), 'list files')
-      return ((await response.json()) as { files: WorkspaceEntry[] }).files
+      return ((await cappedReply(response, limits.files).json()) as { files: WorkspaceEntry[] }).files
     },
     async readFile(path, raw = false) {
       const response = await call(`/file?path=${encodeURIComponent(path)}${raw ? '&raw=1' : ''}`)
@@ -93,7 +127,8 @@ export function createAgentClient(host: string, token: string, fetcher: typeof f
       }
       if (response.status === 413) return { ...meta, bytes: null }
       await ok(response, 'read file')
-      return { ...meta, bytes: new Uint8Array(await response.arrayBuffer()) }
+      const reply = cappedReply(response, raw ? limits.rawFile : limits.file)
+      return { ...meta, bytes: new Uint8Array(await reply.arrayBuffer()) }
     },
     async writeFile(path, content) {
       await ok(
@@ -104,7 +139,7 @@ export function createAgentClient(host: string, token: string, fetcher: typeof f
     async exportWorkspace() {
       const response = await ok(await call('/workspace', { timeoutMs: 10 * 60_000 }), 'export workspace')
       if (!response.body) throw new AgentError(502, 'sandbox agent sent no workspace')
-      return response.body
+      return capped(response.body, limits.workspace)
     },
     async importWorkspace(tarball) {
       await ok(
@@ -121,14 +156,15 @@ export function createAgentClient(host: string, token: string, fetcher: typeof f
       const response = await call('/browser', { timeoutMs: 10_000 })
       if (response.status === 404) return null
       await ok(response, 'browser')
-      const shot = (await response.json()) as BrowserShot
+      const shot = (await cappedReply(response, limits.browser).json()) as BrowserShot
       return { url: String(shot.url), title: String(shot.title), image: String(shot.image) }
     },
     async terminals() {
       const response = await call('/terminals', { timeoutMs: 10_000 })
       if (response.status === 404) return []
       await ok(response, 'terminals')
-      return ((await response.json()) as { terminals: TerminalActivity[] }).terminals
+      return ((await cappedReply(response, limits.terminals).json()) as { terminals: TerminalActivity[] })
+        .terminals
     },
     async endTerminal(agent) {
       await ok(
@@ -140,7 +176,7 @@ export function createAgentClient(host: string, token: string, fetcher: typeof f
       const response = await call(`/recording?agent=${agent}`, { timeoutMs: 60_000 })
       if (response.status === 404) return null
       await ok(response, 'recording')
-      return (await response.text()) || null
+      return (await cappedReply(response, limits.recording).text()) || null
     },
     terminalUrl(mode, agent = 'main') {
       const query = new URLSearchParams({ ...(mode ? { mode } : {}), ...(agent === 'main' ? {} : { agent }) })
