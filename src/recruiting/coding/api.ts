@@ -307,6 +307,8 @@ export function createCodingPublicRoutes(coding: CodingService): Hono {
   return api
 }
 
+const WATCHED_PATH = /\/sessions\/([0-9a-f-]{36})(?:\/(?:agents|changes|files|file|raw|browser))?$/
+
 export function createCodingPeopleRoutes(coding: CodingService, store: CodingStore): Hono<AuthEnv> {
   const api = new Hono<AuthEnv>()
   const jsonLimit = bodyLimit({ maxSize: 8 * 1024 * 1024 })
@@ -314,8 +316,12 @@ export function createCodingPeopleRoutes(coding: CodingService, store: CodingSto
   api.use('*', (c, next) => (c.req.path.endsWith('/challenges/import') ? zipLimit : jsonLimit)(c, next))
   api.onError(onError)
   api.use('*', async (c, next) => {
-    if (!isPeopleTeam(c.get('viewer'))) return c.json({ error: 'forbidden' }, 403)
-    await next()
+    const viewer = c.get('viewer')
+    if (isPeopleTeam(viewer)) return next()
+    const watched = c.req.method === 'GET' ? WATCHED_PATH.exec(c.req.path)?.[1] : undefined
+    if (!watched) return c.json({ error: 'forbidden' }, 403)
+    if (!(await coding.canWatch(viewer, watched))) return c.json({ error: 'not_found' }, 404)
+    return next()
   })
   api.get('/challenges', async (c) => {
     const statuses = challengeStatusSchema.parse(c.req.query('status') ?? 'active')
@@ -377,7 +383,7 @@ export function createCodingPeopleRoutes(coding: CodingService, store: CodingSto
   api.get('/sessions/:id', async (c) => {
     const id = z.uuid().parse(c.req.param('id'))
     const viewer = c.get('viewer')
-    return c.json(await coding.live(id, viewerReader(viewer, 'trial_review'), viewer.personId))
+    return c.json(await coding.liveFor(viewer, id, viewerReader(viewer, 'trial_review')))
   })
   api.post('/sessions/:id/extend', async (c) => {
     const id = z.uuid().parse(c.req.param('id'))

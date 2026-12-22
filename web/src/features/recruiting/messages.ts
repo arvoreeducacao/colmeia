@@ -1391,6 +1391,13 @@ export const messages = {
     title: 'Ao vivo',
     badge: 'Ao vivo',
     timeUp: 'Tempo esgotado',
+    watching: 'Prova de {name}',
+    readOnly:
+      'Você acompanha porque vai entrevistar esta pessoa. Só o time de Gente fala com ela e muda a prova.',
+    interviewers: 'Quem entrevista também pode acompanhar: {names}.',
+    copyLink: 'Copiar o link da sala',
+    linkCopied: 'Link copiado',
+    linkFailed: 'Não deu para copiar. Copie o endereço da página.',
     practice: 'Treino',
     practiceHelp: 'Treino da pessoa antes da prova. Não vale nota e não conta como tentativa.',
     practiceCount: { zero: '', one: '{count} em treino', other: '{count} em treino' },

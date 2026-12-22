@@ -22,7 +22,7 @@ export function End({ overview }: { overview: CodingOverview }) {
       </h1>
       <p className="k-lead">
         {say(
-          'O time vai avaliar e te avisa do próximo passo pela mesma conversa. Não falta mais nada: você pode fechar esta página.',
+          'O time vai avaliar e avisa você do próximo passo pela mesma conversa. Não falta mais nada: você pode fechar esta página.',
           'The team will review it and tell you the next step in the same conversation. There is nothing else to do: you can close this page.',
         )}
       </p>
