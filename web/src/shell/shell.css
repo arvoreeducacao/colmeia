@@ -388,7 +388,11 @@
 
   .e-top-tabs {
     width: 100%;
-    margin: -12px 0 -13px;
+    margin: -12px 0 8px;
+  }
+
+  .e-top-tabs:last-child {
+    margin-bottom: -13px;
   }
 
   .app[data-menu="open"] .app-scrim {
