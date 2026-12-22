@@ -1974,7 +1974,7 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
       ).status,
     ).toBe(200)
     expect((await (await call('/setup/mcp/spare', 'DELETE')).json()).mcpServers).toEqual([
-      { name: 'docs', detail: 'npx -y docs-mcp' },
+      { name: 'docs', kind: 'npx', detail: 'npx -y docs-mcp' },
     ])
     const remote = await mcp({ away: { type: 'http', url: 'https://mcp.example.com' } })
     expect([remote.status, await remote.json()]).toEqual([422, { error: 'mcp_remote', item: 'away' }])
@@ -2121,7 +2121,7 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
       const watched = await Promise.all(
         ['', '/setup'].map((path) => h.call(people.peopleTeam, 'GET', `/coding/sessions/${live}${path}`)),
       )
-      expect(watched[1]?.body.setup.mcpServers[0]).toEqual({ name: 'notes', detail: 'mcp.example.com' })
+      expect(watched[1]?.body.setup.mcpServers[0]).toEqual({ name: 'notes', kind: 'http', detail: 'mcp.example.com' })
       for (const shown of [added, inside, JSON.stringify(watched)]) {
         expect(shown).not.toContain(candidateKey)
         expect(shown).not.toContain('in-the-address')

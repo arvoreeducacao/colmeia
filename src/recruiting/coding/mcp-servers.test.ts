@@ -14,7 +14,11 @@ describe('the MCP servers a candidate brings', () => {
       { name: 'docs', kind: 'package', command: 'npx', args: ['-y', '@acme/docs-mcp', '--port', '0'] },
       { name: 'python', kind: 'package', command: 'uvx', args: ['mcp-server-time'] },
     ])
-    expect(servers.map(mcpServerView)[1]).toEqual({ name: 'python', detail: 'uvx mcp-server-time' })
+    expect(servers.map(mcpServerView)[1]).toEqual({
+      name: 'python',
+      kind: 'uvx',
+      detail: 'uvx mcp-server-time',
+    })
     expect(pastedMcpServers('{"docs":{"command":"npx","args":["-y","docs"]}}', false)).toHaveLength(1)
   })
 
@@ -53,7 +57,7 @@ describe('the MCP servers a candidate brings', () => {
       headers: { authorization: 'Bearer v' },
     })
     if (!server) throw new Error('no server')
-    expect(mcpServerView(server)).toEqual({ name: 'notes', detail: 'mcp.example.com' })
+    expect(mcpServerView(server)).toEqual({ name: 'notes', kind: 'http', detail: 'mcp.example.com' })
     expect(withoutKeys([server])).toEqual([
       { name: 'notes', kind: 'remote', url: 'https://mcp.example.com/', headers: {} },
     ])

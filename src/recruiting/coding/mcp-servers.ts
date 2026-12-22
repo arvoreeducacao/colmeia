@@ -30,7 +30,7 @@ export type McpServer = z.infer<typeof mcpServerSchema>
 export type RemoteMcpServer = z.infer<typeof remoteMcpSchema>
 export type InstalledMcpServer = z.infer<typeof packageMcpSchema> | { name: string; kind: 'relay' }
 
-export type McpServerView = { name: string; detail: string }
+export type McpServerView = { name: string; kind: 'npx' | 'uvx' | 'http'; detail: string }
 
 const RESERVED = new Set(['playwright'])
 const SECRET_FLAG = /^--?[\w-]*(?:key|token|secret|password|passwd|credential|auth)[\w-]*(?:=|$)/i
@@ -151,6 +151,7 @@ export function pastedMcpServers(text: string, remote: boolean): McpServer[] {
 
 export const mcpServerView = (server: McpServer): McpServerView => ({
   name: server.name,
+  kind: server.kind === 'remote' ? 'http' : server.command,
   detail:
     server.kind === 'remote'
       ? new URL(server.url).hostname
