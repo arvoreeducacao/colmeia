@@ -1104,7 +1104,17 @@ export type ChallengeInput = z.infer<typeof challengeInputSchema>
 
 const codingFile = z.object({ path: z.string().min(1) })
 export const challengeStatuses = ['draft', 'checking', 'error', 'active', 'archived'] as const
-export const challengeCheckKeys = ['reference_passes', 'starter_fails', 'no_secrets'] as const
+export const challengeCheckKeys = [
+  'reference_passes',
+  'has_reference',
+  'starter_fails',
+  'no_secrets',
+  'no_loose_answers',
+  'brief_is_clean',
+] as const
+export const challengeWarnings: readonly string[] = ['has_reference', 'no_loose_answers', 'brief_is_clean']
+export const challengeLevels = ['junior', 'mid', 'senior'] as const
+export const challengeKinds = ['code', 'screen'] as const
 export const challengeCheckReportSchema = z.object({
   items: z.array(z.object({ key: z.enum(challengeCheckKeys), ok: z.boolean(), detail: z.string() })),
   checkedAt: z.iso.datetime({ offset: true }),
@@ -1124,8 +1134,40 @@ export const challengeSchema = z.object({
   status: z.enum(challengeStatuses),
   checkReport: challengeCheckReportSchema.nullable().default(null),
   createdAt: z.iso.datetime({ offset: true }),
+  visibleCommand: z.string().nullable().default(null),
+  area: z.string().nullable().default(null),
+  level: z.enum(challengeLevels).nullable().default(null),
+  kind: z.enum(challengeKinds).default('code'),
+  traps: z.array(z.object({ label: z.string(), description: z.string().default('') })).default([]),
+  usage: z
+    .object({
+      attempts: z.number().int().nonnegative(),
+      averagePassed: z.number().min(0).max(1).nullable(),
+    })
+    .default({ attempts: 0, averagePassed: null }),
 })
 export type Challenge = z.infer<typeof challengeSchema>
+const challengeFile = codingFile.extend({ content: z.string() })
+export type ChallengeFile = z.infer<typeof challengeFile>
+export const fullChallengeSchema = challengeSchema.extend({
+  starterFiles: z.array(challengeFile),
+  hiddenFiles: z.array(challengeFile),
+  referenceFiles: z.array(challengeFile).default([]),
+})
+export type FullChallenge = z.infer<typeof fullChallengeSchema>
+export const fullChallengeResultSchema = z.object({ challenge: fullChallengeSchema })
+export type ChallengeSettings = Pick<
+  Challenge,
+  | 'title'
+  | 'area'
+  | 'level'
+  | 'kind'
+  | 'durationMinutes'
+  | 'budgetUsd'
+  | 'model'
+  | 'visibleCommand'
+  | 'checks'
+>
 export type ChallengeStatus = (typeof challengeStatuses)[number]
 export type ChallengeCheckReport = z.infer<typeof challengeCheckReportSchema>
 export const challengeResultSchema = z.object({ challenge: challengeSchema })

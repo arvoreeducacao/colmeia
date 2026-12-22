@@ -9,7 +9,14 @@ import { isPeopleTeam } from '../../flows/policy.js'
 import { RecruitingError, viewerReader } from '../context.js'
 import { type AgentClient, AgentError } from './agent.js'
 import { isAgentKey, MAIN_AGENT, MAX_AGENTS } from './agents.js'
-import { type ChallengeStatus, CODING_FORMATS, CODING_MODELS, challengeInputSchema } from './challenge.js'
+import {
+  type ChallengeStatus,
+  CODING_FORMATS,
+  CODING_MODELS,
+  canPublish,
+  challengeInputSchema,
+  challengeSettingsSchema,
+} from './challenge.js'
 import { CHALLENGE_ZIP_BYTES, ChallengeZipError, challengeZipErrorCodes } from './challenge-zip.js'
 import { type CodingInvites, MAX_INVITES } from './invites.js'
 import { codingLocaleSchema } from './locale.js'
@@ -367,7 +374,7 @@ export function createCodingPeopleRoutes(
     const id = z.uuid().parse(c.req.param('id'))
     const challenge = await store.challenge(id)
     if (!challenge) return c.json({ error: 'not_found' }, 404)
-    const checked = challenge.checkReport?.items.every((item) => item.ok) ?? false
+    const checked = canPublish(challenge.checkReport?.items ?? [])
     if (challenge.status !== 'draft' || !checked) return c.json({ error: 'not_checked' }, 409)
     if (!(await store.setChallengeStatus(id, 'active', ['draft'])))
       return c.json({ error: 'not_checked' }, 409)
@@ -376,6 +383,26 @@ export function createCodingPeopleRoutes(
   api.post('/challenges', async (c) => {
     const input = challengeInputSchema.parse(await c.req.json())
     return c.json({ challenge: await store.addChallenge(input) }, 201)
+  })
+  api.get('/challenges/:id', async (c) => {
+    const challenge = await store.challenge(z.uuid().parse(c.req.param('id')))
+    if (!challenge) return c.json({ error: 'not_found' }, 404)
+    return c.json({ challenge })
+  })
+  api.put('/challenges/:id', async (c) => {
+    const id = z.uuid().parse(c.req.param('id'))
+    const settings = challengeSettingsSchema.parse(await c.req.json())
+    const challenge = await store.challenge(id)
+    if (!challenge) return c.json({ error: 'not_found' }, 404)
+    const recheck = JSON.stringify(settings.checks) !== JSON.stringify(challenge.checks)
+    if (!(await store.updateChallenge(id, settings, recheck))) return c.json({ error: 'published' }, 409)
+    return c.json({ challenge: await store.challenge(id) })
+  })
+  api.post('/challenges/:id/unpublish', async (c) => {
+    const id = z.uuid().parse(c.req.param('id'))
+    if (!(await store.setChallengeStatus(id, 'draft', ['active'])))
+      return c.json({ error: 'not_published' }, 409)
+    return c.json({ challenge: await store.challenge(id) })
   })
   api.delete('/challenges/:id', async (c) => {
     const id = z.uuid().parse(c.req.param('id'))

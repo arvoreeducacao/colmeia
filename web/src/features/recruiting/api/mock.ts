@@ -10,7 +10,12 @@ import {
   type IntakeAnswer,
   type RecruitingClient,
 } from './client.js'
-import { buildExamplePrepKit, buildExamplePrepReport, exampleRecording } from './example-coding.js'
+import {
+  buildExamplePrepKit,
+  buildExamplePrepReport,
+  exampleRecording,
+  unclassified,
+} from './example-coding.js'
 import {
   buildExampleData,
   type ExampleData,
@@ -1617,11 +1622,37 @@ export function createMockRecruitingClient(
       found.status = 'active'
       return clone(found)
     },
+    async unpublishChallenge(challengeId) {
+      const found = data.challenges.find((item) => item.id === challengeId)
+      if (found?.status !== 'active') throw new ApiError(409, `/coding/challenges/${challengeId}/unpublish`)
+      found.status = 'draft'
+      return clone(found)
+    },
+    async getChallenge(challengeId) {
+      const found = data.challenges.find((item) => item.id === challengeId)
+      if (!found) throw new ApiError(404, `/coding/challenges/${challengeId}`)
+      const filled = (files: Challenge['starterFiles']) => files.map(({ path }) => ({ path, content: '' }))
+      return clone({
+        ...found,
+        starterFiles: filled(found.starterFiles),
+        hiddenFiles: filled(found.hiddenFiles),
+        referenceFiles: [],
+      })
+    },
+    async saveChallenge(challengeId, settings) {
+      const found = data.challenges.find((item) => item.id === challengeId)
+      if (!found) throw new ApiError(404, `/coding/challenges/${challengeId}`)
+      const recheck = JSON.stringify(found.checks) !== JSON.stringify(settings.checks)
+      if (recheck && found.status === 'active') throw new ApiError(409, `/coding/challenges/${challengeId}`)
+      Object.assign(found, settings, recheck ? { checkReport: null } : {})
+      return this.getChallenge(challengeId)
+    },
     async addChallenge(input) {
       const parsed = challengeInputSchema.safeParse(input)
       if (!parsed.success) throw new ApiError(400, '/coding/challenges')
       const challenge: Challenge = {
         ...parsed.data,
+        ...unclassified,
         id: crypto.randomUUID(),
         status: 'active',
         checkReport: null,

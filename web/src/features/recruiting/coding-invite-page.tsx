@@ -22,7 +22,15 @@ import {
 } from './api/schemas.js'
 import { formatDollars } from './coding.js'
 import { CodingHeader, CodingNav, codingSessionsPath } from './coding-nav.js'
-import { PlanFields, PlanSummary, planRows, repeatable, totalsOf, usePlanDraft } from './coding-plan-form.js'
+import {
+  PlanFields,
+  PlanSummary,
+  planRows,
+  repeatable,
+  suggestedMinutes,
+  totalsOf,
+  usePlanDraft,
+} from './coding-plan-form.js'
 import { messages } from './messages.js'
 import { CardListBones, LoadError, useRecruiting } from './recruiting-context.js'
 import { useLoader } from './use-loader.js'
@@ -288,11 +296,22 @@ export function InviteForm({
   )
 }
 
+export const planOfChallenge = (challenge: Challenge): CodingPlan => ({
+  challengeIds: [challenge.id],
+  minutes: suggestedMinutes([challenge.id], [challenge]),
+  locale: 'pt',
+  scheduledAt: null,
+  format: 'home',
+  model: null,
+  budgetUsd: null,
+})
+
 export function CodingInvitePage() {
   const { client } = useRecruiting()
   const [params] = useSearchParams()
   const repeat = params.get('repeat')
   const first = params.get('application')
+  const only = params.get('challenge')
   const load = useCallback(
     () =>
       Promise.all([
@@ -311,8 +330,10 @@ export function CodingInvitePage() {
   const setup = useMemo(() => {
     if (state.status !== 'ready') return null
     const [, challenges, , plan] = state.data
+    const single = challenges.find((challenge) => challenge.id === only)
+    if (single) return planOfChallenge(single)
     return plan?.challengeIds.every((id) => challenges.some((challenge) => challenge.id === id)) ? plan : null
-  }, [state])
+  }, [state, only])
   return (
     <>
       <CodingHeader place="invite" />
@@ -324,7 +345,7 @@ export function CodingInvitePage() {
         <div className="e-body rc-board">
           <ModelHead eyebrow={messages.codingBoard.nav.title} title={text.title} summary={text.intro} />
           <CodingNav place="invite" />
-          {repeat && !setup ? <p className="rc-plan-note">{text.setupGone}</p> : null}
+          {(repeat || only) && !setup ? <p className="rc-plan-note">{text.setupGone}</p> : null}
           {results ? (
             <InviteResults
               results={results}

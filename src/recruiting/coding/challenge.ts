@@ -1,3 +1,8 @@
+import { z } from 'zod'
+
+export const CHALLENGE_LEVELS = ['junior', 'mid', 'senior'] as const
+export const CHALLENGE_KINDS = ['code', 'screen'] as const
+
 export const CODING_MODELS = [
   'anthropic/claude-sonnet-5.5',
   'anthropic/claude-opus-5.5',
@@ -6,8 +11,6 @@ export const CODING_MODELS = [
 export type CodingModel = (typeof CODING_MODELS)[number]
 export const CODING_FORMATS = ['live', 'home'] as const
 export type CodingFormat = (typeof CODING_FORMATS)[number]
-
-import { z } from 'zod'
 
 const filePath = z
   .string()
@@ -43,7 +46,20 @@ export const trapSchema = z.object({
   description: z.string().trim().max(2_000).default(''),
 })
 
-export const challengeInputSchema = z.object({
+const areaSchema = z
+  .string()
+  .trim()
+  .max(40)
+  .transform((area) => area.replace(/\s+/g, ' ') || null)
+  .nullable()
+
+export const challengeClassesSchema = z.object({
+  area: areaSchema.default(null),
+  level: z.enum(CHALLENGE_LEVELS).nullable().default(null),
+  kind: z.enum(CHALLENGE_KINDS).default('code'),
+})
+
+export const challengeInputSchema = challengeClassesSchema.extend({
   title: z.string().trim().min(1).max(200),
   brief: z.string().trim().min(1).max(20_000),
   starterFiles: filesSchema.refine((files) => files.length > 0, { message: 'add at least one starter file' }),
@@ -64,6 +80,19 @@ export const challengeInputSchema = z.object({
     }),
 })
 
+export const challengeSettingsSchema = challengeInputSchema.pick({
+  title: true,
+  area: true,
+  level: true,
+  kind: true,
+  durationMinutes: true,
+  budgetUsd: true,
+  model: true,
+  visibleCommand: true,
+  checks: true,
+})
+export type ChallengeSettings = z.infer<typeof challengeSettingsSchema>
+
 export type ChallengeInput = z.infer<typeof challengeInputSchema>
 export type ChallengeCheck = z.infer<typeof checkSchema>
 export type ChallengeTrap = z.infer<typeof trapSchema>
@@ -71,10 +100,21 @@ export type ChallengeTrap = z.infer<typeof trapSchema>
 export type ChallengeStatus = 'draft' | 'checking' | 'error' | 'active' | 'archived'
 
 export type ChallengeCheckItem = {
-  key: 'reference_passes' | 'starter_fails' | 'no_secrets'
+  key:
+    | 'reference_passes'
+    | 'has_reference'
+    | 'starter_fails'
+    | 'no_secrets'
+    | 'no_loose_answers'
+    | 'brief_is_clean'
   ok: boolean
   detail: string
 }
+
+const WARNINGS: readonly ChallengeCheckItem['key'][] = ['has_reference', 'no_loose_answers', 'brief_is_clean']
+
+export const canPublish = (items: readonly ChallengeCheckItem[]) =>
+  items.length > 0 && items.every((item) => item.ok || WARNINGS.includes(item.key))
 
 export type ChallengeCheckReport = { items: ChallengeCheckItem[]; checkedAt: string }
 
@@ -90,6 +130,9 @@ export type Challenge = ChallengeInput & {
 export type ListedChallenge = Omit<Challenge, 'starterFiles' | 'hiddenFiles' | 'referenceFiles'> & {
   starterFiles: { path: string }[]
   hiddenFiles: { path: string }[]
+  usage: ChallengeUsage
 }
+
+export type ChallengeUsage = { attempts: number; averagePassed: number | null }
 
 export const HIDDEN_DIR = '.colmeia-checks'

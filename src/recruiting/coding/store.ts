@@ -10,9 +10,11 @@ import type {
   Challenge,
   ChallengeCheckReport,
   ChallengeInput,
+  ChallengeSettings,
   ChallengeStatus,
   ListedChallenge,
 } from './challenge.js'
+import { canPublish } from './challenge.js'
 import type { Defense } from './defense.js'
 import { freePractice } from './free-practice.js'
 import { type CodingLocale, codingLocaleOf } from './locale.js'
@@ -169,6 +171,9 @@ type ChallengeRow = {
   check_report: ChallengeCheckReport | null
   check_task_arn: string | null
   status: Challenge['status']
+  area: string | null
+  level: Challenge['level']
+  kind: Challenge['kind']
   created_at: Date
 }
 
@@ -224,6 +229,9 @@ function challengeFromRow(row: ChallengeRow): Challenge {
     checkReport: row.check_report,
     checkTaskArn: row.check_task_arn,
     status: row.status,
+    area: row.area,
+    level: row.level,
+    kind: row.kind,
     createdAt: row.created_at.toISOString(),
   }
 }
@@ -383,8 +391,8 @@ export class CodingStore {
     const { rows } = await this.pool.query<ChallengeRow>(
       `INSERT INTO recruiting_coding_challenges
         (id, title, brief, starter_files, setup_command, hidden_files, checks, rubric, model, duration_minutes, budget_usd, traps,
-         status, reference_files, visible_command)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) RETURNING *`,
+         status, reference_files, visible_command, area, level, kind)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18) RETURNING *`,
       [
         randomUUID(),
         input.title,
@@ -401,20 +409,64 @@ export class CodingStore {
         options.status ?? 'active',
         JSON.stringify(options.referenceFiles ?? []),
         input.visibleCommand,
+        input.area,
+        input.level,
+        input.kind,
       ],
     )
     return challengeFromRow(rows[0] as ChallengeRow)
   }
 
   async listChallenges(statuses: ChallengeStatus[] = ['active']): Promise<ListedChallenge[]> {
-    const { rows } = await this.pool.query<ChallengeRow>(
+    const { rows } = await this.pool.query<
+      ChallengeRow & { attempts: number; average_passed: number | null }
+    >(
       `SELECT id, title, brief, setup_command, visible_command, checks, rubric, model, duration_minutes, budget_usd, traps,
-         check_report, check_task_arn, status, created_at, '[]'::jsonb AS reference_files,
+         check_report, check_task_arn, status, area, level, kind, created_at, '[]'::jsonb AS reference_files,
+         usage.attempts, usage.average_passed,
          ${filePaths('starter_files')}, ${filePaths('hidden_files')}
-       FROM recruiting_coding_challenges WHERE status = ANY($1) ORDER BY created_at, id`,
+       FROM recruiting_coding_challenges c
+       LEFT JOIN LATERAL (
+         SELECT count(*)::int AS attempts, avg(done.passed)::float8 AS average_passed
+         FROM recruiting_coding_sessions s
+         LEFT JOIN LATERAL (
+           SELECT avg((result->>'passed')::boolean::int) AS passed
+           FROM jsonb_array_elements(coalesce(s.checks_result, '[]')) result
+           WHERE s.status = 'done'
+         ) done ON true
+         WHERE s.challenge_id = c.id AND NOT s.practice
+       ) usage ON true
+       WHERE status = ANY($1) ORDER BY created_at, id`,
       [statuses],
     )
-    return rows.map(challengeFromRow)
+    return rows.map((row) => ({
+      ...challengeFromRow(row),
+      usage: { attempts: row.attempts, averagePassed: row.average_passed },
+    }))
+  }
+
+  async updateChallenge(id: string, settings: ChallengeSettings, recheck: boolean): Promise<boolean> {
+    const { rowCount } = await this.pool.query(
+      `UPDATE recruiting_coding_challenges
+       SET title = $2, area = $3, level = $4, kind = $5, duration_minutes = $6, budget_usd = $7, model = $8,
+         visible_command = $9, checks = $10, check_report = CASE WHEN $11 THEN NULL ELSE check_report END,
+         status = CASE WHEN $11 AND status = 'error' THEN 'draft' ELSE status END, updated_at = now()
+       WHERE id = $1 AND (status IN ('draft', 'error') OR (status = 'active' AND NOT $11))`,
+      [
+        id,
+        settings.title,
+        settings.area,
+        settings.level,
+        settings.kind,
+        settings.durationMinutes,
+        settings.budgetUsd,
+        settings.model,
+        settings.visibleCommand,
+        JSON.stringify(settings.checks),
+        recheck,
+      ],
+    )
+    return (rowCount ?? 0) > 0
   }
 
   async firstActiveChallenge(): Promise<Challenge | undefined> {
@@ -455,7 +507,7 @@ export class CodingStore {
   }
 
   async finishChallengeCheck(id: string, report: ChallengeCheckReport): Promise<boolean> {
-    const ok = report.items.every((item) => item.ok)
+    const ok = canPublish(report.items)
     const { rowCount } = await this.pool.query(
       `UPDATE recruiting_coding_challenges
        SET status = $2, check_report = $3, check_task_arn = NULL, updated_at = now()

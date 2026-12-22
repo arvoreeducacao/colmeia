@@ -1,7 +1,6 @@
 import { Code, LockKey, Plus, Trash } from '@phosphor-icons/react'
 import { type FormEvent, type ReactNode, useCallback, useEffect, useId, useRef, useState } from 'react'
 import { Link } from 'react-router'
-import { BriefSummary, BriefText } from '../../../../candidate/src/brief.js'
 import { ApiError } from '../../api/fetch-json.js'
 import { interpolate, plural } from '../../i18n/format.js'
 import { pageTitle } from '../../shell/page-header.js'
@@ -15,6 +14,7 @@ import { ModelHead } from '../../ui/model-head.js'
 import { StatusDot } from '../../ui/status-dot.js'
 import { type Challenge, type ChallengeInput, codingLimits, type LiveAttempt } from './api/schemas.js'
 import { ChallengeImportsView, useChallengePolling, useImportActions } from './challenge-imports.js'
+import { ChallengeList } from './challenge-list.js'
 import {
   type ChallengeErrors,
   type ChallengeForm,
@@ -176,7 +176,7 @@ function FilesEditor({
   )
 }
 
-function ChecksEditor({
+export function ChecksEditor({
   rows,
   errors,
   onChange,
@@ -352,156 +352,15 @@ export function ChallengeFormView({
   )
 }
 
-function Detail({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <div className="rc-scenario-detail">
-      <dt>{title}</dt>
-      <dd>{children}</dd>
-    </div>
-  )
-}
-
-export function ChallengeCard({
-  challenge,
-  onArchive,
-}: {
-  challenge: Challenge
-  onArchive: (id: string) => Promise<void>
-}) {
-  const [open, setOpen] = useState(false)
-  const [confirming, setConfirming] = useState(false)
-  const [state, setState] = useState<'idle' | 'busy' | 'failed'>('idle')
-  const detailsId = useId()
-  const archive = () => {
-    setState('busy')
-    onArchive(challenge.id).catch(() => setState('failed'))
-  }
-  const rubric = challenge.rubric
-    .split('\n')
-    .map((line) => line.trim())
-    .filter(Boolean)
-  return (
-    <li className="rc-card rc-scenario">
-      <h3 className="rc-card-head">
-        <Code aria-hidden="true" />
-        <span className="rc-card-title">{challenge.title}</span>
-      </h3>
-      <p className="rc-scenario-tags">
-        <Chip>{plural(challenge.durationMinutes, text.minutes)}</Chip>
-        <Chip outlined>{interpolate(text.budget, { value: formatDollars(challenge.budgetUsd) })}</Chip>
-        <Chip>{plural(challenge.starterFiles.length, text.files)}</Chip>
-        <Chip>{plural(challenge.checks.length, text.checks)}</Chip>
-      </p>
-      <p className="rc-scenario-objective">
-        <BriefSummary text={challenge.brief} />
-      </p>
-      {open ? (
-        <dl id={detailsId} className="rc-scenario-details">
-          <Detail title={text.brief}>
-            <BriefText text={challenge.brief} titled />
-          </Detail>
-          <Detail title={text.model}>
-            <code>{challenge.model}</code>
-          </Detail>
-          <Detail title={text.starterFiles}>
-            <ul className="rc-coding-paths">
-              {challenge.starterFiles.map((file) => (
-                <li key={file.path}>
-                  <code>{file.path}</code>
-                </li>
-              ))}
-            </ul>
-          </Detail>
-          {challenge.setupCommand ? (
-            <Detail title={text.setupCommand}>
-              <code>{challenge.setupCommand}</code>
-            </Detail>
-          ) : null}
-          <Detail title={text.checkList}>
-            <ol>
-              {challenge.checks.map((check) => (
-                <li key={check.name}>
-                  {check.name}
-                  <code className="rc-coding-command">{check.command}</code>
-                </li>
-              ))}
-            </ol>
-          </Detail>
-          {challenge.hiddenFiles.length > 0 ? (
-            <Detail title={text.hiddenFiles}>
-              <ul className="rc-coding-paths">
-                {challenge.hiddenFiles.map((file) => (
-                  <li key={file.path}>
-                    <code>{file.path}</code>
-                  </li>
-                ))}
-              </ul>
-            </Detail>
-          ) : null}
-          {rubric.length > 0 ? (
-            <Detail title={text.rubric}>
-              <ul>
-                {rubric.map((line) => (
-                  <li key={line}>{line}</li>
-                ))}
-              </ul>
-            </Detail>
-          ) : null}
-        </dl>
-      ) : null}
-      {confirming ? (
-        <fieldset className="rc-confirm">
-          <legend className="rc-confirm-text">
-            {interpolate(text.confirmArchive, { title: challenge.title })}
-          </legend>
-          <Button size="sm" variant="primary" disabled={state === 'busy'} onClick={archive}>
-            {text.confirm}
-          </Button>
-          <Button size="sm" disabled={state === 'busy'} onClick={() => setConfirming(false)}>
-            {text.cancel}
-          </Button>
-          {state === 'failed' ? (
-            <p className="rc-error" role="alert">
-              {messages.actionFailed}
-            </p>
-          ) : null}
-        </fieldset>
-      ) : (
-        <div className="rc-scenario-actions">
-          <Button
-            size="sm"
-            variant="quiet"
-            aria-expanded={open}
-            aria-controls={detailsId}
-            onClick={() => setOpen(!open)}
-          >
-            {open ? text.hideDetails : text.details}
-          </Button>
-          <Button
-            size="sm"
-            variant="quiet"
-            aria-label={interpolate(text.archiveFor, { title: challenge.title })}
-            onClick={() => setConfirming(true)}
-          >
-            {text.archive}
-          </Button>
-        </div>
-      )}
-    </li>
-  )
-}
-
 export function ChallengesView({
   challenges,
   onAdd,
-  onArchive,
   initialAdding = false,
   imports = null,
 }: {
   imports?: ReactNode
   challenges: readonly Challenge[]
   onAdd: (input: ChallengeInput) => Promise<void>
-  onArchive: (id: string) => Promise<void>
   initialAdding?: boolean
 }) {
   const [adding, setAdding] = useState(initialAdding)
@@ -541,18 +400,7 @@ export function ChallengesView({
           <EmptyState icon={Code} title={text.empty.title} text={text.empty.text} />
         )
       ) : (
-        <ul className="rc-scenario-list">
-          {challenges.map((challenge) => (
-            <ChallengeCard
-              key={challenge.id}
-              challenge={challenge}
-              onArchive={async (id) => {
-                await onArchive(id)
-                setNotice(text.archived)
-              }}
-            />
-          ))}
-        </ul>
+        <ChallengeList challenges={challenges} />
       )}
     </div>
   )
@@ -782,10 +630,6 @@ export function ChallengesPage() {
         onAdd={async (input) => {
           const created = await client.addChallenge(input)
           replace([...all, created])
-        }}
-        onArchive={async (id) => {
-          await client.archiveChallenge(id)
-          replace(all.filter((challenge) => challenge.id !== id))
         }}
       />
     )

@@ -1,6 +1,8 @@
 import { z } from 'zod'
 import { type Inflate, readZip, type ZipEntry, ZipError } from '../../careers/pages/zip.js'
 import {
+  CHALLENGE_KINDS,
+  CHALLENGE_LEVELS,
   type ChallengeInput,
   challengeInputSchema,
   filesSchema,
@@ -79,6 +81,9 @@ export class ChallengeZipError extends Error {
 const manifestSchema = z.object({
   title: z.string().trim().min(1).max(200),
   minutes: z.number().int().min(5).max(600).optional(),
+  area: z.string().trim().max(40).optional(),
+  level: z.enum(CHALLENGE_LEVELS).optional(),
+  kind: z.enum(CHALLENGE_KINDS).optional(),
   model: z.string().trim().min(1).max(100).optional(),
   budgetUsd: z.number().min(0.5).max(50).optional(),
   setup: z.string().trim().min(1).max(2_000).optional(),
@@ -227,6 +232,9 @@ export async function readChallengeZip(bytes: Uint8Array, inflate: Inflate): Pro
     durationMinutes: manifest?.minutes ?? 60,
     ...(manifest?.budgetUsd ? { budgetUsd: manifest.budgetUsd } : {}),
     traps: manifest?.traps ?? [],
+    area: manifest?.area ?? null,
+    level: manifest?.level ?? null,
+    kind: manifest?.kind ?? 'code',
   })
   if (!parsed.success) {
     throw new ChallengeZipError(
