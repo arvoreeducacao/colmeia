@@ -193,6 +193,38 @@ describe.skipIf(!testDatabaseUrl)('trial stages of an opening', () => {
     expect(events.at(-1)?.summary).toBe('A Ligação simulada falhou: a ligação caiu')
   })
 
+  it('mails a new link with the chosen deadline, for the people team only', async () => {
+    const id = ids.leo as string
+    const path = `/applications/${id}/call-link`
+    const send = (until: string, who = people.peopleTeam) => h.call(who, 'POST', path, { until })
+    expect((await h.call(people.manager, 'GET', `${path}?until=2026-12-20`)).status).toBe(403)
+    expect((await send('2026-12-20', people.manager)).status).toBe(403)
+    for (const until of ['2026-12-01', '2027-03-01', 'amanhã']) expect((await send(until)).status).toBe(400)
+
+    const preview = await h.call(people.peopleTeam, 'GET', `${path}?until=2026-12-20`)
+    expect(preview.body).toMatchObject({ waitsReply: false })
+    expect(preview.body.text).toContain('20/12')
+    expect(preview.body.text).not.toContain('https://')
+
+    const before = h.messenger.sent.length
+    const sent = await send('2026-12-20')
+    expect([sent.status, sent.body]).toEqual([201, { sent: true }])
+    expect(h.messenger.sent.slice(before)).toHaveLength(1)
+    expect(h.messenger.sent.at(-1)?.body).toContain('https://trials.example.com/sales_call/')
+    const { rows } = await h.pool.query(
+      'SELECT status, expires_at, link_sent_at FROM recruiting_trials WHERE application_id = $1',
+      [id],
+    )
+    expect(rows[0]).toMatchObject({ status: 'invited', expires_at: new Date('2026-12-21T02:59:00Z') })
+    expect(rows[0].link_sent_at).not.toBeNull()
+    expect((await record(id)).events.at(-1)?.summary).toMatch(/ mandou um link novo da Ligação simulada$/)
+
+    expect(
+      (await h.call(people.peopleTeam, 'GET', `/applications/${ids.camila}/call-link?until=2026-12-20`))
+        .status,
+    ).toBe(409)
+  })
+
   it('holds the link until the candidate answers when WhatsApp only takes the template', async () => {
     const id = ids.nina as string
     await h.pool.query('DELETE FROM recruiting_messages WHERE application_id = $1', [id])
@@ -202,6 +234,15 @@ describe.skipIf(!testDatabaseUrl)('trial stages of an opening', () => {
     expect(sent).toHaveLength(1)
     expect(sent[0]?.template?.name).toBe('recruiting_first_contact')
     expect((await trialRow(id, 'sales_call'))?.link_sent_at).toBeNull()
+
+    const path = `/applications/${id}/call-link`
+    expect((await h.call(people.peopleTeam, 'GET', `${path}?until=2026-12-20`)).body).toEqual({
+      text: null,
+      waitsReply: true,
+    })
+    const again = await h.call(people.peopleTeam, 'POST', path, { until: '2026-12-20' })
+    expect([again.status, again.body]).toEqual([201, { sent: false }])
+    expect(h.messenger.sent.at(-1)?.template?.name).toBe('recruiting_first_contact')
 
     await h.call(people.peopleTeam, 'POST', `/applications/${id}/messages/inbound`, {
       channel: 'whatsapp',

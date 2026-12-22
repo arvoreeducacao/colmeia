@@ -117,6 +117,7 @@ export function checkinMark(step: StepView): Mark {
 
 export function conversationState(item: JourneyConversation, name: string): Mark {
   const t = text.followUp.conversationStatus
+  if (item.held) return { status: 'warn', label: t.held }
   if (item.status === 'asking') {
     if (item.personAnswered && item.leaderAnswered) return { status: 'info', label: t.askingBoth }
     if (item.personAnswered) return { status: 'info', label: t.askingPerson }

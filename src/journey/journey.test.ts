@@ -69,7 +69,7 @@ const meeting = (key: string, title: string, startsAt: string) => ({
   movedFrom: null,
 })
 
-function setup(today: string) {
+function setup(today: string, held = false) {
   const asked: string[][] = []
   const requests = [
     request(4, marina, '2027-01-11'),
@@ -113,6 +113,7 @@ function setup(today: string) {
                 day: 45,
                 dueOn: '2027-02-17',
                 status: 'scheduled',
+                held,
                 personAnswered: false,
                 leaderAnswered: true,
               },
@@ -120,6 +121,7 @@ function setup(today: string) {
                 day: 90,
                 dueOn: '2027-04-03',
                 status: 'closed',
+                held: false,
                 personAnswered: false,
                 leaderAnswered: false,
               },
@@ -210,6 +212,9 @@ describe('journey board', () => {
       },
     ])
     expect(mine.conversations).toEqual([{ day: 45, dueOn: '2027-02-17', answered: false }])
+    expect((await setup('2027-01-07', true).board.mine({ personId: caio, roles: [] })).conversations).toEqual(
+      [],
+    )
   })
 
   it('stops asking for the conversations and the agenda after day 90', async () => {

@@ -20,6 +20,7 @@ import {
   type CallBoardRow,
   type CallExerciseEntry,
   type CallExerciseInput,
+  type CallLink,
   type CallPlan,
   type CandidateAnswers,
   type Challenge,
@@ -47,6 +48,8 @@ import {
   callBoardSchema,
   callExerciseCreatedSchema,
   callExercisesSchema,
+  callLinkSchema,
+  callLinkSentSchema,
   callPlanSavedSchema,
   callPlansSchema,
   candidateAnswersSchema,
@@ -286,6 +289,8 @@ export type RecruitingClient = {
   getTrialCalls(trialId: string): Promise<TrialCalls>
   getTrialExercise(trialId: string): Promise<TrialExercise | null>
   getCallBoard(): Promise<CallBoardRow[]>
+  previewCallLink(applicationId: string, until: string): Promise<CallLink>
+  renewCallLink(applicationId: string, until: string): Promise<{ sent: boolean }>
   listCallPlans(): Promise<OpeningCallPlan[]>
   saveCallPlan(openingId: string, plan: CallPlan): Promise<CallPlan>
   listCallExercises(): Promise<CallExerciseEntry[]>
@@ -595,6 +600,10 @@ export function createHttpRecruitingClient(
     getTrialCalls: (trialId) => read(`/sales-call/trials/${id(trialId)}/calls`, trialCallsSchema),
     getTrialExercise: async (trialId) =>
       (await read(`/sales-call/trials/${id(trialId)}/exercise`, trialExerciseSchema)).exercise,
+    previewCallLink: (applicationId, until) =>
+      read(`/applications/${id(applicationId)}/call-link?until=${until}`, callLinkSchema),
+    renewCallLink: (applicationId, until) =>
+      write(`/applications/${id(applicationId)}/call-link`, callLinkSentSchema, { until }),
     getCallBoard: async () => (await read('/sales-call/board', callBoardSchema)).rows,
     listCallPlans: async () => (await read('/sales-call/plans', callPlansSchema)).openings,
     saveCallPlan: async (openingId, plan) =>

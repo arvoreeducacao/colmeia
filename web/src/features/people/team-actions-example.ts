@@ -19,7 +19,7 @@ export function examplePeriods(): ProbationSummary[] {
       lastDay: 90,
       endsOn: '2026-12-24',
       status: 'open',
-      current: { day: 90, dueOn: '2026-12-24', status: 'ready' },
+      current: { day: 90, dueOn: '2026-12-24', status: 'ready', held: false },
       risk: null,
       waitingDecision: true,
       overdue: false,

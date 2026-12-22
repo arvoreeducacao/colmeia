@@ -21,7 +21,12 @@ export const probationSummarySchema = z.object({
   endsOn: calendarDate,
   status: z.enum(periodStatuses),
   current: z
-    .object({ day: z.number().int(), dueOn: calendarDate, status: z.enum(checkpointStatuses) })
+    .object({
+      day: z.number().int(),
+      dueOn: calendarDate,
+      status: z.enum(checkpointStatuses),
+      held: z.boolean(),
+    })
     .nullable(),
   risk: z.boolean().nullable(),
   waitingDecision: z.boolean(),
@@ -75,6 +80,7 @@ export const checkpointSchema = z.object({
   readOn: calendarDate,
   dueOn: calendarDate,
   status: z.enum(checkpointStatuses),
+  held: z.boolean(),
   checkins: z.array(
     z.object({
       respondent: z.enum(['person', 'leader']),
@@ -164,12 +170,17 @@ export const loadProbationOf = (personId: string, session: Session) => async (si
   return latest ? loadProbationDetail(latest.id, session)(signal) : null
 }
 
-const extraQuestionsSchema = z.object({ person: z.array(z.string()), leader: z.array(z.string()) })
-export type ExtraQuestions = z.infer<typeof extraQuestionsSchema>
+export type QuestionGroup = 'person' | 'leader'
+export type ExtraQuestions = Record<QuestionGroup, string[]>
 
-const questionsStateSchema = extraQuestionsSchema.extend({
-  draft: extraQuestionsSchema.extend({ suggested: z.boolean() }).nullable().default(null),
+const questionPartSchema = z.object({
+  questions: z.array(z.string()),
+  approvedAt: z.string().nullable(),
+  draft: z.object({ questions: z.array(z.string()), suggested: z.boolean() }).nullable(),
 })
+export type QuestionPart = z.infer<typeof questionPartSchema>
+
+const questionsStateSchema = z.object({ person: questionPartSchema, leader: questionPartSchema })
 export type QuestionsState = z.infer<typeof questionsStateSchema>
 
 const extraQuestionsPath = `${probationPath}/questions`
@@ -180,22 +191,26 @@ export const loadExtraQuestions = (signal: AbortSignal) =>
     fallback: dev ? async () => (await examples()).exampleQuestions() : undefined,
   })
 
-export const saveQuestionDraft = (questions: ExtraQuestions, fetcher?: typeof fetch) =>
-  putQuestions(`${extraQuestionsPath}/draft`, questions, fetcher)
+export const saveQuestionDraft = (respondent: QuestionGroup, questions: string[], fetcher?: typeof fetch) =>
+  sendQuestions('PUT', `${extraQuestionsPath}/draft`, { respondent, questions }, fetcher)
 
-export const approveQuestions = (questions: ExtraQuestions, fetcher?: typeof fetch) =>
-  putQuestions(extraQuestionsPath, questions, fetcher)
+export const approveQuestions = (respondent: QuestionGroup, questions: string[], fetcher?: typeof fetch) =>
+  sendQuestions('PUT', extraQuestionsPath, { respondent, questions }, fetcher)
 
-async function putQuestions(
+export const removeLeaderQuestions = (fetcher?: typeof fetch) =>
+  sendQuestions('DELETE', `${extraQuestionsPath}/leader`, undefined, fetcher)
+
+async function sendQuestions(
+  method: 'PUT' | 'DELETE',
   path: string,
-  { person, leader }: ExtraQuestions,
+  payload: { respondent: QuestionGroup; questions: string[] } | undefined,
   fetcher: typeof fetch = fetch,
 ): Promise<QuestionsState> {
   const response = await fetcher(path, {
-    method: 'PUT',
+    method,
     credentials: 'same-origin',
     headers: { accept: 'application/json', 'content-type': 'application/json' },
-    body: JSON.stringify({ person, leader }),
+    body: payload && JSON.stringify(payload),
   })
   if (!response.ok) throw new ProbationRequestError(response.status, null)
   return questionsStateSchema.parse(await response.json())

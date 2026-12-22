@@ -1,11 +1,11 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
-import type { CallStep, Exercise, Overview, StepStatus } from './api.js'
+import type { CallStep, Exercise, ExerciseTest, Overview, StepStatus } from './api.js'
 import { CallEnd } from './call-end.js'
 import { CallEntry, entrySteps } from './call-entry.js'
 import { StageHead } from './call-page.js'
 import { doneTitle, duration, stageOf, startTitle } from './copy.js'
-import { ExercisePanel, TestResult, testsLeftText } from './exercise-panel.js'
+import { ExercisePanel, progressText, TestResult, testsLeftText } from './exercise-panel.js'
 import { litBars, type MicrophoneState, microphoneFailure } from './use-microphone.js'
 
 const step = (number: number, status: StepStatus): CallStep => ({
@@ -57,6 +57,7 @@ const exercise: Exercise = {
       score: 8.5,
       linesAdded: 1,
       linesRemoved: 0,
+      casesDone: 2,
       delivered: false,
       result: {
         parts: { goal: 7, controls: 1, size: 0.5 },
@@ -205,6 +206,13 @@ describe('exercise of the candidate', () => {
     )
     expect(html).toContain('Teste 1 · nota 8,5')
     expect(html).toContain('O que a IA respondeu no teste 2')
+    const running = {
+      ...(exercise.tests[0] as ExerciseTest),
+      status: 'running' as const,
+      result: null,
+      casesDone: 1,
+    }
+    expect(progressText(running, 3)).toBe('Testando: 1 de 3 conversas')
     expect([0, 1, 2].map(testsLeftText)).toEqual([
       'Você já usou os testes.',
       '1 teste restante.',

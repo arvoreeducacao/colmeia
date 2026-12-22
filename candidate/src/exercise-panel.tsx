@@ -19,6 +19,9 @@ const grade = (score: number | null) => String(score ?? 0).replace('.', ',')
 export const testsLeftText = (left: number) =>
   left === 0 ? 'Você já usou os testes.' : left === 1 ? '1 teste restante.' : `${left} testes restantes.`
 
+export const progressText = (test: ExerciseTest, total: number) =>
+  `Testando: ${Math.min(test.casesDone, total)} de ${total} conversas`
+
 export const isRunning = (test: ExerciseTest) => test.status === 'queued' || test.status === 'running'
 
 export const looksLikePhone = () =>
@@ -248,11 +251,11 @@ export function ExercisePanel({
   const [sending, setSending] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
   const [picked, setPicked] = useState<number | null>(null)
-  const running = exercise.tests.some(isRunning)
+  const running = exercise.tests.find(isRunning) ?? null
   const finished = exercise.tests.filter((test) => test.status === 'done')
   const shown = finished.find((test) => test.testNo === picked) ?? finished.at(-1) ?? null
   const lastFailed = !running && exercise.tests.at(-1)?.status === 'failed'
-  const locked = running || sending || exercise.testsLeft === 0
+  const locked = running !== null || sending || exercise.testsLeft === 0
 
   const test = async () => {
     setSending(true)
@@ -318,9 +321,7 @@ export function ExercisePanel({
             ) : null}
             <div className="c-test-bar">
               <p className="c-muted" aria-live="polite">
-                {running
-                  ? `Testando ${exercise.cases.length} conversas, duas vezes cada…`
-                  : testsLeftText(exercise.testsLeft)}
+                {running ? progressText(running, exercise.cases.length) : testsLeftText(exercise.testsLeft)}
               </p>
               <button
                 type="button"
@@ -347,7 +348,7 @@ export function ExercisePanel({
       </div>
       <DeliverBar
         chosen={shown}
-        busy={running || sending}
+        busy={running !== null || sending}
         onDeliver={async (testNo) => {
           await trialApi.deliver(token, testNo)
           await onChange()

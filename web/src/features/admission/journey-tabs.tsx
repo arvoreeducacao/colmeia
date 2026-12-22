@@ -275,7 +275,9 @@ export function nextStep(conversations: readonly JourneyConversation[], name: st
   const waiting = conversations.find((item) => item.status === 'ready')
   if (waiting) return interpolate(t.decide, { day: waiting.day })
   const next = conversations.find((item) => item.status === 'scheduled' || item.status === 'asking')
-  return next ? interpolate(t.nextText, { day: next.day, date: dayMonth(next.dueOn), name }) : t.done
+  return next
+    ? interpolate(next.held ? t.heldText : t.nextText, { day: next.day, date: dayMonth(next.dueOn), name })
+    : t.done
 }
 
 export const latestReading = (detail: ProbationDetail) =>

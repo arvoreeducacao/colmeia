@@ -1152,8 +1152,12 @@ export const callBoardRowSchema = z.object({
   rank: count.nullable(),
   ranked: count,
   decision: z.enum(['open', 'advanced', 'rejected', 'withdrawn']),
+  inviteDays: count,
 })
 export type CallBoardRow = z.infer<typeof callBoardRowSchema>
+export const callLinkSchema = z.object({ text: z.string().min(1).nullable(), waitsReply: z.boolean() })
+export type CallLink = z.infer<typeof callLinkSchema>
+export const callLinkSentSchema = z.object({ sent: z.boolean() })
 export const callBoardSchema = z.object({ rows: z.array(callBoardRowSchema) })
 export type TrialCallStep = TrialCalls['steps'][number]
 

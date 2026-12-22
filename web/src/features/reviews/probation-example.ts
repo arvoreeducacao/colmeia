@@ -24,6 +24,7 @@ const brief = (key: string) => {
 }
 
 const checkpointBase = {
+  held: false,
   reading: null,
   readAt: null,
   decision: null,
@@ -43,7 +44,7 @@ const diego: ProbationDetail = {
   lastDay: 90,
   endsOn: '2026-12-24',
   status: 'open',
-  current: { day: 90, dueOn: '2026-12-24', status: 'ready' },
+  current: { day: 90, dueOn: '2026-12-24', status: 'ready', held: false },
   risk: true,
   waitingDecision: true,
   overdue: false,
@@ -179,7 +180,7 @@ const nina: ProbationDetail = {
   lastDay: 90,
   endsOn: '2027-02-02',
   status: 'open',
-  current: { day: 45, dueOn: '2026-12-19', status: 'asking' },
+  current: { day: 45, dueOn: '2026-12-19', status: 'asking', held: true },
   risk: null,
   waitingDecision: false,
   overdue: false,
@@ -200,18 +201,19 @@ const nina: ProbationDetail = {
       readOn: '2026-12-14',
       dueOn: '2026-12-19',
       status: 'asking',
+      held: true,
       checkins: [
         {
           respondent: 'person',
           person: brief('nina'),
-          askedAt: '2026-12-09T12:00:00.000Z',
-          answeredAt: '2026-12-09T13:00:00.000Z',
-          answer: 'Tudo bem até aqui. Queria acompanhar mais ligações de quem já está no time.',
+          askedAt: null,
+          answeredAt: null,
+          answer: null,
         },
         {
           respondent: 'leader',
           person: brief('livia'),
-          askedAt: '2026-12-09T12:00:00.000Z',
+          askedAt: null,
           answeredAt: null,
           answer: null,
         },
@@ -225,6 +227,7 @@ const nina: ProbationDetail = {
       readOn: '2027-01-28',
       dueOn: '2027-02-02',
       status: 'scheduled',
+      held: true,
       checkins: [],
     },
   ],
@@ -305,21 +308,30 @@ export function exampleCandidates(session: Session): ProbationCandidate[] {
 export const probationExamples = { diego, nina, pedro }
 
 export const exampleQuestions = (): QuestionsState => ({
-  person: [],
-  leader: [],
-  draft: {
-    suggested: true,
-    person: [
-      'O trabalho do dia a dia é o que você esperava quando entrou? O que está diferente?',
-      'Você sabe o que se espera de você e como o seu trabalho é avaliado?',
-      'Como está a sua relação com o time?',
-      'O que você quer aprender ou assumir nos próximos três meses?',
-    ],
-    leader: [
-      'O que a pessoa já faz sem ajuda e em que ainda precisa de apoio?',
-      'O que vocês combinaram na chegada aconteceu? O que ficou para trás?',
-      'Como a pessoa recebe feedback e trabalha com o time?',
-      'Você recomenda que a pessoa continue depois dos 90 dias? Por quê?',
-    ],
+  person: {
+    questions: [],
+    approvedAt: null,
+    draft: {
+      suggested: true,
+      questions: [
+        'O trabalho do dia a dia é o que você esperava quando entrou? O que está diferente?',
+        'Você sabe o que se espera de você e como o seu trabalho é avaliado?',
+        'Como está a sua relação com o time?',
+        'O que você quer aprender ou assumir nos próximos três meses?',
+      ],
+    },
+  },
+  leader: {
+    questions: [],
+    approvedAt: null,
+    draft: {
+      suggested: true,
+      questions: [
+        'O que a pessoa já faz sem ajuda e em que ainda precisa de apoio?',
+        'O que vocês combinaram na chegada aconteceu? O que ficou para trás?',
+        'Como a pessoa recebe feedback e trabalha com o time?',
+        'Você recomenda que a pessoa continue depois dos 90 dias? Por quê?',
+      ],
+    },
   },
 })

@@ -97,6 +97,8 @@ export async function* boundedTurn(
   report(turn)
 }
 
+const EVER = '1970-01-01T00:00:00Z'
+
 export type StepStatus = 'pending' | 'in_call' | 'processing' | 'retry_available' | 'done' | 'failed'
 
 export type CallStep = {
@@ -109,7 +111,10 @@ export type CallStep = {
 
 export const tokenHash = (token: string) => `call:${createHash('sha256').update(token).digest('hex')}`
 
-export function stepsOf(scenarios: Scenario[], calls: TrialCall[]): CallStep[] {
+const triesUsed = (calls: readonly TrialCall[], since: string) =>
+  calls.filter((call) => call.status === 'failed' && Date.parse(call.startedAt) >= Date.parse(since)).length
+
+export function stepsOf(scenarios: Scenario[], calls: TrialCall[], since = EVER): CallStep[] {
   return scenarios.map((scenario, index) => {
     const step = index + 1
     const mine = calls.filter((call) => call.step === step)
@@ -118,7 +123,7 @@ export function stepsOf(scenarios: Scenario[], calls: TrialCall[]): CallStep[] {
       (top, call) => (top === null || (call.score ?? -1) > (top.score ?? -1) ? call : top),
       null,
     )
-    const failures = mine.filter((call) => call.status === 'failed').length
+    const failures = triesUsed(mine, since)
     const status: StepStatus = best
       ? 'done'
       : mine.some((call) => call.status === 'running')
@@ -272,7 +277,7 @@ export class CallsService {
       this.scenariosOf(session),
       this.deps.store.calls(session.id),
     ])
-    return stepsOf(scenarios, calls)
+    return stepsOf(scenarios, calls, session.invitedAt)
   }
 
   async overview(token: string) {
@@ -298,7 +303,7 @@ export class CallsService {
         objective: step.scenario.objective,
         estimatedMinutes: step.scenario.estimatedMinutes,
         status: step.status,
-        triesLeft: step.best ? 0 : MAX_TRIES - step.calls.filter((call) => call.status === 'failed').length,
+        triesLeft: step.best ? 0 : MAX_TRIES - triesUsed(step.calls, session.invitedAt),
         durationSeconds: step.best?.durationSeconds ?? step.calls.at(-1)?.durationSeconds ?? null,
       })),
     }
@@ -384,6 +389,7 @@ export class CallsService {
         const state = stepsOf(
           [current.scenario],
           calls.map((c) => ({ ...c, step: 1 })),
+          session.invitedAt,
         )[0]
         return state?.status === 'pending' || state?.status === 'retry_available'
       },
