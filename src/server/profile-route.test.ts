@@ -88,7 +88,7 @@ describe.skipIf(!testDatabaseUrl)('the person page reads sealed fields through c
     expect(await audit.listForSubject({ kind: 'person', id: people.analyst })).toEqual([])
     const personal = personalSchema.parse((await get(people.analyst, `${people.analyst}/personal`)).body)
     expect(personal.fields.filter((entry) => entry.value !== null)).toEqual([
-      { field: 'phone', value: '+55 21 98888-7777' },
+      { field: 'phone', value: '+55 21 98888-7777', changedAt: null },
     ])
     const pay = payViewSchema.parse((await get(people.analyst, `${people.analyst}/pay`)).body)
     expect(pay).toMatchObject({ canRecord: false, current: { amount: '7500.00' } })

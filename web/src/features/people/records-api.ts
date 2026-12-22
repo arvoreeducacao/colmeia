@@ -1,5 +1,6 @@
 import type { z } from 'zod'
 import type { AuthEnv } from '../../../../src/auth/middleware.js'
+import type { ContactInput } from '../../../../src/profile/contact.js'
 import { type Declaration, declarationSchema } from '../../../../src/profile/declaration.js'
 import type { EducationInput } from '../../../../src/profile/education.js'
 import { type PayView, payViewSchema, type SalaryInput } from '../../../../src/profile/pay.js'
@@ -74,6 +75,7 @@ async function send(path: string, method: string, session: Session, body?: unkno
 }
 
 const personalPath = (personId: string) => `${personPath(personId)}/personal`
+const contactPath = (personId: string) => `${personPath(personId)}/contact`
 const educationPath = (personId: string) => `${personPath(personId)}/education`
 const payPath = (personId: string) => `${personPath(personId)}/pay`
 const declarationPath = (personId: string) => `${personPath(personId)}/self-declaration`
@@ -91,6 +93,9 @@ export const loadDeclaration = (
   session: Session,
 ): ((signal: AbortSignal) => Promise<Declaration>) =>
   loadRecord(declarationPath(personId), declarationSchema, session)
+
+export const saveContact = (personId: string, session: Session, input: ContactInput) =>
+  send(contactPath(personId), 'PUT', session, input)
 
 export function saveEducation(
   personId: string,

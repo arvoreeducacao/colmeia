@@ -3,6 +3,7 @@ import { z } from 'zod'
 import type { AuthEnv } from '../auth/middleware.js'
 import { FieldReadDenied } from '../core/fields.js'
 import type { Person } from '../core/types.js'
+import { changeContact, contactInputSchema } from './contact.js'
 import { declarationSchema, isEmptyDeclaration, parseDeclaration } from './declaration.js'
 import { changeEducation, educationInputSchema, type RecordResult } from './education.js'
 import { profilePurpose } from './fields.js'
@@ -103,6 +104,18 @@ export function createProfileApi({ source, today = utcToday }: ProfileApiDeps): 
     const person = await subjectOf(c)
     if (!person) return refuse(c, 'not_found')
     return c.json(await loadPersonal(source, c.get('viewer'), person.id))
+  })
+  app.put('/people/:personId/contact', async (c) => {
+    const person = await subjectOf(c)
+    if (!person) return refuse(c, 'not_found')
+    const input = contactInputSchema.safeParse(await bodyOf(c))
+    if (!input.success) return c.json({ error: 'invalid' }, 422)
+    const result = await changeContact(source, c.get('viewer'), person.id, input.data, {
+      today: today(),
+      now: new Date(),
+    })
+    if (result.status === 'invalid') return c.json({ error: 'invalid', field: result.field }, 422)
+    return result.status === 'ok' ? c.body(null, 204) : refuse(c, result.status)
   })
   app.post('/people/:personId/education', async (c) => {
     const person = await subjectOf(c)

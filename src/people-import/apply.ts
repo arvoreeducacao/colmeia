@@ -4,7 +4,13 @@ import { type CurrentCore, type ImportPlan, sameEntity } from './plan.js'
 
 export type CoreWriter = Pick<
   CoreStore,
-  'upsertTeam' | 'upsertPosition' | 'upsertPerson' | 'writeField' | 'appendEvent' | 'events'
+  | 'upsertTeam'
+  | 'upsertPosition'
+  | 'upsertPerson'
+  | 'writeField'
+  | 'fieldsChangedByPerson'
+  | 'appendEvent'
+  | 'events'
 >
 
 export type WriteReport = {
@@ -51,7 +57,9 @@ export async function applyImportPlan(
     report.people++
   }
   for (const team of plan.teams) await saveTeam(team)
+  const ownChanges = await core.fieldsChangedByPerson()
   for (const { personId, field, value } of plan.fields) {
+    if (ownChanges.has(`${personId}:${field}`)) continue
     await core.writeField(personId, field, value)
     report.fields++
   }

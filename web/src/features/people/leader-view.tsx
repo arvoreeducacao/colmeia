@@ -38,6 +38,7 @@ export function Part<T>({
   id,
   copy,
   help,
+  action,
   resource,
   shape,
   rows,
@@ -46,6 +47,7 @@ export function Part<T>({
   id: string
   copy: PartText
   help?: ReactNode
+  action?: ReactNode
   resource: Resource<T>
   shape: SkeletonShape
   rows?: number
@@ -54,10 +56,13 @@ export function Part<T>({
   const forbidden = resource.status === 'error' && isForbidden(resource.error)
   return (
     <section className="pp-section" aria-labelledby={`pp-${id}`}>
-      <h2 className="pp-h" id={`pp-${id}`}>
-        {copy.title}
-        {forbidden ? null : help}
-      </h2>
+      <div className="pp-h-row">
+        <h2 className="pp-h" id={`pp-${id}`}>
+          {copy.title}
+          {forbidden ? null : help}
+        </h2>
+        {action}
+      </div>
       {forbidden ? (
         <p className="pp-note pp-locked">
           <LockSimple aria-hidden="true" />

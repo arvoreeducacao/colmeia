@@ -1,6 +1,6 @@
 # People base import
 
-Colmeia takes its first people base from the people management suite the company is leaving. The import lives in `src/people-import` and writes only through `CoreStore` (`upsertTeam`, `upsertPosition`, `upsertPerson`, `writeField`, `appendEvent`).
+Colmeia takes its first people base from the people management suite the company is leaving. The import lives in `src/people-import` and writes only through `CoreStore` (`upsertTeam`, `upsertPosition`, `upsertPerson`, `writeField`, `appendEvent`). A contact field that the person changed in Colmeia is never written over by the import.
 
 ## How to run it
 

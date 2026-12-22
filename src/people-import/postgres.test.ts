@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { CoreStore } from '../core/store.js'
 import type { Pool } from '../db/pool.js'
 import { openTestDatabase, testDatabaseUrl } from '../db/test-database.js'
+import { changeContact } from '../profile/contact.js'
 import { createTestVault } from '../security/testing.js'
 import { applyImportPlan } from './apply.js'
 import { exampleExport } from './fixtures.js'
@@ -55,6 +56,17 @@ describe.skipIf(!testDatabaseUrl)('TeamGuide import on PostgreSQL', () => {
     expect(rows.every((row) => !row.ciphertext.toString('utf8').includes('90000'))).toBe(true)
     const viewer = { personId: carla, roles: ['employee' as const] }
     expect(await core.readField(viewer, carla, 'phone', 'test')).toBe('+55 11 90000-0003')
+  })
+
+  it('keeps what the person changed in Colmeia', async () => {
+    const carla = stableId('teamguide', 'person', '3')
+    const viewer = { personId: carla, roles: ['employee' as const] }
+    const input = { phone: '(11) 98888-0003' }
+    const at = { today: '2026-12-22', now: new Date('2026-12-22T12:00:00Z') }
+    expect(await changeContact(core, viewer, carla, input, at)).toEqual({ status: 'ok' })
+    await run()
+    expect(await core.readField(viewer, carla, 'phone', 'test')).toBe('(11) 98888-0003')
+    expect(await core.readField(viewer, carla, 'address', 'test')).toBe('Rua Inventada, 3')
   })
 
   it('changes nothing when it runs again', async () => {

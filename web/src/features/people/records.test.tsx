@@ -5,6 +5,7 @@ import type { Role } from '../../../../src/core/types.js'
 import { examplePeopleIds } from '../../../../src/org/fixtures.js'
 import { exampleProfileData } from '../../../../src/profile/fixtures.js'
 import type { Session } from '../../session/session.js'
+import { ContactForm, contactDraft, readContact } from './contact-form.js'
 import { DeclarationForm } from './declaration-section.js'
 import {
   EducationSection,
@@ -54,6 +55,39 @@ describe('money', () => {
     )
     expect(formatMoney('11500.00')).toBe('R$ 11.500,00')
     expect([21.1, -3, 0].map(formatPercent)).toEqual(['+21,1%', '-3%', '0%'])
+  })
+})
+
+describe('contact', () => {
+  const fields = [
+    { field: 'phone' as const, value: '11900000201', changedAt: null },
+    { field: 'birth_date' as const, value: null, changedAt: null },
+    { field: 'address' as const, value: 'Rua do Favo, 25, Campinas', changedAt: '2026-12-22T15:00:00.000Z' },
+    { field: 'emergency_contact' as const, value: 'Nina, irmã, (11) 90000-0209', changedAt: null },
+  ]
+  const before = contactDraft(fields)
+  const read = (patch: Partial<typeof before>) => readContact(before, { ...before, ...patch }, '2026-12-22')
+
+  it('sends only what changed', () => {
+    expect(read({})).toEqual({ input: {}, problems: {} })
+    expect(read({ address: 'Rua Nova, 10, Campinas ' }).input).toEqual({ address: 'Rua Nova, 10, Campinas' })
+    expect(read({ emergency_contact: '' }).input).toEqual({ emergency_contact: null })
+  })
+
+  it('says what is wrong in each field', () => {
+    expect(read({ phone: '123', address: '', birth_date: '2030-01-01' }).problems).toEqual({
+      phone: 'Escreva o telefone com o DDD.',
+      address: 'Escreva o endereço completo.',
+      birth_date: 'Escreva uma data de nascimento válida.',
+    })
+  })
+
+  it('shows the form filled in and the day a value changed', () => {
+    const form = render(<ContactForm fields={fields} save={nothing} onClose={() => {}} />)
+    expect(form).toContain('+55 (11) 90000-0201')
+    expect(form).toContain('Rua do Favo, 25, Campinas</textarea>')
+    const facts = render(<ContactFacts fields={fields} />)
+    expect(facts.match(/Mudou em 22 de dezembro de 2026/g)).toHaveLength(1)
   })
 })
 
