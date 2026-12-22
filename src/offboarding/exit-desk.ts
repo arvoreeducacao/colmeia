@@ -171,7 +171,14 @@ export class ExitDesk {
     const changed =
       approval !== null &&
       (approval.mailTo !== receiver || (approval.lastDay !== null && approval.lastDay !== output.lastDay))
-    if (changed && !options.renew && missingOf(output).length === 0) return approval
+    if (changed && !options.renew) {
+      if (missingOf(output).length === 0) return approval
+      if (!options.due && !this.dayCame(output)) {
+        this.lists.delete(requestId)
+        await this.save(requestId, found.key, null)
+        return null
+      }
+    }
     if (!approval) {
       const waited = now.getTime() - Date.parse(cutoff?.confirmedAt ?? '') >= ASK_AFTER_MS
       if (!options.due && ((!mail && !waited) || !this.dayCame(output))) return null
@@ -214,8 +221,13 @@ export class ExitDesk {
     return next
   }
 
-  private dayCame({ cutoff }: ConversationOutput): boolean {
-    const first = Math.min(...(cutoff?.lines ?? []).map((line) => Date.parse(line.at)))
+  private dayCame(output: ConversationOutput): boolean {
+    const lines = output.cutoff?.lines ?? []
+    const suspended = lines.some((line) => line.system === 'google' && line.state === 'done')
+    if (suspended && (!output.files || (output.mail?.to && output.mail.state === 'asked'))) return true
+    const first = Math.min(
+      ...lines.filter((line) => line.state !== 'done').map((line) => Date.parse(line.at)),
+    )
     if (!Number.isFinite(first)) return true
     const { timeZone } = this.deps
     const morning = zonedTime(localDate(new Date(first), timeZone), MORNING, timeZone).getTime()
@@ -376,7 +388,7 @@ export class ExitDesk {
     return this.sync(requestId)
   }
 
-  private async save(requestId: string, key: string, approval: ExitApproval): Promise<void> {
+  private async save(requestId: string, key: string, approval: ExitApproval | null): Promise<void> {
     await this.deps.engine.patchStep(requestId, key, (step) => {
       const parsed = conversationOutputSchema.safeParse(step.output)
       if (step.status !== 'done' || !parsed.success) return undefined

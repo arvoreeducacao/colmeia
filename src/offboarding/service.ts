@@ -23,6 +23,7 @@ import type { ExitDesk } from './exit-desk.js'
 import type { LeaverFilesDesk } from './files.js'
 import type { MailRoutes } from './mail-route.js'
 import {
+  type ConversationOutput,
   type CutLine,
   type Cutoff,
   type CutSystem,
@@ -947,6 +948,37 @@ export class OffboardingService {
     }
   }
 
+  private async moveCuts(requestId: string, exit: ExitOutput): Promise<void> {
+    const conversation = byAction(await this.deps.engine.stepsOf(requestId), 'prepare_conversation')
+    if (!conversation) return
+    await this.deps.engine.patchStep(requestId, conversation.key, (step) => {
+      const parsed = conversationOutputSchema.safeParse(step.output)
+      if (step.status !== 'done' || !parsed.success || !parsed.data.cutoff) return undefined
+      const { cutoff } = parsed.data
+      const endAt = zonedTime(exit.lastDay, END_OF_DAY, this.timeZone)
+      const times = cutTimes(exit, new Date(cutoff.confirmedAt), endAt)
+      const output: ConversationOutput = {
+        ...parsed.data,
+        lastDay: exit.lastDay,
+        cutoff: {
+          ...cutoff,
+          lines: cutoff.lines.map((line) =>
+            line.state === 'pending' || line.state === 'failed'
+              ? {
+                  ...line,
+                  state: 'pending' as const,
+                  at: times[line.system].toISOString(),
+                  nextAt: null,
+                  reason: null,
+                }
+              : line,
+          ),
+        },
+      }
+      return { output }
+    })
+  }
+
   async correct(viewer: Viewer, requestId: string, patch: ExitPatch): Promise<OffboardingDetails> {
     const { person } = await this.managedRequest(viewer, requestId, ['people_team'])
     const exit = await this.exitOf(requestId)
@@ -973,6 +1005,7 @@ export class OffboardingService {
       note: `${exitNote(output)} Corrigido por Gente.`,
     }))
     if (adjusting) {
+      await this.moveCuts(requestId, output)
       await this.deps.engine.patchStep(requestId, adjusting.key, (step) => {
         const parsed = severanceOutputSchema.parse(step.output)
         return {
