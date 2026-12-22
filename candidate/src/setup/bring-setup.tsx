@@ -301,7 +301,9 @@ function McpServers({
           </button>
         ) : null}
       </div>
-      {open && !setup.mcpServers.length ? <p className="c-muted">{text().mcpHint}</p> : null}
+      {open && !setup.mcpServers.length ? (
+        <p className="c-muted">{setup.remoteMcp ? text().mcpRemoteHint : text().mcpHint}</p>
+      ) : null}
       {open && adding ? (
         <form
           className="s-paste"
@@ -328,7 +330,7 @@ function McpServers({
               onChange={(event) => setBody(event.target.value)}
             />
             <span id={hintId} className="e-field-hint">
-              {text().mcpBodyHint}
+              {setup.remoteMcp ? text().mcpRemoteBodyHint : text().mcpBodyHint}
             </span>
           </div>
           <div className="c-actions">

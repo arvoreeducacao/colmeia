@@ -221,6 +221,7 @@ export type CandidateSetup = {
   claudeMd: string | null
   mcpServers: { name: string; detail: string }[]
   bring: { skills: boolean; claudeMd: boolean; mcpServers: boolean }
+  remoteMcp: boolean
   locked: boolean
 }
 

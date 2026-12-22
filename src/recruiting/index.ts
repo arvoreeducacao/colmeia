@@ -19,6 +19,7 @@ import { createCodingPeopleRoutes, createCodingPublicRoutes } from './coding/api
 import { codingFunnel } from './coding/decisions.js'
 import { createSandboxGatewayRoutes } from './coding/gateway.js'
 import { CodingInvites } from './coding/invites.js'
+import { relayMcpCall } from './coding/mcp-relay.js'
 import { createTerminalRelay, type ViewerOf } from './coding/relay.js'
 import type { SandboxDriver } from './coding/sandbox.js'
 import { CodingService } from './coding/service.js'
@@ -109,6 +110,8 @@ export type CodingConfig = {
   sandbox: SandboxDriver | null
   network: { proxyUrl: string; gatewayUrl: string } | null
   upstream: { baseUrl: string; apiKey: string } | null
+  remoteMcp?: boolean
+  relayMcp?: typeof relayMcpCall
   agents?: AgentFactory
 }
 
@@ -197,6 +200,7 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
     gateway: deps.gateway,
     sandbox: deps.coding?.sandbox ?? null,
     network: deps.coding?.network ?? null,
+    remoteMcp: deps.coding?.remoteMcp ?? false,
     agentSecret: deps.coding?.agentSecret ?? '',
     agents:
       deps.coding?.agents ??
@@ -396,6 +400,8 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
     sandboxGateway: createSandboxGatewayRoutes({
       store: codingStore,
       upstream: deps.coding?.upstream ?? null,
+      mcpServerOf: (session, name) => coding.remoteMcpServer(session, name),
+      relayMcp: deps.coding?.relayMcp ?? relayMcpCall,
       now: context.now,
       fetch: deps.fetch,
       async modelOf(session) {

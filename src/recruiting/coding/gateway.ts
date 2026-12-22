@@ -3,6 +3,8 @@ import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { AGENT_HEADER, agentKeyOf } from './agents.js'
 import type { CodingLocale } from './locale.js'
+import { RELAY_LIMITS, RelayError, relayMcpCall } from './mcp-relay.js'
+import type { RemoteMcpServer } from './mcp-servers.js'
 import type { AiCallInput, CodingSession, CodingStore } from './store.js'
 
 export type Usage = {
@@ -25,6 +27,7 @@ const MIN_OUTPUT_TOKENS = 1_024
 const MAX_INFLIGHT = 8
 const PREMIUM_BETAS = /context-1m|fast-mode/i
 const DEADLINE_GRACE_MS = 60_000
+const KEPT_USAGES = 500
 
 export const keyHash = (key: string) => `coding:${createHash('sha256').update(key).digest('hex')}`
 
@@ -159,6 +162,8 @@ export type SandboxGatewayDeps = {
   upstream: { baseUrl: string; apiKey: string } | null
   now: () => Date
   fetch?: typeof fetch
+  mcpServerOf?: (session: CodingSession, name: string) => Promise<RemoteMcpServer | null>
+  relayMcp?: typeof relayMcpCall
 }
 
 const textIn = (locale: CodingLocale, pt: string, en: string) => (locale === 'en' ? en : pt)
@@ -169,7 +174,7 @@ export function createSandboxGatewayRoutes(deps: SandboxGatewayDeps): Hono {
   const api = new Hono()
   api.use('*', bodyLimit({ maxSize: 32 * 1024 * 1024 }))
 
-  const admit = async (headers: Headers) => {
+  const sessionOf = async (headers: Headers) => {
     const key = headers.get('x-api-key') ?? headers.get('authorization')?.match(/^Bearer\s+(.+)$/i)?.[1]
     if (!key) return { error: anthropicError(401, 'Chave ausente.') }
     const session = await deps.store.sessionByKeyHash(keyHash(key))
@@ -189,6 +194,13 @@ export function createSandboxGatewayRoutes(deps: SandboxGatewayDeps): Hono {
         ),
       }
     }
+    return { session }
+  }
+
+  const admit = async (headers: Headers) => {
+    const known = await sessionOf(headers)
+    if (known.error) return { error: known.error }
+    const { session } = known
     if (session.aiCutAt)
       return {
         error: anthropicError(
@@ -393,5 +405,66 @@ export function createSandboxGatewayRoutes(deps: SandboxGatewayDeps): Hono {
     await record(response.status, collected)
     return new Response(text, { status: response.status, headers: { 'content-type': contentType } })
   })
+  const calls = new Map<string, { made: number; open: number }>()
+  const usageOf = (id: string) => {
+    const usage = calls.get(id) ?? { made: 0, open: 0 }
+    calls.delete(id)
+    calls.set(id, usage)
+    const oldest = calls.keys().next().value
+    if (calls.size > KEPT_USAGES && oldest) calls.delete(oldest)
+    return usage
+  }
+
+  api.on(['POST', 'DELETE'], '/mcp/:name', async (c) => {
+    const known = await sessionOf(c.req.raw.headers)
+    if (known.error) return known.error
+    const { session } = known
+    const server = await deps.mcpServerOf?.(session, c.req.param('name'))
+    if (!server) return c.json({ error: 'not_found' }, 404)
+    const method = c.req.method === 'DELETE' ? 'DELETE' : 'POST'
+    const body = method === 'POST' ? await c.req.text() : null
+    if (body !== null && Buffer.byteLength(body, 'utf8') > RELAY_LIMITS.requestBytes)
+      return c.json({ error: 'too_large' }, 413)
+    let id: string | number | null = null
+    if (body !== null) {
+      let message: unknown
+      try {
+        message = JSON.parse(body)
+      } catch {
+        return c.json({ error: 'invalid_body' }, 400)
+      }
+      if (typeof message !== 'object' || message === null) return c.json({ error: 'invalid_body' }, 400)
+      if ('id' in message && (typeof message.id === 'string' || typeof message.id === 'number'))
+        id = message.id
+    }
+    const failed = (text: string) =>
+      id === null
+        ? c.json({ error: text }, 502)
+        : c.json({ jsonrpc: '2.0', id, error: { code: -32_000, message: text } })
+    const usage = usageOf(session.id)
+    if (usage.made >= RELAY_LIMITS.calls) return failed('This interview reached its limit of MCP calls.')
+    if (usage.open >= RELAY_LIMITS.atOnce) return failed('Too many MCP calls at the same time.')
+    usage.made += 1
+    usage.open += 1
+    try {
+      const reply = await (deps.relayMcp ?? relayMcpCall)(server, {
+        method,
+        body,
+        sessionId: c.req.header('mcp-session-id') ?? null,
+        protocolVersion: c.req.header('mcp-protocol-version') ?? null,
+      })
+      const headers = new Headers({ 'cache-control': 'no-store' })
+      if (reply.contentType) headers.set('content-type', reply.contentType)
+      if (reply.sessionId) headers.set('mcp-session-id', reply.sessionId)
+      return new Response(reply.body || null, { status: reply.status, headers })
+    } catch (error) {
+      if (!(error instanceof RelayError)) throw error
+      console.warn(`coding mcp relay: ${error.code} (session ${session.id})`)
+      return failed(error.message)
+    } finally {
+      usage.open -= 1
+    }
+  })
+  api.get('/mcp/:name', (c) => c.body(null, 405, { allow: 'POST, DELETE' }))
   return api
 }
