@@ -382,6 +382,7 @@ export function createCodingPeopleRoutes(coding: CodingService, store: CodingSto
     const id = z.uuid().parse(c.req.param('id'))
     return c.json({ setup: await coding.broughtSetup(id, viewerReader(c.get('viewer'), 'trial_review')) })
   })
+  api.get('/board', async (c) => c.json(await coding.board(c.get('viewer').personId)))
   api.get('/live', async (c) => c.json({ attempts: await coding.liveAttempts() }))
   api.get('/sessions/:id', async (c) => {
     const id = z.uuid().parse(c.req.param('id'))

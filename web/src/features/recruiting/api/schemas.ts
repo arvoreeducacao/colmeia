@@ -1336,6 +1336,50 @@ export const liveAttemptSchema = z.object({
   practice: z.boolean().default(false),
 })
 export type LiveAttempt = z.infer<typeof liveAttemptSchema>
+export const boardStates = ['waiting', 'live', 'review', 'decided', 'failed', 'expired'] as const
+export type BoardState = (typeof boardStates)[number]
+export const codingBoardRowSchema = z.object({
+  trialId: z.uuid(),
+  applicationId: z.uuid(),
+  openingId: z.uuid(),
+  openingTitle: z.string(),
+  candidateName: z.string(),
+  state: z.enum(boardStates),
+  challenges: z.array(z.string()),
+  format: z.enum(codingFormats),
+  minutes: z.number().nullable(),
+  position: count,
+  spentUsd: z.number().nonnegative(),
+  budgetUsd: z.number().nonnegative().nullable(),
+  invitedAt: z.iso.datetime(),
+  expiresAt: z.iso.datetime(),
+  scheduledAt: z.iso.datetime().nullable(),
+  startedAt: z.string().nullable(),
+  finishedAt: z.string().nullable(),
+  passed: count,
+  checks: count,
+  decision: z.enum(['advance', 'talk', 'reject']).nullable(),
+  reviewed: count,
+  reviewedByMe: z.boolean(),
+  liveAttemptId: z.uuid().nullable(),
+})
+export type CodingBoardRow = z.infer<typeof codingBoardRowSchema>
+export const codingBoardSetSchema = z.object({
+  challenges: z.array(z.string()).min(1),
+  invited: count,
+  took: count,
+  reviewed: count,
+  advanced: count,
+  lastInvitedAt: z.iso.datetime(),
+})
+export type CodingBoardSet = z.infer<typeof codingBoardSetSchema>
+export const codingBoardSchema = z.object({
+  rows: z.array(codingBoardRowSchema),
+  sets: z.array(codingBoardSetSchema),
+  week: z.object({ invited: count, notStarted: count }),
+  month: z.object({ spentUsd: z.number().nonnegative(), limitUsd: z.number().positive() }),
+})
+export type CodingBoard = z.infer<typeof codingBoardSchema>
 export const liveAttemptsSchema = z.object({ attempts: z.array(liveAttemptSchema) })
 export const liveAttemptResultSchema = z.object({ attempt: liveAttemptSchema })
 export const codingEventSchema = z.object({
