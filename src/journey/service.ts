@@ -171,7 +171,7 @@ export class JourneyBoard {
       phase,
       contents: contents.get(person.id) ?? [],
       conversations: (probation?.get(person.id)?.conversations ?? [])
-        .filter((item) => item.status !== 'closed' && item.status !== 'missed')
+        .filter((item) => !item.held && item.status !== 'closed' && item.status !== 'missed')
         .map((item) => ({ day: item.day, dueOn: item.dueOn, answered: item.personAnswered })),
       agenda,
     }

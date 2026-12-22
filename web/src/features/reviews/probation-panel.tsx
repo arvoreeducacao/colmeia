@@ -35,6 +35,7 @@ export function situationOf(period: ProbationSummary): { status: Status; label: 
   if (period.overdue) return { status: 'risk', label: s.overdue }
   if (period.risk) return { status: 'risk', label: s.risk }
   if (period.waitingDecision) return { status: 'warn', label: s.waiting }
+  if (period.current?.held && period.current.status === 'asking') return { status: 'warn', label: s.held }
   if (period.current?.status === 'asking') return { status: 'info', label: s.asking }
   return { status: 'ok', label: s.scheduled }
 }
@@ -140,7 +141,9 @@ function Answers({ checkpoint }: { checkpoint: Checkpoint }) {
             {checkin.answer ? (
               <q className="pb-answer">{checkin.answer}</q>
             ) : (
-              <span className="e-muted">{checkin.askedAt ? text.waitingAnswer : text.notAsked}</span>
+              <span className="e-muted">
+                {checkin.askedAt ? text.waitingAnswer : checkpoint.held ? text.notApproved : text.notAsked}
+              </span>
             )}
           </li>
         ))}
@@ -368,7 +371,7 @@ function CheckpointView({
   if (checkpoint.status === 'scheduled') {
     return (
       <p className="pp-note pb-pad">
-        {interpolate(text.scheduled, {
+        {interpolate(checkpoint.held ? text.held : text.scheduled, {
           date: formatCalendarDate(checkpoint.askOn),
           due: formatCalendarDate(checkpoint.dueOn),
         })}
@@ -514,7 +517,8 @@ export function ProbationCard({
   )
 }
 
-export const probationStatusLabel = (checkpoint: Checkpoint) => text.checkpointStatus[checkpoint.status]
+export const probationStatusLabel = (checkpoint: Checkpoint) =>
+  checkpoint.held ? text.checkpointHeld : text.checkpointStatus[checkpoint.status]
 
 export function ProbationSection({ resource }: { resource: Resource<ProbationDetail | null> }) {
   const [saved, setSaved] = useState<ProbationDetail | null>(null)

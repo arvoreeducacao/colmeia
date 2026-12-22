@@ -14,6 +14,7 @@ export const conversationSchema = z.object({
   day: z.number(),
   dueOn: z.string(),
   status: z.enum(['scheduled', 'asking', 'ready', 'decided', 'missed', 'closed']),
+  held: z.boolean(),
   personAnswered: z.boolean(),
   leaderAnswered: z.boolean(),
 })

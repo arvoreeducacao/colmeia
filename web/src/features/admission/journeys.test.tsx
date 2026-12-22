@@ -58,6 +58,7 @@ const conversation = (extra: Partial<JourneyConversation> = {}): JourneyConversa
   day: 45,
   dueOn: '2027-02-17',
   status: 'scheduled',
+  held: false,
   personAnswered: false,
   leaderAnswered: false,
   ...extra,
@@ -190,6 +191,8 @@ describe('the journey of one person', () => {
     expect(asking({})).toBe('Esperando as duas respostas')
     expect(asking({ personAnswered: true })).toBe('Falta a resposta da liderança')
     expect(asking({ leaderAnswered: true })).toBe('Falta a resposta de Téo')
+    expect(asking({ held: true })).toBe('Parada, falta aprovar as perguntas')
+    expect(nextStep([conversation({ held: true })], 'Téo')).toContain('Ela só sai no Slack depois')
     expect(nextStep([conversation()], 'Téo')).toContain('Conversa de 45 dias até 17 de fevereiro')
     expect(nextStep([conversation({ status: 'ready' })], 'Téo')).toContain('espera a decisão')
     expect(nextStep([], 'Téo')).toBe('Nada marcado daqui para a frente.')

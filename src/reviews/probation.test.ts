@@ -227,6 +227,8 @@ describe.skipIf(!testDatabaseUrl)('probation check-ins', () => {
       approvedAt: expect.any(String),
       draft: null,
     })
+    await call(people.peopleTeam, 'PUT', `${path}/draft`, draft)
+    expect((await call(people.peopleTeam, 'GET', path)).body.approvedAt).toEqual(expect.any(String))
     await call(people.peopleTeam, 'PUT', path, questions)
     await call(people.peopleTeam, 'PUT', `${path}/draft`, { person: ['Outra pergunta'], leader: [] })
     expect((await call(people.peopleTeam, 'GET', path)).body).toMatchObject({
@@ -310,6 +312,26 @@ describe.skipIf(!testDatabaseUrl)('probation check-ins', () => {
     await reviews.probation.tick()
     expect(sent).toHaveLength(0)
     clock = new Date('2027-02-07T12:00:00Z')
+    const path = '/api/reviews/probation'
+    await pool.query('UPDATE probation_question_drafts SET last_approved_at = NULL')
+    await reviews.probation.tick()
+    await reviews.probation.tick()
+    expect(sent).toHaveLength(0)
+    expect((await call(people.peopleTeam, 'GET', path)).body[0].current).toMatchObject({
+      status: 'asking',
+      held: true,
+    })
+    const held = (await call(people.manager, 'GET', `${path}/${periodId}`)).body
+    expect(held.checkpoints.map((checkpoint: { held: boolean }) => checkpoint.held)).toEqual([true, true])
+    expect(held.checkpoints[0].checkins).toMatchObject([{ askedAt: null }, { askedAt: null }])
+    expect(
+      (await reviews.probation.datesOf([people.analyst]))
+        .get(people.analyst)
+        ?.conversations.map((item) => item.held),
+    ).toEqual([true, true])
+    const questions = await reviews.probation.askedQuestions()
+    await call(people.peopleTeam, 'PUT', `${path}/questions`, questions)
+    expect((await call(people.peopleTeam, 'GET', path)).body[0].current.held).toBe(false)
     await reviews.probation.tick()
     expect(sentTo('bruna')[0]?.text).toContain('Você está chegando aos 45 dias')
     expect(sentTo('bruna')[0]?.text).toContain('A sua liderança e o time de Gente leem')

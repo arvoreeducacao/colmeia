@@ -78,6 +78,7 @@ const READING_FIELD = 'probation_reading'
 const ANSWER_FIELD = 'probation_checkin'
 const NOTE_FIELD = 'probation_decision_note'
 const openCheckpoint = new Set<CheckpointRow['status']>(['scheduled', 'asking', 'ready'])
+const beforeReading = new Set<CheckpointRow['status']>(['scheduled', 'asking'])
 const agentReader = (purpose: string): Reader => ({ agent: AGENT, purpose })
 
 const shortError = (error: unknown) => (error instanceof Error ? error.message : String(error)).slice(0, 300)
@@ -259,7 +260,7 @@ export class ProbationService {
 
   private async ask(period: PeriodRow, checkpoint: CheckpointRow, checkins: CheckinRow[]): Promise<void> {
     const { slack, core } = this.deps
-    if (!slack) return
+    if (!slack || !(await this.conversationsApproved())) return
     const person = await core.getPerson(period.personId)
     if (!person) return
     const extra =
@@ -492,6 +493,10 @@ export class ProbationService {
     return this.questionsState()
   }
 
+  private async conversationsApproved(): Promise<boolean> {
+    return (await this.deps.store.questionsApprovedAt()) !== null
+  }
+
   askedQuestions(): Promise<ExtraQuestions> {
     return this.deps.store.extraQuestions()
   }
@@ -546,6 +551,7 @@ export class ProbationService {
     checkpoints: readonly CheckpointRow[],
     readings: Map<string, Reading>,
     ctx: Awaited<ReturnType<ProbationService['people']>>,
+    approved: boolean,
   ) {
     const today = this.today()
     const person = ctx.byId.get(period.personId)
@@ -570,7 +576,14 @@ export class ProbationService {
       lastDay,
       endsOn: dueOn(period.startDate, lastDay),
       status: period.status,
-      current: current ? { day: current.day, dueOn: current.dueOn, status: current.status } : null,
+      current: current
+        ? {
+            day: current.day,
+            dueOn: current.dueOn,
+            status: current.status,
+            held: !approved && beforeReading.has(current.status),
+          }
+        : null,
       risk: latest ? (readings.get(latest.id)?.risk ?? null) : null,
       waitingDecision: waiting.length > 0,
       overdue: waiting.some((checkpoint) => checkpoint.dueOn < today),
@@ -584,9 +597,10 @@ export class ProbationService {
         canReadAssessment(viewer, period.personId, lines) &&
         (filter.scope !== 'team' || isLeaderOf(viewer.personId, period.personId, lines)),
     )
-    const [checkpoints, ctx] = await Promise.all([
+    const [checkpoints, ctx, approved] = await Promise.all([
       this.deps.store.checkpoints(periods.map((period) => period.id)),
       this.people(),
+      this.conversationsApproved(),
     ])
     const reader: Reader = { personId: viewer.personId, purpose: 'probation_list' }
     return Promise.all(
@@ -594,7 +608,7 @@ export class ProbationService {
         const own = checkpoints.filter((checkpoint) => checkpoint.periodId === period.id)
         const latest = [...own].reverse().find((checkpoint) => checkpoint.reading !== null)
         const readings = await this.openReadings(reader, period, latest ? [latest] : [])
-        return this.summary(period, own, readings, ctx)
+        return this.summary(period, own, readings, ctx, approved)
       }),
     )
   }
@@ -610,7 +624,10 @@ export class ProbationService {
       }
     }
     const checkpoints = await this.deps.store.checkpoints([...latest.values()].map((period) => period.id))
-    const checkins = await this.deps.store.checkins(checkpoints.map((checkpoint) => checkpoint.id))
+    const [checkins, approved] = await Promise.all([
+      this.deps.store.checkins(checkpoints.map((checkpoint) => checkpoint.id)),
+      this.conversationsApproved(),
+    ])
     const answered = new Set(
       checkins.filter((item) => item.answeredAt).map((item) => `${item.checkpointId}:${item.respondent}`),
     )
@@ -625,6 +642,7 @@ export class ProbationService {
               day,
               dueOn: due,
               status,
+              held: !approved && beforeReading.has(status),
               personAnswered: answered.has(`${id}:person`),
               leaderAnswered: answered.has(`${id}:leader`),
             })),
@@ -636,7 +654,11 @@ export class ProbationService {
   async detail(viewer: Viewer, id: string) {
     const period = await this.requirePeriod(viewer, id, 'probation_detail')
     const reader: Reader = { personId: viewer.personId, purpose: 'probation_detail' }
-    const [checkpoints, ctx] = await Promise.all([this.deps.store.checkpoints([period.id]), this.people()])
+    const [checkpoints, ctx, approved] = await Promise.all([
+      this.deps.store.checkpoints([period.id]),
+      this.people(),
+      this.conversationsApproved(),
+    ])
     const checkins = await this.deps.store.checkins(checkpoints.map((checkpoint) => checkpoint.id))
     const [readings, answers, notes, hiring, activity] = await Promise.all([
       this.openReadings(reader, period, checkpoints),
@@ -657,7 +679,7 @@ export class ProbationService {
     const lines = await this.deps.core.reportingLines()
     const open = period.status === 'open'
     return {
-      ...this.summary(period, checkpoints, readings, ctx),
+      ...this.summary(period, checkpoints, readings, ctx, approved),
       source: period.source,
       partner: brief(period.partnerId ? ctx.byId.get(period.partnerId) : undefined),
       closedAt: period.closedAt,
@@ -673,6 +695,7 @@ export class ProbationService {
         readOn: checkpoint.readOn,
         dueOn: checkpoint.dueOn,
         status: checkpoint.status,
+        held: !approved && beforeReading.has(checkpoint.status),
         checkins: checkins
           .map((checkin, position) => ({ checkin, answer: answers[position] ?? null }))
           .filter(({ checkin }) => checkin.checkpointId === checkpoint.id)

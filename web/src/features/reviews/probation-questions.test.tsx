@@ -21,7 +21,8 @@ const editor = (state: QuestionsState) => renderToStaticMarkup(<QuestionsEditor 
 
 describe('the questions of the 90 days', () => {
   it('takes one line in the list, quiet after the approval', () => {
-    expect(line(first)).toContain('Rascunho, falta aprovar')
+    expect(line(first)).toContain('As conversas dos 45 e dos 90 dias estão paradas.')
+    expect(line(again)).toContain('Rascunho, falta aprovar')
     expect(line(first)).toContain('href="/probation/questions"')
     expect(line(first)).not.toContain('O que falta aprender?')
     expect(line(first)).not.toContain('is-quiet')
@@ -38,7 +39,7 @@ describe('the questions of the 90 days', () => {
     expect(html).toContain('opcional')
     expect(html).toContain('a pessoa não lê.')
     expect(html).toContain('10 dias antes dos 90 dias')
-    expect(html).toContain('Até lá, a conversa no Slack sai sem elas.')
+    expect(html).toContain('As conversas dos 45 e dos 90 dias ficam paradas até lá.')
     expect(html).toContain('>Aprovar</button>')
     expect(html).not.toContain('Salvar rascunho')
   })
@@ -59,6 +60,7 @@ describe('the questions of the 90 days', () => {
       <SlackPreview questions={{ person: draft.person, leader: [] }} dueOn="2027-01-05" />,
     )
     expect(html).toContain('Você está chegando aos 90 dias por aqui.')
+    expect(html).toContain('Aos 45 dias')
     expect(html).toContain('Conte também:\n• O que falta aprender?')
     expect(html).toContain('Clara chega aos 90 dias de experiência em 5/1.')
     expect(html.match(/Conte também/g)).toHaveLength(1)

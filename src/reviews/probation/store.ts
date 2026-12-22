@@ -367,8 +367,7 @@ export class ProbationStore {
 
   async questionsApprovedAt(): Promise<string | null> {
     const { rows } = await this.pool.query<{ at: Date | null }>(
-      `SELECT coalesce((SELECT approved_at FROM probation_question_drafts),
-                       (SELECT max(updated_at) FROM probation_questions)) AS at`,
+      'SELECT last_approved_at AS at FROM probation_question_drafts',
     )
     return rows[0]?.at?.toISOString() ?? null
   }
@@ -397,10 +396,10 @@ export class ProbationStore {
         }
       }
       await client.query(
-        `INSERT INTO probation_question_drafts (person, leader, updated_by, approved_at)
-         VALUES ($1, $2, $3, now())
+        `INSERT INTO probation_question_drafts (person, leader, updated_by, approved_at, last_approved_at)
+         VALUES ($1, $2, $3, now(), now())
          ON CONFLICT (only_row) DO UPDATE SET person = excluded.person, leader = excluded.leader,
-           updated_by = excluded.updated_by, updated_at = now(), approved_at = now()`,
+           updated_by = excluded.updated_by, updated_at = now(), approved_at = now(), last_approved_at = now()`,
         [questions.person, questions.leader, updatedBy],
       )
       await client.query('COMMIT')

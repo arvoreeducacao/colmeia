@@ -21,7 +21,12 @@ export const probationSummarySchema = z.object({
   endsOn: calendarDate,
   status: z.enum(periodStatuses),
   current: z
-    .object({ day: z.number().int(), dueOn: calendarDate, status: z.enum(checkpointStatuses) })
+    .object({
+      day: z.number().int(),
+      dueOn: calendarDate,
+      status: z.enum(checkpointStatuses),
+      held: z.boolean(),
+    })
     .nullable(),
   risk: z.boolean().nullable(),
   waitingDecision: z.boolean(),
@@ -75,6 +80,7 @@ export const checkpointSchema = z.object({
   readOn: calendarDate,
   dueOn: calendarDate,
   status: z.enum(checkpointStatuses),
+  held: z.boolean(),
   checkins: z.array(
     z.object({
       respondent: z.enum(['person', 'leader']),

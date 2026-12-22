@@ -12,6 +12,7 @@ import { Button, ButtonLink } from '../../ui/button.js'
 import { ConfirmPopover } from '../../ui/confirm-popover.js'
 import { Dialog } from '../../ui/dialog.js'
 import { EmptyState } from '../../ui/empty-state.js'
+import { FilterTabs } from '../../ui/filter-tabs.js'
 import { ModelHead } from '../../ui/model-head.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { StatusDot } from '../../ui/status-dot.js'
@@ -69,7 +70,13 @@ export function QuestionsLineView({ state }: { state: QuestionsState | null }) {
         <h3 className="pq-line-title" id="pq-line-title">
           {t.title}
         </h3>
-        {state ? <State draft={state.draft !== null} approvedAt={state.approvedAt} /> : null}
+        {state && !state.approvedAt ? (
+          <span className="pq-state">
+            <StatusDot status="warn" />
+            {t.state.held}
+          </span>
+        ) : null}
+        {state?.approvedAt ? <State draft={state.draft !== null} approvedAt={state.approvedAt} /> : null}
       </div>
       <ButtonLink to="/probation/questions" size="sm" variant={quiet ? 'tertiary' : 'default'}>
         {t.review}
@@ -86,13 +93,21 @@ export function QuestionsLine() {
 const sampleDueOn = () => new Date(Date.now() + 10 * 86_400_000).toLocaleDateString('en-CA')
 
 export function SlackPreview({ questions, dueOn }: { questions: ExtraQuestions; dueOn: string }) {
+  const [day, setDay] = useState<'45' | '90'>('90')
   const { person, leader } = t.preview.names
+  const last = day === '90'
   const opening: Record<Group, string> = {
-    person: probationText.askPerson(person, 90, true),
-    leader: probationText.askLeader(leader, person, 90, dueOn),
+    person: probationText.askPerson(person, Number(day), true),
+    leader: probationText.askLeader(leader, person, Number(day), dueOn),
   }
   return (
     <div className="pq-messages">
+      <FilterTabs
+        label={t.preview.days}
+        tabs={(['45', '90'] as const).map((id) => ({ id, label: interpolate(t.preview.day, { day: id }) }))}
+        value={day}
+        onChange={setDay}
+      />
       {groups.map((group) => (
         <figure className="pq-message" key={group}>
           <figcaption>{t.preview[group]}</figcaption>
@@ -100,7 +115,8 @@ export function SlackPreview({ questions, dueOn }: { questions: ExtraQuestions; 
             <BrandMark />
             <p className="pq-message-app">{t.preview.app}</p>
             <p className="pq-message-text">
-              {opening[group] + probationText.extra(questions[group].filter((text) => text !== ''))}
+              {opening[group] +
+                (last ? probationText.extra(questions[group].filter((text) => text !== '')) : '')}
             </p>
           </div>
         </figure>
@@ -199,7 +215,7 @@ export function QuestionsEditor({
                     </Button>
                   }
                   title={t.confirm.title}
-                  text={t.confirm.text}
+                  text={state.approvedAt ? t.confirm.again : t.confirm.first}
                   confirmLabel={work === 'approving' ? t.approving : t.confirm.confirm}
                   cancelLabel={t.confirm.cancel}
                   busy={work === 'approving'}

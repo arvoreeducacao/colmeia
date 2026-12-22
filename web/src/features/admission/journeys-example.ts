@@ -55,6 +55,7 @@ const conversationsFrom = (start: string): JourneyConversation[] =>
     day,
     dueOn: addDays(start, day - 1),
     status: 'scheduled',
+    held: false,
     personAnswered: false,
     leaderAnswered: false,
   }))
