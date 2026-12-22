@@ -6,6 +6,7 @@ import { Button } from '../../ui/button.js'
 import type { RecruitingClient } from './api/client.js'
 import type { CodingAttempt, CodingDefense } from './api/schemas.js'
 import { formatRelativeTime } from './format.js'
+import { InlineCode } from './inline-code.js'
 import { messages } from './messages.js'
 
 const text = messages.coding.defense
@@ -22,14 +23,18 @@ function Questions({ defense, now }: { defense: CodingDefense; now: Date }) {
       <ol className="rc-defense" aria-label={text.list}>
         {defense.questions.map((item) => (
           <li key={item.question} className="rc-defense-item">
-            <p className="rc-defense-question">{item.question}</p>
+            <p className="rc-defense-question">
+              <InlineCode text={item.question} />
+            </p>
             <p className="rc-defense-why">
               <span className="rc-defense-label">{text.why}: </span>
-              {item.why}
+              <InlineCode text={item.why} />
             </p>
             <details className="rc-defense-answer">
               <summary>{text.goodAnswer}</summary>
-              <p>{item.goodAnswer}</p>
+              <p>
+                <InlineCode text={item.goodAnswer} />
+              </p>
             </details>
           </li>
         ))}

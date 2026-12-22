@@ -39,6 +39,7 @@ import { RecordingSection, RemarksSection } from './coding-recording.js'
 import { MinuteSection, ParallelSection, PrepSection } from './coding-report.js'
 import { CodingReviewForm, canReview, OtherReviews } from './coding-review.js'
 import { formatCriterionScore, formatScore } from './format.js'
+import { InlineCode } from './inline-code.js'
 import { isOpenAttempt, liveRoomPath } from './live.js'
 import { agentLabel, agentNames } from './live-agents.js'
 import { TurnList } from './live-requests.js'
@@ -257,7 +258,9 @@ function SideList({ title, items }: { title: string; items: readonly string[] })
       </h3>
       <ul>
         {items.map((item) => (
-          <li key={item}>{item}</li>
+          <li key={item}>
+            <InlineCode text={item} />
+          </li>
         ))}
       </ul>
     </section>
@@ -316,7 +319,9 @@ function Grade({
               </>
             )}
           </p>
-          <p className="rc-coding-summary">{evaluation.summary}</p>
+          <p className="rc-coding-summary">
+            <InlineCode text={evaluation.summary} />
+          </p>
         </>
       ) : null}
       {checks.length > 0 ? (
@@ -341,7 +346,11 @@ function Grade({
               <div key={item.label} className="rc-call-criterion">
                 <dt>{item.label}</dt>
                 <dd className="e-num">{formatCriterionScore(item.score)}</dd>
-                {item.comment ? <dd className="rc-call-why">{item.comment}</dd> : null}
+                {item.comment ? (
+                  <dd className="rc-call-why">
+                    <InlineCode text={item.comment} />
+                  </dd>
+                ) : null}
               </div>
             ))}
           </dl>
