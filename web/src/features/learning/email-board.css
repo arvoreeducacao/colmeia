@@ -168,15 +168,19 @@ section > .eb-title {
 
 @media (max-width: 760px) {
   .eb-totals.eb-totals-5 {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(6, minmax(0, 1fr));
   }
 
-  .eb-totals.eb-totals-5 li:nth-child(odd) {
+  .eb-totals.eb-totals-5 li {
+    grid-column: span 2;
+  }
+
+  .eb-totals.eb-totals-5 li:nth-child(-n + 2) {
+    grid-column: span 3;
+  }
+
+  .eb-totals.eb-totals-5 li:nth-child(3) {
     border-left: none;
-  }
-
-  .eb-totals.eb-totals-5 li:last-child {
-    grid-column: 1 / -1;
   }
 
   .eb-totals.eb-totals-5 li:nth-child(n + 3) {
