@@ -265,12 +265,26 @@ describe('sandbox agent server', () => {
     })
     vi.stubEnv('ANTHROPIC_BASE_URL', 'http://app.internal/gateway')
     vi.stubEnv('ANTHROPIC_AUTH_TOKEN', 'session-pass')
-    expect((await put({ mcpServers: [{ name: 'away', kind: 'relay' }] })).status).toBe(200)
+    expect(
+      (
+        await put({
+          mcpServers: [
+            { name: 'away', kind: 'relay' },
+            { name: 'old', kind: 'relay', transport: 'sse' },
+          ],
+        })
+      ).status,
+    ).toBe(200)
     vi.unstubAllEnvs()
     expect(JSON.parse(await readFile(path.join(claude, 'brought-mcp.json'), 'utf8'))).toEqual({
       away: {
         type: 'http',
         url: 'http://app.internal/gateway/mcp/away',
+        headers: { Authorization: 'Bearer session-pass' },
+      },
+      old: {
+        type: 'sse',
+        url: 'http://app.internal/gateway/mcp/old/sse',
         headers: { Authorization: 'Bearer session-pass' },
       },
     })

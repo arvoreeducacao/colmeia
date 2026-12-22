@@ -20,7 +20,9 @@ export function installPlan({ skills, claudeMd, mcpServers, bring, remoteMcp }: 
       : []),
     ...(bring.claudeMd && claudeMd ? [{ path: '~/.claude/CLAUDE.md', size: bytesOf(claudeMd) }] : []),
   ]
-  const servers = bring.mcpServers ? mcpServers.filter(({ kind }) => remoteMcp || kind !== 'http') : []
+  const servers = bring.mcpServers
+    ? mcpServers.filter(({ kind }) => remoteMcp || (kind !== 'http' && kind !== 'sse'))
+    : []
   return { files, servers, bytes: files.reduce((sum, file) => sum + file.size, 0) }
 }
 

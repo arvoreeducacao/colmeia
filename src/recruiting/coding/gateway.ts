@@ -3,7 +3,7 @@ import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { AGENT_HEADER, agentKeyOf } from './agents.js'
 import type { CodingLocale } from './locale.js'
-import { RELAY_LIMITS, RelayError, relayMcpCall } from './mcp-relay.js'
+import { openMcpStream, RELAY_LIMITS, RelayError, relayMcpCall, relayStreamMessage } from './mcp-relay.js'
 import type { RemoteMcpServer } from './mcp-servers.js'
 import type { AiCallInput, CodingSession, CodingStore } from './store.js'
 
@@ -164,6 +164,8 @@ export type SandboxGatewayDeps = {
   fetch?: typeof fetch
   mcpServerOf?: (session: CodingSession, name: string) => Promise<RemoteMcpServer | null>
   relayMcp?: typeof relayMcpCall
+  openStream?: typeof openMcpStream
+  relayMessage?: typeof relayStreamMessage
 }
 
 const textIn = (locale: CodingLocale, pt: string, en: string) => (locale === 'en' ? en : pt)
@@ -405,9 +407,9 @@ export function createSandboxGatewayRoutes(deps: SandboxGatewayDeps): Hono {
     await record(response.status, collected)
     return new Response(text, { status: response.status, headers: { 'content-type': contentType } })
   })
-  const calls = new Map<string, { made: number; open: number }>()
+  const calls = new Map<string, { made: number; open: number; streams: number }>()
   const usageOf = (id: string) => {
-    const usage = calls.get(id) ?? { made: 0, open: 0 }
+    const usage = calls.get(id) ?? { made: 0, open: 0, streams: 0 }
     calls.delete(id)
     calls.set(id, usage)
     const oldest = calls.keys().next().value
@@ -466,5 +468,65 @@ export function createSandboxGatewayRoutes(deps: SandboxGatewayDeps): Hono {
     }
   })
   api.get('/mcp/:name', (c) => c.body(null, 405, { allow: 'POST, DELETE' }))
+
+  const streamServer = async (headers: Headers, name: string) => {
+    const known = await sessionOf(headers)
+    if (known.error) return { error: known.error }
+    const server = await deps.mcpServerOf?.(known.session, name)
+    if (server?.transport !== 'sse') return { error: Response.json({ error: 'not_found' }, { status: 404 }) }
+    return { session: known.session, server }
+  }
+
+  api.get('/mcp/:name/sse', async (c) => {
+    const known = await streamServer(c.req.raw.headers, c.req.param('name'))
+    if (known.error) return known.error
+    const { session, server } = known
+    const usage = usageOf(session.id)
+    if (usage.made >= RELAY_LIMITS.calls || usage.streams >= RELAY_LIMITS.streams)
+      return c.json({ error: 'too_many' }, 429)
+    usage.made += 1
+    usage.streams += 1
+    const headers = c.req.raw.headers
+    try {
+      const events = await (deps.openStream ?? openMcpStream)(server, {
+        isOpen: async () => !(await sessionOf(headers)).error,
+        onClose: () => {
+          usage.streams -= 1
+        },
+      })
+      return new Response(events, {
+        headers: { 'content-type': 'text/event-stream', 'cache-control': 'no-store' },
+      })
+    } catch (error) {
+      usage.streams -= 1
+      if (!(error instanceof RelayError)) throw error
+      console.warn(`coding mcp relay: ${error.code} (session ${session.id})`)
+      return c.json({ error: error.message }, 502)
+    }
+  })
+
+  api.post('/mcp/:name/message', async (c) => {
+    const known = await streamServer(c.req.raw.headers, c.req.param('name'))
+    if (known.error) return known.error
+    const { session, server } = known
+    const body = await c.req.text()
+    if (Buffer.byteLength(body, 'utf8') > RELAY_LIMITS.requestBytes)
+      return c.json({ error: 'too_large' }, 413)
+    const usage = usageOf(session.id)
+    if (usage.made >= RELAY_LIMITS.calls || usage.open >= RELAY_LIMITS.atOnce)
+      return c.json({ error: 'too_many' }, 429)
+    usage.made += 1
+    usage.open += 1
+    try {
+      await (deps.relayMessage ?? relayStreamMessage)(server, { endpoint: c.req.query('to') ?? '', body })
+      return c.body(null, 202)
+    } catch (error) {
+      if (!(error instanceof RelayError)) throw error
+      console.warn(`coding mcp relay: ${error.code} (session ${session.id})`)
+      return c.json({ error: error.message }, 502)
+    } finally {
+      usage.open -= 1
+    }
+  })
   return api
 }

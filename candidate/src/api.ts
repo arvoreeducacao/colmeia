@@ -219,7 +219,7 @@ export type SkippedFile = { path: string; reason: 'hidden' | 'binary' | 'too_lar
 export type CandidateSetup = {
   skills: { name: string; description: string | null; files: { path: string; size: number }[] }[]
   claudeMd: string | null
-  mcpServers: { name: string; kind: 'npx' | 'uvx' | 'http'; detail: string }[]
+  mcpServers: { name: string; kind: 'npx' | 'uvx' | 'http' | 'sse'; detail: string }[]
   bring: { skills: boolean; claudeMd: boolean; mcpServers: boolean }
   remoteMcp: boolean
   locked: boolean

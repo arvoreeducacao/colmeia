@@ -377,6 +377,7 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
   const agents = fakeAgents()
   const upstream = fakeUpstream()
   const secret = 'a'.repeat(32)
+  const messages: { endpoint: string; body: string }[] = []
   const relayed: { server: RemoteMcpServer; call: RelayCall }[] = []
 
   let tab: ReturnType<typeof browserTab>
@@ -411,6 +412,10 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
           },
           upstream: { baseUrl: 'https://gateway.example.com', apiKey: 'upstream-key' },
           agents: agents.factory,
+          openStream: async () => new Response(': hi\n\n').body as ReadableStream<Uint8Array>,
+          relayMessage: async (_server, message) => {
+            messages.push(message)
+          },
           relayMcp: async (server, call) => {
             relayed.push({ server, call })
             if (server.name === 'broken') throw new RelayError('too_slow')
@@ -2074,9 +2079,10 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
       url: 'https://mcp.example.com/mcp?k=in-the-address',
       headers: { Authorization: candidateKey },
     }
+    const old = { ...server, type: 'sse' }
     const bring = () =>
       call('/setup/mcp', 'POST', {
-        content: JSON.stringify({ mcpServers: { notes: server, broken: server } }),
+        content: JSON.stringify({ mcpServers: { notes: server, broken: server, old } }),
       })
     expect((await bring()).status).toBe(422)
     deps.remoteMcp = true
@@ -2084,7 +2090,11 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
       const added = await (await bring()).text()
       expect(JSON.parse(added)).toMatchObject({
         remoteMcp: true,
-        mcpServers: [{ name: 'notes', detail: 'mcp.example.com' }, { name: 'broken' }],
+        mcpServers: [
+          { name: 'notes', detail: 'mcp.example.com' },
+          { name: 'broken' },
+          { name: 'old', kind: 'sse' },
+        ],
       })
       await call('/consent', 'POST')
       expect((await call('/start', 'POST')).status).toBe(202)
@@ -2114,6 +2124,20 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
       expect(JSON.stringify(relayed)).not.toContain('session=ours')
       expect((await (await mcp('broken')).json()).error.message).toContain('too long')
 
+      const stream = (name: string, bearer = pass) =>
+        h.app.request(`/sandbox/gateway/mcp/${name}/sse`, { headers: { authorization: `Bearer ${bearer}` } })
+      expect((await stream('old', 'wrong')).status).toBe(401)
+      expect((await stream('notes')).status).toBe(404)
+      const opened = await stream('old')
+      expect(opened.headers.get('content-type')).toBe('text/event-stream')
+      expect(await opened.text()).toBe(': hi\n\n')
+      const message = await h.app.request('/sandbox/gateway/mcp/old/message?to=%2Fmessages', {
+        method: 'POST',
+        headers: { authorization: `Bearer ${pass}` },
+        body: '{}',
+      })
+      expect([message.status, messages]).toEqual([202, [{ endpoint: '/messages', body: '{}' }]])
+
       const { attempts } = (await h.call(people.peopleTeam, 'GET', '/coding/live')).body as {
         attempts: { id: string; candidateName: string }[]
       }
@@ -2131,9 +2155,9 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
         expect(shown).not.toContain('in-the-address')
       }
 
-      for (let made = 2; made < RELAY_LIMITS.calls; made += 1) await mcp('notes')
+      for (let made = 4; made < RELAY_LIMITS.calls; made += 1) await mcp('notes')
       expect((await (await mcp('notes')).json()).error.message).toContain('limit')
-      expect(relayed).toHaveLength(RELAY_LIMITS.calls)
+      expect(relayed).toHaveLength(RELAY_LIMITS.calls - 2)
 
       deps.remoteMcp = false
       expect((await mcp('notes')).status).toBe(404)

@@ -26,7 +26,7 @@ export const setupErrorCodes = [
   'mcp_remote',
   'mcp_address',
   'mcp_header',
-  'mcp_sse',
+  'mcp_kind',
   'mcp_command',
   'mcp_no_package',
   'mcp_secret',

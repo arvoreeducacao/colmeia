@@ -1,7 +1,15 @@
 import { createServer, type IncomingMessage, request, type Server, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
-import { isPublicAddress, RELAY_LIMITS, type RelayCall, relayMcpCall, type Send } from './mcp-relay.js'
+import {
+  isPublicAddress,
+  openMcpStream,
+  RELAY_LIMITS,
+  type RelayCall,
+  relayMcpCall,
+  relayStreamMessage,
+  type Send,
+} from './mcp-relay.js'
 import type { RemoteMcpServer } from './mcp-servers.js'
 
 const KEY = 'candidate-key-123456'
@@ -10,6 +18,7 @@ const PUBLIC = '93.184.216.34'
 const remote = (url = 'https://mcp.example.com/mcp'): RemoteMcpServer => ({
   name: 'notes',
   kind: 'remote',
+  transport: 'http',
   url,
   headers: { authorization: `Bearer ${KEY}` },
 })
@@ -199,6 +208,108 @@ describe('the relay to an MCP server at an internet address', () => {
     const refusal = await relay().catch((error: Error) => error)
     expect(refusal).toMatchObject({ code: 'refused' })
     expect(String(refusal)).not.toContain(KEY)
+  })
+
+  describe('with the old event stream', () => {
+    const old = (url = 'https://mcp.example.com/sse?token=secret-query'): RemoteMcpServer => ({
+      ...remote(url),
+      transport: 'sse',
+    })
+    const options = (limits: Partial<Record<keyof typeof RELAY_LIMITS, number>> = {}) => ({
+      resolve,
+      send,
+      limits: { ...RELAY_LIMITS, ...limits },
+    })
+    const open = async (
+      events: string[],
+      { limits = {}, isOpen = async () => true, target = old() } = {} as {
+        limits?: Partial<Record<keyof typeof RELAY_LIMITS, number>>
+        isOpen?: () => Promise<boolean>
+        target?: RemoteMcpServer
+      },
+    ) => {
+      handle = (_req, res) => {
+        res.setHeader('content-type', 'text/event-stream')
+        for (const event of events) res.write(event)
+      }
+      let closes = 0
+      const stream = await openMcpStream(target, { isOpen, onClose: () => (closes += 1) }, options(limits))
+      const reader = stream.pipeThrough(new TextDecoderStream()).getReader()
+      return { reader, closes: () => closes }
+    }
+    const endpoint = 'event: endpoint\ndata: /messages?session=abc&token=secret-query\n\n'
+    const all = async (reader: ReadableStreamDefaultReader<string>) => {
+      let text = ''
+      for (let part = await reader.read(); !part.done; part = await reader.read()) text += part.value
+      return text
+    }
+
+    it('gives the environment an address of its own, with no key in it, and sends messages through', async () => {
+      const { reader, closes } = await open([endpoint])
+      const first = (await reader.read()).value ?? ''
+      expect(first).toMatch(/^event: endpoint\ndata: message\?to=\S+\n\n$/)
+      expect(first).not.toContain('secret-query')
+      expect(seen[0]?.headers.authorization).toBe(`Bearer ${KEY}`)
+      const to = new URL(first.split('data: ')[1]?.trim() ?? '', 'http://app.internal/').searchParams.get(
+        'to',
+      )
+      handle = (_req, res) => res.writeHead(202).end('Accepted')
+      await relayStreamMessage(old(), { endpoint: to ?? '', body: '{}' }, options())
+      expect(seen[1]).toMatchObject({ address: PUBLIC, path: '/messages?session=abc&token=secret-query' })
+      expect(seen[1]?.headers.authorization).toBe(`Bearer ${KEY}`)
+      await reader.cancel()
+      expect(closes()).toBe(1)
+    })
+
+    it('puts split events together and hides a key that comes back', async () => {
+      const { reader } = await open([endpoint, 'data: {"key":"candidate-', 'key-123456","ok":"é"}\n', '\n'])
+      await reader.read()
+      const event = (await reader.read()).value ?? ''
+      expect(event).toContain('"ok":"é"')
+      expect(event).not.toContain(KEY)
+      await reader.cancel()
+    })
+
+    it.each([
+      ['another host', 'https://evil.example.com/messages'],
+      ['a closed address', 'https://169.254.169.254/latest'],
+    ])('ends when the server points to %s', async (_name, target) => {
+      const { reader, closes } = await open([`event: endpoint\ndata: ${target}\n\n`])
+      expect(await all(reader)).toBe('')
+      expect(closes()).toBe(1)
+    })
+
+    it.each(['https://evil.example.com/x', '//evil.example.com/x', '\\\\evil.example.com', ''])(
+      'never sends a message to %s',
+      async (target) => {
+        await expect(
+          relayStreamMessage(old(), { endpoint: target, body: '{}' }, options()),
+        ).rejects.toMatchObject({ code: 'address' })
+        expect(seen).toHaveLength(0)
+      },
+    )
+
+    it('never opens or sends to a name that resolves inside', async () => {
+      addresses['mcp.example.com'] = ['10.0.0.1']
+      await expect(open([])).rejects.toMatchObject({ code: 'address' })
+      await expect(
+        relayStreamMessage(old(), { endpoint: '/messages', body: '{}' }, options()),
+      ).rejects.toMatchObject({ code: 'address' })
+      expect(seen).toHaveLength(0)
+    })
+
+    it('ends with the interview, and at the size limit', async () => {
+      const over = await open([endpoint], { limits: { beatMs: 30 }, isOpen: async () => false })
+      expect(await all(over.reader)).toContain('endpoint')
+      expect(over.closes()).toBe(1)
+      const big = await open([endpoint, `data: ${'x'.repeat(3_000)}\n\n`], { limits: { streamBytes: 1_000 } })
+      expect(await all(big.reader)).not.toContain('xxx')
+    })
+
+    it('refuses an answer that is not a stream', async () => {
+      const wait = openMcpStream(old(), { isOpen: async () => true, onClose: () => undefined }, options())
+      await expect(wait).rejects.toMatchObject({ code: 'unreadable' })
+    })
   })
 
   it('knows what a public address is', () => {

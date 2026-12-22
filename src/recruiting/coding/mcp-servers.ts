@@ -22,15 +22,17 @@ const packageMcpSchema = z.object({
 const remoteMcpSchema = z.object({
   name: mcpNameSchema,
   kind: z.literal('remote'),
+  transport: z.enum(['http', 'sse']).default('http'),
   url: z.url(),
   headers: z.record(z.string(), z.string()),
 })
 export const mcpServerSchema = z.discriminatedUnion('kind', [packageMcpSchema, remoteMcpSchema])
 export type McpServer = z.infer<typeof mcpServerSchema>
 export type RemoteMcpServer = z.infer<typeof remoteMcpSchema>
-export type InstalledMcpServer = z.infer<typeof packageMcpSchema> | { name: string; kind: 'relay' }
+export type InstalledMcpServer =
+  z.infer<typeof packageMcpSchema> | { name: string; kind: 'relay'; transport: RemoteMcpServer['transport'] }
 
-export type McpServerView = { name: string; kind: 'npx' | 'uvx' | 'http'; detail: string }
+export type McpServerView = { name: string; kind: 'npx' | 'uvx' | 'http' | 'sse'; detail: string }
 
 const RESERVED = new Set(['playwright'])
 const SECRET_FLAG = /^--?[\w-]*(?:key|token|secret|password|passwd|credential|auth)[\w-]*(?:=|$)/i
@@ -106,7 +108,7 @@ function headersOf(name: string, raw: unknown): Record<string, string> {
 
 function remoteServer(name: string, config: Record<string, unknown>): McpServer {
   const type = config.type ?? config.transport ?? 'http'
-  if (type !== 'http' && type !== 'streamable-http') throw new SetupError('mcp_sse', name)
+  if (type !== 'http' && type !== 'streamable-http' && type !== 'sse') throw new SetupError('mcp_kind', name)
   const raw = typeof config.url === 'string' ? config.url.trim() : ''
   if (raw.length > MCP_LIMITS.urlLength || !URL.canParse(raw)) throw new SetupError('mcp_address', name)
   const url = new URL(raw)
@@ -119,7 +121,13 @@ function remoteServer(name: string, config: Record<string, unknown>): McpServer 
   )
     throw new SetupError('mcp_address', name)
   url.hash = ''
-  return { name, kind: 'remote', url: url.href, headers: headersOf(name, config.headers) }
+  return {
+    name,
+    kind: 'remote',
+    transport: type === 'sse' ? 'sse' : 'http',
+    url: url.href,
+    headers: headersOf(name, config.headers),
+  }
 }
 
 function serverOf(name: string, config: unknown, remote: boolean): McpServer {
@@ -151,7 +159,7 @@ export function pastedMcpServers(text: string, remote: boolean): McpServer[] {
 
 export const mcpServerView = (server: McpServer): McpServerView => ({
   name: server.name,
-  kind: server.kind === 'remote' ? 'http' : server.command,
+  kind: server.kind === 'remote' ? server.transport : server.command,
   detail:
     server.kind === 'remote'
       ? new URL(server.url).hostname
@@ -168,5 +176,5 @@ export const withoutKeys = (servers: McpServer[]): McpServer[] =>
 export const installedServers = (servers: McpServer[], remote: boolean): InstalledMcpServer[] =>
   servers.flatMap((server): InstalledMcpServer[] => {
     if (server.kind === 'package') return [server]
-    return remote ? [{ name: server.name, kind: 'relay' }] : []
+    return remote ? [{ name: server.name, kind: 'relay', transport: server.transport }] : []
   })

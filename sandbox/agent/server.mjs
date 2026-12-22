@@ -147,11 +147,11 @@ const validMcpServer = (server) =>
       Array.isArray(server.args) &&
       server.args.every((arg) => typeof arg === 'string')))
 
-const mcpConfig = ({ name, kind, command, args }) =>
+const mcpConfig = ({ name, kind, transport, command, args }) =>
   kind === 'relay'
     ? {
-        type: 'http',
-        url: `${process.env.ANTHROPIC_BASE_URL}/mcp/${name}`,
+        type: transport === 'sse' ? 'sse' : 'http',
+        url: `${process.env.ANTHROPIC_BASE_URL}/mcp/${name}${transport === 'sse' ? '/sse' : ''}`,
         headers: { Authorization: `Bearer ${process.env.ANTHROPIC_AUTH_TOKEN}` },
       }
     : { type: 'stdio', command, args, env: {} }
