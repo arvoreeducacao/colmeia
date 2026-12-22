@@ -16,7 +16,16 @@ const MAX_TIMER_MS = 2 ** 31 - 1
 
 export type ViewerOf = (req: IncomingMessage) => Promise<Viewer | undefined>
 
-type Target = { sessionId: string; deadlineAt: string; url: string; token: string; watch: boolean }
+const VIEWS = ['own', 'agent'].map((source) => JSON.stringify({ type: 'view', source }))
+
+type Target = {
+  sessionId: string
+  deadlineAt: string
+  url: string
+  token: string
+  watch: boolean
+  views: boolean
+}
 
 const targetOf = (
   { session, agent }: { session: CodingSession; agent: AgentClient },
@@ -28,6 +37,7 @@ const targetOf = (
   deadlineAt: session.deadlineAt,
   token: agent.token,
   watch,
+  views: watch && screen !== 'terminal',
   url:
     screen === 'terminal'
       ? agent.terminalUrl(watch ? 'watch' : session.aiCutAt ? undefined : 'launch', key)
@@ -111,7 +121,8 @@ export function createTerminalRelay(coding: CodingService, baseUrl: string, view
         }
         schedule(target.deadlineAt)
         client.on('message', (data, binary) => {
-          if (!target.watch && upstream.readyState === WebSocket.OPEN) upstream.send(data, { binary })
+          if (upstream.readyState !== WebSocket.OPEN) return
+          if (!target.watch || (target.views && VIEWS.includes(String(data)))) upstream.send(data, { binary })
         })
         upstream.on('message', (data, binary) => {
           if (client.readyState !== WebSocket.OPEN) return

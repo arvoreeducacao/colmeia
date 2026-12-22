@@ -46,6 +46,7 @@ import type {
   ReviewInput,
 } from './store.js'
 import { testCounts, visibleCommandOf } from './visible-tests.js'
+import { Watchers } from './watchers.js'
 
 export const CODING_INVITE_DAYS = 7
 export const MAX_ATTEMPTS = 2
@@ -164,6 +165,8 @@ export class CodingService {
   private readonly testing = new Set<string>()
 
   private readonly savedAt = new Map<string, number>()
+
+  private readonly watchers = new Watchers()
 
   readonly checker: ChallengeChecker
 
@@ -338,6 +341,7 @@ export class CodingService {
         this.enabled && prep.challenge !== null && !current && !practice && trial.consentAt !== null,
       attempt: current ? attemptView(current) : null,
       messages: working ? await this.messagesFor(working) : [],
+      watching: working ? await this.watching(working.id) : [],
       workspace: working ? await this.workspaceOf(working) : null,
       canStart:
         this.enabled &&
@@ -888,9 +892,19 @@ export class CodingService {
     return Promise.all((await this.deps.store.activeSessions()).map((session) => this.liveView(session)))
   }
 
-  async live(sessionId: string, reader: Reader) {
+  private async watching(sessionId: string): Promise<string[]> {
+    const names = await Promise.all(
+      this.watchers.current(sessionId).map((personId) => this.deps.funnel?.nameOf(personId)),
+    )
+    return names.flatMap((name) => name?.trim().split(/\s+/)[0] || [])
+  }
+
+  async live(sessionId: string, reader: Reader, viewerId?: string) {
     const session = await this.attemptOf(sessionId)
+    if (viewerId && session.status === 'running') this.watchers.mark(session.id, viewerId)
     return {
+      agents: await this.deps.store.agents(session.id),
+      traps: (await this.deps.store.challengeOf(session))?.traps ?? [],
       attempt: await this.liveView(session),
       events: await this.deps.store.events(session.id),
       aiCalls: await this.deps.store.aiCalls(reader, session),
@@ -1004,7 +1018,14 @@ export class CodingService {
   }
 
   async readWorkspaceFile(token: string, path: string) {
-    const { agent } = await this.running(token)
+    return this.documentIn((await this.running(token)).agent, path)
+  }
+
+  async watchedFile(sessionId: string, path: string) {
+    return this.documentIn((await this.watch(sessionId)).agent, path)
+  }
+
+  private async documentIn(agent: AgentClient, path: string) {
     const file = await agent.readFile(path)
     if (!file) return null
     const meta = { path, size: file.size, mtime: file.mtime }

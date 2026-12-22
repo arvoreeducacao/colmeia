@@ -116,3 +116,11 @@ export const challengeCount = (total: number) =>
 
 export const setPlace = (position: number, total: number) =>
   say(`Desafio ${position + 1} de ${total}`, `Challenge ${position + 1} of ${total}`)
+
+export function watchingText(names: readonly string[]): string {
+  const [first = '', second = ''] = names
+  if (names.length === 1) return say(`${first} está acompanhando`, `${first} is watching`)
+  if (names.length === 2)
+    return say(`${first} e ${second} estão acompanhando`, `${first} and ${second} are watching`)
+  return say(`${names.length} pessoas estão acompanhando`, `${names.length} people are watching`)
+}

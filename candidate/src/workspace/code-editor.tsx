@@ -45,14 +45,14 @@ function defineTheme(host: HTMLElement, dark: boolean) {
   monaco.editor.setTheme(themeName(dark))
 }
 
-export default function CodeEditor({ path, content, onChange, onPaste }: EditorProps) {
+export default function CodeEditor({ path, content, onChange, onPaste, readOnly = false }: EditorProps) {
   const host = useRef<HTMLDivElement>(null)
   const editor = useRef<monaco.editor.IStandaloneCodeEditor | null>(null)
   const applying = useRef(false)
   const initial = useRef(content)
   const calls = useRef({ onChange, onPaste })
   calls.current = { onChange, onPaste }
-  const dark = useDark()
+  const dark = useDark() && !readOnly
 
   useEffect(() => {
     if (host.current) defineTheme(host.current, dark)
@@ -64,6 +64,8 @@ export default function CodeEditor({ path, content, onChange, onPaste }: EditorP
     const instance = monaco.editor.create(host.current, {
       model,
       ariaLabel: path,
+      readOnly,
+      domReadOnly: readOnly,
       automaticLayout: true,
       fontFamily: '"JetBrains Mono Variable", ui-monospace, Menlo, monospace',
       fontSize: 13,
@@ -91,7 +93,7 @@ export default function CodeEditor({ path, content, onChange, onPaste }: EditorP
       model.dispose()
       editor.current = null
     }
-  }, [path])
+  }, [path, readOnly])
 
   useEffect(() => {
     const model = editor.current?.getModel()

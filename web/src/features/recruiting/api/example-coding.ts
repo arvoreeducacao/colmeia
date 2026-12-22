@@ -367,6 +367,7 @@ export function buildExampleCodingAttempts(
             outputTokens: 1_250,
             costUsd: 0.07,
             status: 200,
+            agent: 'main',
             createdAt: minutesAfter(secondStart, 4),
           },
           {
@@ -380,6 +381,7 @@ export function buildExampleCodingAttempts(
             outputTokens: 3_400,
             costUsd: 0.13,
             status: 200,
+            agent: 'main',
             createdAt: minutesAfter(secondStart, 17),
           },
           {
@@ -392,6 +394,7 @@ export function buildExampleCodingAttempts(
             outputTokens: 900,
             costUsd: 0.11,
             status: 200,
+            agent: 'main',
             createdAt: minutesAfter(secondStart, 31),
           },
         ],

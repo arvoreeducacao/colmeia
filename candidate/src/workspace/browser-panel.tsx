@@ -251,7 +251,7 @@ export function BrowserPanel({
   }
   const submit = (event: FormEvent) => {
     event.preventDefault()
-    const address = parseAddress(typed ?? '', page.address?.port ?? null)
+    const address = parseAddress(typed ?? shown, page.address?.port ?? null)
     if (address) open(address)
     else setNotice(badAddress())
   }

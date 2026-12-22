@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { codingApi, TrialRequestError, type WorkspaceDoc } from '../api.js'
+import { codingApi, LONG_PASTE_CHARS, TrialRequestError, type WorkspaceDoc } from '../api.js'
 
 export type SaveState = 'saved' | 'saving' | 'error' | 'synced'
 export type Doc = WorkspaceDoc | { missing: true }
@@ -7,6 +7,11 @@ export type Doc = WorkspaceDoc | { missing: true }
 export type FileStore = {
   read(path: string): Promise<Doc>
   save(path: string, text: string): Promise<void>
+}
+
+export type FileSource = {
+  rawUrl(path: string, options?: { version?: number | null; download?: boolean }): string
+  onPaste?: (path: string, chars: number) => void
 }
 
 type Pending = { text: string; timer: ReturnType<typeof setTimeout> | null; saving: Promise<boolean> | null }
@@ -26,6 +31,15 @@ export function workspaceStore(token: string): FileStore {
       }),
     save: async (path, text) => {
       await codingApi.save(token, path, text)
+    },
+  }
+}
+
+export function workspaceSource(token: string): FileSource {
+  return {
+    rawUrl: (path, options) => codingApi.rawUrl(token, path, options),
+    onPaste: (path, chars) => {
+      if (chars >= LONG_PASTE_CHARS) void codingApi.paste(token, 'editor', path, chars).catch(() => undefined)
     },
   }
 }

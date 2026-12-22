@@ -22,7 +22,7 @@ import {
   type WorkspaceFile,
 } from '../api.js'
 import { BriefText } from '../brief.js'
-import { budgetUsed, failureOf, remaining, setPlace } from '../copy.js'
+import { budgetUsed, failureOf, remaining, setPlace, watchingText } from '../copy.js'
 import { InstalledButton } from '../setup/installed.js'
 import { TeamMessages } from '../team-messages.js'
 import { AgentDeck } from './agent-deck.js'
@@ -33,7 +33,8 @@ import { kindOf } from './file-kinds.js'
 import { FilesPanel, loadEditor } from './files-panel.js'
 import { ChangesPanel, passedText, TestsPanel, useChanges, useVisibleTests } from './panels.js'
 import { shortcut, useDark } from './theme.js'
-import { useFileTabs, workspaceStore } from './use-file-tabs.js'
+import { useFileTabs, workspaceSource, workspaceStore } from './use-file-tabs.js'
+import './files.css'
 import './workspace.css'
 import { say } from '../i18n.js'
 
@@ -315,6 +316,7 @@ export function Workspace({
     (path: string) => void codingApi.event(token, { kind: 'file_open', path }).catch(() => undefined),
     [token],
   )
+  const source = useMemo(() => workspaceSource(token), [token])
   const fileTabs = useFileTabs(store, onOpened)
   const tests = useVisibleTests(token, fileTabs.flush)
   const agents = useAgents(token)
@@ -448,6 +450,12 @@ export function Workspace({
               <ChatCircleText size={16} weight="bold" /> {say('Mensagens', 'Messages')}
             </button>
           ) : null}
+          {overview.watching.length > 0 ? (
+            <span className="w-fact" role="status">
+              <i className="e-dot agent" />
+              {watchingText(overview.watching)}
+            </span>
+          ) : null}
           {overview.installed ? <InstalledButton installed={overview.installed} /> : null}
           {practice ? null : (
             <span className="w-fact">
@@ -549,7 +557,7 @@ export function Workspace({
           ) : null}
           {tab === 'files' ? (
             <FilesPanel
-              token={token}
+              source={source}
               files={files}
               tabs={fileTabs}
               wide={wide}

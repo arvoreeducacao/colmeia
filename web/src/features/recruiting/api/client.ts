@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { readEvents } from '../../../api/event-stream.js'
 import { ApiError, fetchJson } from '../../../api/fetch-json.js'
+import type { BrowserState } from '../live-browser.js'
 import {
   type Application,
   type ApplicationQuestion,
@@ -56,16 +57,16 @@ import {
   type LeaderOpening,
   type LeaderOpenings,
   type LinkedInConnection,
+  type LiveAgent,
   type LiveAttempt,
-  type LiveBrowser,
   type LiveSession,
   leaderOpeningSchema,
   leaderOpeningsSchema,
   linkedInConnectionSchema,
   linkedInLinkSchema,
+  liveAgentsSchema,
   liveAttemptResultSchema,
   liveAttemptsSchema,
-  liveBrowserSchema,
   liveChangesSchema,
   liveSessionSchema,
   type Mailbox,
@@ -121,9 +122,13 @@ import {
   talentPoolSchema,
   trialCallsSchema,
   type WaitingFeedback,
+  type WatchedDoc,
+  type WatchedFile,
   type WritingAssessment,
   type WritingAssessmentInput,
   waitingFeedbackSchema,
+  watchedDocSchema,
+  watchedFilesSchema,
   writingAssessmentSchema,
   writingAssessmentsListSchema,
 } from './schemas.js'
@@ -278,9 +283,17 @@ export type RecruitingClient = {
   endAttempt(sessionId: string): Promise<LiveAttempt>
   sendAttemptMessage(sessionId: string, text: string): Promise<void>
   addAttemptNote(sessionId: string, text: string, atSeconds: number): Promise<void>
-  getAttemptChanges(sessionId: string): Promise<string>
-  getAttemptBrowser(sessionId: string): Promise<LiveBrowser | null>
-  attemptTerminal(sessionId: string, origin: string): AttemptTerminal
+  getAttemptAgents(sessionId: string): Promise<LiveAgent[]>
+  getAttemptChanges(sessionId: string, agent: string): Promise<string>
+  getAttemptFiles(sessionId: string): Promise<WatchedFile[]>
+  getAttemptFile(sessionId: string, path: string): Promise<WatchedDoc>
+  attemptFileUrl(
+    sessionId: string,
+    path: string,
+    options?: { version?: number | null; download?: boolean },
+  ): string
+  attemptBrowser(sessionId: string, origin: string): AttemptBrowser
+  attemptTerminal(sessionId: string, origin: string, agent: string): AttemptTerminal
   personNames(): Promise<Record<string, string>>
 }
 
@@ -294,6 +307,9 @@ export class ChallengeImportError extends Error {
     super(`challenge import: ${code}`)
   }
 }
+
+export type AttemptBrowser =
+  { kind: 'socket'; url: string } | { kind: 'replay'; load(): Promise<BrowserState> }
 
 export type AttemptTerminal = { kind: 'socket'; url: string } | { kind: 'replay'; text: string }
 
@@ -604,19 +620,23 @@ export function createHttpRecruitingClient(
     addAttemptNote: async (sessionId, text, atSeconds) => {
       await write(`/coding/sessions/${id(sessionId)}/notes`, remarkSavedSchema, { text, atSeconds })
     },
-    getAttemptChanges: async (sessionId) =>
-      (await read(`/coding/sessions/${id(sessionId)}/changes`, liveChangesSchema)).diff,
-    getAttemptBrowser: async (sessionId) => {
-      try {
-        return await read(`/coding/sessions/${id(sessionId)}/browser`, liveBrowserSchema)
-      } catch (error) {
-        if (error instanceof ApiError && error.status === 404) return null
-        throw error
-      }
-    },
-    attemptTerminal: (sessionId, origin) => ({
+    getAttemptAgents: async (sessionId) =>
+      (await read(`/coding/sessions/${id(sessionId)}/agents`, liveAgentsSchema)).agents,
+    getAttemptChanges: async (sessionId, agent) =>
+      (await read(`/coding/sessions/${id(sessionId)}/changes?agent=${id(agent)}`, liveChangesSchema)).diff,
+    getAttemptFiles: async (sessionId) =>
+      (await read(`/coding/sessions/${id(sessionId)}/files`, watchedFilesSchema)).files,
+    getAttemptFile: (sessionId, path) =>
+      read(`/coding/sessions/${id(sessionId)}/file?path=${id(path)}`, watchedDocSchema),
+    attemptFileUrl: (sessionId, path, options = {}) =>
+      `${basePath}/coding/sessions/${id(sessionId)}/raw?path=${id(path)}${options.version ? `&v=${options.version}` : ''}${options.download ? '&download=1' : ''}`,
+    attemptBrowser: (sessionId, origin) => ({
       kind: 'socket',
-      url: `${origin.replace(/^http/, 'ws')}${basePath}/coding/sessions/${id(sessionId)}/terminal`,
+      url: `${origin.replace(/^http/, 'ws')}${basePath}/coding/sessions/${id(sessionId)}/browser/live`,
+    }),
+    attemptTerminal: (sessionId, origin, agent) => ({
+      kind: 'socket',
+      url: `${origin.replace(/^http/, 'ws')}${basePath}/coding/sessions/${id(sessionId)}/terminal?agent=${id(agent)}`,
     }),
     personNames: async () => {
       const chart = await fetchJson('/api/org/chart', orgPeopleSchema, {}, fetcher)

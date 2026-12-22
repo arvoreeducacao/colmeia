@@ -7,7 +7,7 @@ import type { AuthEnv } from '../../auth/middleware.js'
 import { FileReaderBusy, FileUnreadable, readIsolated } from '../../files/isolated.js'
 import { isPeopleTeam } from '../../flows/policy.js'
 import { RecruitingError, viewerReader } from '../context.js'
-import { AgentError } from './agent.js'
+import { type AgentClient, AgentError } from './agent.js'
 import { isAgentKey, MAIN_AGENT, MAX_AGENTS } from './agents.js'
 import { type ChallengeStatus, challengeInputSchema } from './challenge.js'
 import { CHALLENGE_ZIP_BYTES, ChallengeZipError, challengeZipErrorCodes } from './challenge-zip.js'
@@ -160,6 +160,13 @@ export function rawHeaders(path: string, download: boolean): Record<string, stri
   }
 }
 
+async function sendRaw(c: Context, agent: AgentClient, path: string) {
+  const file = await agent.readFile(path, true)
+  if (!file) return c.json({ error: 'not_found' }, 404)
+  if (!file.bytes) return c.json({ error: 'too_large' }, 413)
+  return c.body(new Uint8Array(file.bytes), 200, rawHeaders(path, c.req.query('download') === '1'))
+}
+
 export function createCodingPublicRoutes(coding: CodingService): Hono {
   const api = new Hono()
   const jsonLimit = bodyLimit({ maxSize: 1_200_000 })
@@ -241,11 +248,7 @@ export function createCodingPublicRoutes(coding: CodingService): Hono {
   })
   api.get('/:token/raw', async (c) => {
     const path = pathSchema.parse(c.req.query('path'))
-    const { agent } = await coding.running(c.req.param('token'))
-    const file = await agent.readFile(path, true)
-    if (!file) return c.json({ error: 'not_found' }, 404)
-    if (!file.bytes) return c.json({ error: 'too_large' }, 413)
-    return c.body(new Uint8Array(file.bytes), 200, rawHeaders(path, c.req.query('download') === '1'))
+    return sendRaw(c, (await coding.running(c.req.param('token'))).agent, path)
   })
   api.get('/:token/changes', async (c) =>
     c.json({
@@ -362,7 +365,8 @@ export function createCodingPeopleRoutes(coding: CodingService, store: CodingSto
   api.get('/live', async (c) => c.json({ attempts: await coding.liveAttempts() }))
   api.get('/sessions/:id', async (c) => {
     const id = z.uuid().parse(c.req.param('id'))
-    return c.json(await coding.live(id, viewerReader(c.get('viewer'), 'trial_review')))
+    const viewer = c.get('viewer')
+    return c.json(await coding.live(id, viewerReader(viewer, 'trial_review'), viewer.personId))
   })
   api.post('/sessions/:id/extend', async (c) => {
     const id = z.uuid().parse(c.req.param('id'))
@@ -396,6 +400,20 @@ export function createCodingPeopleRoutes(coding: CodingService, store: CodingSto
   api.get('/sessions/:id/agents', async (c) => {
     const id = z.uuid().parse(c.req.param('id'))
     return c.json({ agents: await coding.liveAgents(id) })
+  })
+  api.get('/sessions/:id/files', async (c) => {
+    const { agent } = await coding.watch(z.uuid().parse(c.req.param('id')))
+    return c.json({ files: await agent.files() })
+  })
+  api.get('/sessions/:id/file', async (c) => {
+    const path = pathSchema.parse(c.req.query('path'))
+    const file = await coding.watchedFile(z.uuid().parse(c.req.param('id')), path)
+    if (!file) return c.json({ error: 'not_found' }, 404)
+    return c.json(file)
+  })
+  api.get('/sessions/:id/raw', async (c) => {
+    const path = pathSchema.parse(c.req.query('path'))
+    return sendRaw(c, (await coding.watch(z.uuid().parse(c.req.param('id')))).agent, path)
   })
   api.get('/sessions/:id/browser', async (c) => {
     const id = z.uuid().parse(c.req.param('id'))

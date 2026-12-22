@@ -227,6 +227,11 @@ describe('coding interview helpers', () => {
     expect(lastUserText({ messages: [{ role: 'user', content: [{ type: 'tool_result' }] }] })).toBe(
       '[1 tool result(s)]',
     )
+    expect(
+      lastUserText({
+        messages: [{ role: 'user', content: [{ type: 'tool_result' }, { type: 'text', text: 'Tool loaded.' }] }],
+      }),
+    ).toBe('[1 tool result(s)]')
   })
 
   it('weighs the hidden checks and the AI grade equally', () => {
@@ -607,6 +612,29 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
     const watched = await h.call(people.peopleTeam, 'GET', `/coding/sessions/${id}/agents`)
     expect(watched.body.agents).toHaveLength(2)
     expect((await h.call(people.manager, 'GET', `/coding/sessions/${id}/agents`)).status).toBe(403)
+    expect((await (await open('')).json()).watching).toEqual([])
+    const live = await h.call(people.peopleTeam, 'GET', `/coding/sessions/${id}`)
+    expect(live.body.agents).toMatchObject([{ key: 'agent-2', name: 'Testes extras', closedAt: null }])
+    expect(live.body.traps).toEqual(expect.any(Array))
+    expect((await (await open('')).json()).watching).toEqual([expect.stringMatching(/^\S+$/)])
+  })
+
+  it('lets the people team read the project files of a running attempt, and only read', async () => {
+    const id = await sessionId()
+    const at = `/coding/sessions/${id}`
+    const { files } = (await h.call(people.peopleTeam, 'GET', `${at}/files`)).body
+    expect(files.map((file: { path: string }) => file.path)).toContain('orders.py')
+    const file = await h.call(people.peopleTeam, 'GET', `${at}/file?path=orders.py`)
+    expect(file.body).toMatchObject({ path: 'orders.py', content: expect.any(String), binary: false })
+    expect((await h.call(people.peopleTeam, 'GET', `${at}/file?path=nope.py`)).status).toBe(404)
+    const put = { method: 'PUT', body: '{}', headers: { cookie: h.cookie(people.peopleTeam) } }
+    expect((await h.app.request(`/api/recruiting${at}/file?path=orders.py`, put)).status).not.toBe(200)
+    const raw = await h.app.request(`/api/recruiting${at}/raw?path=orders.py`, {
+      headers: { cookie: h.cookie(people.peopleTeam) },
+    })
+    expect(raw.headers.get('content-disposition')).toContain('attachment')
+    for (const path of ['files', 'file?path=orders.py', 'raw?path=orders.py'])
+      expect((await h.call(people.manager, 'GET', `${at}/${path}`)).status).toBe(403)
   })
 
   it('lets the people team follow the attempt live, add time and cut the AI', async () => {

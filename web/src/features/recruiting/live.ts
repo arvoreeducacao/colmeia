@@ -10,6 +10,7 @@ import {
 } from './api/schemas.js'
 import { minutesBetween } from './coding.js'
 import { messages } from './messages.js'
+import type { Turn } from './turns.js'
 
 const text = messages.live
 
@@ -96,13 +97,31 @@ export function eventLine(
 export const secondsIn = (attempt: Pick<LiveAttempt, 'startedAt'>, now: Date) =>
   Math.max(0, Math.floor((now.getTime() - Date.parse(attempt.startedAt)) / 1000))
 
-export type LiveLogEntry = { event: CodingEvent } | { remark: CodingRemark }
+export type LiveLogEntry = { event: CodingEvent } | { remark: CodingRemark } | { turn: Turn }
+
+const eventsOf = (events: readonly CodingEvent[], kind: CodingEvent['kind']) =>
+  events.filter((event) => event.kind === kind)
+
+export function lastTests(events: readonly CodingEvent[]): { passed: number; total: number } | null {
+  const run = eventsOf(events, 'test_run').at(-1)
+  if (!run) return null
+  return { passed: Number(run.data.passed ?? 0), total: Number(run.data.total ?? 0) }
+}
+
+export const pasteCount = (events: readonly CodingEvent[]) => eventsOf(events, 'paste').length
+
+export function openFile(events: readonly CodingEvent[]): string | null {
+  const path = eventsOf(events, 'file_open').at(-1)?.data.path
+  return typeof path === 'string' ? path : null
+}
 
 export function liveLog(
   session: Pick<LiveSession, 'events' | 'remarks'> & { attempt: Pick<LiveAttempt, 'startedAt'> },
+  turns: readonly Turn[] = [],
 ): LiveLogEntry[] {
   const start = Date.parse(session.attempt.startedAt)
-  const dated = [
+  const dated: { at: number; entry: LiveLogEntry }[] = [
+    ...turns.map((turn) => ({ at: Date.parse(turn.at), entry: { turn } })),
     ...session.events.map((event) => ({ at: Date.parse(event.createdAt), entry: { event } })),
     ...session.remarks.map((remark) => ({ at: start + remark.atSeconds * 1000, entry: { remark } })),
   ]
