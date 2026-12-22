@@ -1,7 +1,7 @@
 export const probationMessages = {
   list: {
     title: 'Experiência',
-    eyebrow: 'Jornada',
+    eyebrow: 'Entradas e saídas',
     summary: {
       open: {
         zero: 'Nenhuma experiência aberta',
