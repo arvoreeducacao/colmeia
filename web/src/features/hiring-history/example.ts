@@ -35,16 +35,7 @@ export const exampleJobs: HistoryJob[] = [
     1,
     'candidate_outside_required_location',
   ),
-  job(
-    4,
-    'Engenharia de Software Pleno',
-    'Tecnologia',
-    '2025-10',
-    '2025-12',
-    932,
-    2,
-    'test_result_below_cutoff',
-  ),
+  job(4, 'Engenharia de Software Pleno', 'Tecnologia', '2025-10', '2025-12', 932, 0, 'fulfilled_vacancy'),
   job(5, 'Banco de Talentos: Atendimento', 'Atendimento', '2023-08', null, 4018, 0, null),
   job(6, 'Estágio em Marketing', 'Marketing', '2025-04', '2025-05', 1377, 2, 'incompatible_curriculum'),
 ]

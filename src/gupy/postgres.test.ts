@@ -266,7 +266,7 @@ describe.skipIf(!testDatabaseUrl)('gupy history on PostgreSQL', () => {
     })
   })
 
-  it('times only the openings that closed with someone hired, and the replies to who was turned down', async () => {
+  it('times only the openings that closed filled, and the replies to who was turned down', async () => {
     const closed = (id: number, extra: Record<string, unknown> = {}) =>
       makeJob(id, {
         status: 'closed',
@@ -283,6 +283,7 @@ describe.skipIf(!testDatabaseUrl)('gupy history on PostgreSQL', () => {
         closed(902),
         closed(903, { type: 'vacancy_type_talent_pool' }),
         closed(904, { status: 'canceled' }),
+        closed(905, { closedAt: '2025-03-30T00:00:00.000Z' }),
       ],
       applications: {
         900: [
@@ -298,6 +299,14 @@ describe.skipIf(!testDatabaseUrl)('gupy history on PostgreSQL', () => {
         902: [makeApplication(9021, { status: 'give_up' })],
         903: [hired(9031)],
         904: [hired(9041)],
+        905: [
+          makeApplication(9051, {
+            status: 'reproved',
+            disapprovalReason: 'fulfilled_vacancy',
+            createdAt: '2025-03-01T00:00:00.000Z',
+            endedAt: '2025-03-13T00:00:00.000Z',
+          }),
+        ],
       },
     })
     const pace = await createGupyHiringPace(pool)()
@@ -313,7 +322,8 @@ describe.skipIf(!testDatabaseUrl)('gupy history on PostgreSQL', () => {
         closedAt: '2025-03-31T00:00:00.000Z',
         paused: true,
       },
+      expect.objectContaining({ id: '905' }),
     ])
-    expect(pace.replies).toEqual({ applications: 1, medianDays: 12, slowDays: 12 })
+    expect(pace.replies).toEqual({ applications: 2, medianDays: 12, slowDays: 12 })
   })
 })
