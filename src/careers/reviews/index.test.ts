@@ -19,15 +19,34 @@ describe('review alert configuration', () => {
   })
 
   it('reads the token and the webhook', () => {
-    expect(loadReviewAlertConfig(env)).toEqual({ inboundToken: token, webhookUrl: webhook })
+    expect(loadReviewAlertConfig(env)).toEqual({
+      inboundToken: token,
+      webhookUrl: webhook,
+      sender: null,
+    })
   })
 
   it('takes the token alone and refuses a webhook without it', () => {
     expect(loadReviewAlertConfig({ CAREERS_REVIEW_INBOUND_TOKEN: token })).toEqual({
       inboundToken: token,
       webhookUrl: null,
+      sender: null,
     })
     expect(() => loadReviewAlertConfig({ CAREERS_REVIEW_ALERT_WEBHOOK_URL: webhook })).toThrow('needs')
+  })
+
+  it('takes the sender mailbox and its script only together', () => {
+    const sender = {
+      CAREERS_REVIEW_SENDER_EMAIL: ' Reviews@Company.example ',
+      CAREERS_REVIEW_SENDER_CLIENT_ID: 'script-client',
+    }
+    expect(loadReviewAlertConfig({ ...env, ...sender })?.sender).toEqual({
+      email: 'reviews@company.example',
+      clientId: 'script-client',
+    })
+    expect(() => loadReviewAlertConfig({ ...env, CAREERS_REVIEW_SENDER_EMAIL: 'a@b.example' })).toThrow(
+      'together',
+    )
   })
 
   it('refuses a short token and a webhook without https', () => {
