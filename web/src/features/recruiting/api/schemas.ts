@@ -161,6 +161,12 @@ export const openingTextDetailSchema = z.object({
 })
 export type OpeningTextDetail = z.infer<typeof openingTextDetailSchema>['opening']
 
+export const openingSourcesSchema = z.object({
+  total: z.number().int().nonnegative(),
+  sources: z.array(z.object({ source: z.string().min(1), count: z.number().int().positive() })),
+})
+export type OpeningSources = z.infer<typeof openingSourcesSchema>
+
 export const decisionSchema = z.object({
   id: z.uuid(),
   title: z.string().min(1),

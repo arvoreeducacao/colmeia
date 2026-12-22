@@ -17,6 +17,7 @@ export type ProfileSource = OrgSource & {
     revise: (current: string | null) => string | null,
   ): Promise<string | null>
   writeField(personId: string, field: string, value: string | null): Promise<void>
+  appendEvent(event: Omit<TimelineEvent, 'id'>): Promise<TimelineEvent>
 }
 
 export type FieldValue = { personId: string; field: string; value: string }
@@ -57,5 +58,10 @@ export function inMemoryProfileSource(data: ProfileData): ProfileSource & { read
       return next
     },
     writeField: async (personId, field, value) => write(personId, field, value),
+    appendEvent: async (input) => {
+      const event = { ...input, id: globalThis.crypto.randomUUID() }
+      data.events.push(event)
+      return event
+    },
   }
 }

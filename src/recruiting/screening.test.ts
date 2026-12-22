@@ -69,6 +69,23 @@ describe.skipIf(!testDatabaseUrl)('applications with the AI assessment and scree
     expect(prompt).not.toContain('Camila Souza')
   })
 
+  it('counts where the applications came from, for the people team only', async () => {
+    const other = await h.openOpening()
+    await h.apply(other.slug, candidate('Bia Melo', 'bia@example.com', { source: 'linkedin' }))
+    await h.apply(other.slug, candidate('Davi Rocha', 'davi@example.com'))
+    await h.apply(other.slug, candidate('Lia Prado', 'lia@example.com', { source: 'linkedin' }))
+    const { status, body } = await h.call(people.peopleTeam, 'GET', `/openings/${other.id}/sources`)
+    expect(status).toBe(200)
+    expect(body).toEqual({
+      total: 3,
+      sources: [
+        { source: 'linkedin', count: 2 },
+        { source: 'careers_page', count: 1 },
+      ],
+    })
+    expect((await h.call(people.manager, 'GET', `/openings/${other.id}/sources`)).status).toBe(403)
+  })
+
   it('feeds the rejection reasons of the opening into the next screening', async () => {
     await h.apply(opening.slug, candidate('Leo Reis', 'leo@example.com', { phone: null }))
     await h.recruiting.screening.screenPending()

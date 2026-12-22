@@ -11,6 +11,20 @@ export const messages = {
   remove: 'Remover',
   contact: {
     title: 'Contato',
+    whoSees: 'Só a pessoa, Gente e DP e a folha veem estes dados. Só a pessoa edita.',
+    changed: 'Mudou em {date}',
+    edit: 'Editar',
+    editTitle: 'Editar contato',
+    editLead: 'Só você, Gente e DP e a folha veem estes dados.',
+    addressHint: 'Rua, número, complemento, bairro, cidade, estado e CEP.',
+    emergencyHint: 'Nome, quem é e telefone.',
+    save: 'Salvar',
+    errors: {
+      phone: 'Escreva o telefone com o DDD.',
+      birth_date: 'Escreva uma data de nascimento válida.',
+      address: 'Escreva o endereço completo.',
+      emergency_contact: 'Escreva o nome e o telefone.',
+    },
     loading: 'Carregando os dados pessoais',
     forbidden: 'Só a pessoa, Gente e DP e a folha veem estes dados.',
     error: {

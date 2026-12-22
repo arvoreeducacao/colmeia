@@ -86,6 +86,8 @@ describe('careers client', () => {
     ])
     expect(calls[1]?.[1]?.method).toBe('POST')
     expect(JSON.parse(String(calls[1]?.[1]?.body))).toEqual({ ...input, source: 'careers_page' })
+    await client.apply('a/b', input, 'linkedin')
+    expect(JSON.parse(String(calls[2]?.[1]?.body))).toMatchObject({ source: 'linkedin' })
   })
 
   it('turns a refused application into a typed error', async () => {

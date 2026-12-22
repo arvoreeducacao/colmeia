@@ -8,6 +8,7 @@ import { ButtonLink } from '../../ui/button.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { formatPay } from '../recruiting/format.js'
 import { useLoader } from '../recruiting/use-loader.js'
+import { applicationSource } from './application-source.js'
 import type { PublicOpening } from './careers-client.js'
 import { PublicFrame, PublicLoadError, PublicLoading, useCareers } from './careers-context.js'
 import { Contact, TalentPoolLink } from './careers-page.js'
@@ -138,6 +139,7 @@ export function PublicOpeningPage() {
   const { search } = useLocation()
   useEffect(() => {
     referralToken(slug, search)
+    applicationSource(slug, search)
   }, [slug, search])
   const { client, example } = useCareers()
   const load = useCallback(

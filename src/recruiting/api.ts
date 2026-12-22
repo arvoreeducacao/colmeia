@@ -20,6 +20,7 @@ import type { DraftListener } from './openings.js'
 import { CalendarUnavailableError, ChannelUnavailableError, TrialUnavailableError } from './ports.js'
 import type { RecruitingServices } from './services.js'
 import type { OpeningSetupService } from './setup.js'
+import { sourcesOf } from './sources.js'
 import type { RecruitingStore, StageCount } from './store.js'
 import {
   type Application,
@@ -510,6 +511,13 @@ export function createRecruitingApi({
       feedbackStatus: c.req.query('feedback') === 'pending' ? 'pending' : undefined,
     })
     return c.json({ applications: applications.map(applicationCard) })
+  })
+
+  api.get('/openings/:id/sources', async (c) => {
+    const viewer = viewerOf(c)
+    if (!isPeopleTeam(viewer)) return c.json({ error: 'forbidden' }, 403)
+    const opening = await services.context.requireOpening(viewer, c.req.param('id'))
+    return c.json(sourcesOf(await store.countApplicationsBySource(opening.id)))
   })
 
   api.get('/openings/:id/feedback', async (c) =>

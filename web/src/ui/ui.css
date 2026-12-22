@@ -1043,3 +1043,8 @@
     min-height: 44px;
   }
 }
+
+.e-copy-failed {
+  font-size: 13px;
+  color: var(--st-risk-ink);
+}

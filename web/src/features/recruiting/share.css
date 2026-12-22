@@ -1,0 +1,140 @@
+.rc-share {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+}
+
+.rc-share-main {
+  min-width: 0;
+  overflow: auto;
+  padding: 32px 24px 48px;
+}
+
+.rc-share-intro {
+  margin: 6px 0 24px;
+  color: var(--muted);
+}
+
+.rc-share-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 20px 0 24px;
+}
+
+.rc-share-text {
+  display: grid;
+  gap: 20px;
+  max-width: 640px;
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+.rc-share-text h2 {
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.rc-share-text h3 {
+  margin-bottom: 4px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.rc-share-text p {
+  white-space: pre-line;
+}
+
+.rc-share-text ul {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.rc-share-apply {
+  overflow-wrap: anywhere;
+}
+
+.rc-share-origins {
+  overflow: auto;
+  padding: 24px 20px;
+  background: var(--canvas);
+  border-left: 1px solid var(--line-2);
+}
+
+.rc-share-origins h2 {
+  margin-bottom: 14px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.rc-share-origins dl {
+  display: grid;
+  gap: 12px;
+  margin: 0 0 14px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line-2);
+}
+
+.rc-share-origins dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.rc-share-origins dd {
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.rc-share-origins p {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.rc-share-loading {
+  display: grid;
+  gap: 16px;
+  max-width: 640px;
+}
+
+.rc-share-loading .sk-bone {
+  width: 100%;
+  height: 18px;
+}
+
+.rc-share-loading .sk-bone:last-child {
+  width: 60%;
+}
+
+@media (max-width: 900px) {
+  .rc-share {
+    display: block;
+    overflow: auto;
+  }
+
+  .rc-share-main {
+    overflow: visible;
+    padding: 20px 16px 28px;
+  }
+
+  .rc-share-actions .e-btn {
+    flex: 1;
+    min-height: 44px;
+  }
+
+  .rc-share-actions .e-btn-primary {
+    flex: 1 0 100%;
+  }
+
+  .rc-share-text {
+    font-size: 16px;
+  }
+
+  .rc-share-origins {
+    border-top: 1px solid var(--line-2);
+    border-left: 0;
+  }
+}

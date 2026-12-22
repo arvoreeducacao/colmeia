@@ -1078,6 +1078,14 @@ export class RecruitingStore {
     return Number(rows[0]?.count ?? 0)
   }
 
+  async countApplicationsBySource(openingId: string): Promise<Map<string, number>> {
+    const { rows } = await this.pool.query<{ source: string; count: string }>(
+      `SELECT source, count(*) FROM recruiting_applications WHERE opening_id = $1 GROUP BY source`,
+      [openingId],
+    )
+    return new Map(rows.map((row) => [row.source, Number(row.count)]))
+  }
+
   async sentFeedbackCounts(openingIds: string[]): Promise<Map<string, number>> {
     const { rows } = await this.pool.query<{ opening_id: string; count: string }>(
       `SELECT opening_id, count(*) FROM recruiting_applications
