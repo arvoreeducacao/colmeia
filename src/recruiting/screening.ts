@@ -1,5 +1,6 @@
 import { runAgentStep } from '../agents/actions.js'
 import type { Viewer } from '../core/types.js'
+import { FileUnreadable, readIsolated } from '../files/isolated.js'
 import type { Stage } from '../flows/types.js'
 import {
   AGENT,
@@ -9,7 +10,7 @@ import {
   type RecruitingContext,
   RecruitingError,
 } from './context.js'
-import { docxText } from './docx.js'
+import { isZip } from './docx.js'
 import { InclusionService, protectedTermsIn, screeningTexts } from './inclusion.js'
 import type { InsiderRow } from './internal/applicant.js'
 import { screeningCorrection, screeningPrompt, screeningSystem } from './prompts.js'
@@ -45,6 +46,14 @@ export type ScreeningHooks = {
   ) => Promise<void>
 }
 
+async function wordText(bytes: Buffer): Promise<string | null> {
+  if (!isZip(bytes)) return null
+  return readIsolated('docx', bytes).catch((error: unknown) => {
+    if (error instanceof FileUnreadable) return null
+    throw error
+  })
+}
+
 const contactNames: Record<CandidateContact, string> = { name: 'nome', phone: 'telefone' }
 
 const keptContactText = (fields: readonly CandidateContact[]) =>
@@ -77,7 +86,7 @@ export class ScreeningService {
     if (input.assessmentAnswer.length > opening.draft.assessment.maxChars) {
       throw new RecruitingError('invalid_input', 'the answer is longer than the limit')
     }
-    const fromWord = input.resumeDocx ? await docxText(Buffer.from(input.resumeDocx, 'base64')) : null
+    const fromWord = input.resumeDocx ? await wordText(Buffer.from(input.resumeDocx, 'base64')) : null
     if (input.resumeDocx && !fromWord) {
       throw new RecruitingError('invalid_input', 'the resume is not a readable Word file')
     }

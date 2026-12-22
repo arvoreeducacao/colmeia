@@ -4,12 +4,12 @@ import type { ContentfulStatusCode } from 'hono/utils/http-status'
 import { z } from 'zod'
 import { ModelGatewayError } from '../../agents/gateway.js'
 import type { AuthEnv } from '../../auth/middleware.js'
-import { inflateRaw } from '../../careers/pages/inflate.js'
+import { FileReaderBusy, FileUnreadable, readIsolated } from '../../files/isolated.js'
 import { isPeopleTeam } from '../../flows/policy.js'
 import { RecruitingError, viewerReader } from '../context.js'
 import { AgentError } from './agent.js'
 import { type ChallengeStatus, challengeInputSchema } from './challenge.js'
-import { CHALLENGE_ZIP_BYTES, ChallengeZipError, readChallengeZip } from './challenge-zip.js'
+import { CHALLENGE_ZIP_BYTES, ChallengeZipError, challengeZipErrorCodes } from './challenge-zip.js'
 import { prepKitSchema } from './prep.js'
 import { SandboxUnavailableError } from './sandbox.js'
 import { type CodingService, LONG_PASTE_CHARS } from './service.js'
@@ -30,6 +30,7 @@ function onError(error: Error, c: Context) {
   if (error instanceof RecruitingError) return c.json({ error: error.code }, errorStatus[error.code])
   if (error instanceof z.ZodError || error instanceof SyntaxError)
     return c.json({ error: 'invalid_input' }, 400)
+  if (error instanceof FileReaderBusy) return c.json({ error: 'busy' }, 503)
   if (error instanceof SandboxUnavailableError || error instanceof ModelGatewayError) {
     return c.json({ error: 'coding_unavailable' }, 503)
   }
@@ -206,7 +207,12 @@ export function createCodingPeopleRoutes(coding: CodingService, store: CodingSto
   })
   api.post('/challenges/import', async (c) => {
     const bytes = new Uint8Array(await c.req.arrayBuffer())
-    const imported = await readChallengeZip(bytes, inflateRaw)
+    if (bytes.byteLength > CHALLENGE_ZIP_BYTES) throw new ChallengeZipError('too_large')
+    const imported = await readIsolated('challenge', bytes).catch((error: unknown) => {
+      if (!(error instanceof FileUnreadable)) throw error
+      const code = challengeZipErrorCodes.find((known) => known === error.code) ?? 'invalid'
+      throw new ChallengeZipError(code, error.files)
+    })
     const challenge = await store.addChallenge(imported.input, {
       status: 'draft',
       referenceFiles: imported.referenceFiles,

@@ -2,6 +2,7 @@ import { type Context, Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { z } from 'zod'
 import type { AuthEnv } from '../../auth/middleware.js'
+import { FileReaderBusy } from '../../files/isolated.js'
 import { BundleError, bundleLimits } from './bundle.js'
 import { TemplateSyntaxError } from './cleanup.js'
 import { PagesError, type PagesService } from './service.js'
@@ -33,6 +34,7 @@ function failure(c: Context, error: unknown) {
     return c.json({ error: 'template_syntax', detail: error.detail }, 422)
   if (error instanceof BundleError)
     return c.json({ error: 'invalid_bundle', reason: error.code, files: error.files }, 422)
+  if (error instanceof FileReaderBusy) return c.json({ error: 'busy' }, 503)
   throw error
 }
 

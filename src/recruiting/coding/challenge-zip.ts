@@ -11,6 +11,7 @@ import {
 
 export const CHALLENGE_ZIP_BYTES = 20 * 1024 * 1024
 const MAX_ENTRIES = 2_000
+const MAX_CONTENT_BYTES = 40 * 1024 * 1024
 
 const IGNORED_SEGMENTS = new Set([
   '__MACOSX',
@@ -50,19 +51,21 @@ const TEAM_SEGMENTS = new Set(['defense', 'defesa', 'interviewer', 'team', 'time
 export const DEFAULT_RUBRIC =
   'Weigh correctness first, as the hidden checks show. Then weigh how clear and small the changes are, whether the candidate read the brief to the end, and how well they directed and checked the AI agent.'
 
-export type ChallengeZipErrorCode =
-  | 'too_large'
-  | 'not_zip'
-  | 'encrypted'
-  | 'unsupported'
-  | 'unsafe_path'
-  | 'too_many_files'
-  | 'file_too_large'
-  | 'bad_manifest'
-  | 'missing_brief'
-  | 'no_starter'
-  | 'no_hidden_checks'
-  | 'invalid'
+export const challengeZipErrorCodes = [
+  'too_large',
+  'not_zip',
+  'encrypted',
+  'unsupported',
+  'unsafe_path',
+  'too_many_files',
+  'file_too_large',
+  'bad_manifest',
+  'missing_brief',
+  'no_starter',
+  'no_hidden_checks',
+  'invalid',
+] as const
+export type ChallengeZipErrorCode = (typeof challengeZipErrorCodes)[number]
 
 export class ChallengeZipError extends Error {
   constructor(
@@ -158,6 +161,8 @@ export async function readChallengeZip(bytes: Uint8Array, inflate: Inflate): Pro
   }
   if (entries.length > MAX_ENTRIES) throw new ChallengeZipError('too_many_files')
   const kept = entries.filter((entry) => !skipped(entry.name))
+  if (kept.reduce((total, entry) => total + entry.size, 0) > MAX_CONTENT_BYTES)
+    throw new ChallengeZipError('too_large')
   const prefix = wrapperOf(kept.map((entry) => entry.name))
   const ignored = entries.filter((entry) => skipped(entry.name)).map((entry) => entry.name)
   const files: Record<Role, { path: string; content: string }[]> = {

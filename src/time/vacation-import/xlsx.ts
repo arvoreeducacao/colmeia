@@ -1,7 +1,7 @@
 import { inflateRawSync } from 'node:zlib'
 import type { Cell, RawTab } from './source.js'
 
-const maxEntryBytes = 64 * 1024 * 1024
+const maxContentBytes = 64 * 1024 * 1024
 const endOfDirectorySignature = 0x06054b50
 const directorySignature = 0x02014b50
 const localHeaderSignature = 0x04034b50
@@ -25,6 +25,7 @@ function zipEntries(zip: Buffer): Map<string, () => Buffer> {
   const count = zip.readUInt16LE(end + 10)
   let offset = zip.readUInt32LE(end + 16)
   const entries = new Map<string, () => Buffer>()
+  let left = maxContentBytes
   for (let n = 0; n < count; n++) {
     if (offset + 46 > zip.length || zip.readUInt32LE(offset) !== directorySignature) {
       throw new InvalidWorkbook('broken zip directory')
@@ -42,7 +43,11 @@ function zipEntries(zip: Buffer): Map<string, () => Buffer> {
       const start = localOffset + 30 + zip.readUInt16LE(localOffset + 26) + zip.readUInt16LE(localOffset + 28)
       const data = zip.subarray(start, start + compressedSize)
       if (method === 0) return data
-      if (method === 8) return inflateRawSync(data, { maxOutputLength: maxEntryBytes })
+      if (method === 8) {
+        const content = inflateRawSync(data, { maxOutputLength: Math.max(1, left) })
+        left -= content.length
+        return content
+      }
       throw new InvalidWorkbook('unsupported compression')
     })
     offset += 46 + nameLength + extraLength + commentLength

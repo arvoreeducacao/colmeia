@@ -1,7 +1,7 @@
 import { readdir, readFile, stat } from 'node:fs/promises'
 import { basename, extname, join } from 'node:path'
+import { readIsolated } from '../../files/isolated.js'
 import { parseCsv } from './csv.js'
-import { readXlsx } from './xlsx.js'
 
 export type Cell = string | number | boolean | null
 
@@ -28,7 +28,7 @@ export function createFileVacationSource(path: string): VacationSource {
       if (extname(path).toLowerCase() === '.csv') {
         return [{ name: basename(path, extname(path)), rows: parseCsv(await readFile(path, 'utf8')) }]
       }
-      return readXlsx(await readFile(path))
+      return readIsolated('workbook', await readFile(path))
     },
   }
 }

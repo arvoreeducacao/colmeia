@@ -1,8 +1,8 @@
 import type { Viewer } from '../../core/types.js'
+import { FileUnreadable, readIsolated } from '../../files/isolated.js'
 import { isPeopleTeam } from '../../flows/policy.js'
-import { readPageBundle } from './bundle.js'
+import { BundleError, bundleErrorCodes, bundleLimits } from './bundle.js'
 import { cleanSource } from './cleanup.js'
-import { inflateRaw } from './inflate.js'
 import type { PagesRepository } from './repository.js'
 import { type CleanSource, type PageKey, type PageSource, type PageVersion, pageKinds } from './types.js'
 
@@ -100,7 +100,12 @@ export class PagesService {
 
   async saveBundle(viewer: Viewer, page: PageKey, bytes: Uint8Array) {
     this.guard(viewer)
-    const bundle = await readPageBundle(bytes, inflateRaw)
+    if (bytes.byteLength > bundleLimits.zipBytes) throw new BundleError('too_large')
+    const bundle = await readIsolated('page', bytes).catch((error: unknown) => {
+      if (!(error instanceof FileUnreadable)) throw error
+      const code = bundleErrorCodes.find((known) => known === error.code) ?? 'unsupported'
+      throw new BundleError(code, error.files)
+    })
     const saved = await this.save(viewer, page, bundle.source)
     return { ...saved, files: bundle.files }
   }
