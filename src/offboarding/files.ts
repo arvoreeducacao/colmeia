@@ -116,6 +116,7 @@ export class LeaverFilesDesk {
   async tick(): Promise<void> {
     if (this.ticking) return
     this.ticking = true
+    this.dropOld()
     try {
       for (const request of await this.deps.engine.openRequests('offboarding')) {
         if (request.status !== 'running' || (this.retryAt.get(request.id) ?? 0) > this.now().getTime())
@@ -130,6 +131,11 @@ export class LeaverFilesDesk {
     } finally {
       this.ticking = false
     }
+  }
+
+  private dropOld(): void {
+    const now = this.now().getTime()
+    for (const [id, entry] of this.fresh) if (now - entry.at >= FRESH_MS) this.fresh.delete(id)
   }
 
   async prepare(requestId: string): Promise<void> {
@@ -155,7 +161,7 @@ export class LeaverFilesDesk {
 
   async view(viewer: Viewer, requestId: string): Promise<FilesView> {
     const { state, person, output } = await this.open(viewer, requestId)
-    const files = await this.readNow(requestId, person)
+    const files = state.savedAt ? [] : await this.readNow(requestId, person)
     const kept = new Set(state.kept.map((file) => file.id))
     const suggested = new Set(state.suggested)
     const seen = new Set(files.map((file) => file.id))
@@ -229,6 +235,7 @@ export class LeaverFilesDesk {
     return this.change(requestId, key, (current) => {
       if (!current?.chosenAt || current.kept.length === 0 || current.savedAt)
         throw new FlowError('invalid_state', 'there are no files to save')
+      this.fresh.delete(requestId)
       return { ...current, savedAt: this.now().toISOString(), savedBy: viewer.personId }
     })
   }
@@ -290,7 +297,7 @@ export class LeaverFilesDesk {
         people: file.people.flatMap((user) => colleagues.get(user.email.toLowerCase()) ?? []),
       }))
       .filter((file) => file.people.length > 0)
-    for (const [id, entry] of this.fresh) if (now - entry.at >= FRESH_MS) this.fresh.delete(id)
+    this.dropOld()
     this.fresh.set(requestId, { at: now, files })
     return files
   }

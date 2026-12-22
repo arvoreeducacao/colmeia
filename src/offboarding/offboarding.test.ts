@@ -1395,6 +1395,60 @@ describe.skipIf(!testDatabaseUrl)('offboarding flow', () => {
     await flows.engine.cancel(luana, id, 'Teste do serviço')
   })
 
+  it('forgets the list of files when the choice ends', async () => {
+    at('2027-02-09T15:00:00Z')
+    const id = await confirmedExit('00000000-0000-4000-8000-0000000000ec', 'Evandro', 'paid', '2027-02-17')
+    const exit = serviceOf(id)
+    exit.state.answer = { status: 'approved', approvedAt: '2027-02-09T15:00:00.000Z' }
+    await exit.mail.choose(viewer(people.manager), id, people.peer)
+    await exit.desk.tick()
+    const usage = exit.desk.usage()
+    const leaver = { requestId: id, email: 'evandro@example.com' }
+    const readings = () => exit.state.acts.filter((act) => act === 'files').length
+    await usage.read(leaver)
+    await exit.desk.tick()
+    await usage.read(leaver)
+    expect(readings()).toBe(1)
+    const key = (await stepsOf(id)).conversation?.key as string
+    await flows.engine.patchStep(id, key, (step) => ({
+      output: {
+        ...(step.output as object),
+        files: {
+          readAt: '2027-02-09T15:00:00.000Z',
+          count: 0,
+          suggested: [],
+          suggestedBy: 'usage',
+          chosenAt: '2027-02-09T15:00:00.000Z',
+        },
+      },
+    }))
+    await exit.desk.tick()
+    await usage.read(leaver)
+    expect(readings()).toBe(2)
+    await flows.engine.cancel(luana, id, 'Teste do serviço')
+  })
+
+  it('does not ask again for a changed last day when nothing is missing', async () => {
+    at('2027-02-09T15:00:00Z')
+    const id = await confirmedExit('00000000-0000-4000-8000-0000000000eb', 'Leandro', 'paid', '2027-02-17')
+    const exit = serviceOf(id)
+    exit.state.answer = { status: 'approved', approvedAt: '2027-02-09T15:20:00.000Z' }
+    await exit.runner.run(id)
+    await exit.mail.choose(viewer(people.manager), id, people.peer)
+    await exit.desk.tick()
+    at('2027-02-09T17:00:00Z')
+    await exit.runner.run(id, 'slack')
+    expect(exit.state.acts).toEqual(expect.arrayContaining(['mail', 'slack']))
+    const asked = exit.state.asks.length
+    const key = (await stepsOf(id)).conversation?.key as string
+    await flows.engine.patchStep(id, key, (step) => ({
+      output: { ...(step.output as object), lastDay: '2027-02-19' },
+    }))
+    await exit.desk.tick()
+    expect(exit.state.asks).toHaveLength(asked)
+    await flows.engine.cancel(luana, id, 'Teste do serviço')
+  })
+
   it('waits for the day of the first cut, and asks again when the last day changes', async () => {
     at('2027-02-09T15:00:00Z')
     const id = await confirmedExit('00000000-0000-4000-8000-0000000000ea', 'Wagner', 'worked', '2027-03-11')
@@ -1442,10 +1496,17 @@ describe.skipIf(!testDatabaseUrl)('offboarding flow', () => {
     })
     expect(exit.state.acts).toEqual([])
     expect(exit.state.asks).toHaveLength(1)
+    const key = (await stepsOf(id)).conversation?.key as string
+    await flows.engine.patchStep(id, key, (step) => ({
+      output: { ...(step.output as object), lastDay: '2027-02-22' },
+    }))
+    await exit.desk.tick()
+    expect(exit.state.asks).toHaveLength(1)
+    expect((await exit.outputOf(id)).approval).toMatchObject({ status: 'refused' })
     await expect(exit.desk.renew(viewer(people.manager), id)).rejects.toMatchObject({ code: 'forbidden' })
     exit.state.answer = { status: 'approved', approvedAt: null }
     await exit.desk.renew(luana, id)
-    expect(exit.state.asks.at(-1)).toMatchObject({ again: true })
+    expect(exit.state.asks.at(-1)).toMatchObject({ again: true, lastDay: '2027-02-22' })
     await expect(exit.desk.renew(luana, id)).rejects.toMatchObject({ code: 'invalid_state' })
     await exit.runner.run(id, 'slack')
     expect(await exit.slackOf(id)).toMatchObject({ state: 'done' })
