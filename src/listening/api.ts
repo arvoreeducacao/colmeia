@@ -57,6 +57,12 @@ export function createListeningApi(service: ListeningService, keys: ListeningKey
   api.delete('/recipients/:personId', async (c) =>
     c.json(await service.removeRecipient(c.get('viewer'), id(c.req.param('personId')))),
   )
+  api.post('/recipients/requests/:requestId/approve', async (c) =>
+    c.json(await service.approveRecipient(c.get('viewer'), id(c.req.param('requestId')))),
+  )
+  api.delete('/recipients/requests/:requestId', async (c) =>
+    c.json(await service.closeRecipientRequest(c.get('viewer'), id(c.req.param('requestId')))),
+  )
 
   api.get('/keys/me', async (c) => c.json(await keys.status(c.get('viewer'))))
   api.put('/keys/me', async (c) => c.json(await keys.register(c.get('viewer'), await c.req.json())))

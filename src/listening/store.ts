@@ -31,6 +31,7 @@ export type RecipientChangeRow = {
   personId: string
   change: 'added' | 'removed'
   changedBy: string
+  approvedBy: string[]
   changedAt: string
 }
 
@@ -297,9 +298,9 @@ export class ListeningStore {
 
   async recordRecipientChange(change: Omit<RecipientChangeRow, 'changedAt'>): Promise<void> {
     await this.pool.query(
-      `INSERT INTO listening_recipient_changes (id, person_id, change, changed_by)
-       VALUES ($1, $2, $3, $4)`,
-      [change.id, change.personId, change.change, change.changedBy],
+      `INSERT INTO listening_recipient_changes (id, person_id, change, changed_by, approved_by)
+       VALUES ($1, $2, $3, $4, $5)`,
+      [change.id, change.personId, change.change, change.changedBy, change.approvedBy],
     )
   }
 
@@ -309,6 +310,7 @@ export class ListeningStore {
       person_id: string
       change: 'added' | 'removed'
       changed_by: string
+      approved_by: string[]
       changed_at: Date
     }>('SELECT * FROM listening_recipient_changes ORDER BY changed_at DESC, id LIMIT 200')
     return rows.map((row) => ({
@@ -316,6 +318,7 @@ export class ListeningStore {
       personId: row.person_id,
       change: row.change,
       changedBy: row.changed_by,
+      approvedBy: row.approved_by,
       changedAt: row.changed_at.toISOString(),
     }))
   }

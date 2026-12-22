@@ -7,6 +7,7 @@ import { E2eStore } from './e2e-store.js'
 import { ListeningKeys } from './keys.js'
 import { createNotifier } from './notify.js'
 import { createListeningPage } from './page.js'
+import { RecipientRequests } from './recipient-requests.js'
 import { ListeningService, type ListeningSlack, type RecipientRoles } from './service.js'
 import { createListeningSlackHandler } from './slack.js'
 import { ListeningStore } from './store.js'
@@ -37,6 +38,7 @@ export function createListeningModule(deps: ListeningModuleDeps) {
   const audit = new ReadAudit(deps.pool)
   const service = new ListeningService({
     store: new ListeningStore(deps.pool),
+    requests: new RecipientRequests(deps.pool),
     e2e,
     keys,
     core: deps.core,
