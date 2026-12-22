@@ -1,7 +1,15 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router'
 import { describe, expect, it } from 'vitest'
-import { listSearchOf, pageOf, useListSearch, useUrlChoice, withParam } from './list-link.js'
+import {
+  hasLanded,
+  listSearchOf,
+  pageOf,
+  urlValues,
+  useListSearch,
+  useUrlChoice,
+  withParam,
+} from './list-link.js'
 
 function Probe() {
   const [filter] = useUrlChoice('filter', ['all', 'late'], 'all')
@@ -29,6 +37,14 @@ describe('list link', () => {
     expect(render({ pathname: '/', state: { listSearch: '?filter=late' } })).toContain('?filter=late')
     expect(render('/')).toContain('?month=2026-12')
     expect(listSearchOf({ listSearch: 3 })).toBeNull()
+  })
+
+  it('keeps what was typed until the address catches up, so no letter is lost', () => {
+    const defaults = { q: '', page: '1' }
+    const landed = urlValues(new URLSearchParams('q=re&other=x'), defaults)
+    expect(landed).toEqual({ q: 're', page: '1' })
+    expect(hasLanded({ q: 'renata' }, landed)).toBe(false)
+    expect(hasLanded({ q: 're', page: '1' }, landed)).toBe(true)
   })
 
   it('reads the page number and falls back to the first', () => {

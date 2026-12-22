@@ -1,4 +1,4 @@
-import type { ComponentProps } from 'react'
+import { type ComponentProps, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router'
 
 type ListState = { listSearch?: unknown } | null
@@ -34,24 +34,40 @@ export function useUrlValue(name: string, fallback = ''): [string, (value: strin
   return [values[name] ?? fallback, (next) => change({ [name]: next })]
 }
 
-export function useUrlFilters<T extends Record<string, string>>(
+type UrlValues = Record<string, string>
+
+export function urlValues(params: URLSearchParams, defaults: UrlValues): UrlValues {
+  return Object.fromEntries(
+    Object.entries(defaults).map(([name, fallback]) => [name, params.get(name) ?? fallback]),
+  )
+}
+
+export function hasLanded(typed: UrlValues, landed: UrlValues): boolean {
+  return Object.entries(typed).every(([name, value]) => landed[name] === value)
+}
+
+export function useUrlFilters<T extends UrlValues>(
   defaults: T,
 ): [Record<keyof T, string>, (next: Partial<Record<keyof T, string>>) => void] {
   const [params, setParams] = useSearchParams()
   const { state } = useLocation()
-  const names = Object.keys(defaults) as (keyof T & string)[]
-  const values = Object.fromEntries(names.map((name) => [name, params.get(name) ?? defaults[name]]))
+  const [typed, setTyped] = useState<UrlValues | null>(null)
+  const landed = urlValues(params, defaults)
+  if (typed && hasLanded(typed, landed)) setTyped(null)
   return [
-    values as Record<keyof T, string>,
-    (next) =>
+    { ...landed, ...typed } as Record<keyof T, string>,
+    (next) => {
+      const values = { ...typed, ...next } as UrlValues
+      setTyped(values)
       setParams(
         (current) =>
-          names.reduce((result, name) => {
-            const value = next[name]
-            return value === undefined ? result : withParam(result, name, value, defaults[name] ?? '')
-          }, current),
+          Object.entries(values).reduce(
+            (result, [name, value]) => withParam(result, name, value, defaults[name] ?? ''),
+            current,
+          ),
         { replace: true, state },
-      ),
+      )
+    },
   ]
 }
 
