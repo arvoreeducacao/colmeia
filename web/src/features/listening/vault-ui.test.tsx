@@ -3,7 +3,6 @@ import { MemoryRouter } from 'react-router'
 import { describe, expect, it } from 'vitest'
 import { generateKeyPair, sealFor, toBase64Url } from '../../../../src/e2e/index.js'
 import type { ReportDetail } from './api.js'
-import { CasesTable } from './cases.js'
 import type { Recovery } from './e2e-api.js'
 import { exampleRecipientList, exampleReport, exampleReports } from './example-data.js'
 import { HolderNotice, ReportsTable } from './inbox-page.js'
@@ -12,14 +11,7 @@ import { compactCode, groupCode, RecoverySetupView, RequestCardView } from './re
 import { openReport } from './report-open.js'
 import { ReportBody } from './report-page.js'
 import { KeyMismatchError } from './vault.js'
-import {
-  ChannelFingerprintLine,
-  digitsOnly,
-  holderAsideOf,
-  holderNoticeOf,
-  UnlockCardView,
-  unlockProblemOf,
-} from './vault-ui.js'
+import { digitsOnly, holderAsideOf, holderNoticeOf, UnlockCardView, unlockProblemOf } from './vault-ui.js'
 
 const now = new Date('2026-12-16T15:00:00.000Z')
 const noop = () => {}
@@ -50,33 +42,6 @@ describe('the locked inbox', () => {
     )
     expect(unlocked).toContain('Quem relatou')
     expect(unlocked).toContain('Última mensagem')
-  })
-})
-
-describe('the conduct cases list', () => {
-  const cases = [
-    { id: 'c1', openedOn: '2026-12-16', source: 'Reunião gravada' },
-    { id: 'c2', openedOn: '2026-12-10', source: null },
-  ]
-  const render = (unlocked: boolean) =>
-    renderToStaticMarkup(
-      <MemoryRouter>
-        <CasesTable cases={cases} unlocked={unlocked} />
-      </MemoryRouter>,
-    )
-
-  it('counts the rows it shows and writes the date in the Colmeia format', () => {
-    const html = render(false)
-    expect(html).toContain('2 casos')
-    expect(html).toContain('16 de dez')
-    expect(html).toContain('Origem não informada')
-    expect(html.match(/<tr>/g)).toHaveLength(cases.length + 1)
-  })
-
-  it('opens a case only after the unlock, and says so before', () => {
-    expect(render(false)).not.toContain('/listening/cases/')
-    expect(render(false)).toContain('Destrave para abrir')
-    expect(render(true)).toContain('href="/listening/cases/c1"')
   })
 })
 
@@ -360,25 +325,5 @@ describe('the key setup promise about the recovery code', () => {
   it('says nobody keeps the code when there is no holder', () => {
     expect(holderNoticeOf(null, true)).toContain('Ninguém guarda o código de recuperação')
     expect(holderAsideOf(null, false)).toBe('Ninguém guarda o código de recuperação ainda.')
-  })
-})
-
-describe('the channel key fingerprint line', () => {
-  it('shows the fingerprint the browser checked', () => {
-    const html = renderToStaticMarkup(
-      <ChannelFingerprintLine channel={{ kind: 'verified', fingerprint: 'ab12-cd34-ef56-7890-1234' }} />,
-    )
-    expect(html).toContain('Impressão digital da chave do áudio das reuniões:')
-    expect(html).toContain('<code>ab12-cd34-ef56-7890-1234</code>')
-  })
-
-  it('warns instead of showing a fingerprint when the key does not match', () => {
-    const html = renderToStaticMarkup(<ChannelFingerprintLine channel={{ kind: 'mismatch' }} />)
-    expect(html).toContain('role="alert"')
-    expect(html).not.toContain('<code>')
-  })
-
-  it('renders nothing while there is no key to show', () => {
-    expect(renderToStaticMarkup(<ChannelFingerprintLine channel={null} />)).toBe('')
   })
 })

@@ -51,8 +51,6 @@ export function fictionalSettings(databaseUrl: string, port: number): Record<str
     RECORDER_ACCOUNT_EMAIL: 'recorder@fictional.example',
     RECORDINGS_BUCKET: 'fictional-recordings',
     LEARNING_BUCKET: 'fictional-learning',
-    COMPLIANCE_BUCKET: 'fictional-compliance',
-    COMPLIANCE_KEEP_AUDIO: 'on',
     CONVERSATIONS_INBOUND_TOKEN: fakeKey(),
     SANDBOX_CLUSTER: 'fictional',
     SANDBOX_TASK_DEFINITION: 'fictional',

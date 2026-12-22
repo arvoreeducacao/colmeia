@@ -229,9 +229,6 @@ export const listeningMessages = {
     bar: {
       unlocked: 'Destravado nesta aba · trava sozinho após 15 min sem uso',
       lockNow: 'Travar agora',
-      channelFingerprint: 'Impressão digital da chave do áudio das reuniões:',
-      channelMismatch:
-        'A chave do áudio das reuniões não confere com a que você guarda. Não confirme a impressão digital a ninguém e avise quem administra a Colmeia.',
     },
     pending: {
       title: 'Pedido de recuperação enviado',
@@ -274,46 +271,6 @@ export const listeningMessages = {
       open: 'Ver pedidos',
       noCode: 'Você guarda o código de recuperação, mas ainda não gerou o código.',
       generate: 'Gerar o código',
-    },
-  },
-  cases: {
-    title: 'Casos de conduta',
-    help: 'Casos abertos pelo time de Conduta. A lista mostra só a origem e a data. O texto abre quando você destrava.',
-    caption: 'Casos de conduta',
-    columns: { source: 'Origem', opened: 'Aberto em' },
-    noSource: 'Origem não informada',
-    count: { zero: 'Nenhum caso', one: '1 caso', other: '{count} casos' },
-    locked: 'Destrave para abrir',
-    loading: 'Carregando os casos',
-    failure: {
-      title: 'Não conseguimos carregar os casos.',
-      text: 'Confira a conexão e tente de novo.',
-      retry: 'Tentar de novo',
-    },
-    page: {
-      crumb: 'Canal de escuta',
-      title: 'Caso de conduta',
-      textTitle: 'O caso',
-      openedLine: 'Aberto em {date}',
-      loading: 'Carregando o caso',
-      notFound: {
-        title: 'Não achamos este caso',
-        text: 'O endereço pode estar errado. Volte à caixa.',
-      },
-      back: 'Voltar à caixa',
-      locked: 'Destrave a Colmeia para ler este caso.',
-      audio: {
-        title: 'Áudio da reunião',
-        listen: 'Ouvir o áudio',
-        lockedHint: 'Destrave para ouvir',
-        opening: 'Abrindo o áudio',
-        sizeLine: '{size} MB',
-        label: 'Áudio da reunião',
-        download: 'Baixar o áudio',
-        notShared:
-          'O áudio ainda não foi liberado para a sua chave. Quem já recebe os relatos libera quando destrava a Colmeia.',
-        failed: 'Não conseguimos abrir o áudio. Tente de novo.',
-      },
     },
   },
   recovery: {

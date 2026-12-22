@@ -2,8 +2,6 @@ import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import type { AgentActionLog } from '../agents/actions.js'
 import type { ModelGateway } from '../agents/gateway.js'
-import { caseKey } from '../compliance/case.js'
-import type { ComplianceStore } from '../compliance/store.js'
 import { directReports, type ReportingLines } from '../core/org.js'
 import { canReadConversation, canReadDevelopmentSummary } from '../core/policy.js'
 import type { CoreStore } from '../core/store.js'
@@ -244,8 +242,6 @@ export type ConversationsDeps = {
   vault: FieldVault
   gateway: ModelGateway
   actions: AgentActionLog
-  cases?: Pick<ComplianceStore, 'has'> | null
-  keepAudio?: boolean
   calendar?: MeetingCalendar | null
   launches?: Launches
   now?: () => Date
@@ -287,7 +283,6 @@ export type IngestResult = {
   status: 'stored' | 'ignored' | 'duplicate'
   id?: string
   kind?: ConversationKind
-  keepAudio?: true
 }
 
 export function needsRescoring(
@@ -457,10 +452,8 @@ export class ConversationsService {
       ? renderLines(input.lines, input.startedAt, byEmail)
       : (input.transcript ?? null)
     const meeting = input.channel === 'meeting'
-    if (known && !needsRescoring(known, rubric) && !(await this.lacksContext(known, transcript))) {
-      const keepAudio = await this.keepsAudio(input.source, input.externalId)
-      return { status: 'duplicate', id: known.id, ...(keepAudio ? { keepAudio: true } : {}) }
-    }
+    if (known && !needsRescoring(known, rubric) && !(await this.lacksContext(known, transcript)))
+      return { status: 'duplicate', id: known.id }
     let leader: Person | undefined
     let led: Person | undefined
     if (meeting && participants.length === 2) {
@@ -654,14 +647,7 @@ export class ConversationsService {
       const giver = peopleById.get(row.giverId)
       if (giver && row.state === 'earlier') await this.deps.core.appendEvent(feedbackEvent(row, giver))
     }
-    const keepAudio = await this.keepsAudio(input.source, input.externalId)
-    return { status: 'stored', id: conversation.id, kind, ...(keepAudio ? { keepAudio: true } : {}) }
-  }
-
-  private async keepsAudio(source: string, externalId: string): Promise<boolean> {
-    const cases = this.deps.cases
-    if (!this.deps.keepAudio || !cases) return false
-    return cases.has(caseKey((field, value) => this.deps.vault.index(field, value), source, externalId))
+    return { status: 'stored', id: conversation.id, kind }
   }
 
   private findingsOf(reading: MeetingReading): Findings {

@@ -1,10 +1,6 @@
-import { createHash, randomUUID } from 'node:crypto'
-import { PutObjectCommand } from '@aws-sdk/client-s3'
+import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { SessionStore } from '../auth/sessions.js'
-import { sealCaseOnce } from '../compliance/case.js'
-import { ComplianceStore } from '../compliance/store.js'
-import { createComplianceVault } from '../compliance/vault.js'
 import type { Config } from '../config.js'
 import { people } from '../core/fixtures.js'
 import { CoreStore } from '../core/store.js'
@@ -842,115 +838,6 @@ describe.skipIf(!testDatabaseUrl)('the listening channel sealed end to end', () 
     )
   })
 
-  it('seals a compliance case to the recipients with keys, leaves out participants and serves it to the readers', async () => {
-    const puts: { key: string; body: string }[] = []
-    const s3 = {
-      async send(command: unknown) {
-        if (!(command instanceof PutObjectCommand)) throw new Error('only PutObject is allowed')
-        puts.push({ key: command.input.Key as string, body: command.input.Body as string })
-        return {}
-      },
-    }
-    const vault = createComplianceVault({
-      config: { keyId: '', bucket: 'bucket', recipients: [] },
-      s3,
-      endToEnd: { holders: (participants) => listening.keys.caseHolders(participants) },
-    })
-    const store = new ComplianceStore(pool)
-    const blind = (field: string, value: string) =>
-      createHash('sha256').update(`${field}|${value}`).digest('base64url')
-    const evidence = {
-      source: 'recorder',
-      externalId: 'meeting-1',
-      heldOn: '2027-03-05',
-      participants: ['Renato@example.com', 'ana@example.com'],
-      conduct: [30],
-      findings: [
-        {
-          at: 30,
-          speaker: 'renato@example.com',
-          target: 'ana@example.com',
-          category: 'humiliation',
-          quote: 'Texto inventado',
-          reason: 'Motivo inventado do caso.',
-        },
-      ],
-      transcript: 'Texto inventado do caso.',
-    }
-    expect(await sealCaseOnce({ vault, store }, blind, evidence)).toMatchObject({
-      endToEnd: true,
-      findingsEndToEnd: true,
-    })
-    expect(await sealCaseOnce({ vault, store }, blind, evidence)).toBeNull()
-    expect(puts).toHaveLength(1)
-    const object = JSON.parse(puts[0]?.body as string)
-    expect(object).toMatchObject({ version: 2, suite: 'HPKE-Base-X25519-HKDF-SHA256-AES-256-GCM' })
-    expect(puts[0]?.body).not.toContain('Texto inventado')
-    expect(object.envelopes.map((item: { holderKind: string }) => item.holderKind).sort()).toEqual([
-      'recipient',
-      'recipient',
-      'recovery',
-    ])
-    const caseId = object.id as string
-    const list = await call(people.recipient, 'GET', '/api/listening/cases')
-    expect(list.body).toEqual([{ id: caseId, openedOn: '2027-03-05', source: 'recorder' }])
-    expect((await call(renato, 'GET', '/api/listening/cases')).body).toEqual([])
-    expect((await call(renato, 'GET', `/api/listening/cases/${caseId}`)).status).toBe(404)
-    expect((await call(people.admin, 'GET', '/api/listening/cases')).status).toBe(403)
-    const opened = await call(people.recipient, 'GET', `/api/listening/cases/${caseId}`)
-    expect(opened.status).toBe(200)
-    const text = await openFor(
-      opened.body.ciphertext,
-      opened.body.envelope,
-      opened.body.subject,
-      rita.me,
-      rita.pair.privateKey,
-    )
-    expect(JSON.parse(text)).toMatchObject({ transcript: 'Texto inventado do caso.', conduct: [30] })
-    const sealedFindings = await pool.query<{ ciphertext: string; envelope: string }>(
-      `SELECT c.findings_ciphertext AS ciphertext, e.wrapped_key AS envelope
-       FROM compliance_cases c JOIN listening_envelopes e
-         ON e.subject_kind = 'case' AND e.subject_id = c.id AND e.field = 'findings' AND e.holder_id = $2
-       WHERE c.id = $1`,
-      [caseId, rita.me.id],
-    )
-    const findingsText = await openFor(
-      sealedFindings.rows[0]?.ciphertext as string,
-      sealedFindings.rows[0]?.envelope as string,
-      { kind: 'case', id: caseId, field: 'findings' },
-      rita.me,
-      rita.pair.privateKey,
-    )
-    expect(JSON.parse(findingsText)).toEqual({
-      findings: [
-        {
-          at: 30,
-          speakerId: null,
-          category: 'humiliation',
-          quote: 'Texto inventado',
-          reason: 'Motivo inventado do caso.',
-        },
-      ],
-    })
-    expect(findingsText).not.toContain('Texto inventado do caso')
-    const audit = await pool.query("SELECT viewer_id FROM read_audit WHERE subject_kind = 'case'")
-    expect(audit.rows).toEqual([{ viewer_id: people.recipient }])
-    const columns = await pool.query('SELECT * FROM compliance_cases')
-    expect(JSON.stringify(columns.rows)).not.toContain('meeting-1')
-    expect(JSON.stringify(columns.rows)).not.toContain('renato@example.com')
-    const stillPending = await call(renato, 'GET', '/api/listening/grants/pending')
-    expect(
-      stillPending.body.grants.filter((grant: { subject: SealSubject }) => grant.subject.kind === 'case'),
-    ).toEqual([])
-    await rita.syncGrants()
-    const caseHolders = await pool.query(
-      "SELECT holder_id FROM listening_envelopes WHERE subject_kind = 'case'",
-    )
-    const renatoKey = (await call(renato, 'GET', '/api/listening/keys/me')).body.key.id
-    expect(caseHolders.rows.map((row) => row.holder_id)).not.toContain(renatoKey)
-    expect((await call(renato, 'GET', `/api/listening/cases/${caseId}`)).status).toBe(404)
-  })
-
   describe('the people a report involves', () => {
     const involve = (as: string, personId: string, reportId = identified.id) =>
       call(as, 'PUT', `/api/listening/reports/${reportId}/people/${personId}`)
@@ -1024,21 +911,43 @@ describe.skipIf(!testDatabaseUrl)('the listening channel sealed end to end', () 
     })
   })
 
-  it('falls back to the server key for a case when no recipient has a key', async () => {
-    const vault = createComplianceVault({
-      config: { keyId: '', bucket: 'bucket', recipients: [] },
-      s3: { send: async () => ({}) },
-      endToEnd: { holders: async () => null },
-    })
-    expect(
-      await vault.seal({
-        source: 'recorder',
-        externalId: 'm',
-        heldOn: '2027-03-05',
-        participants: [],
-        conduct: [],
-        transcript: 't',
-      }),
-    ).toBeNull()
+  it('takes a report on the page, opens it only for who receives it and brings the answer back', async () => {
+    const sent = await form('/public/listening', [
+      ['text', 'Situação inventada para o teste.'],
+      ['exclude', renato],
+    ])
+    expect(sent.status).toBe(201)
+    const [protocol = '', key = ''] = [...sent.html.matchAll(/class="code">([^<]+)</g)].map(
+      (match) => match[1],
+    )
+    const listed = await call(people.recipient, 'GET', '/api/listening/reports')
+    const id = listed.body.find((report: { protocol: string }) => report.protocol === protocol)?.id as string
+    const stored = await pool.query('SELECT * FROM listening_reports WHERE id = $1', [id])
+    expect(stored.rows[0]).toMatchObject({ identified: false, reporter: null })
+    expect(JSON.stringify(stored.rows)).not.toContain('Situação inventada')
+
+    const opened = await rita.read(id)
+    expect(opened.content).toBe('Situação inventada para o teste.')
+    for (const outsider of [renato, rui, people.analyst, people.peopleTeam, people.admin, people.ceo])
+      expect((await call(outsider, 'GET', `/api/listening/reports/${id}`)).status).toBe(403)
+
+    expect((await rita.reply(id, 'Obrigada por contar. Quando foi?')).status).toBe(201)
+    expect(await follow(protocol, key)).toContain('Obrigada por contar. Quando foi?')
+    expect(await follow(protocol, 'AAAA-BBBB-CCCC-DDDD')).not.toContain('Obrigada por contar')
+    const back = await form('/public/listening/follow/messages', [
+      ['protocol', protocol],
+      ['key', key],
+      ['text', 'Foi na semana passada.'],
+    ])
+    expect(back.html).toContain('Mensagem enviada.')
+    expect((await rita.read(id)).messages).toEqual([
+      'Obrigada por contar. Quando foi?',
+      'Foi na semana passada.',
+    ])
+  })
+
+  it('has no route for a conduct case, its audio or a channel key', async () => {
+    for (const path of ['/cases', `/cases/${randomUUID()}`, `/cases/${randomUUID()}/audio`, '/channel-key'])
+      expect((await call(people.recipient, 'GET', `/api/listening${path}`)).status).toBe(404)
   })
 })

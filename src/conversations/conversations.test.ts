@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createFakeGateway, type FakeGateway } from '../agents/fake-gateway.js'
 import { SessionStore } from '../auth/sessions.js'
@@ -409,7 +408,6 @@ describe.skipIf(!testDatabaseUrl)('conversation signals', () => {
     expect(JSON.stringify(logged.rows)).not.toContain('proativo')
     expect(logged.rows[0]?.input).toMatchObject({ length: transcript.length, participants: 2 })
     expect(gateway.calls.some((call) => call.feature.includes('conduct'))).toBe(false)
-    expect((await pool.query('SELECT 1 FROM compliance_cases')).rowCount).toBe(0)
     const ignored = await hook('POST', '', {
       source: 'recorder',
       externalId: 'meeting-4',

@@ -1,6 +1,5 @@
 import { AgentActionLog } from '../agents/actions.js'
 import type { ModelGateway } from '../agents/gateway.js'
-import type { ComplianceStore } from '../compliance/store.js'
 import type { CoreStore } from '../core/store.js'
 import type { Pool } from '../db/pool.js'
 import type { Launches } from '../launches/store.js'
@@ -23,12 +22,6 @@ export function loadConversationsToken(env: NodeJS.ProcessEnv = process.env): st
   return token
 }
 
-export const keepAudioVariable = 'COMPLIANCE_KEEP_AUDIO'
-
-export function loadKeepAudio(env: NodeJS.ProcessEnv = process.env): boolean {
-  return env[keepAudioVariable]?.trim().toLowerCase() === 'on'
-}
-
 const HEARD_TICK_MS = 10 * 60_000
 
 export type ConversationsModuleDeps = {
@@ -42,8 +35,6 @@ export type ConversationsModuleDeps = {
   launches?: Launches
   calendar?: MeetingCalendar | null
   agenda?: AgendaSource
-  cases?: Pick<ComplianceStore, 'has'> | null
-  keepAudio?: boolean
   now?: () => Date
   timeZone?: string
 }
@@ -56,8 +47,6 @@ export function createConversationsModule(deps: ConversationsModuleDeps) {
     vault: deps.vault,
     gateway: deps.gateway,
     actions: new AgentActionLog(deps.pool),
-    cases: deps.cases,
-    keepAudio: deps.keepAudio,
     calendar: deps.calendar,
     launches: deps.launches,
     now: deps.now,

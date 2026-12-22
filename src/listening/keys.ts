@@ -34,7 +34,6 @@ const MAX_GRANTS_PER_REQUEST = 200
 const REPORTER_DERIVATIONS = 2
 const WRAPPED_LENGTH = 32 + CONTENT_KEY_LENGTH + 16
 
-const usesCaseIndex = (kind: SealSubject['kind']) => kind === 'case' || kind === 'audio'
 const displayName = (person: Pick<Person, 'name' | 'preferredName'>) => person.preferredName ?? person.name
 const brief = (person: Person | undefined) => (person ? { id: person.id, name: person.name } : null)
 const manages = (viewer: Viewer) => viewer.roles.some((role) => role === 'people_team' || role === 'admin')
@@ -141,10 +140,6 @@ export class ListeningKeys {
     return this.deps.vault.index('listening_excluded', personId)
   }
 
-  caseIndex(email: string): string {
-    return this.deps.vault.index('compliance_participant', email.trim().toLowerCase())
-  }
-
   private async derive(access: { protocol: string; key: string }): Promise<KeyPair & { method: string }> {
     while (this.active >= REPORTER_DERIVATIONS)
       await new Promise<void>((resolve) => this.waiting.push(resolve))
@@ -184,68 +179,6 @@ export class ListeningKeys {
       recovery: recovery ? { id: recovery.id, publicKey: recovery.publicKey } : null,
       reporter: report.reporterPublicKey ? { id: report.id, publicKey: report.reporterPublicKey } : null,
     }
-  }
-
-  async caseHolders(
-    participantEmails: readonly string[],
-  ): Promise<{ holders: HolderKey[]; participantsIndex: string[] } | null> {
-    const emails = new Set(participantEmails.map((email) => email.trim().toLowerCase()))
-    const people = new Map((await this.deps.core.listPeople()).map((person) => [person.id, person]))
-    const keys = (await this.recipientKeys()).filter((key) => {
-      const person = people.get(key.personId)
-      return person && !emails.has(person.workEmail.toLowerCase())
-    })
-    if (keys.length === 0) return null
-    const recovery = await this.store.activeRecoveryKey()
-    return {
-      holders: [
-        ...keys.map((key) => asHolder('recipient', key.id, key.publicKey)),
-        ...(recovery ? [asHolder('recovery', recovery.id, recovery.publicKey)] : []),
-      ],
-      participantsIndex: [...emails].sort().map((email) => this.caseIndex(email)),
-    }
-  }
-
-  async channelHolders(): Promise<{
-    recipients: { keyId: string; publicKey: string }[]
-    recovery: { id: string; publicKey: string } | null
-  }> {
-    const [keys, recovery] = await Promise.all([this.recipientKeys(), this.store.activeRecoveryKey()])
-    return {
-      recipients: keys.map((key) => ({ keyId: key.id, publicKey: key.publicKey })),
-      recovery: recovery ? { id: recovery.id, publicKey: recovery.publicKey } : null,
-    }
-  }
-
-  async audioHolders(participantsIndex: readonly string[]): Promise<{
-    recipients: { keyId: string; publicKey: string }[]
-    recovery: { id: string; publicKey: string } | null
-  }> {
-    const people = new Map((await this.deps.core.listPeople()).map((person) => [person.id, person]))
-    const [keys, recovery] = await Promise.all([this.recipientKeys(), this.store.activeRecoveryKey()])
-    return {
-      recipients: keys
-        .filter((key) => {
-          const person = people.get(key.personId)
-          return person && !participantsIndex.includes(this.caseIndex(person.workEmail))
-        })
-        .map((key) => ({ keyId: key.id, publicKey: key.publicKey })),
-      recovery: recovery ? { id: recovery.id, publicKey: recovery.publicKey } : null,
-    }
-  }
-
-  async caseViewer(viewer: Viewer): Promise<{ keyId: string | null; excludedIndex: string } | null> {
-    if (!viewer.roles.includes(LISTENING_ROLE)) return null
-    const [person, key] = await Promise.all([
-      this.deps.core.getPerson(viewer.personId),
-      this.store.keyOf(viewer.personId),
-    ])
-    if (!person) return null
-    return { keyId: key?.id ?? null, excludedIndex: this.caseIndex(person.workEmail) }
-  }
-
-  caseEnvelope(caseId: string, keyId: string): Promise<string | undefined> {
-    return this.store.envelopeOf({ kind: 'case', id: caseId, field: 'evidence' }, 'recipient', keyId)
   }
 
   async tellRecipients(text: string, also: readonly (Person | undefined)[] = []): Promise<void> {
@@ -350,11 +283,6 @@ export class ListeningKeys {
     if (open) await this.store.cancelRequest(open.id, personId)
   }
 
-  private async exclusionOf(personId: string): Promise<{ report: string; case: string }> {
-    const person = await this.personOrThrow(personId)
-    return { report: this.excludedIndex(personId), case: this.caseIndex(person.workEmail) }
-  }
-
   async pendingGrants(viewer: Viewer) {
     this.requireRecipient(viewer)
     const mine = await this.store.keyOf(viewer.personId)
@@ -381,7 +309,7 @@ export class ListeningKeys {
       const items = await this.store.pending(
         mine.id,
         { kind: 'recipient', id: other.id },
-        await this.exclusionOf(other.personId),
+        this.excludedIndex(other.personId),
         GRANT_BATCH - grants.length,
       )
       take(items, () => ({ kind: 'recipient', id: other.id, publicKey: other.publicKey }))
@@ -438,10 +366,7 @@ export class ListeningKeys {
           continue
         }
         const person = people.get(key.personId)
-        const index = usesCaseIndex(subject.kind)
-          ? this.caseIndex(person?.workEmail ?? '')
-          : this.excludedIndex(key.personId)
-        if (!person || item.excluded.includes(index))
+        if (!person || item.excluded.includes(this.excludedIndex(key.personId)))
           throw new ListeningError('forbidden', 'the target must not read this item')
       } else if (target.kind === 'recovery') {
         if (!recovery || recovery.id !== target.id || recovery.publicKey !== target.publicKey) {
@@ -599,7 +524,7 @@ export class ListeningKeys {
     const items = await this.store.missingFor(
       { kind: 'recovery', id: recovery.id },
       { kind: 'recipient', id: request.keyId },
-      await this.exclusionOf(request.personId),
+      this.excludedIndex(request.personId),
       GRANT_BATCH,
     )
     return {
@@ -618,15 +543,14 @@ export class ListeningKeys {
   async postRecovered(viewer: Viewer, requestId: string, body: unknown) {
     const { request, recovery } = await this.openRequestFor(viewer, requestId)
     const { envelopes } = recoveredSchema.parse(body)
-    const exclusion = await this.exclusionOf(request.personId)
+    const excludedIndex = this.excludedIndex(request.personId)
     const rows: EnvelopeRow[] = []
     for (const envelope of envelopes) {
       const item = await this.store.item(envelope.subject)
       if (!item) throw new ListeningError('not_found', 'item not found')
       if (!(await this.store.envelopeOf(envelope.subject, 'recovery', recovery.id)))
         throw new ListeningError('forbidden', 'the recovery key holds no envelope for this item')
-      const index = usesCaseIndex(envelope.subject.kind) ? exclusion.case : exclusion.report
-      if (item.excluded.includes(index))
+      if (item.excluded.includes(excludedIndex))
         throw new ListeningError('forbidden', 'the person must not read this item')
       rows.push({
         ...envelope.subject,
@@ -643,7 +567,7 @@ export class ListeningKeys {
     const missing = await this.store.missingFor(
       { kind: 'recovery', id: recovery.id },
       { kind: 'recipient', id: request.keyId },
-      await this.exclusionOf(request.personId),
+      this.excludedIndex(request.personId),
       1,
     )
     if (missing.length > 0) throw new ListeningError('invalid_state', 'some items are not re-wrapped yet')
