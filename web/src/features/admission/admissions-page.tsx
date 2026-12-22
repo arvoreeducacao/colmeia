@@ -1,4 +1,4 @@
-import { DoorOpen, type Icon, Plus, X } from '@phosphor-icons/react'
+import { CaretRight, DoorOpen, type Icon, Plus, X } from '@phosphor-icons/react'
 import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { requestStatuses } from '../../../../src/flows/model.js'
@@ -6,17 +6,24 @@ import { useResource } from '../../api/use-resource.js'
 import { formatCalendarDate, interpolate, plural } from '../../i18n/format.js'
 import { useSession } from '../../session/session-context.js'
 import { PageHeader } from '../../shell/page-header.js'
-import { Button } from '../../ui/button.js'
+import { Avatar } from '../../ui/avatar.js'
+import { Button, ButtonLink } from '../../ui/button.js'
 import { byNumber, byText, DataTable, dataColumns } from '../../ui/data-table.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { FilterTabs } from '../../ui/filter-tabs.js'
+import { HelpTip } from '../../ui/help-tip.js'
 import { matches } from '../../ui/listbox.js'
 import { ModelHead } from '../../ui/model-head.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { SearchField } from '../../ui/search-field.js'
 import { StatusDot } from '../../ui/status-dot.js'
 import { canRunAdmissions } from './access.js'
-import { type AdmissionRequest, loadAdmissions } from './api.js'
+import type { AdmissionRequest } from './api.js'
+import { emailRoute, emailTitle } from './emails.js'
+import { MarkLine } from './journey-tabs.js'
+import { type BoardRow, type JourneyPhase, loadBoard } from './journeys-api.js'
+import { journeysMessages } from './journeys-messages.js'
+import { dayMonth, emailMoment, firstEmail, phaseOrder, rowMark } from './journeys-view.js'
 import { messages } from './messages.js'
 import { NewAdmissionDialog } from './new-admission.js'
 import { localDate, nameInTitle } from './view.js'
@@ -98,7 +105,7 @@ function Status({ request }: { request: AdmissionRequest }) {
 
 const column = dataColumns<AdmissionRequest>()
 
-const admissionColumns = (payroll: boolean, copy: ListCopy, basePath: string) =>
+export const admissionColumns = (payroll: boolean, copy: ListCopy, basePath: string) =>
   column.columns([
     column.accessor((request) => nameInTitle(request.title), {
       id: 'who',
@@ -245,14 +252,156 @@ export function RequestSummary({
   )
 }
 
+type BoardTab = 'payroll' | 'journey' | 'closed'
+
+export function inTab(row: BoardRow, tab: BoardTab): boolean {
+  if (tab === 'payroll') return inState(row, 'payroll')
+  return (tab === 'journey') === (row.phase !== null)
+}
+
+function JourneyRow({ row }: { row: BoardRow }) {
+  const name = nameInTitle(row.title)
+  const b = journeysMessages.board
+  return (
+    <li className="mo-row jo-person">
+      <Avatar name={name} personId={row.personId} />
+      <span className="mo-text">
+        <span className="mo-title">
+          <Link className="mo-title-link" to={`/admissions/${encodeURIComponent(row.id)}`}>
+            {name}
+          </Link>
+        </span>
+        {row.position ? <span className="mo-muted">{row.position}</span> : null}
+      </span>
+      <span className="jo-when">
+        {row.anchorDate
+          ? interpolate(row.phase === 'before' ? b.enters : b.entered, { date: dayMonth(row.anchorDate) })
+          : b.noStart}
+      </span>
+      <MarkLine mark={rowMark(row)} />
+      <CaretRight aria-hidden="true" className="jo-caret" />
+    </li>
+  )
+}
+
+function PhaseGroup({ phase, rows }: { phase: JourneyPhase; rows: readonly BoardRow[] }) {
+  const id = `jo-phase-${phase}`
+  const help = journeysMessages.board.help
+  return (
+    <section className="mo-group" aria-labelledby={id}>
+      <h2 className="mo-group-title jo-title" id={id}>
+        {journeysMessages.phases[phase]}{' '}
+        <span className="mo-muted">{plural(rows.length, journeysMessages.people)}</span>
+        {phase === 'first_days' ? <HelpTip label={help.label} text={help.text} /> : null}
+      </h2>
+      {rows.length === 0 ? (
+        <p className="jo-none">{journeysMessages.board.empty[phase]}</p>
+      ) : (
+        <ul className="mo-list">
+          {rows.map((row) => (
+            <JourneyRow key={row.id} row={row} />
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}
+
+function EmailHero({ rows, today }: { rows: readonly BoardRow[]; today: string }) {
+  const email = firstEmail(rows)
+  if (!email) return null
+  const t = journeysMessages.hero
+  return (
+    <section className="jo-hero" aria-labelledby="jo-hero-title">
+      <div>
+        <p className="mo-hero-eyebrow">{emailMoment(email, today)}</p>
+        <h2 className="mo-hero-title" id="jo-hero-title">
+          {interpolate(t.title, { email: emailTitle(email.name), name: nameInTitle(email.title) })}
+        </h2>
+        <p className="mo-muted">{t.text}</p>
+      </div>
+      <ButtonLink variant="primary" to={emailRoute(email.requestId, email.key)}>
+        {t.open}
+      </ButtonLink>
+    </section>
+  )
+}
+
+export function JourneyBoardView({
+  rows,
+  payroll = false,
+  initialTab,
+  initialQuery = '',
+  today,
+}: {
+  rows: readonly BoardRow[]
+  payroll?: boolean
+  initialTab?: BoardTab
+  initialQuery?: string
+  today: string
+}) {
+  const [tab, setTab] = useState<BoardTab>(initialTab ?? (payroll ? 'payroll' : 'journey'))
+  const [query, setQuery] = useState(initialQuery)
+  const shown = sortAdmissions(rows).filter(
+    (row) => inTab(row, tab) && matches(nameInTitle(row.title), query),
+  )
+  const columns = useMemo(() => admissionColumns(tab === 'payroll', text, '/admissions'), [tab])
+  if (rows.length === 0) return <EmptyState icon={DoorOpen} title={text.empty.title} text={text.empty.text} />
+  const b = journeysMessages.board
+  const tabs: BoardTab[] = payroll ? ['payroll', 'journey', 'closed'] : ['journey', 'closed']
+  const none =
+    query.trim() !== '' ? b.none : tab === 'payroll' ? messages.list.filters.nonePayroll : b.noneClosed
+  return (
+    <section className="jo-board" aria-label={text.caption}>
+      <EmailHero rows={rows} today={today} />
+      <fieldset className="e-toolbar adm-list-toolbar">
+        <legend className="e-visually-hidden">{text.filters.label}</legend>
+        <SearchField label={text.filters.search} value={query} onChange={setQuery} />
+        <FilterTabs
+          label={text.filters.state}
+          value={tab}
+          onChange={setTab}
+          tabs={tabs.map((id) => ({
+            id,
+            label: b.states[id],
+            count: rows.filter((row) => inTab(row, id)).length,
+          }))}
+        />
+      </fieldset>
+      {tab === 'journey' && (shown.length > 0 || query.trim() === '') ? (
+        phaseOrder
+          .map((phase) => ({ phase, own: shown.filter((row) => row.phase === phase) }))
+          .filter(({ own }) => own.length > 0 || query.trim() === '')
+          .map(({ phase, own }) => <PhaseGroup key={phase} phase={phase} rows={own} />)
+      ) : shown.length === 0 ? (
+        <p className="e-muted adm-list-none">{interpolate(none, { all: b.states.journey })}</p>
+      ) : (
+        <DataTable
+          className="adm-list-tbl"
+          columns={columns}
+          rows={shown}
+          rowId={(row) => row.id}
+          pageSize={50}
+        />
+      )}
+    </section>
+  )
+}
+
+export function boardSummary(rows: readonly BoardRow[]): string {
+  const people = rows.filter((row) => row.phase !== null).length
+  const emails = rows.reduce((sum, row) => sum + row.emails.length, 0)
+  return plural(people, journeysMessages.board.summary) + plural(emails, journeysMessages.board.emails)
+}
+
 export function AdmissionsPage() {
   const session = useSession()
   const navigate = useNavigate()
   const [creating, setCreating] = useState(false)
   const runs = canRunAdmissions(session)
   const payroll = session.roles.includes('payroll') && !runs
-  const resource = useResource(loadAdmissions)
-  const meta = resource.status === 'ready' ? <RequestSummary requests={resource.data.requests} /> : undefined
+  const resource = useResource(loadBoard)
+  const meta = resource.status === 'ready' ? boardSummary(resource.data.journeys) : undefined
   return (
     <>
       <PageHeader title={text.title} />
@@ -272,7 +421,9 @@ export function AdmissionsPage() {
             }
           />
           <ResourceView resource={resource} loading={text.loading} shape="table" error={text.failure}>
-            {(data) => <AdmissionsTable requests={data.requests} payroll={payroll} />}
+            {(data) => (
+              <JourneyBoardView rows={data.journeys} payroll={payroll} today={localDate(new Date())} />
+            )}
           </ResourceView>
         </div>
       </div>

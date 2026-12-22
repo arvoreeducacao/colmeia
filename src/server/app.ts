@@ -20,6 +20,7 @@ import type { FeedbackModule } from '../feedback/index.js'
 import type { FlowsModule } from '../flows/index.js'
 import type { GupyModule } from '../gupy/index.js'
 import type { InsightsModule } from '../insights/index.js'
+import type { JourneyModule } from '../journey/index.js'
 import type { LaunchesModule } from '../launches/index.js'
 import type { LearningModule } from '../learning/index.js'
 import type { ListeningModule } from '../listening/index.js'
@@ -59,6 +60,7 @@ export type AppDeps = {
   recruiting?: RecruitingModule
   flows?: FlowsModule
   admission?: AdmissionModule
+  journeys?: JourneyModule
   offboarding?: OffboardingModule
   promotion?: PromotionModule
   org?: OrgModule
@@ -100,6 +102,7 @@ function apiRoutes({
   recruiting,
   flows,
   admission,
+  journeys,
   offboarding,
   promotion,
   org,
@@ -135,18 +138,20 @@ function apiRoutes({
   api.use('*', requireViewer(sessions))
   api.get('/me', async (c) => {
     const viewer = c.get('viewer')
-    const [person, journey, reports] = await Promise.all([
+    const [person, integrating, arriving, reports] = await Promise.all([
       core.getPerson(viewer.personId),
       admission ? admission.journey.onJourney(viewer.personId) : false,
+      journeys ? journeys.board.onJourney(viewer.personId) : false,
       core.directReports(viewer.personId),
     ])
     const leads = reports.some((report) => leadingStatuses.has(report.status))
-    return c.json({ person, roles: viewer.roles, journey, leads })
+    return c.json({ person, roles: viewer.roles, journey: integrating || arriving, leads })
   })
   api.route('/profile', createProfileApi({ source: core }))
   if (recruiting) api.route('/recruiting', recruiting.routes)
   if (flows) api.route('/flows', flows.routes)
   if (admission) api.route('/admission', admission.routes)
+  if (journeys) api.route('/journeys', journeys.routes)
   if (offboarding) api.route('/offboarding', offboarding.routes)
   if (promotion) api.route('/promotion', promotion.routes)
   if (org) api.route('/org', org.routes)

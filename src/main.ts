@@ -33,6 +33,7 @@ import { createFlowsModule } from './flows/index.js'
 import { FlowSlack } from './flows/slack.js'
 import { createGupyModule } from './gupy/index.js'
 import { createInsightsModule } from './insights/index.js'
+import { createJourneyModule } from './journey/index.js'
 import { createLaunchesModule } from './launches/index.js'
 import { loadLearningConfig } from './learning/config.js'
 import { createLearningModule } from './learning/index.js'
@@ -511,6 +512,14 @@ const reviews = createReviewsModule({
   timeZone: process.env.TIME_ZONE || undefined,
 })
 reviews.listen(core.events)
+const journeys = createJourneyModule({
+  engine: flows.engine,
+  core,
+  contentsOf: (personIds) => learning.service.onboardingOf(personIds),
+  probationOf: (personIds) => reviews.probation.datesOf(personIds),
+  meetingsOf: async (request) => (admission ? admission.journey.meetingsOf(request) : []),
+  timeZone: process.env.TIME_ZONE || undefined,
+})
 const development = createDevelopmentModule({
   pool,
   core,
@@ -813,6 +822,7 @@ const app = createApp(
     recruiting,
     flows,
     admission,
+    journeys,
     offboarding,
     promotion,
     org: createOrgModule({ pool, core }),

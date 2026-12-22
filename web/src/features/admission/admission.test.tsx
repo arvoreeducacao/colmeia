@@ -63,9 +63,9 @@ const dataOf = (requestId: string): AdmissionData => ({
   directory,
 })
 
-const render = (data: AdmissionData, today: string) =>
+const render = (data: AdmissionData, today: string, phase?: string) =>
   renderToStaticMarkup(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={[phase ? `/?phase=${phase}` : '/']}>
       <AdmissionView data={data} today={today} onChanged={() => {}} />
     </MemoryRouter>,
   )
@@ -175,11 +175,7 @@ describe('admission screen', () => {
     expect(recordGap({ ...step, status: 'done' })).toBeNull()
     expect(handoffDraft(step)).toBeNull()
     expect(toneOf({ ...step, owner: 'agent' })).toBe('attention')
-    const html = renderToStaticMarkup(
-      <MemoryRouter>
-        <AdmissionView data={data} today="2027-01-20" onChanged={() => {}} />
-      </MemoryRouter>,
-    )
+    const html = render(data, '2027-01-20', 'before')
     expect(html).toContain('Escolha aqui, e o aviso sai sozinho para a liderança.')
     expect(html).toContain('class="adm-gap"')
   })
@@ -275,7 +271,7 @@ describe('admission screen', () => {
     expect(phases(data.view.steps).map((group) => group.phase)).toEqual(['before', 'first_day', 'after'])
     expect(progress(data.view.steps)).toMatchObject({ done: 4, total: 40 })
     const html = render(data, '2026-01-05')
-    expect(html).toContain('Antes do primeiro dia')
+    expect(html).toContain('O que mais acontece antes')
     expect(html).toContain('6 de 7 documentos. Falta o comprovante de endereço dos últimos 3 meses.')
     expect(html).toContain('Gente aprova')
   })
@@ -495,7 +491,7 @@ describe('integration journey screen', () => {
 
   it('shows the first-month journey as a list with the message behind a link', () => {
     const data = dataOf(exampleRequestIds.arrived)
-    const html = render(data, new Date().toISOString().slice(0, 10))
+    const html = render(data, new Date().toISOString().slice(0, 10), 'first_days')
     expect(html).toContain('Check-in da primeira semana')
     expect(html).toContain('Letramento racial')
     expect(html.match(/Ver mensagem/g)).toHaveLength(1)

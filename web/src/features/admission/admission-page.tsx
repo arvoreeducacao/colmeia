@@ -8,10 +8,11 @@ import {
   Warning,
 } from '@phosphor-icons/react'
 import { useId } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useParams, useSearchParams } from 'react-router'
 import { formatCalendarDate, interpolate, plural } from '../../i18n/format.js'
 import { useSession } from '../../session/session-context.js'
 import { AiMark } from '../../ui/ai.js'
+import { ButtonLink } from '../../ui/button.js'
 import { HelpTip } from '../../ui/help-tip.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { useReloadable } from '../time/use-reloadable.js'
@@ -33,6 +34,10 @@ import { isEmail } from './emails.js'
 import { GapFill } from './gap-fill.js'
 import { HandoffText } from './handoff-text.js'
 import { JourneyApproval, journeyDraft, sentLine, unfinished } from './journey-step.js'
+import { FollowUps, followUps, PersonContents, PhaseTabs, ReadingSide } from './journey-tabs.js'
+import { type JourneyPhase, loadPersonJourney, type PersonJourney } from './journeys-api.js'
+import { journeysMessages } from './journeys-messages.js'
+import { currentPhase, isCheckin, phaseOrder, stepPhase } from './journeys-view.js'
 import { messages } from './messages.js'
 import { RecordForm } from './record-form.js'
 import { leadsDecision, StepActions } from './step-actions.js'
@@ -63,16 +68,18 @@ export type AdmissionData = {
   record: RecordView | null
   documents: DocumentRow[] | null
   directory: Directory
+  journey?: PersonJourney | null
 }
 
 export async function loadAdmissionData(requestId: string, signal: AbortSignal): Promise<AdmissionData> {
-  const [view, record, documents, directory] = await Promise.all([
+  const [view, record, documents, directory, journey] = await Promise.all([
     loadAdmission(requestId, signal),
     loadRecord(requestId, signal),
     loadDocuments(requestId, signal),
     loadDirectory(signal),
+    loadPersonJourney(requestId, signal),
   ])
-  return { view, record, documents, directory }
+  return { view, record, documents, directory, journey }
 }
 
 export function Crumb({ name, to, page }: { name?: string; to?: string; page?: string }) {
@@ -269,12 +276,25 @@ export function AdmissionView({
     leader ? interpolate(messages.record.summary.leader, { name: leader }) : null,
   ].filter(Boolean)
   const open = request.status === 'running' || request.status === 'planning'
+  const [params] = useSearchParams()
+  const phase =
+    phaseOrder.find((candidate) => candidate === params.get('phase')) ?? currentPhase(startDate, today)
+  const first = firstOf(name)
+  const personId = request.personId ?? record?.personId ?? null
+  const personHref = personId ? `/people/${encodeURIComponent(personId)}` : null
   const emails = view.steps.filter(isEmail)
-  const steps = view.steps.filter((step) => !isEmail(step))
+  const steps = view.steps.filter(
+    (step) =>
+      !isEmail(step) &&
+      stepPhase(step) === phase &&
+      !(phase === 'ninety_days' && isCheckin(step) && toneOf(step) !== 'attention'),
+  )
   const leadKey =
     phases(steps)
       .flatMap((group) => group.steps)
       .find((step) => leadsDecision(step) || (step.canDecide && recordGap(step) !== null))?.key ?? null
+  const probation = data.journey?.probation ?? null
+  const hrefOf = (id: JourneyPhase) => `/admissions/${encodeURIComponent(request.id)}?phase=${id}`
   return (
     <>
       <Crumb name={fullName(request, record)} />
@@ -305,62 +325,97 @@ export function AdmissionView({
                 />
               </span>
               <span className="adm-count-for">
-                {startDate
+                {startDate && startDate >= today
                   ? interpolate(text.progressFor, { date: formatCalendarDate(startDate) })
                   : text.progressNoDate}
               </span>
             </p>
+            {personHref && !followsOnly ? (
+              <div className="jo-record">
+                <ButtonLink to={personHref}>{journeysMessages.tabs.record}</ButtonLink>
+              </div>
+            ) : null}
           </div>
+          <PhaseTabs phase={phase} startDate={startDate} steps={view.steps} hrefOf={hrefOf} />
           {open ? null : (
             <p className="adm-closed" role="status">
               {interpolate(text.closed, { status: messages.requestStatus[request.status] })}
             </p>
           )}
-          {recordStep && record?.editable ? (
-            <RecordForm
-              key={JSON.stringify(record.record)}
-              requestId={request.id}
-              record={record}
-              directory={directory}
-              onSaved={onChanged}
-            />
-          ) : null}
           {followsOnly ? <p className="adm-follows">{text.followsOnly}</p> : null}
-          {emails.length > 0 ? (
-            <EmailList requestId={request.id} name={firstOf(name)} emails={emails} />
-          ) : null}
-          {phases(steps).map((group) => (
-            <section key={group.phase} className="adm-group" aria-labelledby={`adm-phase-${group.phase}`}>
-              <h2 id={`adm-phase-${group.phase}`} className="adm-phase">
-                {messages.phases[group.phase]}
-              </h2>
-              <ul className="adm-steps">
-                {group.steps.map((step) => (
-                  <StepCard
-                    key={step.key}
-                    requestId={request.id}
-                    templateId={view.template?.id ?? null}
-                    step={step}
-                    onChanged={onChanged}
-                    recipients={{ person: firstOf(name), leader: leader ? firstOf(leader) : null }}
-                    directory={data.directory}
-                    lead={step.key === leadKey}
-                  />
-                ))}
-              </ul>
-            </section>
-          ))}
-          <FirstWeek data={data} startDate={startDate} />
-          {documents &&
-          documentsStep &&
-          (documentsStep.status !== 'skipped' ||
-            documents.some((document) => document.status !== 'requested')) ? (
-            <DocumentsPanel
-              requestId={request.id}
-              documents={documents}
-              canMakeLink={request.status === 'running' && documentsStep.status === 'waiting'}
-            />
-          ) : null}
+          <div className={phase === 'ninety_days' && !probation ? undefined : 'jo-columns'}>
+            <div className="jo-main">
+              {phase === 'before' ? (
+                <>
+                  {recordStep && record?.editable ? (
+                    <RecordForm
+                      key={JSON.stringify(record.record)}
+                      requestId={request.id}
+                      record={record}
+                      directory={directory}
+                      onSaved={onChanged}
+                    />
+                  ) : null}
+                  {emails.length > 0 ? (
+                    <EmailList requestId={request.id} name={first} emails={emails} />
+                  ) : null}
+                </>
+              ) : null}
+              {phase === 'first_days' && !followsOnly ? (
+                <PersonContents contents={data.journey?.contents ?? null} name={first} />
+              ) : null}
+              {phase === 'ninety_days' ? (
+                <FollowUps
+                  rows={followUps(view.steps, probation?.conversations ?? [], {
+                    name: first,
+                    href: personHref,
+                  })}
+                  started={probation !== null || followsOnly}
+                />
+              ) : null}
+              {steps.length > 0 ? (
+                <section className="mo-group" aria-labelledby="jo-steps">
+                  <h2 className="mo-group-title jo-title" id="jo-steps">
+                    {phase === 'before' ? journeysMessages.tabs.stepsBefore : journeysMessages.tabs.steps}
+                  </h2>
+                  <ul className="adm-steps">
+                    {phases(steps)
+                      .flatMap((group) => group.steps)
+                      .map((step) => (
+                        <StepCard
+                          key={step.key}
+                          requestId={request.id}
+                          templateId={view.template?.id ?? null}
+                          step={step}
+                          onChanged={onChanged}
+                          recipients={{ person: first, leader: leader ? firstOf(leader) : null }}
+                          directory={data.directory}
+                          lead={step.key === leadKey}
+                        />
+                      ))}
+                  </ul>
+                </section>
+              ) : null}
+              {phase === 'before' &&
+              documents &&
+              documentsStep &&
+              (documentsStep.status !== 'skipped' ||
+                documents.some((document) => document.status !== 'requested')) ? (
+                <DocumentsPanel
+                  requestId={request.id}
+                  documents={documents}
+                  canMakeLink={request.status === 'running' && documentsStep.status === 'waiting'}
+                />
+              ) : null}
+            </div>
+            {phase === 'ninety_days' ? (
+              probation && personHref ? (
+                <ReadingSide probation={probation} name={first} href={personHref} />
+              ) : null
+            ) : (
+              <FirstWeek data={data} startDate={startDate} />
+            )}
+          </div>
         </section>
       </div>
     </>

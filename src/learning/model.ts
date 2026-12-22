@@ -428,7 +428,7 @@ export type TrainingRecord = {
   completedOn: string | null
 }
 
-function firstDoneAt(completions: readonly LessonCompletion[]): Map<string, string> {
+export function firstDoneAt(completions: readonly LessonCompletion[]): Map<string, string> {
   const first = new Map<string, string>()
   for (const item of completions) {
     const seen = first.get(item.lessonId)

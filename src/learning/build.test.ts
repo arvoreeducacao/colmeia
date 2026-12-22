@@ -190,6 +190,33 @@ describe('building a track', () => {
   })
 })
 
+describe('the onboarding contents of a person', () => {
+  it('lists every content with its state, the opening day and the day it was seen', async () => {
+    const context = setup()
+    const { id } = await published(context, [video(), material({ day: 5 })])
+    const lessons = (await context.service.onboardingOf([ids.bruno])).get(ids.bruno)
+    expect(lessons).toMatchObject([
+      { trackId: id, title: 'Boas-vindas', state: 'now', completedOn: null },
+      { trackId: id, title: 'Guia da primeira semana', state: 'locked', opensOn: '2026-12-26' },
+    ])
+    await context.repository.addLessonCompletion({
+      personId: ids.bruno,
+      trackId: id,
+      lessonId: lessons?.[0]?.lessonId ?? '',
+      completedAt: `${today}T12:00:00.000Z`,
+    })
+    const after = (await context.service.onboardingOf([ids.bruno, ids.ana])).get(ids.bruno)
+    expect(after?.[0]).toMatchObject({ state: 'done', completedOn: today })
+  })
+
+  it('leaves out who the track does not reach and the tracks of other types', async () => {
+    const context = setup()
+    await published(context, [video()])
+    expect((await context.service.onboardingOf([ids.ana])).get(ids.ana)).toEqual([])
+    expect((await context.service.onboardingOf([])).size).toBe(0)
+  })
+})
+
 describe('a track inside another', () => {
   const linkedTrack = sampleTrack({
     id: 'safety',
