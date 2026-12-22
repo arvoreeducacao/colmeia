@@ -5,6 +5,7 @@ import type { AuthEnv } from '../auth/middleware.js'
 import type { CoreStore } from '../core/store.js'
 import type { Pool } from '../db/pool.js'
 import type { FieldVault } from '../security/vault.js'
+import { createComparisonApi, type InterviewSource } from './comparison.js'
 import { createPerformanceApi } from './performance/api.js'
 import { PerformanceService, type ReviewEvidenceSource } from './performance/service.js'
 import { PerformanceStore } from './performance/store.js'
@@ -24,6 +25,7 @@ export type ReviewsModuleDeps = {
   vault: FieldVault
   gateway: ModelGateway
   hiring: HiringSource
+  interviews?: InterviewSource
   activity: ActivitySource & ReviewEvidenceSource
   evidence?: ReviewEvidenceSource
   slack?: ProbationSlack | null
@@ -72,7 +74,18 @@ export function createReviewsModule(deps: ReviewsModuleDeps) {
     },
     routes: new Hono<AuthEnv>()
       .route('/probation', createProbationApi(probation))
-      .route('/performance', createPerformanceApi(performance)),
+      .route('/performance', createPerformanceApi(performance))
+      .route(
+        '/comparison',
+        createComparisonApi({
+          core: deps.core,
+          vault: deps.vault,
+          hiring: deps.hiring,
+          interviews: deps.interviews,
+          probation,
+          performance,
+        }),
+      ),
     slackHandler: () => createProbationSlackHandler(probation),
     listen: (events: CoreStore['events']) => probation.listen(events),
     start: () => {

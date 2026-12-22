@@ -143,6 +143,24 @@ describe.skipIf(!testDatabaseUrl)('probation check-ins', () => {
         evidence: async (id) => (id === applicationId ? hiring : undefined),
         partnerOf: async (id) => (id === applicationId ? people.peopleTeam : null),
       },
+      interviews: async (viewer) =>
+        viewer.roles.includes('people_team')
+          ? {
+              openingId: '00000000-0000-4000-8000-0000000000b1',
+              interviews: [
+                {
+                  id: 'interview',
+                  stage: 'Entrevista',
+                  at: '2026-12-02T12:00:00.000Z',
+                  met: 1,
+                  total: 2,
+                  suggestion: 'advance',
+                  strengths: ['Clareza'],
+                  toWatch: [],
+                },
+              ],
+            }
+          : null,
       activity: conversations.service,
       slack: {
         direct: {
@@ -324,6 +342,30 @@ describe.skipIf(!testDatabaseUrl)('probation check-ins', () => {
     })
     expect(await handler.update(await threadOf('marcos'), 'ready')).toBeNull()
     expect(await handler.update(await threadOf('bruna'), 'answered')).toBeNull()
+  })
+
+  it('compares hiring and probation for leaders and the people team, and records who was refused', async () => {
+    const path = `/api/reviews/comparison/${people.analyst}`
+    for (const id of [people.manager, people.director, people.peopleTeam]) {
+      const { status, body } = await call(id, 'GET', path)
+      expect(status).toBe(200)
+      expect(body.probation).toMatchObject({ day: 45, reading: { risk: true } })
+      expect(body.performance).toBeNull()
+      expect(body.hiring.openingTitle).toBe('SDR')
+    }
+    expect((await call(people.peopleTeam, 'GET', path)).body.hiring.interviews).toHaveLength(1)
+    expect((await call(people.manager, 'GET', path)).body.hiring).toMatchObject({
+      openingId: null,
+      interviews: null,
+    })
+    for (const id of [people.analyst, people.peer, people.admin])
+      expect((await call(id, 'GET', path)).status).toBe(403)
+    expect((await call(people.peopleTeam, 'GET', '/api/reviews/comparison/nope')).status).toBe(404)
+    const { rows } = await pool.query(
+      "SELECT DISTINCT viewer_id, allowed FROM read_audit WHERE purpose = 'hiring_comparison'",
+    )
+    expect(rows.filter((row) => row.allowed)).toHaveLength(3)
+    expect(rows.filter((row) => !row.allowed)).toHaveLength(3)
   })
 
   it('puts the hiring evidence beside the reading for the leader', async () => {

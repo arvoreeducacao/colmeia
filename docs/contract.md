@@ -60,6 +60,8 @@ The person page reads no sensitive field when it opens. `GET /api/profile/people
 - `GET /api/profile/people/:id/pay` (`pay`): the current salary and the salary history. `POST /api/profile/people/:id/pay` and `DELETE /api/profile/people/:id/pay/:entryId` are for payroll only, and payroll never changes their own salary. A second salary on the same date answers 409 `same_date`.
 - `GET` and `PUT /api/profile/people/:id/self-declaration` (`self_declared`): race or color, gender identity and disability, all optional, only for the person. No agent, no assistant and no other role reads them.
 
+`GET /api/reviews/comparison/:personId` puts the hiring evidence beside the last probation reading and the last signed review of a person. Who reads an assessment reads it (`canReadAssessment`: the leaders above and the people team, never the person). The notes of the interview come only for a viewer who follows the opening; for others `interviews` is `null`. No AI runs here, each sealed text is opened with the purpose `hiring_comparison`, and a refused read is recorded.
+
 ## Timeline event types
 
 Modules write history only through `appendEvent`. The profile shows it. A new type is a contract change.

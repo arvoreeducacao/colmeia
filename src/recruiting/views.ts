@@ -431,6 +431,32 @@ export class RecruitingViews {
     )
   }
 
+  async interviewNotes(viewer: Viewer, applicationId: string) {
+    const application = await this.store.getApplication(applicationId)
+    const opening = application ? await this.store.getOpening(application.openingId) : undefined
+    if (!application || !opening || !(await this.ctx.canSee(viewer, opening))) return null
+    const interviews = await this.interviewsOf(viewer, application, opening)
+    return {
+      openingId: opening.id,
+      interviews: interviews
+        .filter((interview) => interview.summary !== null)
+        .map(({ id, stage, startsAt, signals, criteria, verdict }) => {
+          const texts = (strength: boolean) =>
+            signals.filter((signal) => (signal.kind === 'strength') === strength).map((signal) => signal.text)
+          return {
+            id,
+            stage,
+            at: startsAt,
+            met: criteria.filter((criterion) => criterion.evidence === 'shown').length,
+            total: criteria.length,
+            suggestion: verdict?.suggestion ?? null,
+            strengths: texts(true),
+            toWatch: texts(false),
+          }
+        }),
+    }
+  }
+
   private get ctx() {
     return this.services.context
   }
