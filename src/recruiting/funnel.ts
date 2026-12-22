@@ -416,7 +416,7 @@ export class FunnelService {
         .catch(logFailure('record of a sent feedback', application.id))
     }
     const byEmail = async () => {
-      const to = await store.readCandidateContact(reader, application.candidateId, 'email')
+      const to = await store.readApplicantContact(reader, application.id, 'email')
       if (!to) throw new RecruitingError('invalid_state', 'the candidate has no e-mail')
       const { externalId } = await this.ctx.deps.messenger.send({
         channel: 'email',
@@ -428,7 +428,7 @@ export class FunnelService {
       await record('email', externalId)
     }
     const tryWhatsApp = async (): Promise<WhatsAppMiss | null> => {
-      const candidate = await store.getCandidate(application.candidateId)
+      const candidate = await store.getApplicant(application.id)
       if (!candidate?.hasPhone) return 'no_phone'
       const history = await store.listMessages(reader, application.id)
       const now = this.ctx.now().getTime()
@@ -439,7 +439,7 @@ export class FunnelService {
           now - Date.parse(m.sentAt) < WHATSAPP_WINDOW,
       )
       if (!windowOpen) return 'window_closed'
-      const to = await store.readCandidateContact(reader, application.candidateId, 'phone')
+      const to = await store.readApplicantContact(reader, application.id, 'phone')
       if (!to) return 'no_phone'
       const { externalId } = await this.ctx.deps.messenger.send({
         channel: 'whatsapp',

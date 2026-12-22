@@ -234,10 +234,8 @@ export class InsiderService {
     if (known) return known
     const reader = agentReader('internal_applicant')
     const { store, core } = this.ctx.deps
-    const email = (await store.readCandidateContact(reader, application.candidateId, 'email'))
-      ?.trim()
-      .toLowerCase()
-    const phone = await store.readCandidateContact(reader, application.candidateId, 'phone')
+    const email = (await store.readApplicantContact(reader, application.id, 'email'))?.trim().toLowerCase()
+    const phone = await store.readApplicantContact(reader, application.id, 'phone')
     if (!email && !phone) return null
     const active = (await core.listPeople()).filter((someone) => someone.status === 'active')
     const byWorkEmail = email

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { ContractType } from '../careers/types.js'
-import type { Pool } from '../db/pool.js'
+import type { Pool, PoolClient } from '../db/pool.js'
 import type { Stage, TrialKind } from '../flows/types.js'
 import type { Reader } from '../security/audit.js'
 import { RecentReads } from '../security/recent-reads.js'
@@ -15,7 +15,9 @@ import type {
   CandidateContact,
   CandidateContactField,
   CandidateMessage,
+  ContactOffer,
   FeedbackChannel,
+  GivenContact,
   HeardFrom,
   Intake,
   Interview,
@@ -81,7 +83,14 @@ const candidateFromRow = (row: CandidateRow): Candidate => ({
   hasPhone: row.has_phone,
 })
 
-const candidateColumns = 'id, name, city, phone IS NOT NULL AS has_phone'
+const applicantName = 'coalesce(a.contact_name, c.name)'
+const applicantPhone = 'coalesce(a.contact_phone, c.phone)'
+
+type StoredContact = { name: string | null; phone: string | null; phoneIndex: string | null }
+
+const noContact: StoredContact = { name: null, phone: null, phoneIndex: null }
+
+const sameName = (one: string, other: string) => one.trim().toLowerCase() === other.trim().toLowerCase()
 
 type MessageRow = {
   id: string
@@ -503,12 +512,8 @@ export class RecruitingStore {
   }
 
   async createDirectHire(input: DirectHireInput): Promise<{ applicationId: string }> {
-    const candidate = await this.upsertCandidate({
-      name: input.name,
-      email: input.email,
-      phone: input.phone,
-      city: null,
-    })
+    const contact = { name: input.name, phone: input.phone, city: null }
+    const candidateId = await this.ensureCandidate({ ...contact, email: input.email })
     const { rows } = await this.pool.query<{ id: string }>(
       `INSERT INTO recruiting_openings
         (id, status, title, team_id, team_name, hiring_manager_id, requested_by, previous_opening_id,
@@ -530,17 +535,18 @@ export class RecruitingStore {
       ],
     )
     const openingId = (rows[0] as { id: string }).id
-    const application = await this.createApplication({
+    const stored = await this.createApplication({
       openingId,
-      candidateId: candidate.id,
+      candidateId,
       source: 'direct',
       resumeText: '',
       assessmentAnswer: '',
       stage: 'hired',
+      contact: { ...contact, byPeople: true },
     })
-    if (!application) throw new Error('the direct hire could not be stored')
-    await this.updateApplication(application.id, { status: 'hired' })
-    return { applicationId: application.id }
+    if (!stored) throw new Error('the direct hire could not be stored')
+    await this.updateApplication(stored.application.id, { status: 'hired' })
+    return { applicationId: stored.application.id }
   }
 
   async directHireFacts(openingId: string): Promise<DirectHireFacts> {
@@ -594,80 +600,175 @@ export class RecruitingStore {
     }))
   }
 
-  async upsertCandidate(input: NewCandidate): Promise<Candidate> {
-    return (await this.storeCandidate(input, false)).candidate
-  }
-
-  async upsertApplicant(
-    input: NewCandidate,
-  ): Promise<{ candidate: Candidate; keptContact: CandidateContact[] }> {
-    return this.storeCandidate(input, true)
-  }
-
-  private async storeCandidate(
-    input: NewCandidate,
-    keepWhileInProcess: boolean,
-  ): Promise<{ candidate: Candidate; keptContact: CandidateContact[] }> {
+  async ensureCandidate(input: NewCandidate): Promise<string> {
     const email = normalEmail(input.email)
     const emailIndex = this.vault.index('email', email)
-    const phoneIndex = input.phone ? this.vault.index('phone_tail', phoneTail(input.phone)) : null
-    for (let attempt = 0; attempt < 3; attempt++) {
-      const existing = (
-        await this.pool.query<{
-          id: string
-          name: string
-          phone_index: string | null
-          in_process: boolean
-        }>(
-          `SELECT c.id, c.name, c.phone_index, EXISTS (
-             SELECT 1 FROM recruiting_applications a
-             WHERE a.candidate_id = c.id AND a.status IN ('active', 'hired')
-           ) AS in_process
-           FROM recruiting_candidates c WHERE c.email_index = $1`,
-          [emailIndex],
-        )
-      ).rows[0]
-      if (existing?.in_process && keepWhileInProcess) {
-        const { rows } = await this.pool.query<CandidateRow>(
-          `SELECT ${candidateColumns} FROM recruiting_candidates WHERE id = $1`,
-          [existing.id],
-        )
-        if (!rows[0]) continue
-        const keptContact: CandidateContact[] = []
-        if (existing.name.trim().toLowerCase() !== input.name.trim().toLowerCase()) keptContact.push('name')
-        if (phoneIndex && phoneIndex !== existing.phone_index) keptContact.push('phone')
-        return { candidate: candidateFromRow(rows[0]), keptContact }
-      }
-      const id = existing?.id ?? randomUUID()
-      const phone = input.phone ? await this.vault.seal(candidateField(id, 'phone'), input.phone) : null
-      if (existing) {
-        const { rows } = await this.pool.query<CandidateRow>(
-          `UPDATE recruiting_candidates SET name = $2, phone = coalesce($3, phone),
-             phone_index = CASE WHEN $3::text IS NULL THEN phone_index ELSE $4 END,
-             city = coalesce($5, city), updated_at = now()
-           WHERE id = $1 RETURNING ${candidateColumns}`,
-          [id, input.name, phone, phoneIndex, input.city],
-        )
-        if (rows[0]) return { candidate: candidateFromRow(rows[0]), keptContact: [] }
-        continue
-      }
-      const { rows } = await this.pool.query<CandidateRow>(
-        `INSERT INTO recruiting_candidates (id, name, email, email_index, phone, phone_index, city)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)
-         ON CONFLICT (email_index) DO NOTHING RETURNING ${candidateColumns}`,
-        [
-          id,
-          input.name,
-          await this.vault.seal(candidateField(id, 'email'), email),
+    const id = randomUUID()
+    const known = async () =>
+      (
+        await this.pool.query<{ id: string }>('SELECT id FROM recruiting_candidates WHERE email_index = $1', [
           emailIndex,
-          phone,
-          phoneIndex,
-          input.city,
-        ],
-      )
-      if (rows[0]) return { candidate: candidateFromRow(rows[0]), keptContact: [] }
+        ])
+      ).rows[0]?.id
+    const existing = await known()
+    if (existing) return existing
+    const { rows } = await this.pool.query<{ id: string }>(
+      `INSERT INTO recruiting_candidates (id, name, email, email_index, phone, phone_index, city)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       ON CONFLICT (email_index) DO NOTHING RETURNING id`,
+      [
+        id,
+        input.name,
+        await this.vault.seal(candidateField(id, 'email'), email),
+        emailIndex,
+        input.phone ? await this.vault.seal(candidateField(id, 'phone'), input.phone) : null,
+        input.phone ? this.phoneIndex(input.phone) : null,
+        input.city,
+      ],
+    )
+    const stored = rows[0]?.id ?? (await known())
+    if (!stored) throw new Error('the candidate could not be stored')
+    return stored
+  }
+
+  private phoneIndex(phone: string): string {
+    return this.vault.index('phone_tail', phoneTail(phone))
+  }
+
+  private async transaction<T>(work: (client: PoolClient) => Promise<T>): Promise<T> {
+    const client = await this.pool.connect()
+    try {
+      await client.query('BEGIN')
+      const result = await work(client)
+      await client.query('COMMIT')
+      return result
+    } catch (error) {
+      await client.query('ROLLBACK')
+      throw error
+    } finally {
+      client.release()
     }
-    throw new Error('the candidate could not be stored')
+  }
+
+  private async settleContact(
+    client: PoolClient,
+    candidateId: string,
+    given: GivenContact & { sealedPhone: string | null },
+  ): Promise<{ own: StoredContact; offered: StoredContact }> {
+    const { rows } = await client.query<{ name: string; phone_index: string | null }>(
+      'SELECT name, phone_index FROM recruiting_candidates WHERE id = $1 FOR UPDATE',
+      [candidateId],
+    )
+    const base = rows[0]
+    if (!base) throw new Error(`candidate ${candidateId} not found`)
+    const phoneIndex = given.phone ? this.phoneIndex(given.phone) : null
+    const newPhone = phoneIndex !== null && phoneIndex !== base.phone_index
+    const changed: StoredContact = {
+      name: sameName(given.name, base.name) ? null : given.name,
+      phone: newPhone ? given.sealedPhone : null,
+      phoneIndex: newPhone ? phoneIndex : null,
+    }
+    const earlier = (
+      await client.query<{ in_process: boolean }>(
+        `SELECT status IN ('active', 'hired') AS in_process FROM recruiting_applications
+         WHERE candidate_id = $1 ORDER BY in_process DESC LIMIT 1`,
+        [candidateId],
+      )
+    ).rows[0]
+    if (!earlier) {
+      await client.query(
+        `UPDATE recruiting_candidates SET name = $2, phone = coalesce($3, phone),
+           phone_index = coalesce($4, phone_index), city = coalesce($5, city), updated_at = now()
+         WHERE id = $1`,
+        [candidateId, given.name, given.sealedPhone, phoneIndex, given.city],
+      )
+      return { own: noContact, offered: noContact }
+    }
+    if (!earlier.in_process || given.byPeople) return { own: changed, offered: noContact }
+    return { own: noContact, offered: changed }
+  }
+
+  async contactOffer(reader: Reader, applicationId: string): Promise<ContactOffer | null> {
+    const { rows } = await this.pool.query<{
+      candidate_id: string
+      name: string
+      phone: string | null
+      offered_name: string | null
+      offered_phone: string | null
+      offered_at: Date
+    }>(
+      `SELECT a.candidate_id, ${applicantName} AS name, ${applicantPhone} AS phone,
+         a.offered_name, a.offered_phone, a.offered_at
+       FROM recruiting_applications a JOIN recruiting_candidates c ON c.id = a.candidate_id
+       WHERE a.id = $1 AND a.offered_at IS NOT NULL AND a.status IN ('active', 'hired')`,
+      [applicationId],
+    )
+    const row = rows[0]
+    if (!row) return null
+    const ref = candidateField(row.candidate_id, 'phone')
+    const [phone, offeredPhone] = row.offered_phone
+      ? await this.vault.read(reader, [
+          { ...ref, sealed: row.phone },
+          { ...ref, sealed: row.offered_phone },
+        ])
+      : [null, null]
+    return {
+      at: row.offered_at.toISOString(),
+      name: row.offered_name ? { current: row.name, offered: row.offered_name } : null,
+      phone: offeredPhone ? { current: phone ?? null, offered: offeredPhone } : null,
+    }
+  }
+
+  async settleOffer(
+    applicationId: string,
+    seen: { name: string | null; phone: string | null },
+    accept: boolean,
+  ): Promise<boolean> {
+    return this.transaction(async (client) => {
+      const locked = await client.query<{ id: string }>(
+        `SELECT c.id FROM recruiting_candidates c
+         WHERE c.id = (SELECT candidate_id FROM recruiting_applications WHERE id = $1) FOR UPDATE`,
+        [applicationId],
+      )
+      const candidateId = locked.rows[0]?.id
+      const { rows } = await client.query<{
+        offered_name: string | null
+        offered_phone: string | null
+        offered_phone_index: string | null
+      }>(
+        `SELECT offered_name, offered_phone, offered_phone_index FROM recruiting_applications
+         WHERE id = $1 AND offered_at IS NOT NULL AND status IN ('active', 'hired') FOR UPDATE`,
+        [applicationId],
+      )
+      const offer = rows[0]
+      const seenIndex = seen.phone ? this.phoneIndex(seen.phone) : null
+      if (!candidateId || !offer) return false
+      if (offer.offered_name !== seen.name || offer.offered_phone_index !== seenIndex) return false
+      if (accept) {
+        await client.query(
+          `UPDATE recruiting_candidates c SET
+             name = coalesce($2, a.contact_name, c.name),
+             phone = coalesce($3, a.contact_phone, c.phone),
+             phone_index = coalesce($4, a.contact_phone_index, c.phone_index),
+             updated_at = now()
+           FROM recruiting_applications a WHERE c.id = $1 AND a.id = $5`,
+          [candidateId, offer.offered_name, offer.offered_phone, offer.offered_phone_index, applicationId],
+        )
+        await client.query(
+          `UPDATE recruiting_applications SET contact_name = NULL, contact_phone = NULL, contact_phone_index = NULL
+           WHERE candidate_id = $1 AND status IN ('active', 'hired')`,
+          [candidateId],
+        )
+      }
+      await client.query(
+        `UPDATE recruiting_applications
+         SET offered_name = NULL, offered_phone = NULL, offered_phone_index = NULL, offered_at = NULL
+         WHERE candidate_id = $1 AND offered_name IS NOT DISTINCT FROM $2
+           AND offered_phone_index IS NOT DISTINCT FROM $3`,
+        [candidateId, offer.offered_name, offer.offered_phone_index],
+      )
+      return true
+    })
   }
 
   async activeApplicationIdsByContact(
@@ -676,10 +777,11 @@ export class RecruitingStore {
     status: 'active' | 'hired' = 'active',
   ): Promise<{ id: string; phone: string | null }[]> {
     const { rows } = await this.pool.query<{ id: string; candidate_id: string; phone: string | null }>(
-      `SELECT a.id, a.candidate_id, c.phone FROM recruiting_applications a
+      `SELECT a.id, a.candidate_id, ${applicantPhone} AS phone FROM recruiting_applications a
        JOIN recruiting_candidates c ON c.id = a.candidate_id
        WHERE a.status = $3
-         AND (($1::text IS NOT NULL AND c.email_index = $1) OR ($2::text IS NOT NULL AND c.phone_index = $2))
+         AND (($1::text IS NOT NULL AND c.email_index = $1) 
+           OR ($2::text IS NOT NULL AND coalesce(a.contact_phone_index, c.phone_index) = $2))
        ORDER BY a.updated_at DESC, a.id`,
       [
         contact.email ? this.vault.index('email', normalEmail(contact.email)) : null,
@@ -764,25 +866,37 @@ export class RecruitingStore {
     return rows.length > 0
   }
 
-  async getCandidate(id: string): Promise<Candidate | undefined> {
+  async getApplicant(applicationId: string): Promise<Candidate | undefined> {
     const { rows } = await this.pool.query<CandidateRow>(
-      `SELECT ${candidateColumns} FROM recruiting_candidates WHERE id = $1`,
-      [id],
+      `SELECT c.id, ${applicantName} AS name, c.city, ${applicantPhone} IS NOT NULL AS has_phone
+       FROM recruiting_applications a JOIN recruiting_candidates c ON c.id = a.candidate_id WHERE a.id = $1`,
+      [applicationId],
     )
     return rows[0] ? candidateFromRow(rows[0]) : undefined
   }
 
-  async readCandidateContact(
+  async readApplicantContact(
     reader: Reader,
-    candidateId: string,
+    applicationId: string,
     field: CandidateContactField,
   ): Promise<string | null> {
+    const { rows } = await this.pool.query<{ candidate_id: string; value: string | null }>(
+      `SELECT a.candidate_id, ${field === 'email' ? 'c.email' : applicantPhone} AS value
+       FROM recruiting_applications a JOIN recruiting_candidates c ON c.id = a.candidate_id WHERE a.id = $1`,
+      [applicationId],
+    )
+    const row = rows[0]
+    if (!row) return null
+    return this.vault.readOne(reader, { ...candidateField(row.candidate_id, field), sealed: row.value })
+  }
+
+  async readCandidateEmail(reader: Reader, candidateId: string): Promise<string | null> {
     const { rows } = await this.pool.query<{ value: string | null }>(
-      `SELECT ${field === 'email' ? 'email' : 'phone'} AS value FROM recruiting_candidates WHERE id = $1`,
+      'SELECT email AS value FROM recruiting_candidates WHERE id = $1',
       [candidateId],
     )
     if (!rows[0]) return null
-    return this.vault.readOne(reader, { ...candidateField(candidateId, field), sealed: rows[0].value })
+    return this.vault.readOne(reader, { ...candidateField(candidateId, 'email'), sealed: rows[0].value })
   }
 
   async applicationFormFacts(
@@ -832,7 +946,8 @@ export class RecruitingStore {
     heardFrom?: HeardFrom | null
     referredBy?: string | null
     stage: string
-  }): Promise<Application | undefined> {
+    contact: GivenContact
+  }): Promise<{ application: Application; offered: CandidateContact[] } | undefined> {
     const id = randomUUID()
     const ref = (field: keyof ApplicationContent) =>
       candidateField(input.candidateId, contentFields[field], id)
@@ -840,28 +955,54 @@ export class RecruitingStore {
     const optional = (field: 'linkedinUrl' | 'answers' | 'referredBy') =>
       this.vault.sealNullable(ref(field), input[field] ?? null)
     const file = input.resumeFile ? await this.vault.sealBytes(ref('resumeFile'), input.resumeFile) : null
-    const { rows } = await this.pool.query<ApplicationRow>(
-      `INSERT INTO recruiting_applications
-        (id, opening_id, candidate_id, source, resume_text, assessment_answer, stage, status,
-         resume_file, linkedin_url, answers, heard_from, referred_by)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, 'active', $8, $9, $10, $11, $12)
-       ON CONFLICT (opening_id, candidate_id) DO NOTHING RETURNING ${applicationColumnsWithoutContent}`,
-      [
-        id,
-        input.openingId,
-        input.candidateId,
-        input.source,
-        await seal('resumeText'),
-        await seal('assessmentAnswer'),
-        input.stage,
-        file,
-        await optional('linkedinUrl'),
-        await optional('answers'),
-        input.heardFrom ?? null,
-        await optional('referredBy'),
-      ],
-    )
-    return rows[0] ? applicationFromRow(rows[0]) : undefined
+    const content = [
+      await seal('resumeText'),
+      await seal('assessmentAnswer'),
+      input.stage,
+      file,
+      await optional('linkedinUrl'),
+      await optional('answers'),
+      input.heardFrom ?? null,
+      await optional('referredBy'),
+    ]
+    const { contact } = input
+    const sealedPhone = contact.phone
+      ? await this.vault.seal(candidateField(input.candidateId, 'phone'), contact.phone)
+      : null
+    return this.transaction(async (client) => {
+      const { own, offered } = await this.settleContact(client, input.candidateId, {
+        ...contact,
+        sealedPhone,
+      })
+      const kept: CandidateContact[] = []
+      if (offered.name) kept.push('name')
+      if (offered.phone) kept.push('phone')
+      const { rows } = await client.query<ApplicationRow>(
+        `INSERT INTO recruiting_applications
+          (id, opening_id, candidate_id, source, resume_text, assessment_answer, stage, status,
+           resume_file, linkedin_url, answers, heard_from, referred_by,
+           contact_name, contact_phone, contact_phone_index,
+           offered_name, offered_phone, offered_phone_index, offered_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, 'active', $8, $9, $10, $11, $12,
+           $13, $14, $15, $16, $17, $18, CASE WHEN $19 THEN now() END)
+         ON CONFLICT (opening_id, candidate_id) DO NOTHING RETURNING ${applicationColumnsWithoutContent}`,
+        [
+          id,
+          input.openingId,
+          input.candidateId,
+          input.source,
+          ...content,
+          own.name,
+          own.phone,
+          own.phoneIndex,
+          offered.name,
+          offered.phone,
+          offered.phoneIndex,
+          kept.length > 0,
+        ],
+      )
+      return rows[0] ? { application: applicationFromRow(rows[0]), offered: kept } : undefined
+    })
   }
 
   async updateUnlessFeedbackLeft(
@@ -910,7 +1051,7 @@ export class RecruitingStore {
         candidate_city: string | null
       }
     >(
-      `SELECT ${prefixed('a')}, c.name AS candidate_name, c.phone IS NOT NULL AS candidate_has_phone,
+      `SELECT ${prefixed('a')}, ${applicantName} AS candidate_name, ${applicantPhone} IS NOT NULL AS candidate_has_phone,
          c.city AS candidate_city
        FROM recruiting_applications a JOIN recruiting_candidates c ON c.id = a.candidate_id
        WHERE a.opening_id = $1 AND ($2::text IS NULL OR a.stage = $2) AND ($3::text IS NULL OR a.status = $3)
@@ -1303,10 +1444,10 @@ export class RecruitingStore {
       reply_waiting: boolean
       waiting_since: Date | null
     }>(
-      `SELECT a.id AS application_id, a.opening_id, a.candidate_id, c.name AS candidate_name, o.title AS opening_title,
+      `SELECT a.id AS application_id, a.opening_id, a.candidate_id, ${applicantName} AS candidate_name, o.title AS opening_title,
          a.stage, a.status, a.taken_over_by, a.taken_over_at,
          l.id AS last_id, l.body AS last_body, COALESCE(l.direction, 'outbound') AS last_direction,
-         COALESCE(l.channel, CASE WHEN c.phone IS NULL THEN 'email' ELSE 'whatsapp' END) AS last_channel,
+         COALESCE(l.channel, CASE WHEN ${applicantPhone} IS NULL THEN 'email' ELSE 'whatsapp' END) AS last_channel,
          l.sent_by AS last_sent_by, COALESCE(l.sent_at, d.created_at) AS last_at,
          u.unanswered, d.id IS NOT NULL AS reply_waiting, COALESCE(u.since, d.created_at) AS waiting_since
        FROM recruiting_applications a

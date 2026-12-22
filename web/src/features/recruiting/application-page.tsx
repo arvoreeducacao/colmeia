@@ -35,6 +35,7 @@ import { ApplicationReferralNote } from '../referrals/application-referral.js'
 import { interviewRecordingPath, type RecruitingClient } from './api/client.js'
 import type {
   Application,
+  ContactDecision,
   ConversationHold,
   Interview,
   LiveAttempt,
@@ -43,6 +44,7 @@ import type {
 } from './api/schemas.js'
 import { codingAttemptsPath } from './coding.js'
 import { CodingPlanSection } from './coding-plan.js'
+import { ContactOfferNotice } from './contact-offer.js'
 import {
   ConversationPanel,
   conversationChannel,
@@ -1204,6 +1206,7 @@ export function ApplicationView({
   onReject,
   onAsk,
   onBringBack,
+  onSettleContact,
   onAnswerTeamQuestion,
   onTeamQuestionAnswered,
   mine = false,
@@ -1228,6 +1231,7 @@ export function ApplicationView({
   onReject: () => void
   onAsk: (text: string) => Promise<void>
   onBringBack?: (undoId: string) => Promise<void>
+  onSettleContact?: (decision: ContactDecision) => Promise<void>
   onAnswerTeamQuestion?: (questionId: string, answer: string) => Promise<void>
   onTeamQuestionAnswered?: () => Promise<void>
 }) {
@@ -1328,6 +1332,13 @@ export function ApplicationView({
             />
           ) : reopened ? (
             <Reopened at={reopened} messageAt={firstAgentMessageAfter(application, reopened)} />
+          ) : null}
+          {application.contactOffer && onSettleContact ? (
+            <ContactOfferNotice
+              offer={application.contactOffer}
+              name={firstName(candidate.name)}
+              onSettle={onSettleContact}
+            />
           ) : null}
           {insider.people && insider.insider ? <InsiderJourney insider={insider.insider} /> : null}
           <TeamQuestions
@@ -1663,6 +1674,10 @@ export function ApplicationPage({ mine = false }: { mine?: boolean }) {
           client.getConversationHold(openingId, application.id),
         ])
         replace({ application: next, hold: nextHold })
+      }}
+      onSettleContact={async (decision) => {
+        await client.settleContact(application.id, decision)
+        replace({ application: await client.getApplication(application.id), hold })
       }}
       onAnswerTeamQuestion={
         session.roles.includes('people_team')

@@ -136,7 +136,7 @@ export class ReferralService {
     if (referrer.workEmail.trim().toLowerCase() === input.email.trim().toLowerCase()) {
       throw new RecruitingError('invalid_input', 'a person does not refer themselves')
     }
-    const { candidate } = await this.deps.store.upsertApplicant({
+    const candidateId = await this.deps.store.ensureCandidate({
       name: input.name,
       email: input.email,
       phone: null,
@@ -145,7 +145,7 @@ export class ReferralService {
     const created = await this.deps.referrals.create({
       openingId: opening.id,
       referrerId: viewer.personId,
-      candidateId: candidate.id,
+      candidateId,
       linkedinUrl: input.linkedinUrl,
       note: input.note,
     })
@@ -168,10 +168,9 @@ export class ReferralService {
     if (row.applicationId) throw new RecruitingError('invalid_state', 'the person already applied')
     const opening = await this.deps.store.getOpening(row.openingId)
     if (!referable(opening)) throw new RecruitingError('invalid_state', 'the opening is not open')
-    const to = await this.deps.store.readCandidateContact(
+    const to = await this.deps.store.readCandidateEmail(
       { personId: viewer.personId, purpose: 'referral_link' },
       row.candidateId,
-      'email',
     )
     if (!to) throw new RecruitingError('invalid_state', 'the referral has no e-mail')
     const referrer = await this.deps.core.getPerson(viewer.personId)

@@ -173,6 +173,16 @@ export type CandidateContactField = 'email' | 'phone'
 
 export type CandidateContact = 'name' | 'phone'
 
+export type GivenContact = { name: string; phone: string | null; city: string | null; byPeople?: boolean }
+
+export type ContactDecision = { decision: 'accept' | 'refuse'; name: string | null; phone: string | null }
+
+export type ContactOffer = {
+  at: string
+  name: { current: string; offered: string } | null
+  phone: { current: string | null; offered: string } | null
+}
+
 export type NewCandidate = { name: string; email: string; phone: string | null; city: string | null }
 
 export type Application = {

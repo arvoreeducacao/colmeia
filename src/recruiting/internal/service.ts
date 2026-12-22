@@ -316,11 +316,7 @@ export class InternalMatchService {
   private async addFromPool(opening: Opening, entry: PoolEntry, why: string, addedBy: string | null) {
     const sourcing = this.deps.sourcing
     if (!sourcing) return undefined
-    const email = await this.ctx.deps.store.readCandidateContact(
-      agentReader('talent_pool'),
-      entry.candidateId,
-      'email',
-    )
+    const email = await this.ctx.deps.store.readCandidateEmail(agentReader('talent_pool'), entry.candidateId)
     if (!email) return undefined
     return sourcing.addPastCandidate(
       opening,
