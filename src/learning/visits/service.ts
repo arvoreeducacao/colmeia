@@ -129,7 +129,7 @@ export class VisitService {
           lastAt,
           idleDays,
           stalled: isStalled(idleDays) && nextContent(person) !== undefined,
-          quick: person.path.completed && wasQuick(views),
+          quick: person.path.completed && wasQuick(views, person.completedAt),
           remindedOn: reminded.get(person.id) ?? null,
         }
       }),

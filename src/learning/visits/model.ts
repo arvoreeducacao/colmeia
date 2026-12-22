@@ -11,6 +11,7 @@ export type ContentView = Pick<
   lessonId: string
   opens: number
   seconds: number
+  firstAt: string | null
   lastAt: string | null
 }
 
@@ -46,6 +47,7 @@ export function contentViews(path: TrackPath, visits: readonly VisitTotal[]): Co
         state: lesson.state,
         opens: own.reduce((sum, visit) => sum + visit.opens, 0),
         seconds: own.reduce((sum, visit) => sum + visit.seconds, 0),
+        firstAt: own.map((visit) => visit.firstAt).sort()[0] ?? null,
         lastAt: latest(own.map((visit) => visit.lastAt)),
       }
     })
@@ -67,9 +69,13 @@ export function workdaysWithout(lastDay: string, today: string): number {
   return count
 }
 
-export function wasQuick(views: readonly ContentView[]): boolean {
+export function wasQuick(views: readonly ContentView[], completedAt: ReadonlyMap<string, string>): boolean {
   const videos = views.filter((view) => view.required && view.kind === 'video' && view.minutes !== null)
-  if (videos.length === 0 || videos.some((view) => view.state !== 'done' || view.opens === 0)) return false
+  const measured = (view: ContentView) => {
+    const done = completedAt.get(view.lessonId)
+    return done !== undefined && view.firstAt !== null && view.firstAt <= done
+  }
+  if (videos.length === 0 || !videos.every(measured)) return false
   const length = (view: ContentView) => (view.minutes ?? 0) * 60
   const watched = videos.reduce((sum, view) => sum + Math.min(view.seconds, length(view)), 0)
   return watched < quickShare * videos.reduce((sum, view) => sum + length(view), 0)

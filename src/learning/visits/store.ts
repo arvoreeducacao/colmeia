@@ -11,6 +11,7 @@ export type VisitTotal = {
   lessonId: string
   opens: number
   seconds: number
+  firstAt: string
   lastAt: string
 }
 
@@ -57,10 +58,12 @@ export class InMemoryVisitStore implements VisitStore {
         lessonId,
         opens: 0,
         seconds: 0,
+        firstAt: visit.openedAt,
         lastAt: visit.seenAt,
       }
       total.opens += 1
       total.seconds += visit.seconds
+      if (visit.openedAt < total.firstAt) total.firstAt = visit.openedAt
       if (visit.seenAt > total.lastAt) total.lastAt = visit.seenAt
       totals.set(key, total)
     }
@@ -74,6 +77,7 @@ type TotalRow = {
   lesson_id: string
   opens: number
   seconds: number
+  first_at: Date
   last_at: Date
 }
 
@@ -102,7 +106,7 @@ export function createPostgresVisitStore(pool: Pool): VisitStore {
     async totals(personId) {
       const { rows } = await pool.query<TotalRow>(
         `SELECT person_id, track_id, lesson_id, count(*)::int AS opens, sum(seconds)::int AS seconds,
-                max(seen_at) AS last_at
+                min(opened_at) AS first_at, max(seen_at) AS last_at
          FROM learning_visits WHERE $1::uuid IS NULL OR person_id = $1::uuid
          GROUP BY person_id, track_id, lesson_id`,
         [personId ?? null],
@@ -113,6 +117,7 @@ export function createPostgresVisitStore(pool: Pool): VisitStore {
         lessonId: row.lesson_id,
         opens: row.opens,
         seconds: row.seconds,
+        firstAt: row.first_at.toISOString(),
         lastAt: row.last_at.toISOString(),
       }))
     },

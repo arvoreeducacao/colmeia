@@ -167,11 +167,18 @@ describe('reading what each person saw', () => {
     expect(people.find((item) => item.personId === ids.ana)).toMatchObject({ seconds: null, lastAt: null })
   })
 
-  it('does not call it fast when a video was finished before the count began', () => {
-    const video = { required: true, kind: 'video', minutes: 10, state: 'done', opens: 0, seconds: 0 }
-    expect(wasQuick([video as ContentView])).toBe(false)
-    expect(wasQuick([{ ...video, opens: 1, seconds: 20 } as ContentView])).toBe(true)
-    expect(wasQuick([{ ...video, opens: 1, seconds: 300 } as ContentView])).toBe(false)
+  it('calls it fast only when the time was measured before the person finished', () => {
+    const opened = '2026-12-28T13:00:00.000Z'
+    const quick = (seconds: number, done: string, extra: Partial<ContentView> = {}) => {
+      const video = { lessonId: 'v', required: true, kind: 'video', minutes: 10, firstAt: opened, seconds }
+      return wasQuick([{ ...video, ...extra } as ContentView], new Map([['v', done]]))
+    }
+    const later = '2026-12-28T13:01:00.000Z'
+    expect(quick(299, later)).toBe(true)
+    expect(quick(300, later)).toBe(false)
+    expect(quick(20, later, { firstAt: null })).toBe(false)
+    expect(quick(20, '2026-12-10T12:00:00.000Z')).toBe(false)
+    expect(quick(20, later, { kind: 'material', minutes: null })).toBe(false)
   })
 })
 
@@ -266,6 +273,7 @@ describe.skipIf(!testDatabaseUrl)('the visits in Postgres', () => {
       lessonId: 'welcome',
       opens: 2,
       seconds: 65,
+      firstAt: '2026-12-28T13:00:00.000Z',
       lastAt: '2026-12-28T14:00:00.000Z',
     }
     expect(await store.totals()).toEqual([total])
