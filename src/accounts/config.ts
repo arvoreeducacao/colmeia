@@ -9,6 +9,7 @@ import {
   executorExitsOf,
   executorModeOf,
   executorServiceConfigOf,
+  googleSuspendByServiceOf,
 } from './executor-service.js'
 import type { GitHubReaderConfig } from './github.js'
 import { type GlitchtipReaderConfig, glitchtipConfigOf } from './glitchtip.js'
@@ -49,6 +50,7 @@ export type AccountsConfig = {
   executorMode: ExecutorMode
   executorService: ExecutorServiceConfig | null
   exits: boolean
+  googleSuspendByService: boolean
   arrivalGrants: boolean
   intervalMs: number
 }
@@ -120,6 +122,7 @@ export function loadAccountsConfig(env: NodeJS.ProcessEnv = process.env): Accoun
     executorMode,
     executorService: executorMode === 'off' ? null : executorServiceConfigOf(env),
     exits: executorExitsOf(env, executorMode),
+    googleSuspendByService: googleSuspendByServiceOf(env, executorMode),
     arrivalGrants: env.ACCESS_ARRIVAL_GRANTS === 'on',
     intervalMs: minutes * 60_000,
   }

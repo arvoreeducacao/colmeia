@@ -101,6 +101,14 @@ export function executorExitsOf(env: NodeJS.ProcessEnv, mode: ExecutorMode): boo
   return exits === 'on'
 }
 
+export function googleSuspendByServiceOf(env: NodeJS.ProcessEnv, mode: ExecutorMode): boolean {
+  const value = env.ACCESS_GOOGLE_SUSPEND_BY_SERVICE?.trim() || 'off'
+  if (value !== 'off' && value !== 'on') throw new Error('ACCESS_GOOGLE_SUSPEND_BY_SERVICE must be off or on')
+  if (value === 'on' && mode !== 'on')
+    throw new Error('ACCESS_GOOGLE_SUSPEND_BY_SERVICE needs ACCESS_EXECUTOR_MODE on')
+  return value === 'on'
+}
+
 export function executorServiceConfigOf(env: NodeJS.ProcessEnv): ExecutorServiceConfig | null {
   const url = env.ACCESS_EXECUTOR_URL?.trim()
   if (!url) return null
