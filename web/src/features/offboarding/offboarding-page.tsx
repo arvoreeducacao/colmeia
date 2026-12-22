@@ -23,7 +23,7 @@ import {
   toneOf,
 } from '../admission/view.js'
 import { useReloadable } from '../time/use-reloadable.js'
-import { loadDetails, type OffboardingDetails } from './api.js'
+import { loadDetails, type OffboardingDetails, runMail } from './api.js'
 import {
   ConversationBody,
   type CutPlan,
@@ -31,11 +31,13 @@ import {
   cutoffOf,
   cutPlanOf,
   informNote,
+  mailOf,
   messageToApprove,
 } from './cutoff.js'
+import { ChooseReceiver, MailRouteLine } from './mail-route.js'
 import { messages } from './messages.js'
 import { type SeveranceActions, SeverancePanel, severanceActions } from './severance-panel.js'
-import { leavingTitle } from './view.js'
+import { firstName, leavingTitle } from './view.js'
 
 const text = messages.page
 
@@ -109,6 +111,49 @@ const severanceShown = (step: StepView, details: OffboardingDetails | null): det
     step.status === 'done' ||
     (step.status === 'waiting' && details.adjust !== null))
 
+type Leaving = {
+  id: string | null
+  name: string
+  plan: CutPlan | null
+  cutoff: ReturnType<typeof cutoffOf>
+  mail: ReturnType<typeof mailOf>
+  open: boolean
+  accessStep: boolean
+}
+
+function MailRouting({
+  requestId,
+  step,
+  leaving,
+  viewerId,
+  peopleTeam,
+  onChanged,
+}: {
+  requestId: string
+  step: StepView
+  leaving: Leaving
+  viewerId: string | null
+  peopleTeam: boolean
+  onChanged: () => void
+}) {
+  const { cutoff, mail } = leaving
+  const { action } = step.definition
+  const home = peopleTeam && leaving.accessStep ? 'request_revoke' : 'prepare_conversation'
+  if (!cutoff || !leaving.open || action !== home) return null
+  if (home === 'prepare_conversation' && !step.canAct) return null
+  const name = firstName(leaving.name)
+  const shared = { requestId, name, leaverId: leaving.id, viewerId, peopleTeam, onChanged }
+  if (!mail && !peopleTeam) return <ChooseReceiver {...shared} current={null} />
+  return (
+    <MailRouteLine
+      {...shared}
+      route={mail}
+      leader={cutoff.confirmedByName}
+      approved={action !== 'request_revoke' || step.status === 'done' || step.status === 'skipped'}
+    />
+  )
+}
+
 function StepRow({
   requestId,
   step,
@@ -123,7 +168,7 @@ function StepRow({
 }: {
   requestId: string
   step: StepView
-  leaving: { name: string; plan: CutPlan | null; cutoff: ReturnType<typeof cutoffOf> }
+  leaving: Leaving
   viewerId: string | null
   details: OffboardingDetails | null
   today: string
@@ -145,6 +190,10 @@ function StepRow({
       : (informNote(step, leaving.cutoff, leaving.name) ??
         stepNote(step, text.outsidePlan) ??
         step.definition.detail)
+  const asksMail =
+    step.definition.action === 'request_revoke' &&
+    leaving.mail?.to !== null &&
+    leaving.mail?.state === 'asked'
   const look = tone === 'agent' ? 'working' : tone
   return (
     <li className={`adm-step adm-${look}`}>
@@ -171,6 +220,14 @@ function StepRow({
             onChanged={onChanged}
           />
         ) : null}
+        <MailRouting
+          requestId={requestId}
+          step={step}
+          leaving={leaving}
+          viewerId={viewerId}
+          peopleTeam={peopleTeam}
+          onChanged={onChanged}
+        />
         <TechBotFacts step={step} />
         {handoff ? <HandoffText draft={handoff} /> : null}
         {step.approval && tone !== 'done' && tone !== 'skipped' ? (
@@ -188,7 +245,20 @@ function StepRow({
             onChanged={onChanged}
           />
         ) : talk ? null : (
-          <StepActions requestId={requestId} step={step} onChanged={onChanged} lead={lead} />
+          <StepActions
+            requestId={requestId}
+            step={step}
+            onChanged={onChanged}
+            lead={lead}
+            approveLabel={
+              step.definition.action === 'request_revoke' && leaving.cutoff
+                ? asksMail
+                  ? messages.mail.approveBoth
+                  : messages.mail.approveAccess
+                : undefined
+            }
+            beforeApprove={asksMail ? () => runMail(requestId, 'confirm') : undefined}
+          />
         )}
       </div>
     </li>
@@ -215,7 +285,15 @@ export function OffboardingView({
   const name = details?.person.name ?? nameInTitle(request.title)
   const lastDay = details?.lastDay ?? request.anchorDate
   const open = request.status === 'running' || request.status === 'planning'
-  const leaving = { name, plan: cutPlanOf(view.steps, name, today), cutoff: cutoffOf(view.steps) }
+  const leaving: Leaving = {
+    id: request.personId,
+    name,
+    plan: cutPlanOf(view.steps, name, today),
+    cutoff: cutoffOf(view.steps),
+    mail: mailOf(view.steps),
+    open,
+    accessStep: byAction(view.steps, 'request_revoke') !== undefined,
+  }
   const severance = byAction(view.steps, 'prepare_severance')
   const actions = actionsFor(request.id, severance?.key ?? 'severance')
   const severanceDecides = severance?.canDecide === true && severanceShown(severance, details)

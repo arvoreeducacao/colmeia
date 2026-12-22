@@ -2,11 +2,12 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 import { OUTSIDE_IMPORT } from '../../../../src/flows/model.js'
-import type { CutLine } from '../../../../src/offboarding/model.js'
+import type { CutLine, MailRoute } from '../../../../src/offboarding/model.js'
 import type { RequestView, StepView } from '../admission/api.js'
 import type { OffboardingDetails } from './api.js'
 import { ConfirmConversation, cutoffMoves, cutoffOf, cutPlanOf, informNote, lineText } from './cutoff.js'
 import { feature } from './feature.js'
+import { ChooseReceiver, receiverOptions } from './mail-route.js'
 import { type OffboardingData, OffboardingView } from './offboarding-page.js'
 import { type SeveranceActions, SeverancePanel } from './severance-panel.js'
 import { daysUntil, firstName, leavingTitle, noticeLabel, noticeTotal, payByWhen, splitHint } from './view.js'
@@ -266,6 +267,7 @@ function departure(options: {
   lastDay?: string
   extra?: StepView[]
   canAct?: boolean
+  mail?: MailRoute
 }): OffboardingData {
   const lastDay = options.lastDay ?? today
   const exit = stepOf('draft_exit', {
@@ -293,6 +295,7 @@ function departure(options: {
             lines: options.lines,
           }
         : null,
+      mail: options.mail ?? null,
     },
   })
   const base = data(exit)
@@ -388,5 +391,106 @@ describe('closing the accounts after the conversation', () => {
     expect(informNote(inform, at('pending'), 'Lucas Andrade')).toContain('Lucas não lê mais o Slack')
     expect(informNote(inform, at('done'), 'Lucas Andrade')).toContain('já foi encerrado')
     expect(informNote(inform, null, 'Lucas Andrade')).toBeNull()
+  })
+})
+
+describe('who gets the mail of who left', () => {
+  const receiver = '7d1f6a52-3c8e-4b6a-9f2d-1a2b3c4d5e61'
+  const leader = '7d1f6a52-3c8e-4b6a-9f2d-1a2b3c4d5e60'
+  const lines = [line('google', 'done'), line('slack', 'done')]
+  const route = (patch: Partial<MailRoute> = {}): MailRoute => ({
+    to: receiver,
+    toName: 'Téo Lins',
+    askedAt: talkedAt.toISOString(),
+    askedBy: leader,
+    askedByName: 'Renata Prado',
+    state: 'asked',
+    confirmedAt: null,
+    confirmedBy: null,
+    doneAt: null,
+    doneBy: null,
+    ...patch,
+  })
+  const access = (status: StepView['status']) =>
+    stepOf('request_revoke', { status, canDecide: status === 'awaiting_approval', approval: 'people_team' })
+  const screen = (options: {
+    mail?: MailRoute
+    status?: StepView['status']
+    people?: boolean
+    canAct?: boolean
+  }) =>
+    page(
+      departure({
+        lines,
+        mail: options.mail,
+        canAct: options.canAct ?? true,
+        extra: [access(options.status ?? 'awaiting_approval')],
+      }),
+      options.people ?? false,
+    )
+
+  it('asks the leader after the conversation, and nobody who cannot answer', () => {
+    expect(screen({})).toContain('Alguém precisa receber os e-mails que chegarem para Lucas?')
+    expect(screen({})).toContain('Ninguém precisa')
+    expect(screen({ canAct: false })).not.toContain('Alguém precisa receber')
+  })
+
+  it('shows the leader where the request is', () => {
+    expect(screen({ mail: route() })).toContain('Téo Lins recebe os e-mails de Lucas')
+    expect(screen({ mail: route() })).toContain('Começa depois do ok do time de Gente.')
+    expect(screen({ mail: route({ state: 'manual' }) })).not.toContain('Mudar')
+    expect(screen({ mail: route({ to: null, toName: null }) })).toContain(
+      'Ninguém recebe os e-mails de Lucas',
+    )
+  })
+
+  it('confirms the mail together with the accesses', () => {
+    const html = screen({ mail: route(), people: true })
+    expect(html).toContain('Aprovar acessos e e-mails')
+    expect(html).toContain('Escolha de Renata Prado')
+    const unanswered = screen({ people: true })
+    expect(unanswered).toContain('Renata Prado ainda não disse quem recebe os e-mails de Lucas')
+    expect(unanswered).toContain('Aprovar os acessos')
+  })
+
+  it('lets the people team confirm later and finish by hand', () => {
+    expect(screen({ mail: route(), people: true, status: 'done' })).toContain('>Confirmar<')
+    const manual = screen({ mail: route({ state: 'manual' }), people: true, status: 'done' })
+    expect(manual).toContain('Passe os e-mails de Lucas para Téo Lins')
+    expect(manual).toContain('Já passei')
+    const done = screen({
+      mail: route({ state: 'done', doneAt: talkedAt.toISOString() }),
+      people: true,
+      status: 'done',
+    })
+    expect(done).toContain('Desde 12 de jan')
+    expect(done).not.toContain('Mudar')
+  })
+
+  it('offers everyone but who left, with the viewer first', () => {
+    const people = [
+      { id: 'p1', name: 'Lucas Andrade' },
+      { id: 'p3', name: 'Zeca Melo' },
+      { id: 'p2', name: 'Ana Rios' },
+      { id: 'p4', name: 'Renata Prado' },
+    ]
+    expect(receiverOptions(people, 'p1', 'p4').map((option) => option.label)).toEqual([
+      'Renata Prado (você)',
+      'Ana Rios',
+      'Zeca Melo',
+    ])
+    const html = renderToStaticMarkup(
+      <ChooseReceiver
+        requestId="r1"
+        name="Lucas"
+        leaverId="p1"
+        viewerId="p4"
+        peopleTeam={false}
+        current={null}
+        people={people}
+        onChanged={() => undefined}
+      />,
+    )
+    expect(html).toContain('Quem recebe')
   })
 })

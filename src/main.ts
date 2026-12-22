@@ -702,6 +702,8 @@ if (slackConfig) {
   const gateway = gatewayConfig ? createModelGateway(gatewayConfig) : createUnconfiguredGateway()
   const offboardingDoor = offboardingSlack({
     service: offboarding.service,
+    mail: offboarding.mail,
+    linkTo: offboarding.linkTo,
     engine: flows.engine,
     core,
     gateway,

@@ -79,3 +79,18 @@ export async function runCut(
   const response = await fetcher(path, { method: 'POST', credentials: 'same-origin' })
   if (!response.ok) throw new ApiError(response.status, path)
 }
+
+async function sendMail(path: string, init: RequestInit, fetcher: typeof fetch): Promise<void> {
+  const response = await fetcher(path, { credentials: 'same-origin', ...init })
+  if (!response.ok) throw new ApiError(response.status, path)
+}
+
+export const chooseMail = (requestId: string, to: string | null, fetcher: typeof fetch = fetch) =>
+  sendMail(
+    `${detailsPath(requestId)}/mail`,
+    { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ to }) },
+    fetcher,
+  )
+
+export const runMail = (requestId: string, command: 'confirm' | 'done', fetcher: typeof fetch = fetch) =>
+  sendMail(`${detailsPath(requestId)}/mail/${command}`, { method: 'POST' }, fetcher)

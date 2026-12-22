@@ -11,7 +11,9 @@ import {
   type RequestProgress,
   type StepConfirmation,
   type StepDetail,
+  type StepFollowUps,
 } from '../flows/slack.js'
+import type { MailRoutes } from './mail-route.js'
 import {
   type ConversationOutput,
   conversationOutputSchema,
@@ -24,6 +26,8 @@ import type { OffboardingService } from './service.js'
 
 export type OffboardingSlackDeps = {
   service: OffboardingService
+  mail?: MailRoutes
+  linkTo?: (requestId: string) => string
   engine: FlowEngine
   core: CoreStore
   gateway: ModelGateway
@@ -69,6 +73,14 @@ export const offboardingSlackText = {
       ? `${talk}\nO e-mail da Árvore está sendo suspenso. O Slack fica aberto até as ${localClock(at('slack'), timeZone)}.`
       : `${talk}\nO e-mail da Árvore é suspenso às ${localClock(at('google'), timeZone)} de ${shortDate(lastDay)}, e o Slack fica aberto até as ${localClock(at('slack'), timeZone)}.`
   },
+  askMail: (name: string) =>
+    `Alguém precisa receber os e-mails que chegarem para ${name}? O time de Gente confirma antes.`,
+  mine: 'Eu recebo',
+  someoneElse: 'Outra pessoa',
+  nobody: 'Ninguém precisa',
+  mailMine: (name: string) =>
+    `Pedido feito: você recebe os e-mails de ${name} depois do ok do time de Gente.`,
+  mailNobody: (name: string) => `Certo, ninguém recebe os e-mails que chegarem para ${name}.`,
   done: 'Desligamento concluído.',
   cancelled: 'Gente cancelou o pedido de desligamento.',
   failed: 'O pedido parou numa etapa e Gente foi avisada.',
@@ -142,7 +154,33 @@ export function offboardingSlack(deps: OffboardingSlackDeps) {
       },
     }
   }
-  const kind: FlowSlackKind = { kind: 'offboarding', detail, confirm }
+  const leaverName = async (request: FlowRequest) => {
+    const person = request.personId ? await deps.core.getPerson(request.personId) : undefined
+    return person ? firstName(person) : 'quem está saindo'
+  }
+  const { mail } = deps
+  const followUp: StepFollowUps | undefined = mail && {
+    async ask(request, step) {
+      const output = conversationOutputSchema.safeParse(step.output).data
+      if (step.definition.action !== 'prepare_conversation' || !output?.cutoff || output.mail) return null
+      const url = deps.linkTo?.(request.id)
+      return {
+        text: offboardingSlackText.askMail(await leaverName(request)),
+        choices: [
+          { text: offboardingSlackText.mine, choice: 'mine', style: 'primary' },
+          ...(url ? [{ text: offboardingSlackText.someoneElse, choice: 'other', url }] : []),
+          { text: offboardingSlackText.nobody, choice: 'nobody' },
+        ],
+      }
+    },
+    async choose(viewer, request, _step, choice) {
+      const name = await leaverName(request)
+      if (choice !== 'mine' && choice !== 'nobody') return null
+      await mail.choose(viewer, request.id, choice === 'mine' ? viewer.personId : null)
+      return choice === 'mine' ? offboardingSlackText.mailMine(name) : offboardingSlackText.mailNobody(name)
+    },
+  }
+  const kind: FlowSlackKind = { kind: 'offboarding', detail, confirm, followUp }
   const handler = createFlowRequestSlackHandler({
     engine: deps.engine,
     core: deps.core,

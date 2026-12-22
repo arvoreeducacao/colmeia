@@ -37,11 +37,15 @@ export function StepActions({
   step,
   onChanged,
   lead = false,
+  approveLabel,
+  beforeApprove,
 }: {
   requestId: string
   step: StepView
   onChanged: () => void
   lead?: boolean
+  approveLabel?: string
+  beforeApprove?: () => Promise<void>
 }) {
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
@@ -51,6 +55,7 @@ export function StepActions({
     setBusy(true)
     setFailed(false)
     try {
+      if (command === 'approve') await beforeApprove?.()
       await runStep(requestId, step.key, command)
       onChanged()
     } catch {
@@ -73,7 +78,7 @@ export function StepActions({
           disabled={busy}
           onClick={() => void run(command)}
         >
-          {busy ? text.working : label(step, command)}
+          {busy ? text.working : command === 'approve' && approveLabel ? approveLabel : label(step, command)}
         </Button>
       ))}
       {failed ? (
