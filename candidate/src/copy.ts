@@ -10,7 +10,7 @@ export const deadline = (iso: string) =>
   new Intl.DateTimeFormat(formatLocale(), {
     day: 'numeric',
     month: 'long',
-    hour: '2-digit',
+    hour: getLocale() === 'en' ? 'numeric' : '2-digit',
     minute: '2-digit',
     timeZone: 'America/Sao_Paulo',
   }).format(new Date(iso))
@@ -60,6 +60,27 @@ export const remaining = (deadlineIso: string, now: number) => {
   const hours = Math.floor(seconds / 3600)
   const rest = clock(seconds % 3600)
   return hours > 0 ? `${hours}:${rest}` : rest
+}
+
+export type TimeUnit = { value: number; label: string }
+
+export function timeLeft(at: string, now: number): TimeUnit[] | null {
+  const seconds = Math.floor((Date.parse(at) - now) / 1000)
+  if (seconds <= 0) return null
+  const days = Math.floor(seconds / 86_400)
+  const hours = Math.floor((seconds % 86_400) / 3600)
+  const minutes = Math.floor((seconds % 3600) / 60)
+  const unit = (value: number, pt: [string, string], en: [string, string]): TimeUnit => ({
+    value,
+    label: value === 1 ? say(pt[0], en[0]) : say(pt[1], en[1]),
+  })
+  const small = [
+    unit(hours, ['hora', 'horas'], ['hour', 'hours']),
+    unit(minutes, ['minuto', 'minutos'], ['minute', 'minutes']),
+  ]
+  return days > 0
+    ? [unit(days, ['dia', 'dias'], ['day', 'days']), ...small]
+    : [...small, unit(seconds % 60, ['segundo', 'segundos'], ['second', 'seconds'])]
 }
 
 export const budgetUsed = (spent: number, budget: number) =>

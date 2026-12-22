@@ -299,6 +299,7 @@ type TrialRow = {
   link_sent_at: Date | null
   expires_at: Date
   completed_at: Date | null
+  plan: { locale?: string; scheduledAt?: string | null }
 }
 
 const trialFromRow = (row: TrialRow): Trial => ({
@@ -313,6 +314,8 @@ const trialFromRow = (row: TrialRow): Trial => ({
   invitedAt: row.invited_at.toISOString(),
   linkSentAt: iso(row.link_sent_at),
   expiresAt: row.expires_at.toISOString(),
+  locale: row.plan.locale === 'en' ? 'en' : 'pt',
+  scheduledAt: row.plan.scheduledAt ?? null,
   completedAt: iso(row.completed_at),
 })
 
@@ -1593,15 +1596,29 @@ export class RecruitingStore {
     kind: TrialKind
     externalId: string
     expiresAt: string
+    at: Date
   }): Promise<Trial> {
     const { rows } = await this.pool.query<TrialRow>(
       `INSERT INTO recruiting_trials (id, application_id, stage, kind, external_id, status, expires_at)
        VALUES ($1, $2, $3, $4, $5, 'invited', $6)
        ON CONFLICT (application_id, stage) DO UPDATE SET external_id = EXCLUDED.external_id,
-         expires_at = EXCLUDED.expires_at, status = 'invited', score = NULL, result = NULL,
+         expires_at = CASE WHEN (recruiting_trials.plan->>'scheduledAt')::timestamptz > $7
+           THEN GREATEST(EXCLUDED.expires_at, (recruiting_trials.plan->>'scheduledAt')::timestamptz + interval '1 day')
+           ELSE EXCLUDED.expires_at END,
+         plan = CASE WHEN (recruiting_trials.plan->>'scheduledAt')::timestamptz > $7
+           THEN recruiting_trials.plan ELSE recruiting_trials.plan - 'scheduledAt' END,
+         status = 'invited', score = NULL, result = NULL,
          completed_at = NULL, link_sent_at = NULL, invited_at = now(), updated_at = now()
        RETURNING *`,
-      [randomUUID(), input.applicationId, input.stage, input.kind, input.externalId, input.expiresAt],
+      [
+        randomUUID(),
+        input.applicationId,
+        input.stage,
+        input.kind,
+        input.externalId,
+        input.expiresAt,
+        input.at,
+      ],
     )
     return trialFromRow(rows[0] as TrialRow)
   }

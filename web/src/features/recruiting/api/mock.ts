@@ -1717,8 +1717,40 @@ export function createMockRecruitingClient(
       const published = (id: string) =>
         data.challenges.some((challenge) => challenge.id === id && challenge.status === 'active')
       if (!ids.every(published)) throw new ApiError(422, path)
-      owner.codingTrial.plan = { challengeIds: [...ids], minutes: plan.minutes, locale: plan.locale }
+      owner.codingTrial.plan = { ...plan, challengeIds: [...ids] }
       return clone(owner.codingTrial.plan)
+    },
+    async listRecentPlans() {
+      return data.applications.flatMap((item) =>
+        item.codingTrial?.plan
+          ? [
+              {
+                trialId: item.codingTrial.id,
+                openingTitle: item.opening.title,
+                challengeIds: [...item.codingTrial.plan.challengeIds],
+                minutes: item.codingTrial.plan.minutes,
+                locale: item.codingTrial.plan.locale,
+              },
+            ]
+          : [],
+      )
+    },
+    async previewCodingNotice(applicationId) {
+      const path = `/applications/${applicationId}/coding-notice`
+      const owner = data.applications.find((item) => item.id === applicationId)
+      if (owner?.codingTrial?.status !== 'invited') throw new ApiError(409, path)
+      const locale = owner.codingTrial.plan?.locale ?? 'pt'
+      const first = owner.candidate.name.split(' ')[0]
+      return {
+        locale,
+        text:
+          locale === 'en'
+            ? `Hi, ${first}! The next step for ${owner.opening.title} is the coding interview. The link is the one we already sent you.`
+            : `Oi, ${first}! A próxima etapa da vaga ${owner.opening.title} é a Entrevista de código. O link é o mesmo que já enviamos.`,
+      }
+    },
+    async sendCodingNotice(applicationId) {
+      await this.previewCodingNotice(applicationId)
     },
     async generateCodingDefense(sessionId) {
       const attempt = doneAttempt(sessionId, `/coding/sessions/${sessionId}/defense`)

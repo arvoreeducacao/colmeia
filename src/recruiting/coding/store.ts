@@ -535,6 +535,18 @@ export class CodingStore {
     return rows[0]
   }
 
+  async recentPlans(): Promise<{ id: string; openingTitle: string; plan: TrialSession['plan'] }[]> {
+    const { rows } = await this.pool.query<{ id: string; openingTitle: string; plan: TrialSession['plan'] }>(
+      `SELECT t.id, o.title AS "openingTitle", t.plan
+       FROM recruiting_trials t
+       JOIN recruiting_applications a ON a.id = t.application_id
+       JOIN recruiting_openings o ON o.id = a.opening_id
+       WHERE t.kind = 'coding' AND t.plan ? 'challengeIds'
+       ORDER BY t.updated_at DESC, t.id LIMIT 60`,
+    )
+    return rows
+  }
+
   async spentThisMonth(now: Date): Promise<number> {
     const { rows } = await this.pool.query<{ spent: string }>(
       `SELECT COALESCE(SUM(cost_usd), 0) AS spent FROM recruiting_coding_ai_calls

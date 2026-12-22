@@ -15,6 +15,7 @@ import {
   parseMinutes,
   planLocked,
   plannedTotal,
+  repeatable,
   suggestedMinutes,
   trialScore,
 } from './coding-plan.js'
@@ -25,7 +26,13 @@ const find = (id: string) => data.applications.find((application) => application
 const livia = find(exampleIds.liviaApplication)
 const rita = find(exampleIds.ritaApplication)
 const attempts = data.codingAttempts[exampleCodingIds.stockTrial] as CodingAttempt[]
-const planClient = { listChallenges: vi.fn(async () => []), setCodingPlan: vi.fn() }
+const planClient = {
+  listChallenges: vi.fn(async () => []),
+  setCodingPlan: vi.fn(),
+  listRecentPlans: vi.fn(async () => []),
+  previewCodingNotice: vi.fn(),
+  sendCodingNotice: vi.fn(),
+}
 const reviewClient = {
   reviewCodingAttempt: vi.fn(),
   decideCodingAttempt: vi.fn(),
@@ -61,6 +68,7 @@ describe('coding plan rules', () => {
       challengeIds: ['a', 'b', 'c'].map((n) => `00000000-0000-4000-8000-00000000000${n}`),
       minutes: 90,
       locale: 'pt' as const,
+      scheduledAt: null,
     }
     expect(plannedTotal(attempts, plan)).toBe(3)
     expect(trialScore(attempts, 3)).toEqual({ score: 4.7, done: 2 })
@@ -79,6 +87,20 @@ describe('coding plan rules', () => {
     expect(parseMinutes('9')).toBeNull()
     expect(parseMinutes('601')).toBeNull()
     expect(parseMinutes('1,5')).toBeNull()
+  })
+
+  it('offers the setups of other interviews whose challenges are still published', () => {
+    const challenges = data.challenges.filter((challenge) => challenge.status === 'active')
+    const plan = {
+      trialId: '00000000-0000-4000-8000-0000000000aa',
+      openingTitle: 'Dev Pleno',
+      challengeIds: [challenges[0]?.id as string],
+      minutes: 60,
+      locale: 'en' as const,
+    }
+    const gone = { ...plan, challengeIds: ['00000000-0000-4000-8000-0000000000ff'] }
+    expect(repeatable([plan, gone], challenges, 'other')).toEqual([plan])
+    expect(repeatable([plan], challenges, plan.trialId)).toEqual([])
   })
 
   it('locks the plan once the candidate starts or the trial is over', () => {
@@ -118,6 +140,7 @@ describe('coding plan screens', () => {
   it('loads the published challenges before showing the editor', () => {
     const html = renderToStaticMarkup(
       <CodingPlanSection
+        applicationId={rita.id}
         trial={rita.codingTrial as NonNullable<Application['codingTrial']>}
         client={planClient}
       />,
@@ -177,21 +200,35 @@ describe('coding plan data', () => {
         challengeIds: [ids[0] as string, ids[0] as string],
         minutes: 60,
         locale: 'pt' as const,
+        scheduledAt: null,
       }),
     ).rejects.toMatchObject({ status: 400 })
     await expect(
-      mock.setCodingPlan(trial, { challengeIds: ids, minutes: 700, locale: 'pt' as const }),
+      mock.setCodingPlan(trial, {
+        challengeIds: ids,
+        minutes: 700,
+        locale: 'pt' as const,
+        scheduledAt: null,
+      }),
     ).rejects.toMatchObject({
       status: 400,
     })
     const draft = data.challenges.find((challenge) => challenge.status === 'draft')
     await expect(
-      mock.setCodingPlan(trial, { challengeIds: [draft?.id as string], minutes: 60, locale: 'pt' as const }),
+      mock.setCodingPlan(trial, {
+        challengeIds: [draft?.id as string],
+        minutes: 60,
+        locale: 'pt' as const,
+        scheduledAt: null,
+      }),
     ).rejects.toMatchObject({ status: 422 })
-    expect(await mock.setCodingPlan(trial, { challengeIds: ids, minutes: 120, locale: 'en' })).toEqual({
+    expect(
+      await mock.setCodingPlan(trial, { challengeIds: ids, minutes: 120, locale: 'en', scheduledAt: null }),
+    ).toEqual({
       challengeIds: ids,
       minutes: 120,
       locale: 'en',
+      scheduledAt: null,
     })
     expect((await mock.getApplication(exampleIds.ritaApplication)).codingTrial?.plan?.challengeIds).toEqual(
       ids,
@@ -201,12 +238,18 @@ describe('coding plan data', () => {
         challengeIds: ids,
         minutes: 60,
         locale: 'pt' as const,
+        scheduledAt: null,
       }),
     ).rejects.toMatchObject({ status: 409 })
   })
 
   it('sends the plan to the trial route', async () => {
-    const plan = { challengeIds: [exampleCodingIds.stockChallenge], minutes: 60, locale: 'pt' as const }
+    const plan = {
+      challengeIds: [exampleCodingIds.stockChallenge],
+      minutes: 60,
+      locale: 'pt' as const,
+      scheduledAt: null,
+    }
     const fetcher = vi.fn(async () => Response.json({ plan }))
     const http = createHttpRecruitingClient(fetcher)
     expect(await http.setCodingPlan(exampleCodingIds.plannedTrial, plan)).toEqual(plan)

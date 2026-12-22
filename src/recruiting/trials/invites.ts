@@ -1,24 +1,18 @@
 import type { Stage, TrialKind } from '../../flows/types.js'
 import {
   agentReader,
-  firstName,
   type LoadedApplication,
   logFailure,
   type RecruitingContext,
+  RecruitingError,
 } from '../context.js'
 import { type TrialProvider, TrialUnavailableError } from '../ports.js'
-import { formatLocal } from '../slots.js'
 import type { Trial } from '../types.js'
+import { type InviteLocale, inviteText } from './invite-text.js'
 
 export const trialNames: Record<TrialKind, string> = {
   sales_call: 'Ligação simulada',
   coding: 'Entrevista de código',
-}
-
-const trialHints: Record<TrialKind, string> = {
-  sales_call:
-    'É uma ligação de até 10 minutos com um cliente simulado por IA, feita no navegador. Use fone e microfone num lugar silencioso.',
-  coding: 'É um problema de código para resolver no navegador, trabalhando com agentes de IA.',
 }
 
 export type TrialSteps = {
@@ -66,7 +60,7 @@ export class TrialsService {
     return true
   }
 
-  private async sendInvite(loaded: LoadedApplication, stage: Stage, kind: TrialKind): Promise<Trial> {
+  private async renew(loaded: LoadedApplication, stage: Stage, kind: TrialKind) {
     const { application, opening, candidate } = loaded
     const { store } = this.ctx.deps
     const reader = agentReader('trial_invite')
@@ -88,8 +82,75 @@ export class TrialsService {
       kind,
       externalId: invite.externalId,
       expiresAt: invite.expiresAt,
+      at: this.ctx.now(),
     })
-    const text = `Oi, ${firstName(candidate.name)}! A próxima etapa da vaga ${opening.title} é a ${stage.name}. ${trialHints[kind]} Faça até ${formatLocal(invite.expiresAt, this.ctx.hours)} por este link: ${invite.link}`
+    return { trial, link: invite.link }
+  }
+
+  private textFor(
+    { opening, candidate }: LoadedApplication,
+    stage: Stage,
+    trial: Trial,
+    link: string | null,
+  ) {
+    return inviteText(
+      {
+        kind: trial.kind,
+        name: candidate.name,
+        openingTitle: opening.title,
+        stageName: stage.name,
+        locale: trial.locale,
+        scheduledAt: trial.scheduledAt,
+        expiresAt: trial.expiresAt,
+        link,
+      },
+      this.ctx.hours,
+    )
+  }
+
+  private async waitingCodingTrial(loaded: LoadedApplication): Promise<{ stage: Stage; trial: Trial }> {
+    const { application, opening } = loaded
+    const stage = this.ctx.stageOf(opening, application.stage)
+    const trial =
+      stage.trial === 'coding' && application.status === 'active'
+        ? await this.ctx.deps.store.getTrial(application.id, stage.key)
+        : undefined
+    if (trial?.status !== 'invited' || Date.parse(trial.expiresAt) <= this.ctx.now().getTime())
+      throw new RecruitingError('invalid_state', 'no coding interview is waiting for the candidate')
+    return { stage, trial }
+  }
+
+  async noticePreview(loaded: LoadedApplication): Promise<{ text: string; locale: InviteLocale }> {
+    const { stage, trial } = await this.waitingCodingTrial(loaded)
+    return {
+      text: this.textFor(loaded, stage, trial, trial.linkSentAt ? null : '…'),
+      locale: trial.locale,
+    }
+  }
+
+  async notify(
+    loaded: LoadedApplication,
+    by: { personId: string; name: string },
+    send: (text: string) => Promise<unknown>,
+  ): Promise<void> {
+    const { stage, trial } = await this.waitingCodingTrial(loaded)
+    const fresh = trial.linkSentAt ? { trial, link: null } : await this.renew(loaded, stage, trial.kind)
+    await send(this.textFor(loaded, stage, fresh.trial, fresh.link))
+    if (fresh.link) await this.ctx.deps.store.markTrialLinkSent(fresh.trial.id)
+    await this.ctx.event(
+      loaded.application.id,
+      by.personId,
+      'trial_invited',
+      `${by.name} avisou a pessoa candidata sobre a ${stage.name}`,
+      { stage: stage.key },
+    )
+  }
+
+  private async sendInvite(loaded: LoadedApplication, stage: Stage, kind: TrialKind): Promise<Trial> {
+    const { application } = loaded
+    const { store } = this.ctx.deps
+    const { trial, link } = await this.renew(loaded, stage, kind)
+    const text = this.textFor(loaded, stage, trial, link)
     const delivered = await this.steps.send(loaded, text)
     if (delivered) await store.markTrialLinkSent(trial.id)
     await this.ctx.event(

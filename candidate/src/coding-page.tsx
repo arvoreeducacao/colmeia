@@ -3,6 +3,7 @@ import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { type CodingOverview, codingApi, TrialRequestError } from './api.js'
 import { BriefText } from './brief.js'
 import { challengeCount, deadline, failureOf, setPlace } from './copy.js'
+import { InterviewDate } from './countdown.js'
 import { browserLocale, say, setLocale } from './i18n.js'
 import { BringSetup } from './setup/bring-setup.js'
 import { Workspace } from './workspace/workspace.js'
@@ -353,7 +354,7 @@ export function CodingPage({ token }: { token: string }) {
             `Hi, ${overview.firstName}! This is the coding interview.`,
           )}
         </h1>
-        {overview.canStart ? (
+        {overview.canStart && !overview.scheduledAt ? (
           <p className="c-muted">
             {say(`Comece até ${deadline(overview.expiresAt)}.`, `Start by ${deadline(overview.expiresAt)}.`)}
           </p>
@@ -420,6 +421,7 @@ export function CodingPage({ token }: { token: string }) {
         </section>
       ) : overview.canStart ? (
         <>
+          {overview.scheduledAt && !overview.attempt ? <InterviewDate at={overview.scheduledAt} /> : null}
           <Prep
             overview={overview}
             token={token}

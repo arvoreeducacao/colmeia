@@ -24,6 +24,7 @@ import {
   type CodingDecision,
   type CodingDecisionResult,
   type CodingDefense,
+  type CodingNotice,
   type CodingPlan,
   type CodingReviewInput,
   type CodingReviews,
@@ -41,6 +42,8 @@ import {
   codingAttemptsSchema,
   codingDecisionResultSchema,
   codingDefenseResultSchema,
+  codingNoticeSchema,
+  codingNoticeSentSchema,
   codingPlanResultSchema,
   codingReviewsSchema,
   codingSpendSchema,
@@ -104,8 +107,10 @@ import {
   prospectsApprovedSchema,
   prospectsSchema,
   prospectUpdatedSchema,
+  type RecentPlan,
   type RejectionsReview,
   type RequestedOpening,
+  recentPlansSchema,
   rejectionsReviewSchema,
   remarkSavedSchema,
   requestedOpeningSchema,
@@ -275,6 +280,9 @@ export type RecruitingClient = {
   decideCodingAttempt(sessionId: string, decision: CodingDecision): Promise<CodingDecisionResult>
   generateCodingDefense(sessionId: string): Promise<CodingDefense>
   setCodingPlan(trialId: string, plan: CodingPlan): Promise<CodingPlan>
+  listRecentPlans(): Promise<RecentPlan[]>
+  previewCodingNotice(applicationId: string): Promise<CodingNotice>
+  sendCodingNotice(applicationId: string): Promise<void>
   listLiveAttempts(): Promise<LiveAttempt[]>
   getLiveSession(sessionId: string): Promise<LiveSession>
   getBroughtSetup(sessionId: string): Promise<BroughtSetup>
@@ -603,6 +611,12 @@ export function createHttpRecruitingClient(
       (await write(`/coding/sessions/${id(sessionId)}/defense`, codingDefenseResultSchema, {})).defense,
     setCodingPlan: async (trialId, plan) =>
       (await write(`/coding/trials/${id(trialId)}/plan`, codingPlanResultSchema, plan, 'PUT')).plan,
+    listRecentPlans: async () => (await read('/coding/plans', recentPlansSchema)).plans,
+    previewCodingNotice: (applicationId) =>
+      read(`/applications/${id(applicationId)}/coding-notice`, codingNoticeSchema),
+    sendCodingNotice: async (applicationId) => {
+      await write(`/applications/${id(applicationId)}/coding-notice`, codingNoticeSentSchema, {})
+    },
     listLiveAttempts: async () => (await read('/coding/live', liveAttemptsSchema)).attempts,
     getLiveSession: (sessionId) => read(`/coding/sessions/${id(sessionId)}`, liveSessionSchema),
     getBroughtSetup: async (sessionId) =>

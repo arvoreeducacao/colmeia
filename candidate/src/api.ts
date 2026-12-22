@@ -148,6 +148,7 @@ export type CodingOverview = {
   firstName: string
   openingTitle: string
   expiresAt: string
+  scheduledAt: string | null
   consented: boolean
   challenge: { title: string; brief: string; durationMinutes: number }
   set: { position: number; total: number; minutes: number; titles: string[] }

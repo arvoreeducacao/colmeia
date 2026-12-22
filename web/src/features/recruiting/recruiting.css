@@ -6250,6 +6250,52 @@
   width: 96px;
 }
 
+.rc-plan-when {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.rc-plan-when legend {
+  padding: 0;
+  margin-bottom: 4px;
+}
+
+.rc-plan-when-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.rc-plan-when-fields .e-date-picker {
+  width: 180px;
+}
+
+.rc-plan-when-fields > :last-child {
+  width: 96px;
+}
+
+.rc-plan-message {
+  margin: 0;
+  padding: 12px 14px;
+  background: var(--canvas);
+  border-radius: var(--r-control);
+  font-size: 13.5px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.rc-plan-message-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+
 .rc-plan-foot {
   display: flex;
   flex-wrap: wrap;

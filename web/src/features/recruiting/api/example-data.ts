@@ -860,6 +860,7 @@ export function buildExampleData(now: Date): ExampleData {
         challengeIds: [exampleCodingIds.stockChallenge, exampleCodingIds.queueChallenge],
         minutes: 100,
         locale: 'pt',
+        scheduledAt: null,
       },
     },
     closure: null,

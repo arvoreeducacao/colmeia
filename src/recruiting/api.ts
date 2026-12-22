@@ -766,6 +766,15 @@ export function createRecruitingApi({
     return c.json({ message: { id: message.id, channel: message.channel, at: message.sentAt } }, 201)
   })
 
+  api.get('/applications/:id/coding-notice', async (c) =>
+    c.json(await services.conversation.codingNotice(viewerOf(c), c.req.param('id'))),
+  )
+
+  api.post('/applications/:id/coding-notice', async (c) => {
+    await services.conversation.sendCodingNotice(viewerOf(c), c.req.param('id'))
+    return c.json({ ok: true }, 201)
+  })
+
   api.post('/applications/:id/reply/approve', async (c) => {
     const input = z
       .object({ draftId: z.uuid(), text: approvedTextSchema.shape.text })

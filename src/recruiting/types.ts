@@ -367,5 +367,7 @@ export type Trial = {
   invitedAt: string
   linkSentAt: string | null
   expiresAt: string
+  locale: 'pt' | 'en'
+  scheduledAt: string | null
   completedAt: string | null
 }

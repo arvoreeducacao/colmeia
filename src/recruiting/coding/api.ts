@@ -84,6 +84,7 @@ const planSchema = z.object({
     .refine((ids) => new Set(ids).size === ids.length, { message: 'a challenge appears twice' }),
   minutes: z.number().int().min(10).max(600),
   locale: codingLocaleSchema.default('pt'),
+  scheduledAt: z.iso.datetime().nullable().default(null),
 })
 const extendSchema = z.object({ minutes: z.number().int().min(5).max(60) })
 const messageSchema = z.object({ text: z.string().trim().min(1).max(2_000) })
@@ -453,6 +454,7 @@ export function createCodingPeopleRoutes(coding: CodingService, store: CodingSto
     )
     return c.body(recording, 200, { 'content-type': 'application/x-asciicast', 'cache-control': 'no-store' })
   })
+  api.get('/plans', async (c) => c.json({ plans: await coding.recentPlans() }))
   api.put('/trials/:id/plan', async (c) => {
     const id = z.uuid().parse(c.req.param('id'))
     return c.json({ plan: await coding.setPlan(id, planSchema.parse(await c.req.json())) })
