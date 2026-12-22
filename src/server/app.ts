@@ -27,6 +27,7 @@ import { createMcpRoutes, type OAuthStore } from '../mcp/index.js'
 import type { MemoryModule } from '../memory/index.js'
 import type { OffboardingModule } from '../offboarding/index.js'
 import type { OrgModule } from '../org/module.js'
+import type { PastReviewsModule } from '../past-reviews/index.js'
 import type { PeopleImportRoutes } from '../people-import/routes.js'
 import type { PoliciesModule } from '../policies/index.js'
 import { createProfileApi } from '../profile/api.js'
@@ -75,6 +76,7 @@ export type AppDeps = {
   memory?: MemoryModule
   insights?: InsightsModule
   gupy?: GupyModule
+  pastReviews?: PastReviewsModule
   employerBrand?: Pick<EmployerBrandModule, 'routes'>
   policies?: PoliciesModule
   launches?: LaunchesModule
@@ -111,6 +113,7 @@ function apiRoutes({
   memory,
   insights,
   gupy,
+  pastReviews,
   employerBrand,
   policies,
   launches,
@@ -154,6 +157,7 @@ function apiRoutes({
   if (memory) api.route('/memory', memory.routes)
   if (insights) api.route('/insights', insights.routes)
   if (gupy) api.route('/gupy', gupy.routes)
+  if (pastReviews) api.route('/past-reviews', pastReviews.routes)
   if (employerBrand) api.route('/employer-brand', employerBrand.routes)
   if (policies) api.route('/policies', policies.routes)
   if (launches) api.route('/launches', launches.routes)

@@ -47,6 +47,7 @@ import { createOffboardingModule } from './offboarding/index.js'
 import { offboardingSlack } from './offboarding/slack.js'
 import { createSlackTechBot, loadTechBotConfig } from './offboarding/tech-bot.js'
 import { createOrgModule } from './org/module.js'
+import { createPastReviewsModule } from './past-reviews/index.js'
 import { createPeopleImportRoutes, localDay } from './people-import/routes.js'
 import { createPoliciesModule } from './policies/index.js'
 import { createPromotionModule } from './promotion/index.js'
@@ -808,6 +809,7 @@ const app = createApp(
     memory,
     insights,
     gupy,
+    pastReviews: createPastReviewsModule({ pool, core, vault }),
     employerBrand,
     policies,
     launches,

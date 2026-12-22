@@ -7,6 +7,7 @@ import { PageHeader } from '../../shell/page-header.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { ModelHead } from '../../ui/model-head.js'
 import { ResourceView } from '../../ui/resource-view.js'
+import { PastReviewsLink } from '../past-reviews/parts.js'
 import { loadMine, loadSelfReviews, type MyReview, type SelfReview } from './performance-api.js'
 import { performanceMessages } from './performance-messages.js'
 import { EvidenceList } from './performance-parts.js'
@@ -80,7 +81,7 @@ export function MyReviewsPage() {
   const resource = useResource(loadEverything)
   return (
     <>
-      <PageHeader title={text.title} />
+      <PageHeader title={text.title} actions={<PastReviewsLink />} />
       <div className="e-body pf-mine-list">
         <ModelHead eyebrow={shellMessages.modes.me} title={text.title} summary={text.help} />
         <ResourceView

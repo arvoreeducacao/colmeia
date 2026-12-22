@@ -15,6 +15,7 @@ import { HelpTip } from '../../ui/help-tip.js'
 import { ModelHead } from '../../ui/model-head.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { type Status, StatusDot } from '../../ui/status-dot.js'
+import { PastReviewsLink } from '../past-reviews/parts.js'
 import { localToday } from '../people/format.js'
 import { CriteriaEditor, modelProblem } from './cycle-criteria.js'
 import { ProposalSlot } from './performance-agent.js'
@@ -154,12 +155,15 @@ export function CyclesPage() {
         title={title}
         meta={<HelpTip label={title} text={peopleTeam ? text.help : text.leaderHelp} side="below" />}
         actions={
-          peopleTeam ? (
-            <ButtonLink to="/reviews/cycles/new">
-              <Plus aria-hidden="true" />
-              {text.newCycle}
-            </ButtonLink>
-          ) : undefined
+          <>
+            <PastReviewsLink />
+            {peopleTeam ? (
+              <ButtonLink to="/reviews/cycles/new">
+                <Plus aria-hidden="true" />
+                {text.newCycle}
+              </ButtonLink>
+            ) : null}
+          </>
         }
       />
       <div className="e-body">
