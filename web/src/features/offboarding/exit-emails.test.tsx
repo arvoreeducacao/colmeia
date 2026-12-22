@@ -302,6 +302,16 @@ describe('reading one exit e-mail', () => {
     expect(letterOf(email({ status: 'waiting' }, ready), { runs: false })).not.toContain('Mandar de novo')
   })
 
+  it('shows payroll where the e-mail stands, with no button', () => {
+    const waiting = email({ status: 'awaiting_approval' }, ready)
+    const list = pageOf(dataOf([talk({ status: 'done' }), waiting]), 'last_day', false)
+    expect(list).toContain('E-mails para Lucas')
+    expect(list).toContain(`href="${exitEmailRoute('r1', 'draft_email')}"`)
+    expect(list).toContain('Espera')
+    expect(list).not.toContain('Espera a sua leitura')
+    expect(letterOf(waiting, { runs: false })).not.toContain('<button')
+  })
+
   it('has no action once it was sent', () => {
     const html = letterOf(email({ status: 'done' }, { ...ready, sentAt: '2027-01-12T18:00:00Z' }))
     expect(html).toContain('Enviado para Lucas')

@@ -275,6 +275,17 @@ describe.skipIf(!testDatabaseUrl)('the e-mails of the exit', () => {
     expect(await read(people.manager)).toMatchObject({ draft: null, sentAt: null })
   })
 
+  it('shows payroll the state of each e-mail, and leaves the decision to the people team', async () => {
+    const id = await dismiss()
+    await flows.engine.completeStep(marcos, id, 'conversation', null)
+    const { status, body } = await call(people.payroll, 'GET', `/api/flows/requests/${id}`)
+    expect(status).toBe(200)
+    const emails = (body as RequestView).steps.filter((step) => step.definition.action === 'draft_email')
+    expect(emails).toHaveLength(2)
+    expect(emails.find((step) => step.key === 'severance_email')?.status).toBe('awaiting_approval')
+    for (const step of emails) expect(step).toMatchObject({ canDecide: false, canAct: false })
+  })
+
   it('does not wait for the conversation when the person asked to leave, and sends the doubts on the last day', async () => {
     const id = await askToLeave()
     expect((await stepOf(id, 'severance_email')).status).toBe('awaiting_approval')
