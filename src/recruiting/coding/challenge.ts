@@ -39,6 +39,7 @@ export const challengeInputSchema = z.object({
   brief: z.string().trim().min(1).max(20_000),
   starterFiles: filesSchema.refine((files) => files.length > 0, { message: 'add at least one starter file' }),
   setupCommand: z.string().trim().min(1).max(2_000).nullable().default(null),
+  visibleCommand: z.string().trim().min(1).max(2_000).nullable().default(null),
   hiddenFiles: filesSchema.default([]),
   checks: z.array(checkSchema).min(1).max(30),
   rubric: z.string().trim().min(1).max(10_000),

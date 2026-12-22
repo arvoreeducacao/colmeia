@@ -5,14 +5,30 @@ import type { Viewer } from '../../core/types.js'
 import { isPeopleTeam } from '../../flows/policy.js'
 import type { AgentClient } from './agent.js'
 import type { CodingService } from './service.js'
+import type { CodingSession } from './store.js'
 
-const TERMINAL_PATH = /^\/public\/recruiting\/coding\/([A-Za-z0-9_-]{10,200})\/terminal$/
-const WATCH_PATH = /^\/api\/recruiting\/coding\/sessions\/([0-9a-f-]{36})\/terminal$/
+const CANDIDATE_PATH = /^\/public\/recruiting\/coding\/([A-Za-z0-9_-]{10,200})\/(terminal|browser)$/
+const WATCH_PATH = /^\/api\/recruiting\/coding\/sessions\/([0-9a-f-]{36})\/(terminal|browser\/live)$/
 const MAX_TIMER_MS = 2 ** 31 - 1
 
 export type ViewerOf = (req: IncomingMessage) => Promise<Viewer | undefined>
 
-type Target = { sessionId: string; deadlineAt: string; agent: AgentClient; watch: boolean }
+type Target = { sessionId: string; deadlineAt: string; url: string; token: string; watch: boolean }
+
+const targetOf = (
+  { session, agent }: { session: CodingSession; agent: AgentClient },
+  screen: string | undefined,
+  watch: boolean,
+): Target => ({
+  sessionId: session.id,
+  deadlineAt: session.deadlineAt,
+  token: agent.token,
+  watch,
+  url:
+    screen === 'terminal'
+      ? agent.terminalUrl(watch ? 'watch' : session.aiCutAt ? undefined : 'launch')
+      : agent.browserUrl(watch ? 'watch' : undefined),
+})
 
 export function createTerminalRelay(coding: CodingService, baseUrl: string, viewerOf?: ViewerOf) {
   const origin = new URL(baseUrl).origin
@@ -20,23 +36,21 @@ export function createTerminalRelay(coding: CodingService, baseUrl: string, view
   const refuse = (socket: Duplex, status: string) => socket.end(`HTTP/1.1 ${status}\r\n\r\n`)
 
   const resolve = async (req: IncomingMessage, pathname: string): Promise<Target | string | null> => {
-    const candidate = TERMINAL_PATH.exec(pathname)?.[1]
+    const candidate = CANDIDATE_PATH.exec(pathname)
     if (candidate) {
       try {
-        const { session, agent } = await coding.running(candidate)
-        return { sessionId: session.id, deadlineAt: session.deadlineAt, agent, watch: false }
+        return targetOf(await coding.running(candidate[1] as string), candidate[2], false)
       } catch {
         return '404 Not Found'
       }
     }
-    const watched = WATCH_PATH.exec(pathname)?.[1]
+    const watched = WATCH_PATH.exec(pathname)
     if (!watched) return null
     const viewer = viewerOf ? await viewerOf(req).catch(() => undefined) : undefined
     if (!viewer) return '401 Unauthorized'
     if (!isPeopleTeam(viewer)) return '403 Forbidden'
     try {
-      const { session, agent } = await coding.watch(watched)
-      return { sessionId: session.id, deadlineAt: session.deadlineAt, agent, watch: true }
+      return targetOf(await coding.watch(watched[1] as string), watched[2], true)
     } catch {
       return '404 Not Found'
     }
@@ -44,7 +58,7 @@ export function createTerminalRelay(coding: CodingService, baseUrl: string, view
 
   return async function onUpgrade(req: IncomingMessage, socket: Duplex, head: Buffer): Promise<boolean> {
     const pathname = new URL(req.url ?? '/', 'http://colmeia').pathname
-    if (!TERMINAL_PATH.test(pathname) && !WATCH_PATH.test(pathname)) return false
+    if (!CANDIDATE_PATH.test(pathname) && !WATCH_PATH.test(pathname)) return false
     if (req.headers.origin !== origin) {
       refuse(socket, '403 Forbidden')
       return true
@@ -55,8 +69,8 @@ export function createTerminalRelay(coding: CodingService, baseUrl: string, view
       refuse(socket, target)
       return true
     }
-    const upstream = new WebSocket(target.agent.terminalUrl(target.watch ? 'watch' : undefined), {
-      headers: { authorization: `Bearer ${target.agent.token}` },
+    const upstream = new WebSocket(target.url, {
+      headers: { authorization: `Bearer ${target.token}` },
       handshakeTimeout: 10_000,
     })
     upstream.once('error', () => refuse(socket, '502 Bad Gateway'))

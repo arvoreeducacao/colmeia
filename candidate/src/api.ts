@@ -154,12 +154,24 @@ export type CodingOverview = {
   practice: CodingAttempt | null
   canPractice: boolean
   attempt: CodingAttempt | null
+  workspace: { id: string; model: string | null; testCommand: string | null } | null
   messages: TeamMessage[]
   canStart: boolean
   finished: boolean
 }
 
-export type WorkspaceFile = { path: string; size: number }
+export type WorkspaceFile = { path: string; size: number; mtime?: number }
+
+export type WorkspaceDoc = {
+  path: string
+  size: number
+  mtime: number | null
+  content: string | null
+  tooLarge: boolean
+  binary: boolean
+}
+
+export type TestRun = { command: string; output: string; timedOut: boolean; passed: number; total: number }
 
 export const LONG_PASTE_CHARS = 40
 
@@ -189,7 +201,13 @@ export const codingApi = {
     codingRequest<{ attempt: CodingAttempt }>(token, '/submit', { method: 'POST', body: '{}' }),
   files: (token: string) => codingRequest<{ files: WorkspaceFile[] }>(token, '/files'),
   read: (token: string, path: string) =>
-    codingRequest<{ path: string; content: string }>(token, `/file?path=${encodeURIComponent(path)}`),
+    codingRequest<WorkspaceDoc>(token, `/file?path=${encodeURIComponent(path)}`),
+  rawUrl: (token: string, path: string, options: { version?: number | null; download?: boolean } = {}) =>
+    `/public/recruiting/coding/${encodeURIComponent(token)}/raw?path=${encodeURIComponent(path)}${options.version ? `&v=${options.version}` : ''}${options.download ? '&download=1' : ''}`,
+  changes: (token: string) => codingRequest<{ diff: string }>(token, '/changes'),
+  test: (token: string) => codingRequest<TestRun>(token, '/tests', { method: 'POST', body: '{}' }),
+  event: (token: string, event: { kind: 'file_open'; path: string } | { kind: 'browse'; address: string }) =>
+    codingRequest<unknown>(token, '/events', { method: 'POST', body: JSON.stringify(event) }),
   save: (token: string, path: string, content: string) =>
     codingRequest<{ saved: true }>(token, `/file?path=${encodeURIComponent(path)}`, {
       method: 'PUT',
@@ -202,4 +220,6 @@ export const codingApi = {
     }),
   terminalUrl: (token: string, origin: string) =>
     `${origin.replace(/^http/, 'ws')}/public/recruiting/coding/${encodeURIComponent(token)}/terminal`,
+  browserUrl: (token: string, origin: string) =>
+    `${origin.replace(/^http/, 'ws')}/public/recruiting/coding/${encodeURIComponent(token)}/browser`,
 }

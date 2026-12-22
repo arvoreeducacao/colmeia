@@ -26,11 +26,15 @@ function fakePty() {
           this.written.push(data)
           events.emit('data', `echo:${data}`)
         },
+        kill(signal) {
+          this.killed = signal
+        },
         resize(cols, rows) {
           this.sizes.push([cols, rows])
         },
         onData: (listener) => events.on('data', listener),
         onExit: (listener) => events.on('exit', listener),
+        emit: (name, value) => events.emit(name, value),
       }
       spawned.push(pty)
       return pty
@@ -113,6 +117,7 @@ describe('sandbox agent terminal helpers', () => {
       ANTHROPIC_BASE_URL: 'http://gateway.internal',
       PATH: '/usr/bin',
       TERM: 'xterm-256color',
+      COLORTERM: 'truecolor',
       HOME: '/home/candidate',
     })
   })
@@ -132,6 +137,7 @@ describe('sandbox agent server', () => {
   let base
   let pty
   const shots = { next: undefined }
+  const quietMs = 10
 
   const call = (pathname, init = {}) =>
     fetch(`${base}${pathname}`, { ...init, headers: { authorization: `Bearer ${TOKEN}`, ...init.headers } })
@@ -146,6 +152,7 @@ describe('sandbox agent server', () => {
       env: { PATH: process.env.PATH, AGENT_TOKEN: TOKEN },
       loadPty: pty.loadPty,
       screenshot: async () => shots.next,
+      quietMs,
     })
     await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
     base = `http://127.0.0.1:${server.address().port}`
@@ -334,6 +341,47 @@ describe('sandbox agent server', () => {
     expect(watcher.received.join('')).toBe('echo:pwd\r')
     candidate.ws.close()
     watcher.ws.close()
+  })
+
+  it('opens Claude Code once for the candidate, starts it again on request and after the shell dies', async () => {
+    const open = (mode) =>
+      new Promise((resolve, reject) => {
+        const ws = new WebSocket(`${base.replace('http', 'ws')}/terminal?mode=${mode}`, {
+          headers: { authorization: `Bearer ${TOKEN}` },
+        })
+        ws.on('open', () => resolve(ws))
+        ws.on('error', reject)
+      })
+    const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+    const watcher = await open('watch')
+    await wait(30)
+    const candidate = await open('launch')
+    await wait(20)
+    expect(pty.spawned[0].written).toEqual([])
+    pty.spawned[0].emit('data', 'candidate $ ')
+    await wait(40)
+    expect(pty.spawned[0].written).toEqual(['claude\r'])
+    const again = await open('launch')
+    await wait(40)
+    expect(pty.spawned[0].written).toEqual(['claude\r'])
+    again.send(JSON.stringify({ type: 'restart' }))
+    await wait(20)
+    expect(pty.spawned[0].killed).toBe('SIGHUP')
+    pty.spawned[0].emit('data', 'late output')
+    pty.spawned[0].emit('exit', { exitCode: 0 })
+    pty.spawned[1].emit('data', 'candidate $ ')
+    await wait(40)
+    expect(again.readyState).toBe(WebSocket.OPEN)
+    expect(pty.spawned[0].written).toEqual(['claude\r'])
+    expect(pty.spawned[1].written).toEqual(['claude\r'])
+    pty.spawned[1].emit('exit', { exitCode: 0 })
+    await wait(20)
+    const back = await open('launch')
+    await wait(20)
+    pty.spawned[2].emit('data', 'candidate $ ')
+    await wait(40)
+    expect(pty.spawned[2].written).toEqual(['claude\r'])
+    for (const ws of [watcher, candidate, again, back]) ws.close()
   })
 
   it('shows the page the sandbox browser is on, or says there is none', async () => {

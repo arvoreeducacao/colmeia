@@ -24,6 +24,7 @@ const challengeInput = {
     { path: 'README.md', content: '# Pedidos' },
   ],
   setupCommand: 'pip install -r requirements.txt',
+  visibleCommand: 'visible-tests',
   hiddenFiles: [{ path: '.colmeia-checks/test_orders.py', content: 'secret hidden test' }],
   checks: [
     { name: 'soma pedidos simples', command: 'check-pass' },
@@ -87,6 +88,7 @@ function fakeAgents() {
     const exec = async (command: string): Promise<ExecResult> => {
       agent.commands.push(command)
       if (command === 'check-pass') return { exitCode: 0, output: '1 passed', timedOut: false }
+      if (command === 'visible-tests') return { exitCode: 1, output: '2 passed, 1 failed', timedOut: false }
       if (command === 'check-fail') return { exitCode: 1, output: '1 failed', timedOut: false }
       if (command === 'check-solved') {
         const solved = agent.files.get('stock.py')?.includes('42') ?? false
@@ -111,7 +113,12 @@ function fakeAgents() {
       exec,
       files: async () =>
         [...agent.files.entries()].map(([path, content]) => ({ path, size: content.length })),
-      readFile: async (path) => agent.files.get(path) ?? null,
+      async readFile(path) {
+        const content = agent.files.get(path)
+        if (content === undefined) return null
+        const bytes = new TextEncoder().encode(content)
+        return { bytes, size: bytes.length, mtime: 1 }
+      },
       async writeFile(path, content) {
         agent.files.set(path, content)
       },
@@ -127,6 +134,7 @@ function fakeAgents() {
       recording: async () =>
         host === '10.0.0.5' ? '{"version":2,"width":120,"height":32}\n[0.5,"o","$ pytest\\r\\n"]\n' : null,
       terminalUrl: (mode) => `ws://${host}:7681/terminal${mode ? `?mode=${mode}` : ''}`,
+      browserUrl: (mode) => `ws://${host}:7681/browser/live${mode ? `?mode=${mode}` : ''}`,
     }
   }
   return { hosts, agentAt, factory }
@@ -420,6 +428,7 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
     key = task?.env.ANTHROPIC_AUTH_TOKEN ?? ''
     expect(task?.env).toMatchObject({
       ANTHROPIC_BASE_URL: 'http://app.internal:3128/sandbox/gateway',
+      ANTHROPIC_MODEL: 'claude-sonnet-5-5',
       HTTPS_PROXY: 'http://proxy.internal:3128',
       NO_PROXY: 'localhost,127.0.0.1,app.internal',
     })
@@ -456,6 +465,31 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
   })
 
   it('logs the long pastes by size and place, never the text', async () => {
+    const overview = await (await open('')).json()
+    expect(overview.workspace).toMatchObject({ model: 'claude-sonnet-5.5', testCommand: 'visible-tests' })
+    expect(await (await open('/tests', 'POST')).json()).toEqual({
+      command: 'visible-tests',
+      output: '2 passed, 1 failed',
+      timedOut: false,
+      passed: 2,
+      total: 3,
+    })
+    expect((await (await open('/changes')).json()).diff).toContain('+++ b/orders.py')
+    expect((await open('/file?path=missing.py')).status).toBe(404)
+    const raw = await open('/raw?path=orders.py')
+    expect(raw.headers.get('content-disposition')).toBe('attachment; filename="orders.py"')
+    expect(raw.headers.get('content-security-policy')).toContain('sandbox')
+    expect((await open('/events', 'POST', { kind: 'file_open', path: 'orders.py' })).status).toBe(200)
+    expect((await open('/events', 'POST', { kind: 'browse', address: 'localhost:5173' })).status).toBe(200)
+    expect((await open('/events', 'POST', { kind: 'cut_ai' })).status).toBe(400)
+    const { rows: work } = await h.pool.query<{ kind: string; data: unknown }>(
+      'SELECT kind, data FROM recruiting_coding_events ORDER BY created_at, id',
+    )
+    expect(work).toEqual([
+      { kind: 'test_run', data: { passed: 2, total: 3, exitCode: 1 } },
+      { kind: 'file_open', data: { path: 'orders.py' } },
+      { kind: 'browse', data: { address: 'localhost:5173' } },
+    ])
     expect((await open('/paste', 'POST', { source: 'editor', path: 'orders.py', chars: 12 })).status).toBe(
       400,
     )
@@ -553,7 +587,9 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
       'rode os testes',
     ])
     expect(
-      live.body.events.map((e: { kind: string }) => e.kind).filter((kind: string) => kind !== 'paste'),
+      live.body.events
+        .map((e: { kind: string }) => e.kind)
+        .filter((kind: string) => ['extend', 'cut_ai'].includes(kind)),
     ).toEqual(['extend', 'extend', 'extend', 'extend', 'cut_ai'])
     expect(live.body.events.find((e: { kind: string }) => e.kind === 'extend')).toMatchObject({
       actorId: people.peopleTeam,

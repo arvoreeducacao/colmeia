@@ -4,16 +4,24 @@ import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import http from 'node:http'
 import net from 'node:net'
 import path from 'node:path'
+import { AGENT_CDP_PORT } from './chromium.mjs'
+import { createLiveBrowser } from './live-browser.mjs'
 import { OutsideError, resolveInside, SKIPPED_DIRS } from './paths.mjs'
+import { createStaticServer } from './static-files.mjs'
 import { parseControl, Recording, Replay, shellEnv } from './terminal.mjs'
 
 const MAX_OUTPUT = 200_000
 const MAX_FILE = 1_000_000
+const MAX_RAW = 25_000_000
 const MAX_BATCH = 20_000_000
 const MAX_TREE = 3_000
 const MAX_EXEC_MS = 15 * 60_000
 const TAR_EXCLUDES = ['./.cache', './.npm']
-const CDP_URL = 'http://127.0.0.1:9222'
+const CDP_URL = `http://127.0.0.1:${AGENT_CDP_PORT}`
+const LAUNCH = 'claude\r'
+const RESET = '\u001bc'
+const QUIET_MS = 250
+const LAUNCH_WAIT_MS = 2_500
 const SHOT_TIMEOUT_MS = 5_000
 
 function sameToken(expected, given) {
@@ -98,7 +106,7 @@ async function walk(root) {
         if (!SKIPPED_DIRS.has(entry.name)) queue.push(relative)
       } else if (entry.isFile()) {
         const info = await stat(path.join(root, relative)).catch(() => null)
-        if (info) files.push({ path: relative, size: info.size })
+        if (info) files.push({ path: relative, size: info.size, mtime: Math.round(info.mtimeMs) })
         if (files.length >= MAX_TREE) break
       }
     }
@@ -110,31 +118,74 @@ async function clearDir(root) {
   for (const entry of await readdir(root)) await rm(path.join(root, entry), { recursive: true, force: true })
 }
 
-function createTerminal({ root, env, loadPty, recording }) {
+function createTerminal({ root, env, loadPty, recording, quietMs = QUIET_MS }) {
   const replay = new Replay()
   const clients = new Set()
   let pty = null
+  let launched = false
+  let whenQuiet = null
   let size = { cols: 120, rows: 32 }
   const ensure = async () => {
     if (pty) return pty
     const { spawn: spawnPty } = await loadPty()
-    pty = spawnPty('bash', ['-l'], { name: 'xterm-256color', cwd: root, env: shellEnv(env), ...size })
+    if (pty) return pty
+    const shell = spawnPty('bash', ['-l'], {
+      name: 'xterm-256color',
+      cwd: root,
+      env: shellEnv(env),
+      ...size,
+    })
+    pty = shell
     recording.start(size)
-    pty.onData((data) => {
+    shell.onData((data) => {
+      if (pty !== shell) return
       replay.push(data)
       recording.output(data)
+      whenQuiet?.()
       for (const client of clients) client.send(data)
     })
-    pty.onExit(() => {
+    shell.onExit(() => {
+      if (pty !== shell) return
       pty = null
+      launched = false
+      whenQuiet = null
       replay.push('\r\n[sessão do terminal encerrada]\r\n')
       for (const client of clients) client.close(1000, 'shell exited')
     })
     return pty
   }
+  const launch = () => {
+    if (launched || !pty) return
+    launched = true
+    const shell = pty
+    const start = () => {
+      clearTimeout(limit)
+      clearTimeout(quiet)
+      whenQuiet = null
+      if (pty === shell) shell.write(LAUNCH)
+    }
+    const limit = setTimeout(start, LAUNCH_WAIT_MS)
+    let quiet
+    whenQuiet = () => {
+      clearTimeout(quiet)
+      quiet = setTimeout(start, quietMs)
+    }
+  }
+  const restart = async () => {
+    const old = pty
+    pty = null
+    launched = false
+    whenQuiet = null
+    old?.kill('SIGHUP')
+    replay.clear()
+    recording.output(RESET)
+    for (const client of clients) client.send(RESET)
+    await ensure()
+    launch()
+  }
   return {
-    async attach(socket, { watch = false } = {}) {
-      const shell = await ensure()
+    async attach(socket, { watch = false, launch: wanted = false } = {}) {
+      await ensure()
       clients.add(socket)
       const past = replay.text()
       if (past) socket.send(past)
@@ -142,14 +193,16 @@ function createTerminal({ root, env, loadPty, recording }) {
         if (watch) return
         const control = parseControl(raw)
         if (!control || !pty) return
-        if (control.type === 'input') shell.write(control.data)
+        if (control.type === 'input') pty.write(control.data)
+        else if (control.type === 'restart') void restart()
         else {
           size = { cols: control.cols, rows: control.rows }
-          shell.resize(control.cols, control.rows)
+          pty.resize(control.cols, control.rows)
           recording.resize(control.cols, control.rows)
         }
       })
       socket.on('close', () => clients.delete(socket))
+      if (wanted && !watch) launch()
     },
     clients: () => clients.size,
   }
@@ -225,9 +278,14 @@ export function createAgent({
   loadPty = () => import('node-pty'),
   screenshot = () => browserShot(),
   recording = new Recording(),
+  liveBrowser = createLiveBrowser,
+  quietMs,
 }) {
   if (!token || token.length < 24) throw new Error('AGENT_TOKEN must have at least 24 characters')
-  const terminal = createTerminal({ root, env, loadPty, recording })
+  const terminal = createTerminal({ root, env, loadPty, recording, quietMs })
+  const files = createStaticServer(root)
+  files.listen(0, '127.0.0.1')
+  const browser = liveBrowser({ agentPort: port, filesPort: () => files.address()?.port ?? 0 })
   let sockets = null
 
   const routes = async (req, res, url) => {
@@ -255,8 +313,16 @@ export function createAgent({
       const target = await resolveInside(root, url.searchParams.get('path'))
       const info = await stat(target).catch(() => null)
       if (!info?.isFile()) return send(res, 404, { error: 'not_found' })
-      if (info.size > MAX_FILE) return send(res, 413, { error: 'too_large' })
-      res.writeHead(200, { 'content-type': 'application/octet-stream', 'cache-control': 'no-store' })
+      const meta = { 'x-file-size': info.size, 'x-file-mtime': Math.round(info.mtimeMs) }
+      if (info.size > (url.searchParams.get('raw') === '1' ? MAX_RAW : MAX_FILE)) {
+        res.writeHead(413, { ...meta, 'content-type': 'application/json' })
+        return res.end(JSON.stringify({ error: 'too_large' }))
+      }
+      res.writeHead(200, {
+        ...meta,
+        'content-type': 'application/octet-stream',
+        'cache-control': 'no-store',
+      })
       return res.end(await readFile(target))
     }
     if (route === 'PUT /file') {
@@ -338,15 +404,22 @@ export function createAgent({
       socket.on('error', () => upstream.destroy())
       return
     }
-    if (url.pathname !== '/terminal') return socket.end('HTTP/1.1 404 Not Found\r\n\r\n')
+    if (!['/terminal', '/browser/live'].includes(url.pathname))
+      return socket.end('HTTP/1.1 404 Not Found\r\n\r\n')
     sockets ??= import('ws').then(
       ({ WebSocketServer }) => new WebSocketServer({ noServer: true, maxPayload: 1_000_000 }),
     )
     const wss = await sockets
     const watch = url.searchParams.get('mode') === 'watch'
     wss.handleUpgrade(req, socket, head, (ws) => {
-      terminal.attach(ws, { watch }).catch(() => ws.close(1011, 'terminal unavailable'))
+      if (url.pathname === '/browser/live') return browser.attach(ws, { watch })
+      const launch = url.searchParams.get('mode') === 'launch'
+      terminal.attach(ws, { watch, launch }).catch(() => ws.close(1011, 'terminal unavailable'))
     })
+  })
+  server.on('close', () => {
+    browser.close()
+    files.close()
   })
 
   return server

@@ -32,6 +32,7 @@ import type {
   RemarkKind,
   ReviewInput,
 } from './store.js'
+import { testCounts, visibleCommandOf } from './visible-tests.js'
 
 export const CODING_INVITE_DAYS = 7
 export const MAX_ATTEMPTS = 2
@@ -42,6 +43,10 @@ const CHECK_TIMEOUT_MS = 5 * 60_000
 export const MAX_EXTRA_MINUTES = 240
 export const LONG_PASTE_CHARS = 40
 const MAX_PASTES = 500
+const MAX_WORK_EVENTS = 2_000
+const TEST_TIMEOUT_MS = 80_000
+const MAX_TEST_OUTPUT = 30_000
+const BINARY_PROBE = 8_000
 const LIVE_STATUSES: CodingSession['status'][] = ['starting', 'running']
 const OPEN_STATUSES: CodingSession['status'][] = ['starting', 'running', 'grading']
 const RETRY_FLOOR_MINUTES = 10
@@ -86,6 +91,8 @@ export function gatewayBaseUrl(gatewayUrl: string): string {
   const url = new URL(gatewayUrl)
   return url.pathname === '/' ? `${url.origin}/hooks/recruiting/sandbox` : gatewayUrl.replace(/\/+$/, '')
 }
+
+const agentModel = (model: string) => model.replace(/^.*\//, '').replaceAll('.', '-')
 
 export type CodingFunnel = {
   advance(viewer: Viewer, trial: TrialSession, note: string | null): Promise<void>
@@ -134,6 +141,8 @@ export type RemarkView = CodingRemark & { authorName: string | null }
 
 export class CodingService {
   private readonly busy = new Set<string>()
+
+  private readonly testing = new Set<string>()
 
   readonly checker: ChallengeChecker
 
@@ -284,6 +293,7 @@ export class CodingService {
         this.enabled && prep.challenge !== null && !current && !practice && trial.consentAt !== null,
       attempt: current ? attemptView(current) : null,
       messages: working ? await this.messagesFor(working) : [],
+      workspace: working ? await this.workspaceOf(working) : null,
       canStart:
         this.enabled &&
         !(practice && LIVE_STATUSES.includes(practice.status)) &&
@@ -353,6 +363,8 @@ export class CodingService {
           AGENT_TOKEN: agentToken(this.deps.agentSecret, session.id, 'main'),
           ANTHROPIC_BASE_URL: gatewayBaseUrl(network.gatewayUrl),
           ANTHROPIC_AUTH_TOKEN: key,
+          ANTHROPIC_MODEL: agentModel(challenge.model),
+          ANTHROPIC_SMALL_FAST_MODEL: agentModel(challenge.model),
           HTTP_PROXY: network.proxyUrl,
           HTTPS_PROXY: network.proxyUrl,
           http_proxy: network.proxyUrl,
@@ -777,6 +789,66 @@ export class CodingService {
     await this.deps.store.addEvent(session.id, 'paste', null, input)
   }
 
+  private async workspaceOf(session: CodingSession) {
+    const challenge = await this.deps.store.challenge(session.challengeId)
+    return {
+      id: session.id,
+      model: challenge?.model.replace(/^.*\//, '') ?? null,
+      testCommand: challenge ? visibleCommandOf(challenge) : null,
+    }
+  }
+
+  async readWorkspaceFile(token: string, path: string) {
+    const { agent } = await this.running(token)
+    const file = await agent.readFile(path)
+    if (!file) return null
+    const meta = { path, size: file.size, mtime: file.mtime }
+    if (!file.bytes) return { ...meta, content: null, tooLarge: true, binary: false }
+    const binary = file.bytes.subarray(0, BINARY_PROBE).includes(0)
+    return {
+      ...meta,
+      content: binary ? null : new TextDecoder().decode(file.bytes),
+      tooLarge: false,
+      binary,
+    }
+  }
+
+  async candidateChanges(token: string): Promise<string> {
+    const { agent } = await this.running(token)
+    return this.changesIn(agent)
+  }
+
+  async runVisibleTests(token: string) {
+    const { session, agent } = await this.running(token)
+    const challenge = await this.deps.store.challenge(session.challengeId)
+    const command = challenge ? visibleCommandOf(challenge) : null
+    if (!command) throw new RecruitingError('invalid_state', 'the challenge has no visible tests')
+    if (this.testing.has(session.id)) throw new RecruitingError('invalid_state', 'the tests are running')
+    this.testing.add(session.id)
+    try {
+      const run = await agent.exec(command, TEST_TIMEOUT_MS)
+      const counts = testCounts(run.output, run.exitCode)
+      await this.logWork(session, 'test_run', { ...counts, exitCode: run.exitCode })
+      return { command, output: run.output.slice(-MAX_TEST_OUTPUT), timedOut: run.timedOut, ...counts }
+    } finally {
+      this.testing.delete(session.id)
+    }
+  }
+
+  async workEvent(token: string, kind: 'file_open' | 'browse', data: Record<string, unknown>): Promise<void> {
+    const { session } = await this.running(token)
+    await this.logWork(session, kind, data)
+  }
+
+  private async logWork(
+    session: CodingSession,
+    kind: 'test_run' | 'file_open' | 'browse',
+    data: Record<string, unknown>,
+  ): Promise<void> {
+    if ((await this.deps.store.countEvents(session.id, kind)) >= MAX_WORK_EVENTS) return
+    await this.deps.store.addEvent(session.id, kind, null, data)
+  }
+
   async recording(sessionId: string, reader: Reader): Promise<string> {
     const session = await this.attemptOf(sessionId)
     const recording = await this.deps.store.readRecording(reader, session)
@@ -793,6 +865,10 @@ export class CodingService {
 
   async changes(sessionId: string): Promise<string> {
     const { agent } = await this.watch(sessionId)
+    return this.changesIn(agent)
+  }
+
+  private async changesIn(agent: AgentClient): Promise<string> {
     const run = await agent.exec(CHANGES_COMMAND, 60_000)
     return clip(run.output, MAX_DIFF_CHARS)
   }

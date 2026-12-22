@@ -73,14 +73,22 @@ describe('the terminal relay', () => {
       async () =>
         ({
           session: { deadlineAt: new Date(Date.now() + 60_000).toISOString() },
-          agent: { terminalUrl: () => `ws://127.0.0.1:${agentPort}/terminal`, token: 'task-token' },
+          agent: {
+            terminalUrl: (mode?: string) => `ws://127.0.0.1:${agentPort}/terminal?mode=${mode}`,
+            browserUrl: () => `ws://127.0.0.1:${agentPort}/browser/live`,
+            token: 'task-token',
+          },
         }) as never,
     )
     agentPort = ctx.agentPort
+    const browser = await connect(ctx.appPort, '/public/recruiting/coding/c_token1234567/browser')
+    expect(ctx.seen.url).toBe('/browser/live')
+    browser.ws?.close()
     const { ws, received } = await connect(ctx.appPort, '/public/recruiting/coding/c_token1234567/terminal')
     ws?.send('{"type":"input","data":"ls"}')
     await new Promise((resolve) => setTimeout(resolve, 100))
     expect(ctx.seen.auth).toBe('Bearer task-token')
+    expect(ctx.seen.url).toBe('/terminal?mode=launch')
     expect(ctx.seen.messages).toEqual(['{"type":"input","data":"ls"}'])
     expect(received).toEqual(['welcome', 'echo:{"type":"input","data":"ls"}'])
     ws?.close()

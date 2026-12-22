@@ -1,4 +1,4 @@
-import type { CallStep, StepStatus } from './api.js'
+import { type CallStep, type StepStatus, TrialRequestError } from './api.js'
 
 export const clock = (seconds: number) => {
   const total = Math.max(0, Math.floor(seconds))
@@ -76,8 +76,13 @@ export const codingFailures: Record<string, string> = {
   invalid_state: 'Isso não pode ser feito agora. Recarregue a página.',
   not_found: 'Este link não vale mais. Fale com o time que te enviou.',
   too_large: 'O arquivo é grande demais para abrir aqui. Use o terminal.',
+  unsaved: 'Um arquivo não foi salvo. Confira a internet e tente de novo.',
   connection: 'Não conseguimos falar com o servidor. Confira a internet e tente de novo.',
 }
+
+export const failureOf = (error: unknown): string =>
+  codingFailures[error instanceof TrialRequestError ? error.code : 'connection'] ??
+  (codingFailures.connection as string)
 
 export const challengeCount = (total: number) =>
   total === 1

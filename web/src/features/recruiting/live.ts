@@ -63,6 +63,15 @@ export function eventLine(
     const source = event.data.source === 'terminal' ? 'terminal' : 'editor'
     return interpolate(text.timeline.paste[source], { chars })
   }
+  if (event.kind === 'test_run')
+    return interpolate(text.timeline.test_run, {
+      passed: Number(event.data.passed ?? 0),
+      total: Number(event.data.total ?? 0),
+    })
+  if (event.kind === 'file_open')
+    return interpolate(text.timeline.file_open, { path: String(event.data.path ?? '') })
+  if (event.kind === 'browse')
+    return interpolate(text.timeline.browse, { address: String(event.data.address ?? '') })
   const who =
     event.actorId === viewerId
       ? text.timeline.you

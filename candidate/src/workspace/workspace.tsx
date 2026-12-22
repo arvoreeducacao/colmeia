@@ -1,0 +1,505 @@
+import {
+  ArrowsInLineHorizontal,
+  ArrowsOutLineHorizontal,
+  Browser,
+  ChatCircleText,
+  FileText,
+  Flask,
+  FolderSimple,
+  GitDiff,
+  type Icon,
+  PaperPlaneTilt,
+  SidebarSimple,
+  X,
+} from '@phosphor-icons/react'
+import { type PointerEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { type CodingOverview, codingApi, TrialRequestError, type WorkspaceFile } from '../api.js'
+import { BriefText } from '../brief.js'
+import { budgetUsed, failureOf, remaining, setPlace } from '../copy.js'
+import { TeamMessages } from '../team-messages.js'
+import { AgentPane } from './agent-pane.js'
+import { BrowserPanel, type BrowserRequest } from './browser-panel.js'
+import { kindOf } from './file-kinds.js'
+import { FilesPanel, loadEditor } from './files-panel.js'
+import { ChangesPanel, passedText, TestsPanel, useChanges, useVisibleTests } from './panels.js'
+import { shortcut, useDark } from './theme.js'
+import { useFileTabs, workspaceStore } from './use-file-tabs.js'
+import './workspace.css'
+
+type Tab = 'brief' | 'files' | 'changes' | 'tests' | 'browser'
+
+const tabs: { id: Tab; label: string; icon: Icon }[] = [
+  { id: 'brief', label: 'Enunciado', icon: FileText },
+  { id: 'files', label: 'Arquivos', icon: FolderSimple },
+  { id: 'changes', label: 'Mudanças', icon: GitDiff },
+  { id: 'tests', label: 'Testes', icon: Flask },
+  { id: 'browser', label: 'Navegador', icon: Browser },
+]
+
+const PANEL_KEY = 'colmeia:coding-panel'
+const MIN_PANEL = 340
+const MAX_PANEL = 980
+const WIDE_PANEL = 640
+const LOW_TIME_MS = 5 * 60_000
+const FILES_MS = 5_000
+
+export type PanelShape = { width: number; open: boolean }
+const defaultShape: PanelShape = { width: 460, open: true }
+
+export function readShape(raw: string | null): PanelShape {
+  try {
+    const saved = JSON.parse(raw ?? '') as Partial<PanelShape>
+    if (typeof saved.width !== 'number' || typeof saved.open !== 'boolean') return defaultShape
+    return { width: Math.min(MAX_PANEL, Math.max(MIN_PANEL, saved.width)), open: saved.open }
+  } catch {
+    return defaultShape
+  }
+}
+
+const stored = () => {
+  try {
+    return window.localStorage.getItem(PANEL_KEY)
+  } catch {
+    return null
+  }
+}
+
+const maxWidth = () => Math.max(MIN_PANEL, Math.min(MAX_PANEL, window.innerWidth - 500))
+
+function Clock({ deadlineAt }: { deadlineAt: string }) {
+  const [now, setNow] = useState(Date.now())
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(timer)
+  }, [])
+  const late = Date.parse(deadlineAt) - now < LOW_TIME_MS
+  const text = remaining(deadlineAt, now)
+  return (
+    <span className={late ? 'w-clock late' : 'w-clock'} role="timer" aria-label={`Tempo que falta: ${text}`}>
+      {text}
+    </span>
+  )
+}
+
+function SubmitDialog({
+  overview,
+  practice,
+  tests,
+  onSubmit,
+  onClose,
+}: {
+  overview: CodingOverview
+  practice: boolean
+  tests: string | null
+  onSubmit: () => Promise<void>
+  onClose: () => void
+}) {
+  const box = useRef<HTMLDialogElement>(null)
+  const [sending, setSending] = useState(false)
+  const [failure, setFailure] = useState<string | null>(null)
+  const { position, total } = overview.set
+  const last = position + 1 >= total
+  useEffect(() => {
+    box.current?.showModal()
+  }, [])
+  return (
+    <dialog
+      ref={box}
+      className="w-dialog"
+      aria-labelledby="submit-title"
+      onClose={onClose}
+      onCancel={(event) => {
+        if (sending) event.preventDefault()
+      }}
+    >
+      <h2 id="submit-title">
+        {practice
+          ? 'Encerrar o treino?'
+          : total > 1
+            ? `Entregar o desafio ${position + 1}?`
+            : 'Entregar a prova?'}
+      </h2>
+      <p>
+        {practice
+          ? 'O ambiente fecha. A prova começa quando você quiser.'
+          : last
+            ? 'O ambiente fecha e não dá para mudar mais nada.'
+            : 'Você não volta a este desafio. O próximo abre em seguida.'}
+      </p>
+      {tests ? (
+        <p>
+          <b>{tests}</b> testes passaram na última vez.
+        </p>
+      ) : null}
+      {failure ? (
+        <p className="c-alert" role="alert">
+          {failure}
+        </p>
+      ) : null}
+      <footer>
+        <button type="button" className="e-btn e-btn-quiet" onClick={onClose} disabled={sending}>
+          Continuar aqui
+        </button>
+        <button
+          type="button"
+          className="e-btn e-btn-primary"
+          disabled={sending}
+          onClick={async () => {
+            setSending(true)
+            setFailure(null)
+            try {
+              await onSubmit()
+              onClose()
+            } catch (error) {
+              setFailure(failureOf(error))
+              setSending(false)
+            }
+          }}
+        >
+          {sending ? (practice ? 'Encerrando…' : 'Entregando…') : practice ? 'Encerrar' : 'Entregar'}
+        </button>
+      </footer>
+    </dialog>
+  )
+}
+
+export function Workspace({
+  token,
+  overview,
+  onSubmit,
+  practice = false,
+}: {
+  token: string
+  overview: CodingOverview
+  onSubmit: () => Promise<void>
+  practice?: boolean
+}) {
+  const attempt = practice ? overview.practice : overview.attempt
+  const title = practice ? (overview.prep.practice?.title ?? 'Treino') : overview.challenge.title
+  const brief = practice ? (overview.prep.practice?.brief ?? '') : overview.challenge.brief
+  const [shape, setShape] = useState(() => readShape(stored()))
+  const [tab, setTab] = useState<Tab>('brief')
+  const [dragging, setDragging] = useState(false)
+  const [confirming, setConfirming] = useState(false)
+  const [files, setFiles] = useState<WorkspaceFile[]>([])
+  const [searchFocus, setSearchFocus] = useState(false)
+  const searchFocused = useCallback(() => setSearchFocus(false), [])
+  const [request, setRequest] = useState<BrowserRequest | null>(null)
+  const [browserUsed, setBrowserUsed] = useState(false)
+  const [read, setRead] = useState(overview.messages.at(-1)?.id ?? null)
+  const [messagesOpen, setMessagesOpen] = useState(false)
+  const dark = useDark()
+  const store = useMemo(() => workspaceStore(token), [token])
+  const onOpened = useCallback(
+    (path: string) => void codingApi.event(token, { kind: 'file_open', path }).catch(() => undefined),
+    [token],
+  )
+  const fileTabs = useFileTabs(store, onOpened)
+  const tests = useVisibleTests(token, fileTabs.flush)
+  const changes = useChanges(token, shape.open && tab === 'changes')
+  const command = overview.workspace?.testCommand ?? null
+
+  useEffect(() => {
+    void loadEditor()
+  }, [])
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(PANEL_KEY, JSON.stringify(shape))
+    } catch {
+      return
+    }
+  }, [shape])
+
+  useEffect(() => {
+    let alive = true
+    const load = async () => {
+      const answer = await codingApi.files(token).catch(() => null)
+      if (!alive || !answer) return
+      setFiles((before) => (JSON.stringify(before) === JSON.stringify(answer.files) ? before : answer.files))
+    }
+    void load()
+    const timer = setInterval(() => void load(), FILES_MS)
+    return () => {
+      alive = false
+      clearInterval(timer)
+    }
+  }, [token])
+
+  const show = (next: Tab) => {
+    setTab(next)
+    setShape((before) => ({ ...before, open: true }))
+    if (next === 'browser') setBrowserUsed(true)
+  }
+  const runTests = () => {
+    if (!command) return
+    show('tests')
+    void tests.start()
+  }
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey || confirming) return
+      const key = event.key.toLowerCase()
+      const act =
+        key === 'enter'
+          ? runTests
+          : key === 'p'
+            ? () => {
+                show('files')
+                setSearchFocus(true)
+              }
+            : key === 'b'
+              ? () => setShape((before) => ({ ...before, open: !before.open }))
+              : key === 's'
+                ? () => void fileTabs.flush()
+                : null
+      if (!act) return
+      event.preventDefault()
+      event.stopPropagation()
+      act()
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  })
+
+  if (!attempt) return null
+  const used = budgetUsed(attempt.spentUsd, attempt.budgetUsd)
+  const width = Math.min(shape.width, maxWidth())
+  const wide = width >= WIDE_PANEL
+  const setWidth = (next: number) =>
+    setShape({ open: true, width: Math.round(Math.min(maxWidth(), Math.max(MIN_PANEL, next))) })
+  const drag = (event: PointerEvent<HTMLHRElement>) => {
+    event.preventDefault()
+    const handle = event.currentTarget
+    const from = event.clientX
+    handle.setPointerCapture(event.pointerId)
+    setDragging(true)
+    const move = (moved: globalThis.PointerEvent) => setWidth(width + from - moved.clientX)
+    const stop = () => {
+      setDragging(false)
+      handle.removeEventListener('pointermove', move)
+    }
+    handle.addEventListener('pointermove', move)
+    handle.addEventListener('lostpointercapture', stop, { once: true })
+  }
+  const failed = tests.run ? tests.run.passed < tests.run.total : false
+  const label = tabs.find((item) => item.id === tab)?.label ?? ''
+  const newest = overview.messages.at(-1)
+  const unread = newest !== undefined && newest.id !== read
+  const messagesShown = messagesOpen || unread
+  const counts: Partial<Record<Tab, string>> = {
+    files: files.length ? String(files.length) : '',
+    changes: changes?.length ? (changes.length === 1 ? '1 arquivo' : `${changes.length} arquivos`) : '',
+  }
+  const place = practice
+    ? 'Treino, não conta para a avaliação'
+    : overview.set.total > 1
+      ? `${overview.openingTitle} · ${setPlace(overview.set.position, overview.set.total)}`
+      : overview.openingTitle
+
+  return (
+    <div
+      className={dragging ? 'w-app dragging' : 'w-app'}
+      data-theme={dark ? 'dark' : 'light'}
+      data-cera-palette="indigo"
+    >
+      <header className="w-head">
+        <div className="w-title">
+          <h1>{title}</h1>
+          <span>{place}</span>
+        </div>
+        <div className="w-facts">
+          {overview.messages.length > 0 && !messagesShown ? (
+            <button type="button" className="e-btn e-btn-quiet" onClick={() => setMessagesOpen(true)}>
+              <ChatCircleText size={16} weight="bold" /> Mensagens
+            </button>
+          ) : null}
+          {practice ? null : (
+            <span className="w-fact">
+              <i className="e-dot risk" />
+              Gravando
+            </span>
+          )}
+          <span className="w-fact" title="Quanto da cota de IA você já usou">
+            {attempt.aiCut ? (
+              'IA desligada'
+            ) : (
+              <>
+                IA {used}%
+                <span className={used > 85 ? 'w-meter high' : 'w-meter'}>
+                  <i style={{ width: `${used}%` }} />
+                </span>
+              </>
+            )}
+          </span>
+          <Clock deadlineAt={attempt.deadlineAt} />
+          <button type="button" className="e-btn e-btn-primary" onClick={() => setConfirming(true)}>
+            <PaperPlaneTilt size={15} weight="bold" /> {practice ? 'Encerrar o treino' : 'Entregar'}
+          </button>
+        </div>
+      </header>
+      <main className="w-body">
+        <AgentPane token={token} model={overview.workspace?.model ?? null} aiCut={attempt.aiCut} />
+        {shape.open ? (
+          <hr
+            className="w-resizer"
+            aria-orientation="vertical"
+            aria-label="Largura do painel"
+            aria-valuenow={width}
+            aria-valuemin={MIN_PANEL}
+            aria-valuemax={MAX_PANEL}
+            tabIndex={0}
+            onPointerDown={drag}
+            onKeyDown={(event) => {
+              if (event.key === 'ArrowLeft') setWidth(width + 40)
+              if (event.key === 'ArrowRight') setWidth(width - 40)
+            }}
+          />
+        ) : null}
+        <aside className="w-panel" style={{ width }} hidden={!shape.open} aria-label={label}>
+          <header className="w-bar">
+            <h2>{label}</h2>
+            {counts[tab] ? <span className="w-count">{counts[tab]}</span> : null}
+            <span className="w-end">
+              <button
+                type="button"
+                className="w-icon"
+                onClick={() => setWidth(wide ? defaultShape.width : window.innerWidth * 0.55)}
+                aria-label={wide ? 'Estreitar o painel' : 'Alargar o painel'}
+                title={wide ? 'Estreitar o painel' : 'Alargar o painel'}
+              >
+                {wide ? (
+                  <ArrowsInLineHorizontal size={16} weight="bold" />
+                ) : (
+                  <ArrowsOutLineHorizontal size={16} weight="bold" />
+                )}
+              </button>
+              <button
+                type="button"
+                className="w-icon"
+                onClick={() => setShape({ ...shape, open: false })}
+                aria-label="Fechar o painel"
+                title={`Fechar o painel (${shortcut('B')})`}
+              >
+                <X size={16} weight="bold" />
+              </button>
+            </span>
+          </header>
+          {tab === 'brief' ? (
+            <div className="w-scroll">
+              <div className="w-brief">
+                <BriefText text={brief} titled />
+              </div>
+            </div>
+          ) : null}
+          {tab === 'files' ? (
+            <FilesPanel
+              token={token}
+              files={files}
+              tabs={fileTabs}
+              wide={wide}
+              searchFocus={searchFocus}
+              onSearchFocused={searchFocused}
+              onOpenInBrowser={(path) => {
+                setRequest({ address: { port: 0, path: `/${path}` }, nonce: Date.now() })
+                show('browser')
+              }}
+            />
+          ) : null}
+          {tab === 'changes' ? (
+            <ChangesPanel
+              files={changes}
+              onOpen={(path) => {
+                fileTabs.open(path)
+                show('files')
+              }}
+            />
+          ) : null}
+          {tab === 'tests' ? <TestsPanel command={command} state={tests} onRun={runTests} /> : null}
+          {browserUsed ? (
+            <div className="w-pane" hidden={tab !== 'browser'}>
+              <BrowserPanel
+                token={token}
+                visible={shape.open && tab === 'browser'}
+                request={request}
+                htmlFiles={files.map((file) => file.path).filter((path) => kindOf(path) === 'html')}
+              />
+            </div>
+          ) : null}
+        </aside>
+        <nav className="w-rail" aria-label="Painéis">
+          {tabs.map(({ id, label: name, icon: Mark }) => {
+            const on = shape.open && tab === id
+            return (
+              <button
+                key={id}
+                type="button"
+                className={on ? 'w-icon on' : 'w-icon'}
+                onClick={() => (on ? setShape({ ...shape, open: false }) : show(id))}
+                aria-pressed={on}
+                aria-label={id === 'tests' && tests.run ? `${name}, ${passedText(tests.run)} passando` : name}
+                title={name}
+              >
+                <Mark size={18} weight="bold" />
+                {id === 'changes' && changes?.length ? (
+                  <span className="w-badge">{changes.length}</span>
+                ) : null}
+                {id === 'tests' && tests.run ? <i className={failed ? 'e-dot risk' : 'e-dot ok'} /> : null}
+              </button>
+            )
+          })}
+          <button
+            type="button"
+            className="w-icon"
+            onClick={() => setShape({ ...shape, open: !shape.open })}
+            aria-label={shape.open ? 'Fechar o painel' : 'Abrir o painel'}
+            title={`${shape.open ? 'Fechar' : 'Abrir'} o painel (${shortcut('B')})`}
+          >
+            <SidebarSimple size={18} weight="bold" style={{ transform: 'scaleX(-1)' }} />
+          </button>
+        </nav>
+        {messagesShown ? (
+          <div className="w-ask w-toast">
+            <TeamMessages messages={overview.messages} />
+            <button
+              type="button"
+              className="e-btn"
+              onClick={() => {
+                setRead(newest?.id ?? null)
+                setMessagesOpen(false)
+              }}
+            >
+              Fechar
+            </button>
+          </div>
+        ) : null}
+      </main>
+      <footer className="w-foot">
+        <span>Os arquivos se salvam sozinhos</span>
+        <span className="w-push">
+          <kbd className="w-kbd">{shortcut('↵')}</kbd>rodar os testes
+        </span>
+        <span>
+          <kbd className="w-kbd">{shortcut('P')}</kbd>achar arquivo
+        </span>
+        <span>
+          <kbd className="w-kbd">{shortcut('B')}</kbd>
+          {shape.open ? 'fechar o painel' : 'abrir o painel'}
+        </span>
+      </footer>
+      {confirming ? (
+        <SubmitDialog
+          overview={overview}
+          practice={practice}
+          tests={tests.run ? passedText(tests.run) : null}
+          onClose={() => setConfirming(false)}
+          onSubmit={async () => {
+            if (!(await fileTabs.flush())) throw new TrialRequestError(0, 'unsaved')
+            await onSubmit()
+          }}
+        />
+      ) : null}
+    </div>
+  )
+}
