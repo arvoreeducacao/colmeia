@@ -71,6 +71,14 @@ describe('app', () => {
     },
   )
 
+  it.each(['/api/time/anything', '/auth/sign-out'])(
+    'refuses a write to %s from another site',
+    async (path) => {
+      const headers = { 'sec-fetch-site': 'same-site', origin: 'https://other.example.com' }
+      expect((await mountedApp().request(path, { method: 'POST', headers })).status).toBe(403)
+    },
+  )
+
   it('serves MCP behind a token when sign-in is configured', async () => {
     const app = mountedApp()
     const mcp = await app.request('/mcp', { method: 'POST', body: '{}' })

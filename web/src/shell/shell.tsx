@@ -6,6 +6,7 @@ import type { Feature } from '../app/feature.js'
 import { reloadForNewVersion } from '../app/reload-record.js'
 import { signOut } from '../session/session.js'
 import { useSession } from '../session/session-context.js'
+import { signInHref, useSessionEnded } from '../session/session-end.js'
 import { Button } from '../ui/button.js'
 import { BrandMark } from './brand-mark.js'
 import { messages } from './messages.js'
@@ -92,6 +93,7 @@ export function Shell({ features }: { features: readonly Feature[] }) {
           onClick={() => setMenuOpen(false)}
         />
         <main id="content" className="main" tabIndex={-1}>
+          <SessionEndedNotice />
           <NewVersionNotice />
           {landing ? <HomeNotices features={features} /> : null}
           <Outlet key={pathname} />
@@ -110,6 +112,22 @@ export function NewVersionBar() {
       </Button>
     </div>
   )
+}
+
+export function SessionEndedBar({ href }: { href: string }) {
+  return (
+    <div className="app-new-version" role="alert">
+      <span>{messages.sessionEnded.text}</span>
+      <a className="e-btn e-btn-primary e-btn-sm" href={href}>
+        {messages.sessionEnded.signIn}
+      </a>
+    </div>
+  )
+}
+
+function SessionEndedNotice() {
+  const location = useLocation()
+  return useSessionEnded() ? <SessionEndedBar href={signInHref(location)} /> : null
 }
 
 function NewVersionNotice() {

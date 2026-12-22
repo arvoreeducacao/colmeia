@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { personSchema, type Role, roleSchema } from '../../../src/core/types.js'
-import { ApiError, fetchJson } from '../api/fetch-json.js'
+import { ApiError, fetchJson, SESSION_PATH } from '../api/fetch-json.js'
 
 export const sessionSchema = z.object({
   person: personSchema,
@@ -10,8 +10,7 @@ export const sessionSchema = z.object({
 })
 export type Session = z.infer<typeof sessionSchema>
 
-export const sessionPath = '/api/me'
-export const signInPath = '/auth/google/start'
+export const sessionPath = SESSION_PATH
 export const signOutPath = '/auth/sign-out'
 
 const peopleOpsRoles: readonly Role[] = ['people_team', 'payroll', 'admin']

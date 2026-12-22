@@ -928,6 +928,10 @@ export class AdmissionService {
     return this.linkUrl(request.id, output.linkVersion)
   }
 
+  async checkLink(link: string): Promise<void> {
+    await this.openLink(link)
+  }
+
   async linkPage(link: string): Promise<LinkPage> {
     const { step, output, person } = await this.openLink(link)
     return {

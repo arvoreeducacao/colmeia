@@ -55,6 +55,18 @@ describe('web', () => {
     },
   )
 
+  it('keeps other sites from framing the internal screens', async () => {
+    const response = await webApp().request('/people')
+    expect(response.headers.get('x-frame-options')).toBe('DENY')
+    expect(response.headers.get('content-security-policy')).toContain("frame-ancestors 'none'")
+    expect(response.headers.get('x-content-type-options')).toBe('nosniff')
+  })
+
+  it('leaves the public careers page as it was', async () => {
+    const response = await webApp().request('/careers/sdr')
+    expect(response.headers.get('x-frame-options')).toBe(null)
+  })
+
   it('keeps the internal screens on the app palette', async () => {
     const html = await (await webApp(true).request('/people')).text()
     expect(html).not.toContain('org-theme')

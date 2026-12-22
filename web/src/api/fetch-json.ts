@@ -1,5 +1,8 @@
 import type { z } from 'zod'
 import { BUILD_HEADER, noteServerBuild } from '../app/build.js'
+import { noteSessionEnd } from '../session/session-end.js'
+
+export const SESSION_PATH = '/api/me'
 
 export class ApiError extends Error {
   constructor(
@@ -22,6 +25,7 @@ export async function fetchJson<Schema extends z.ZodType>(
     headers: { accept: 'application/json', ...init.headers },
   })
   noteServerBuild(response.headers?.get?.(BUILD_HEADER) ?? null)
+  if (response.status === 401 && path !== SESSION_PATH) noteSessionEnd()
   if (!response.ok) throw new ApiError(response.status, path)
   return schema.parse(await response.json())
 }

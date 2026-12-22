@@ -152,14 +152,14 @@ describe('public pages', () => {
   })
 
   it('still sends a signed-out visitor of a private page to sign-in', async () => {
-    expect(await landing(signedOutRoutes(features), '/people')).toBe('/sign-in')
+    expect(await landing(signedOutRoutes(features), '/people')).toBe('/sign-in?return_to=%2Fpeople')
     expect(await landing(signedOutRoutes(features), '/open/sdr')).toBe('/open/sdr')
   })
 })
 
 describe('redirects', () => {
-  it('sends a signed-out viewer to sign-in, keeping the refusal from the auth module', async () => {
-    expect(await landing(signedOutRoutes(), '/people')).toBe('/sign-in')
+  it('sends a signed-out viewer to sign-in, keeping the page and the refusal from the auth module', async () => {
+    expect(await landing(signedOutRoutes(), '/people')).toBe('/sign-in?return_to=%2Fpeople')
     expect(await landing(signedOutRoutes(), '/?auth_error=not_registered')).toBe(
       '/sign-in?auth_error=not_registered',
     )

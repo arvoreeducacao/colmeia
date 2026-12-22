@@ -10,7 +10,7 @@ import { createModelGateway, createUnconfiguredGateway, loadGatewayConfig } from
 import { createAgentWorkApi } from './agents/work.js'
 import { googleEnabled } from './auth/google.js'
 import { sessionTokenOf } from './auth/middleware.js'
-import { SessionStore } from './auth/sessions.js'
+import { SENSITIVE_SESSION_TTL_MS, SessionStore } from './auth/sessions.js'
 import { createPublicCareers } from './careers/index.js'
 import { createPagesModule } from './careers/pages/index.js'
 import { createPostgresPagesRepository } from './careers/pages/postgres.js'
@@ -413,7 +413,7 @@ if (slackConfig) {
   const notifyReferrer = createReferralNotice(timeOffNotices)
   recruiting.onReferralNews((news) => notifyReferrer(news))
 }
-const sessions = new SessionStore(pool)
+const sessions = new SessionStore(pool, Date.now, { sensitiveTtlMs: SENSITIVE_SESSION_TTL_MS })
 const handoff = {
   core,
   steps: (requestId: string) => flows.engine.stepsOf(requestId),
