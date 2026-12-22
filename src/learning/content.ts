@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { maxEmailsPerPerson, recurrenceMonths } from './phishing/plan.js'
 
 const id = z.string().regex(/^[a-z0-9][a-z0-9-]{0,79}$/)
+const typeId = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,79}$/)
 const title = (max: number) => z.string().trim().min(1).max(max)
 const piece = z.string().max(2000)
 
@@ -452,7 +453,7 @@ export const trackSchema = z
   .object({
     id,
     title: title(120),
-    type: id.default(defaultTrackTypeId),
+    type: typeId.default(defaultTrackTypeId),
     required: z.boolean().default(false),
     audience: audienceSchema,
     emailPlan: emailPlanSchema.default(defaultEmailPlan),

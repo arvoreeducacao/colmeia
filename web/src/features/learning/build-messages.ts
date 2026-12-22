@@ -84,7 +84,7 @@ export const buildMessages = {
     down: 'Descer {title}',
     add: 'Adicionar',
     addKinds: {
-      video: { title: 'Vídeo', hint: 'Drive, YouTube, Vimeo ou Loom' },
+      video: { title: 'Vídeo', hint: 'Arquivo, Drive, YouTube, Vimeo ou Loom' },
       material: { title: 'Guia ou material', hint: 'Por link' },
       track: { title: 'Trilha que já existe', hint: '{titles}' },
       survey: { title: 'Pesquisa', hint: 'Notas de 1 a 5 e texto livre' },
