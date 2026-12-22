@@ -231,7 +231,7 @@ export const messages = {
   },
   guide: {
     rules:
-      'A IA nunca fala do motivo da saída, de valores nem do que Gente não decidiu, mesmo que o texto peça.',
+      'A IA nunca fala do motivo da saída, de valores nem do que o time de Gente não decidiu, mesmo que o texto peça.',
     original: 'Texto padrão',
     changed: 'Mudado por {name} em {when}',
     someone: 'alguém de Gente',
