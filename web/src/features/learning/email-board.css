@@ -1,0 +1,267 @@
+.lr-proof-body.eb-body {
+  gap: 24px;
+}
+
+.eb-body > .lr-proof-back + .lr-proof-note {
+  margin-top: -14px;
+}
+
+.eb-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+section > .eb-title {
+  margin-bottom: 8px;
+}
+
+.eb-state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px 24px;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.eb-state-text {
+  flex: 1 1 320px;
+}
+
+.eb-state-text > .eb-title {
+  margin-bottom: 4px;
+}
+
+.eb-state-actions,
+.eb-review,
+.eb-decision {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.eb-state-actions {
+  flex-wrap: wrap;
+  gap: 12px 20px;
+}
+
+.eb-totals {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  list-style: none;
+}
+
+.eb-totals li {
+  padding: 14px 18px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.eb-totals li + li {
+  border-left: 1px solid var(--line);
+}
+
+.eb-totals b {
+  display: block;
+  font-size: 24px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.eb-table th.eb-num,
+.eb-table td.eb-num {
+  text-align: right;
+}
+
+.eb-table td.eb-zero {
+  color: var(--muted);
+}
+
+.eb-few {
+  margin: 0 0 24px;
+}
+
+.eb-name {
+  font-weight: 550;
+}
+
+.eb-more {
+  margin-top: 10px;
+}
+
+.eb-lessons {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(420px, 100%), 1fr));
+  align-items: start;
+  gap: 14px;
+}
+
+.eb-lesson {
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+
+.eb-lesson-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 12px;
+  font-size: 12.5px;
+}
+
+.eb-questions td {
+  vertical-align: top;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.eb-questions td:first-child {
+  white-space: nowrap;
+}
+
+.eb-questions td:last-child {
+  width: 100%;
+}
+
+.eb-questions tr:last-child td {
+  border-bottom: none;
+}
+
+@media (max-width: 760px) {
+  .eb-totals li {
+    padding: 12px;
+  }
+}
+
+.eb-totals.eb-totals-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.eb-totals.eb-totals-5 {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.eb-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.eb-order {
+  flex: none;
+  min-width: 14px;
+  color: var(--muted);
+}
+
+@media (max-width: 760px) {
+  .eb-totals.eb-totals-5 {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  .eb-totals.eb-totals-5 li {
+    grid-column: span 2;
+  }
+
+  .eb-totals.eb-totals-5 li:nth-child(-n + 2) {
+    grid-column: span 3;
+  }
+
+  .eb-totals.eb-totals-5 li:nth-child(3) {
+    border-left: none;
+  }
+
+  .eb-totals.eb-totals-5 li:nth-child(n + 3) {
+    border-top: 1px solid var(--line);
+  }
+}
+
+.eb-body .ph-campaign {
+  padding-inline: 0;
+}
+
+.eb-open {
+  min-height: 24px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: var(--line);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.eb-open:hover {
+  text-decoration-color: currentColor;
+}
+
+.eb-letter-head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 4px 14px;
+  margin: 0;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+
+.eb-letter-head dt {
+  color: var(--muted);
+}
+
+.eb-letter-head dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.eb-letter {
+  margin: 14px 0 0;
+  max-width: 72ch;
+  font-size: 14px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.eb-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 8px;
+}
+
+.eb-bait-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 0 16px;
+  padding: 12px;
+  border-radius: 6px;
+  background: var(--canvas);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.eb-bait-note svg {
+  flex: none;
+  margin-top: 3px;
+}

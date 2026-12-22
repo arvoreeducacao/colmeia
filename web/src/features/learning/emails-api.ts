@@ -112,6 +112,7 @@ const settingsLesson = z.object({
     'video',
     'material',
     'track',
+    'survey',
   ]),
   cases: z.number(),
 })

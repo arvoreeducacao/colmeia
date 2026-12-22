@@ -39,6 +39,7 @@ import {
 } from './api.js'
 import { assistantMessages } from './assistant-messages.js'
 import { buildMessages } from './build-messages.js'
+import { markEmailOpened } from './email-board-api.js'
 import { FreeTrack, freeSummary } from './free-track.js'
 import { UnitIcon } from './icons.js'
 import { messages } from './messages.js'
@@ -668,8 +669,21 @@ export function MyTracksLoading() {
 export function MyTracksPage() {
   const resource = useResource(loadMine)
   const team = useResource(loadTeam)
-  const [params] = useSearchParams()
+  const [params, setParams] = useSearchParams()
   const requestedId = params.get('track')
+  const emailToken = params.get('email')
+  useEffect(() => {
+    if (!emailToken) return
+    void markEmailOpened(emailToken).catch(() => {})
+    setParams(
+      (current) => {
+        const next = new URLSearchParams(current)
+        next.delete('email')
+        return next
+      },
+      { replace: true },
+    )
+  }, [emailToken, setParams])
   const teamTracks = team.status === 'ready' ? team.data : []
   if (!requestedId) {
     return (

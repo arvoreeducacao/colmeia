@@ -2,7 +2,7 @@ import {
   CaretRight,
   ChatsCircle,
   EnvelopeSimple,
-  Fish,
+  FishSimple,
   ListChecks,
   Path,
   PencilSimple,
@@ -27,11 +27,12 @@ import { SearchField } from '../../ui/search-field.js'
 import { useReloadable } from '../time/use-reloadable.js'
 import { loadOverview, loadTrackTypes, type OverviewStep, type TrackOverview, type TrackType } from './api.js'
 import { assistantMessages } from './assistant-messages.js'
-import { baitsMessages } from './baits-messages.js'
 import { createDraft, onboardingType } from './build-api.js'
 import { buildMessages } from './build-messages.js'
 import { buildRoute } from './build-page.js'
 import { ContentList } from './content-list.js'
+import { contentMessages } from './content-messages.js'
+import { emailBoardMessages } from './email-board-messages.js'
 import { emailMessages } from './email-messages.js'
 import { type EmailBoard, loadEmailBoard } from './emails-api.js'
 import { KindIcon, UnitIcon } from './icons.js'
@@ -84,7 +85,7 @@ function StepRow({
   board: EmailBoard | null
 }) {
   if (step.kind === 'email') {
-    const Icon = step.email.type === 'bait' ? Fish : EnvelopeSimple
+    const Icon = step.email.type === 'bait' ? FishSimple : EnvelopeSimple
     const detail = emailStepTitle(step, board?.scenarios)
     const title = step.title.trim()
     const blocked = step.email.type === 'plain' && board !== null && !board.sending.plainReady
@@ -419,19 +420,19 @@ export function TrackView({
         }
         actions={
           <>
+            <ButtonLink to={`${trackPageRoute(track.id)}/emails`}>
+              <EnvelopeSimple aria-hidden="true" />
+              {emailBoardMessages.open}
+            </ButtonLink>
             {track.id === securityTrackId ? (
               <>
-                <ButtonLink to={`${trackPageRoute(track.id)}/baits`}>
-                  <Fish aria-hidden="true" />
-                  {baitsMessages.title}
-                </ButtonLink>
                 <ButtonLink to={`${trackPageRoute(track.id)}/questions`}>
                   <ChatsCircle aria-hidden="true" />
                   {assistantMessages.questions.open}
                 </ButtonLink>
                 <ButtonLink to={`${trackPageRoute(track.id)}/content`}>
                   <ListChecks aria-hidden="true" />
-                  {baitsMessages.content.open}
+                  {contentMessages.open}
                 </ButtonLink>
               </>
             ) : null}

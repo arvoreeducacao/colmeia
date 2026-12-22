@@ -1,9 +1,8 @@
 import { Info, WarningCircle } from '@phosphor-icons/react'
-import { Fragment, useEffect, useRef, useState } from 'react'
+import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react'
 import { interpolate } from '../../i18n/format.js'
 import { Button } from '../../ui/button.js'
 import { Chip } from '../../ui/chip.js'
-import { HelpTip } from '../../ui/help-tip.js'
 import type { OverviewStep, TrackOverview } from './api.js'
 import { emailMessages } from './email-messages.js'
 import { planShort, planSummary } from './email-plan.js'
@@ -13,15 +12,12 @@ import {
   type EmailErrorCode,
   type EmailStatus,
   errorCode,
-  type Funnel,
   runEmails,
   type TrackEmails,
 } from './emails-api.js'
 import './emails.css'
 
 const text = emailMessages
-
-const funnelSteps: (keyof Funnel)[] = ['planned', 'sent', 'clicked', 'submitted', 'reported']
 
 export function formatMoment(value: string): string {
   return new Intl.DateTimeFormat('pt-BR', {
@@ -41,9 +37,9 @@ export function actionsFor(status: EmailStatus): EmailAction[] {
   return ['resume', 'finish']
 }
 
-export function sendingNote(sending: EmailBoard['sending']): string {
+export function sendingNote(sending: EmailBoard['sending']): string | null {
   if (!sending.enabled) return text.sending.off
-  return sending.testOnly ? text.sending.testOnly : text.sending.on
+  return sending.testOnly ? text.sending.testOnly : null
 }
 
 export function emailStepTitle(
@@ -71,38 +67,20 @@ export function emailTiming(track: Pick<TrackOverview, 'units'>, stepId: string,
   return interpolate(text.steps.next, { days: plan.gapDays })
 }
 
-function FunnelList({ funnel, logged }: { funnel: Funnel; logged: boolean }) {
-  return (
-    <dl className="ph-funnel">
-      {funnelSteps.map((step) => (
-        <div key={step} className={`ph-step ph-${step}`}>
-          <dt>{logged && step === 'sent' ? text.panel.logged : text.panel.funnel[step]}</dt>
-          <dd className="e-num">
-            {funnel[step] ?? (
-              <>
-                <span aria-hidden="true">—</span>
-                <span className="e-visually-hidden">{text.panel.hidden}</span>
-              </>
-            )}
-          </dd>
-        </div>
-      ))}
-    </dl>
-  )
-}
-
 export function EmailsPanel({
   trackId,
   emails,
   sending,
   afterLessons,
   onChanged,
+  children,
 }: {
   trackId: string
   emails: TrackEmails
   sending: EmailBoard['sending'] | null
   afterLessons: boolean
   onChanged: () => void
+  children?: ReactNode
 }) {
   const [confirming, setConfirming] = useState<'start' | 'finish' | null>(null)
   const askRef = useRef<HTMLParagraphElement>(null)
@@ -140,12 +118,12 @@ export function EmailsPanel({
     emails.nextRoundAt ? interpolate(text.panel.nextRound, { date: formatMoment(emails.nextRoundAt) }) : null,
   ].filter(Boolean)
   const actions = actionsFor(emails.status)
+  const note = sending ? sendingNote(sending) : null
   return (
     <section className="e-card ph-campaign" aria-labelledby={`emails-${trackId}`}>
       <div className="ph-campaign-head">
         <h2 className="ph-campaign-name ph-h" id={`emails-${trackId}`}>
           {text.panel.title}
-          <HelpTip label={text.panel.helpLabel} text={text.panel.help} />
         </h2>
         <Chip outlined={emails.status !== 'running'}>{text.panel.status[emails.status]}</Chip>
       </div>
@@ -157,15 +135,13 @@ export function EmailsPanel({
           </Fragment>
         ))}
       </p>
-      {sending ? (
+      {sending && note ? (
         <p className={sending.enabled ? 'ph-sending' : 'ph-sending ph-sending-off'}>
           {sending.enabled ? <Info aria-hidden="true" /> : <WarningCircle aria-hidden="true" />}
-          {sendingNote(sending)}
+          {note}
         </p>
       ) : null}
-      {emails.status === 'idle' ? null : (
-        <FunnelList funnel={emails.funnel} logged={sending !== null && !sending.enabled} />
-      )}
+      {children}
       {confirming ? (
         <div
           className="ph-confirm"

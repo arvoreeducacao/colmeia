@@ -127,6 +127,32 @@ describe('building a track', () => {
     )
   })
 
+  it('keeps the e-mails of the track after the content they follow when the content changes', async () => {
+    const context = setup()
+    const { id, items } = await published(context, [video(), material(), video({ title: 'As áreas' })])
+    const email = (name: string) => ({
+      id: name,
+      kind: 'email' as const,
+      title: name,
+      email: { type: 'plain' as const, subject: name, body: ['Olá'] },
+    })
+    const track = await context.service.track(peopleTeam, id)
+    const [unit] = track.units
+    if (!unit) throw new Error('missing unit')
+    const [one, two, three] = unit.steps
+    if (!one || !two || !three) throw new Error('missing contents')
+    await context.service.saveTrack(peopleTeam, {
+      ...track,
+      units: [{ ...unit, steps: [email('start'), one, two, email('middle'), three, email('end')] }],
+    })
+    const order = async () =>
+      (await context.service.track(peopleTeam, id)).units.flatMap((item) => item.steps.map((step) => step.id))
+    await context.service.removeItem(peopleTeam, id, items[1]?.id ?? '')
+    expect(await order()).toEqual(['start', one.id, 'middle', three.id, 'end'])
+    await context.service.addItem(peopleTeam, id, material({ title: 'Outro guia' }))
+    expect((await order()).slice(0, 5)).toEqual(['start', one.id, 'middle', three.id, 'end'])
+  })
+
   it('opens each content on its day, counted from the start date', async () => {
     const context = setup()
     const { id, items } = await published(context, [

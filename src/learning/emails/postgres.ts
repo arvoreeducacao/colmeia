@@ -1,7 +1,7 @@
 import type { Pool } from '../../db/pool.js'
-import type { BaitEvent, BaitSettings, Campaign, CampaignAudience, Outcome, PhishingSend } from './model.js'
+import type { Campaign, CampaignAudience, EmailEvent, EmailSend, Outcome, SendingSettings } from './model.js'
 import type { CampaignPlan } from './plan.js'
-import type { PhishingRepository } from './repository.js'
+import type { TrackEmailRepository } from './repository.js'
 
 type CampaignRow = {
   id: string
@@ -23,13 +23,13 @@ type SendRow = {
   id: string
   campaign_id: string | null
   person_id: string
-  kind: PhishingSend['kind']
+  kind: EmailSend['kind']
   step_id: string | null
   round: number | null
   scenario_key: string | null
   token: string
   scheduled_for: Date
-  state: PhishingSend['state']
+  state: EmailSend['state']
   sent_at: Date | null
   test: boolean
   review: 'pending' | 'approved' | null
@@ -38,8 +38,9 @@ type SendRow = {
 type EventRow = {
   id: string
   at: Date
-  kind: BaitEvent['kind']
+  kind: EmailEvent['kind']
   track_id: string | null
+  step_id: string | null
   scenario_key: string | null
   actor_id: string | null
   count: number | null
@@ -65,7 +66,7 @@ const toCampaign = (row: CampaignRow): Campaign => ({
   nextRoundAt: row.next_round_at?.toISOString() ?? null,
 })
 
-const toSend = (row: SendRow): PhishingSend => ({
+const toSend = (row: SendRow): EmailSend => ({
   id: row.id,
   campaignId: row.campaign_id,
   personId: row.person_id,
@@ -91,7 +92,7 @@ const insertSend = `INSERT INTO phishing_sends (id, campaign_id, person_id, kind
     scheduled_for, state, sent_at, test, review)
   VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`
 
-const sendValues = (send: PhishingSend) => [
+const sendValues = (send: EmailSend) => [
   send.id,
   send.campaignId,
   send.personId,
@@ -107,7 +108,7 @@ const sendValues = (send: PhishingSend) => [
   send.review ?? null,
 ]
 
-export function createPostgresPhishingRepository(pool: Pool): PhishingRepository {
+export function createPostgresTrackEmailRepository(pool: Pool): TrackEmailRepository {
   return {
     async listCampaigns() {
       const { rows } = await pool.query<CampaignRow>(
@@ -204,14 +205,8 @@ export function createPostgresPhishingRepository(pool: Pool): PhishingRepository
       return (result.rowCount ?? 0) > 0
     },
 
-    async findSend(id) {
-      if (!uuidPattern.test(id)) return undefined
-      const { rows } = await pool.query<SendRow>('SELECT * FROM phishing_sends WHERE id = $1', [id])
-      return rows[0] ? toSend(rows[0]) : undefined
-    },
-
     async settings() {
-      const { rows } = await pool.query<BaitSettings>('SELECT paused, review FROM phishing_settings')
+      const { rows } = await pool.query<SendingSettings>('SELECT paused, review FROM phishing_settings')
       return rows[0] ?? { paused: false, review: false }
     },
 
@@ -225,22 +220,33 @@ export function createPostgresPhishingRepository(pool: Pool): PhishingRepository
 
     async addEvent(event) {
       await pool.query(
-        `INSERT INTO phishing_events (id, at, kind, track_id, scenario_key, actor_id, count)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-        [event.id, event.at, event.kind, event.trackId, event.scenarioKey, event.actorId, event.count],
+        `INSERT INTO phishing_events (id, at, kind, track_id, scenario_key, actor_id, count, step_id)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+        [
+          event.id,
+          event.at,
+          event.kind,
+          event.trackId,
+          event.scenarioKey,
+          event.actorId,
+          event.count,
+          event.stepId,
+        ],
       )
     },
 
-    async listEvents(limit) {
+    async listEvents(limit, trackId) {
       const { rows } = await pool.query<EventRow>(
-        'SELECT * FROM phishing_events ORDER BY at DESC, id LIMIT $1',
-        [limit],
+        `SELECT * FROM phishing_events WHERE track_id = $2 OR track_id IS NULL
+         ORDER BY at DESC, id LIMIT $1`,
+        [limit, trackId],
       )
       return rows.map((row) => ({
         id: row.id,
         at: row.at.toISOString(),
         kind: row.kind,
         trackId: row.track_id,
+        stepId: row.step_id,
         scenarioKey: row.scenario_key,
         actorId: row.actor_id,
         count: row.count,

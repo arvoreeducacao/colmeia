@@ -20,12 +20,15 @@ import {
   type Question,
   type Survey,
   type SurveyQuestion,
+  stepsOf,
   type Track,
   type TrackType,
   trackSchema,
   type Unit,
   videoFileName,
 } from './content.js'
+import { maxEmailsPerPerson, planProblem } from './emails/plan.js'
+import { scenarioByKey } from './emails/scenarios.js'
 import {
   type AudienceContext,
   allAnswered,
@@ -63,8 +66,6 @@ import {
   unitLessons,
   withLinkedTracks,
 } from './model.js'
-import { maxEmailsPerPerson, planProblem } from './phishing/plan.js'
-import { scenarioByKey } from './phishing/scenarios.js'
 import type {
   LearningPeopleSource,
   LessonFiles,
@@ -361,13 +362,26 @@ function lessonOf(
   }
 }
 
-const withLessons = (track: Track, lessons: Lesson[]): Track => ({
-  ...track,
-  units:
-    lessons.length === 0
-      ? []
-      : [{ id: contentUnitId, title: contentUnitTitle, icon: null, framing: 'scam', steps: lessons }],
-})
+const withLessons = (track: Track, lessons: Lesson[]): Track => {
+  const kept = new Set(lessons.map((lesson) => lesson.id))
+  const after = new Map<string | null, EmailStep[]>()
+  let anchor: string | null = null
+  for (const step of stepsOf(track)) {
+    if (!isLesson(step)) after.set(anchor, [...(after.get(anchor) ?? []), step])
+    else if (kept.has(step.id)) anchor = step.id
+  }
+  const steps = [
+    ...(after.get(null) ?? []),
+    ...lessons.flatMap((lesson) => [lesson, ...(after.get(lesson.id) ?? [])]),
+  ]
+  return {
+    ...track,
+    units:
+      steps.length === 0
+        ? []
+        : [{ id: contentUnitId, title: contentUnitTitle, icon: null, framing: 'scam', steps }],
+  }
+}
 
 function nowLesson(path: TrackPath): LessonPointer | null {
   for (const unit of path.units) {

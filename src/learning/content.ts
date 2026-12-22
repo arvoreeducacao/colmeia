@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { maxEmailsPerPerson, recurrenceMonths } from './phishing/plan.js'
+import { maxEmailsPerPerson, recurrenceMonths } from './emails/plan.js'
 
 const id = z.string().regex(/^[a-z0-9][a-z0-9-]{0,79}$/)
 const typeId = z.string().regex(/^[a-z0-9][a-z0-9_-]{0,79}$/)
@@ -457,6 +457,7 @@ export const trackSchema = z
     required: z.boolean().default(false),
     audience: audienceSchema,
     emailPlan: emailPlanSchema.default(defaultEmailPlan),
+    emailReview: z.boolean().optional(),
     order: z.enum(['path', 'free']).optional(),
     status: z.enum(['draft', 'published']).optional(),
     units: z.array(unitSchema).max(30),

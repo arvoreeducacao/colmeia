@@ -3,10 +3,10 @@ import { CoreStore } from '../../core/store.js'
 import { openTestDatabase, testDatabaseUrl } from '../../db/test-database.js'
 import { createTestVault } from '../../security/testing.js'
 import { ids, person } from '../testing.js'
-import type { Campaign, PhishingSend } from './model.js'
+import type { Campaign, EmailSend } from './model.js'
 import { defaultPlan } from './plan.js'
-import { createPostgresPhishingRepository } from './postgres.js'
-import type { PhishingRepository } from './repository.js'
+import { createPostgresTrackEmailRepository } from './postgres.js'
+import type { TrackEmailRepository } from './repository.js'
 
 const campaignId = '00000000-0000-4000-9600-000000000001'
 
@@ -27,7 +27,7 @@ const campaign = (overrides: Partial<Campaign> = {}): Campaign => ({
   ...overrides,
 })
 
-const send = (id: string, overrides: Partial<PhishingSend> = {}): PhishingSend => ({
+const send = (id: string, overrides: Partial<EmailSend> = {}): EmailSend => ({
   id: `00000000-0000-4000-9700-${id.padStart(12, '0')}`,
   campaignId,
   personId: ids.ana,
@@ -44,9 +44,9 @@ const send = (id: string, overrides: Partial<PhishingSend> = {}): PhishingSend =
   ...overrides,
 })
 
-describe.skipIf(!testDatabaseUrl)('postgres phishing repository', () => {
+describe.skipIf(!testDatabaseUrl)('postgres track e-mail repository', () => {
   let close: () => Promise<void>
-  let repository: PhishingRepository
+  let repository: TrackEmailRepository
 
   beforeAll(async () => {
     const db = await openTestDatabase()
@@ -55,7 +55,7 @@ describe.skipIf(!testDatabaseUrl)('postgres phishing repository', () => {
     await core.upsertPerson(person(ids.peopleLead, 'Gente Teste'))
     await core.upsertPerson(person(ids.ana, 'Ana Teste'))
     await core.upsertPerson(person(ids.bruno, 'Bruno Teste'))
-    repository = createPostgresPhishingRepository(db.pool)
+    repository = createPostgresTrackEmailRepository(db.pool)
   })
 
   afterAll(async () => {
@@ -128,11 +128,11 @@ describe.skipIf(!testDatabaseUrl)('postgres phishing repository', () => {
 
   it('keeps the review of a send, the switches and the history, newest first', async () => {
     await repository.saveSend(send('7', { stepId: 'email-7', review: 'pending' }))
-    const kept = await repository.findSend(send('7').id)
+    const find = async () => (await repository.listSends()).find((item) => item.id === send('7').id)
+    const kept = await find()
     expect(kept?.review).toBe('pending')
     await repository.saveSend({ ...send('7', { stepId: 'email-7' }), review: 'approved' })
-    expect((await repository.findSend(send('7').id))?.review).toBe('approved')
-    expect(await repository.findSend('nope')).toBeUndefined()
+    expect((await find())?.review).toBe('approved')
 
     expect(await repository.settings()).toEqual({ paused: false, review: false })
     await repository.saveSettings({ paused: true, review: false })
@@ -143,12 +143,14 @@ describe.skipIf(!testDatabaseUrl)('postgres phishing repository', () => {
       id: `00000000-0000-4000-9800-00000000000${n}`,
       at: `2026-12-1${n}T12:00:00.000Z`,
       kind: 'scheduled' as const,
-      trackId: 'pilot',
+      trackId: n === 2 ? null : 'pilot',
+      stepId: n === 3 ? 'hello' : null,
       scenarioKey: null,
       actorId: n === 1 ? ids.peopleLead : null,
       count: n,
     })
     for (const n of [1, 2, 3]) await repository.addEvent(event(n))
-    expect(await repository.listEvents(2)).toEqual([event(3), event(2)])
+    expect(await repository.listEvents(2, 'pilot')).toEqual([event(3), event(2)])
+    expect(await repository.listEvents(5, 'other')).toEqual([event(2)])
   })
 })
