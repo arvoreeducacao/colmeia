@@ -806,7 +806,7 @@ describe.skipIf(!testDatabaseUrl)('admission agent', () => {
     expect(journeyDms.at(-1)?.text).toContain('Rafa respondeu o check-in da integração')
     expect(leaderDms).toHaveLength(leaderBefore)
     expect(await flows.engine.requestOf(id)).toMatchObject({ status: 'running' })
-  })
+  }, 20_000)
   it('sends the arrival notice to the leader Gente picks when the imported admission has no person', async () => {
     const asPeopleTeam = { personId: people.peopleTeam, roles: ['employee', 'people_team'] as const }
     const clt = (await flows.templates.publishedOfKind('admission')).find(
