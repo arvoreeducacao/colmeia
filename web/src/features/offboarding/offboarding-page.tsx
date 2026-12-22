@@ -6,6 +6,7 @@ import { approvalIsClosed, askedByLeaver } from '../../../../src/offboarding/mod
 import { interpolate } from '../../i18n/format.js'
 import { useSession } from '../../session/session-context.js'
 import { AiMark } from '../../ui/ai.js'
+import { ButtonLink } from '../../ui/button.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { canRunAdmissions } from '../admission/access.js'
 import { loadAdmission, type RequestView, type StepView } from '../admission/api.js'
@@ -48,6 +49,8 @@ import {
   exitPhaseDates,
   exitPhaseOf,
   exitPhases,
+  isTalkRecord,
+  talkRoute,
   waitingInExit,
 } from './exit-journey.js'
 import { LeaverFilesLine } from './files-line.js'
@@ -200,6 +203,18 @@ function AfterTheTalk({
   )
 }
 
+function TalkLink({ requestId, step, reads }: { requestId: string; step: StepView; reads: boolean }) {
+  const opens = step.status === 'done' && reads
+  if (!opens && !(step.status === 'waiting' && step.canAct)) return null
+  return (
+    <div className="adm-step-actions">
+      <ButtonLink size="sm" variant="default" to={talkRoute(requestId)}>
+        {opens ? messages.talk.read : messages.talk.record}
+      </ButtonLink>
+    </div>
+  )
+}
+
 function StepRow({
   requestId,
   step,
@@ -292,6 +307,8 @@ function StepRow({
             actions={actions}
             onChanged={onChanged}
           />
+        ) : isTalkRecord(step) ? (
+          <TalkLink requestId={requestId} step={step} reads={details !== null} />
         ) : talk ? null : (
           <StepActions
             requestId={requestId}

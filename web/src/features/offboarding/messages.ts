@@ -65,7 +65,7 @@ export const messages = {
   reasons: {
     open: 'Configurar saídas',
     title: 'Configurar saídas',
-    summary: 'O pedido feito pela própria pessoa e os motivos de saída.',
+    summary: 'O pedido feito pela própria pessoa, o que a liderança vê e os motivos de saída.',
     own: {
       title: 'Pedido feito pela pessoa',
       on: 'Ligado para todas as pessoas',
@@ -78,6 +78,25 @@ export const messages = {
       offTitle: 'Desligar o pedido de saída?',
       offText: 'O link some para todos. Quem já pediu continua vendo o próprio pedido e pode cancelar.',
       saving: 'Salvando',
+    },
+    leaders: {
+      title: 'O que a liderança vê da conversa de saída',
+      on: 'Que a conversa aconteceu e o motivo principal',
+      off: 'Só que a conversa aconteceu',
+      turnOn: 'Mostrar também o motivo',
+      turnOff: 'Mostrar só que aconteceu',
+      onTitle: 'Mostrar o motivo principal para a liderança?',
+      onText:
+        'Vale só para as conversas registradas a partir de agora. O que a pessoa contou continua só com o time de Gente e o DP.',
+      offTitle: 'Mostrar só que a conversa aconteceu?',
+      offText:
+        'Vale só para as conversas registradas a partir de agora. Nas que já mostram o motivo, a liderança continua vendo.',
+      saving: 'Salvando',
+    },
+    scripts: {
+      title: 'O que orienta o roteiro da liderança',
+      edit: 'Editar o texto',
+      editNamed: 'Editar o texto do roteiro em {name}',
     },
     add: 'Adicionar motivo',
     loading: 'Carregando os motivos',
@@ -161,7 +180,7 @@ export const messages = {
     },
     planWaits: 'O pedido espera a aprovação do time de Gente.',
     reasonWithPeople: 'O motivo da saída fica com Gente.',
-    closed: 'Este desligamento está {status}.',
+    closed: 'Esta saída está {status}.',
     techBot: {
       label: 'Sistemas da engenharia, pelo bot de saída',
       states: {
@@ -437,6 +456,57 @@ export const messages = {
     alsoAsked: '{name} pediu para sair. Fale com {name} antes de cancelar.',
     reason: 'Cancelado na página do desligamento.',
     failed: 'Não conseguimos cancelar. Tente de novo.',
+  },
+  talk: {
+    title: 'Conversa de saída',
+    loading: 'Carregando a conversa',
+    failure: {
+      title: 'Não conseguimos abrir a conversa.',
+      text: 'Confira a conexão e tente de novo.',
+      retry: 'Tentar de novo',
+    },
+    record: 'Registrar a conversa',
+    read: 'Ler a conversa',
+    summary: {
+      planned: 'Marcada para {date}.',
+      open: 'Ainda sem registro.',
+      recorded: 'Registrada por {name} em {date}.',
+      recordedOn: 'Registrada em {date}.',
+      waits: 'O registro abre quando o último dia for aprovado.',
+    },
+    fields: {
+      day: 'Dia da conversa',
+      host: 'Quem conversou',
+      reason: 'Motivo principal',
+      reasonPlaceholder: 'Escolha um motivo',
+      notes: 'O que {name} contou',
+    },
+    errors: {
+      day: 'Escolha o dia da conversa.',
+      future_day: 'Escolha um dia até hoje.',
+      host: 'Escolha quem conversou.',
+      reason: 'Escolha o motivo principal.',
+      notes: 'Escreva o que a pessoa contou.',
+      failed: 'Não conseguimos salvar. Tente de novo.',
+    },
+    save: 'Salvar o registro',
+    saving: 'Salvando',
+    change: 'Mudar',
+    cancel: 'Cancelar',
+    none: 'Não houve conversa',
+    noneReason: 'A conversa de saída não aconteceu.',
+    asked: 'No pedido',
+    askedNothing: 'Sem comentário.',
+    readers: {
+      title: 'Quem lê',
+      fact: 'O time de Gente e o DP. A liderança vê só que a conversa aconteceu.',
+      reason: 'O time de Gente e o DP. A liderança vê que a conversa aconteceu e o motivo principal.',
+    },
+    notVoluntary: {
+      title: 'Sem registro de conversa neste desligamento',
+      text: 'O registro é só para quem pediu para sair.',
+      back: 'Voltar para o desligamento',
+    },
   },
   emails: {
     waitsForTalk: 'Sai depois da conversa de desligamento confirmada.',

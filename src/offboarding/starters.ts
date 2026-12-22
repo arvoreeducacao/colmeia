@@ -1,5 +1,6 @@
 import type { FlowDefinition, FlowStepDefinition } from '../flows/model.js'
 import { contractorEmailDocuments, exitEmailDocuments, exitEmailNames } from './email-starter.js'
+import { RECORD_TALK, TALK_STEP_NAME } from './talk-model.js'
 
 const step = (input: Partial<FlowStepDefinition> & Pick<FlowStepDefinition, 'key' | 'name' | 'day'>) => ({
   detail: null,
@@ -54,6 +55,14 @@ export const offboardingStarter: FlowDefinition = {
           with: 'people_team',
         },
       ],
+    }),
+    step({
+      key: 'exit_talk',
+      name: TALK_STEP_NAME,
+      detail: 'Só quando a pessoa pediu para sair',
+      day: -1,
+      owner: 'people_team',
+      action: RECORD_TALK,
     }),
     step({
       key: 'payroll_conversation',

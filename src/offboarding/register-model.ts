@@ -51,8 +51,13 @@ export type RegisterErrorCode = (typeof registerErrorCodes)[number]
 export const ownDoorSchema = z.object({ open: z.boolean(), asked: z.boolean() })
 export type OwnDoor = z.infer<typeof ownDoorSchema>
 
-export const exitSettingsSchema = z.object({ ownAsks: z.boolean() }).strict()
-export const exitSettingsViewSchema = z.object({ ownAsks: z.boolean(), canChange: z.boolean() })
+const exitChoicesSchema = z.object({ ownAsks: z.boolean(), leadersReadReason: z.boolean() })
+export const exitSettingsSchema = exitChoicesSchema
+  .partial()
+  .strict()
+  .refine((patch) => patch.ownAsks !== undefined || patch.leadersReadReason !== undefined)
+export type ExitSettingsPatch = z.infer<typeof exitSettingsSchema>
+export const exitSettingsViewSchema = exitChoicesSchema.extend({ canChange: z.boolean() })
 export type ExitSettings = z.infer<typeof exitSettingsViewSchema>
 
 export const ownExitSchema = z.object({

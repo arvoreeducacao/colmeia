@@ -29,3 +29,14 @@ export function documentsOutsideEmails(
     return !emails.some((name) => title === name || title.startsWith(`${name} (`))
   })
 }
+
+export const signDocuments = (
+  before: readonly FlowDocument[],
+  after: readonly FlowDocument[],
+  change: NonNullable<FlowDocument['changed']>,
+): FlowDocument[] =>
+  after.map(({ title, body }) => {
+    const same = before.find((document) => document.title === title && document.body === body)
+    if (!same) return { title, body, changed: change }
+    return same.changed ? { title, body, changed: same.changed } : { title, body }
+  })

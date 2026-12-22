@@ -16,7 +16,7 @@ import {
 import { interpolate, plural } from '../../i18n/format.js'
 import { emailRoute, isEmail } from '../admission/emails.js'
 import { findingTitle, findingWhy } from '../indicators/view.js'
-import { exitEmailRoute } from '../offboarding/exit-journey.js'
+import { exitStepRoute } from '../offboarding/exit-journey.js'
 import { policiesMessages } from '../policies/messages.js'
 import { noticeWhy, suggestionTitle } from '../policies/view.js'
 import type { VerdictRow } from '../recruiting/api/schemas.js'
@@ -112,10 +112,11 @@ export function present(decision: Decision): DecisionView {
     case 'enter_and_leave': {
       const { request, step } = decision
       const leaving = request.kind === 'offboarding'
-      const to =
-        step && isEmail(step)
-          ? (leaving ? exitEmailRoute : emailRoute)(request.id, step.key)
-          : `${leaving ? '/offboardings' : '/admissions'}/${request.id}`
+      const to = leaving
+        ? exitStepRoute(request.id, step)
+        : step && isEmail(step)
+          ? emailRoute(request.id, step.key)
+          : `/admissions/${request.id}`
       const facts: DecisionFact[] = request.anchorDate
         ? [
             {

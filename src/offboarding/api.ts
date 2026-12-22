@@ -19,7 +19,10 @@ import {
   type RegisterErrorCode,
   reasonPatchSchema,
 } from './register-model.js'
+import { scriptExampleInputSchema } from './script-guide.js'
 import { OffboardingError, type OffboardingService } from './service.js'
+import { type TalkDesk, TalkError } from './talk.js'
+import { type TalkErrorCode, talkInputSchema } from './talk-model.js'
 
 const statusOf: Record<OffboardingError['code'] | FlowError['code'], ContentfulStatusCode> = {
   not_found: 404,
@@ -29,6 +32,7 @@ const statusOf: Record<OffboardingError['code'] | FlowError['code'], ContentfulS
   no_template: 409,
   unknown_action: 422,
   agents_off: 503,
+  agent_unavailable: 503,
 }
 
 const registerStatus: Record<RegisterErrorCode, ContentfulStatusCode> = {
@@ -46,10 +50,18 @@ const emailStatus: Record<ExitEmailErrorCode, ContentfulStatusCode> = {
   unfinished: 422,
 }
 
+const talkStatus: Record<TalkErrorCode, ContentfulStatusCode> = {
+  future_day: 422,
+  unknown_reason: 422,
+  unknown_host: 422,
+  not_voluntary: 409,
+}
+
 export function createOffboardingApi({
   service,
   register,
   emails,
+  talks,
   mail,
   files,
   exits,
@@ -57,6 +69,7 @@ export function createOffboardingApi({
   service: OffboardingService
   register: ExitRegister
   emails: ExitEmails
+  talks: TalkDesk
   mail: MailRoutes
   files: LeaverFilesDesk | null
   exits: ExitDesk | null
@@ -67,6 +80,7 @@ export function createOffboardingApi({
     if (error instanceof FlowError) return c.json({ error: error.code }, statusOf[error.code])
     if (error instanceof RegisterError) return c.json({ error: error.code }, registerStatus[error.code])
     if (error instanceof ExitEmailError) return c.json({ error: error.code }, emailStatus[error.code])
+    if (error instanceof TalkError) return c.json({ error: error.code }, talkStatus[error.code])
     if (error instanceof DuplicateReason)
       return c.json({ error: 'duplicate_name', archived: error.archived }, 409)
     if (error instanceof z.ZodError) return c.json({ error: 'invalid_input' }, 422)
@@ -108,6 +122,10 @@ export function createOffboardingApi({
     const reason = await register.reasons.change(id, patch, c.get('viewer').personId)
     return reason ? c.json(reason) : c.json({ error: 'not_found' }, 404)
   })
+  api.post('/script/example', async (c) => {
+    const input = scriptExampleInputSchema.parse(await c.req.json().catch(() => null))
+    return c.json(await service.exampleScript(c.get('viewer'), input))
+  })
   api.put('/:requestId/contact', async (c) => {
     const { email } = contactSchema.parse(await c.req.json().catch(() => null))
     const requestId = c.req.param('requestId')
@@ -125,6 +143,13 @@ export function createOffboardingApi({
     const input = emailApprovalSchema.parse(await c.req.json().catch(() => ({})))
     await emails.approve(c.get('viewer'), c.req.param('requestId'), c.req.param('key'), input)
     return c.json({ ok: true })
+  })
+  api.get('/:requestId/talk', async (c) =>
+    c.json(await talks.page(c.get('viewer'), c.req.param('requestId'))),
+  )
+  api.put('/:requestId/talk', async (c) => {
+    const input = talkInputSchema.parse(await c.req.json().catch(() => null))
+    return c.json(await talks.record(c.get('viewer'), c.req.param('requestId'), input))
   })
   api.post('/:requestId/cutoff/:system/retry', async (c) => {
     const system = cutSystemSchema.parse(c.req.param('system'))

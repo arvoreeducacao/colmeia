@@ -25,6 +25,7 @@ import {
   shortDate,
 } from './model.js'
 import type { OffboardingService } from './service.js'
+import { RECORD_TALK } from './talk-model.js'
 
 export type OffboardingSlackDeps = {
   service: OffboardingService
@@ -88,6 +89,7 @@ export const offboardingSlackText = {
     `Alguém precisa receber os e-mails que chegarem para ${name}? O time de Gente confirma antes.`,
   mine: 'Eu recebo',
   readEmail: 'Ler o e-mail',
+  recordTalk: 'Registrar a conversa',
   someoneElse: 'Outra pessoa',
   nobody: 'Ninguém precisa',
   mailMine: (name: string) =>
@@ -200,8 +202,12 @@ export function offboardingSlack(deps: OffboardingSlackDeps) {
     confirm,
     followUp,
     review: (request, step) => {
-      const url = step.definition.action === EXIT_EMAIL ? deps.linkTo?.(request.id) : undefined
-      return url ? { text: offboardingSlackText.readEmail, url: `${url}/emails/${step.key}` } : null
+      const url = deps.linkTo?.(request.id)
+      if (!url) return null
+      const { action } = step.definition
+      if (action === EXIT_EMAIL)
+        return { text: offboardingSlackText.readEmail, url: `${url}/emails/${step.key}` }
+      return action === RECORD_TALK ? { text: offboardingSlackText.recordTalk, url: `${url}/talk` } : null
     },
   }
   const handler = createFlowRequestSlackHandler({

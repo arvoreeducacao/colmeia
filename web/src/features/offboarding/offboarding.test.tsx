@@ -258,6 +258,7 @@ describe('offboarding page', () => {
       'offboardings/settings',
       'offboardings/:requestId',
       'offboardings/:requestId/emails/:stepKey',
+      'offboardings/:requestId/talk',
       'offboardings/:requestId/files',
     ])
     expect(feature.nav?.[0]?.slot).toBe('offboardings')

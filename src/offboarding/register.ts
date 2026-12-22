@@ -8,6 +8,7 @@ import type { ExitReasons } from './reasons.js'
 import type {
   ExitRegistration,
   ExitSettings,
+  ExitSettingsPatch,
   OwnAskInput,
   OwnDoor,
   OwnExit,
@@ -123,16 +124,22 @@ export class ExitRegister {
   }
 
   async settings(viewer: Viewer): Promise<ExitSettings> {
+    const { asks } = this.deps
+    const [ownAsks, leadersReadReason] = await Promise.all([asks.ownAsksOpen(), asks.leadersReadReason()])
     return {
-      ownAsks: await this.deps.asks.ownAsksOpen(),
+      ownAsks,
+      leadersReadReason,
       canChange: viewer.roles.includes('people_team'),
     }
   }
 
-  async changeSettings(viewer: Viewer, { ownAsks }: Pick<ExitSettings, 'ownAsks'>): Promise<ExitSettings> {
+  async changeSettings(viewer: Viewer, patch: ExitSettingsPatch): Promise<ExitSettings> {
     if (!viewer.roles.includes('people_team'))
-      throw new FlowError('forbidden', 'only the people team opens the request of the person')
-    await this.deps.asks.openOwnAsks(ownAsks, viewer.personId)
+      throw new FlowError('forbidden', 'only the people team changes the settings of the exits')
+    const { asks } = this.deps
+    if (patch.ownAsks !== undefined) await asks.openOwnAsks(patch.ownAsks, viewer.personId)
+    if (patch.leadersReadReason !== undefined)
+      await asks.shareReason(patch.leadersReadReason, viewer.personId)
     return this.settings(viewer)
   }
 

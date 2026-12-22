@@ -1,9 +1,8 @@
 import { createHash } from 'node:crypto'
-import { z } from 'zod'
 import type { FailedRevocations, RevocationRetry } from '../access/index.js'
 import { localClock, zonedTime } from '../admission/time.js'
-import { type AgentActionLog, runAgentStep } from '../agents/actions.js'
-import type { ModelGateway } from '../agents/gateway.js'
+import { type AgentActionLog, type AgentStep, runAgentStep } from '../agents/actions.js'
+import { type ModelGateway, ModelGatewayError } from '../agents/gateway.js'
 import { FieldReadDenied } from '../core/fields.js'
 import type { CoreStore } from '../core/store.js'
 import type { Person, Viewer } from '../core/types.js'
@@ -24,6 +23,7 @@ import {
   type FlowStep,
   finishedStep,
 } from '../flows/model.js'
+import { isPeopleTeam } from '../flows/policy.js'
 import { documentsOutsideEmails } from '../flows/step-document.js'
 import type { Calendar } from '../recruiting/ports.js'
 import { isContractor } from '../time/time-off/rules.js'
@@ -35,6 +35,8 @@ import type { LeaverFilesDesk } from './files.js'
 import type { MailRoutes } from './mail-route.js'
 import {
   askedByLeaver,
+  type BookedMeeting,
+  bookedSchema,
   type ConversationOutput,
   type CutLine,
   type Cutoff,
@@ -53,6 +55,8 @@ import {
   exitOutputSchema,
   exitTypeSchema,
   filesAreSettled,
+  isVoluntaryType,
+  leaverDecided,
   MAX_WORKED_NOTICE_DAYS,
   type ManyRequest,
   mailIsRouted,
@@ -68,6 +72,7 @@ import {
   worksUntilLastDay,
 } from './model.js'
 import {
+  breaksScriptRules,
   type ExitReading,
   exitPrompt,
   exitReadingSchema,
@@ -79,6 +84,7 @@ import {
 } from './prompts.js'
 import { type ExitRegister, type OpenedExit, planIsWaiting, RegisterError } from './register.js'
 import type { ExitRegistration, OwnDoor } from './register-model.js'
+import { isScriptGuide, type ScriptExample, type ScriptExampleInput, scriptGuide } from './script-guide.js'
 import { offboardingStarters } from './starters.js'
 import type { TechBot, TechBotSystem } from './tech-bot.js'
 
@@ -131,9 +137,34 @@ export type OffboardingDeps = {
   notify?: (personId: string, text: string) => Promise<unknown>
   baseUrl?: string
   contractType?: (personId: string) => Promise<string | null>
+  now?: () => Date
 }
 
-export type OffboardingErrorCode = 'not_found' | 'forbidden' | 'invalid_state' | 'invalid_input'
+const EXAMPLE_NAME = 'Marina'
+
+type ScriptInput = {
+  definition: FlowDefinition
+  firstName: string
+  lastDay: string
+  notice: ExitOutput['notice']
+  staysUntilLastDay: boolean
+  leaverDecided: boolean
+  feedback: string | null
+  lessons: readonly string[]
+}
+
+const safeScript = (input: ScriptInput) =>
+  fallbackScript(
+    input.firstName,
+    input.lastDay,
+    input.notice,
+    input.staysUntilLastDay,
+    input.leaverDecided,
+    input.definition.contract === 'pj',
+  )
+
+export type OffboardingErrorCode =
+  'not_found' | 'forbidden' | 'invalid_state' | 'invalid_input' | 'agent_unavailable'
 
 export class OffboardingError extends Error {
   constructor(
@@ -163,20 +194,6 @@ export type OffboardingDetails = {
   adjust: string | null
   maxWorkedNotice: number
 }
-
-const bookedSchema = z.object({
-  meetings: z.array(
-    z.object({
-      key: z.string(),
-      title: z.string(),
-      startsAt: z.string(),
-      endsAt: z.string(),
-      hostId: z.string(),
-      eventId: z.string(),
-    }),
-  ),
-})
-type BookedMeeting = z.infer<typeof bookedSchema>['meetings'][number]
 
 const AGENT = 'offboarding'
 const PURPOSE = 'offboarding'
@@ -509,6 +526,7 @@ export class OffboardingService {
       fields: reason || keepsReason ? ['exit_type', 'exit_reason'] : ['exit_type'],
       approvedBy: null,
       immediate,
+      voluntary: isVoluntaryType(exitType),
     }
     const warnings = [
       failed ? 'A IA não conseguiu ler o pedido: confira tipo, motivo e data antes de aprovar.' : null,
@@ -537,48 +555,91 @@ export class OffboardingService {
     return { output, anchorDate: output.lastDay, note: exitNote(output, ctx.definition.contract === 'pj') }
   }
 
+  private async writeScript(
+    input: ScriptInput,
+    run: Pick<AgentStep<unknown>, 'action' | 'subjectRef' | 'recordedInput'>,
+  ): Promise<{ points: string[]; replaced: boolean }> {
+    const { definition, leaverDecided: asked, ...facts } = input
+    const contractor = definition.contract === 'pj'
+    const { points } = await runAgentStep(this.deps.gateway, this.deps.actions, {
+      ...run,
+      agent: AGENT,
+      recordedOutput: (script) => ({ points: script.points.length }),
+      call: {
+        feature: 'offboarding_conversation',
+        system: scriptSystem,
+        prompt: scriptPrompt({
+          ...facts,
+          contractor,
+          leaverDecided: asked,
+          guide: scriptGuide(definition, asked ? 'person' : 'company'),
+          documents: documentsOutsideEmails(definition).filter((document) => !isScriptGuide(document.title)),
+        }),
+        schema: scriptSchema,
+        effort: 'low',
+      },
+    })
+    return breaksScriptRules(points)
+      ? { points: safeScript(input), replaced: true }
+      : { points, replaced: false }
+  }
+
   private async prepareConversation(ctx: ActionContext): Promise<ActionResult> {
     const exit = await this.approvedExit(ctx.request.id)
     const person = await this.requirePerson(ctx.request)
-    let points: string[]
-    try {
-      const answer = await runAgentStep(this.deps.gateway, this.deps.actions, {
-        agent: AGENT,
-        action: 'prepare_conversation',
-        subjectRef: requestRef(ctx.request.id),
-        recordedInput: { feedback: ctx.step.feedback !== null, lessons: ctx.lessons.length },
-        recordedOutput: (script) => ({ points: script.points.length }),
-        call: {
-          feature: 'offboarding_conversation',
-          system: scriptSystem,
-          prompt: scriptPrompt({
-            firstName: firstName(person),
-            lastDay: exit.lastDay,
-            notice: exit.notice,
-            staysUntilLastDay: worksUntilLastDay(exit),
-            contractor: ctx.definition.contract === 'pj',
-            documents: documentsOutsideEmails(ctx.definition),
-            feedback: ctx.step.feedback,
-            lessons: ctx.lessons,
-          }),
-          schema: scriptSchema,
-          effort: 'low',
-        },
-      })
-      points = answer.points
-    } catch {
-      points = fallbackScript(
-        firstName(person),
-        exit.lastDay,
-        exit.notice,
-        worksUntilLastDay(exit),
-        ctx.definition.contract === 'pj',
-      )
+    const input: ScriptInput = {
+      definition: ctx.definition,
+      firstName: firstName(person),
+      lastDay: exit.lastDay,
+      notice: exit.notice,
+      staysUntilLastDay: worksUntilLastDay(exit),
+      leaverDecided: leaverDecided(ctx.request, exit),
+      feedback: ctx.step.feedback,
+      lessons: ctx.lessons,
     }
+    const points = await this.writeScript(input, {
+      action: 'prepare_conversation',
+      subjectRef: requestRef(ctx.request.id),
+      recordedInput: { feedback: ctx.step.feedback !== null, lessons: ctx.lessons.length },
+    }).then(
+      (script) => script.points,
+      () => safeScript(input),
+    )
     return {
       status: 'done',
       note: 'Com a liderança',
       output: { lastDay: exit.lastDay, points },
+    }
+  }
+
+  async exampleScript(viewer: Viewer, input: ScriptExampleInput): Promise<ScriptExample> {
+    if (!isPeopleTeam(viewer))
+      throw new OffboardingError('forbidden', 'only the people team tries the talking points')
+    const contractor = input.definition.contract === 'pj'
+    try {
+      return await this.writeScript(
+        {
+          definition: input.definition,
+          firstName: EXAMPLE_NAME,
+          lastDay: addDays(localDate(this.deps.now?.() ?? new Date(), this.timeZone), 30),
+          notice: contractor
+            ? { kind: 'none', days: 0, paidDays: 0 }
+            : { kind: 'worked', days: 30, paidDays: 0 },
+          staysUntilLastDay: true,
+          leaverDecided: input.decidedBy === 'person',
+          feedback: null,
+          lessons: [],
+        },
+        {
+          action: 'example_conversation',
+          subjectRef: 'offboarding:example',
+          recordedInput: { decidedBy: input.decidedBy },
+        },
+      )
+    } catch (error) {
+      if (error instanceof ModelGatewayError)
+        throw new OffboardingError('agent_unavailable', 'the agent did not answer')
+      throw error
     }
   }
 
@@ -1118,7 +1179,9 @@ export class OffboardingService {
       patch.reason !== undefined ? patch.reason !== null : exit.output.fields.includes('exit_reason')
     const output: ExitOutput = {
       ...exit.output,
-      ...(patch.exitType ? { immediate: endsAtApproval(patch.exitType) } : {}),
+      ...(patch.exitType
+        ? { immediate: endsAtApproval(patch.exitType), voluntary: isVoluntaryType(patch.exitType) }
+        : {}),
       ...(patch.lastDay ? { lastDay: patch.lastDay } : {}),
       ...(patch.notice ? { notice: splitNotice(patch.notice, this.maxWorkedNotice) } : {}),
       fields: reasonKept ? ['exit_type', 'exit_reason'] : ['exit_type'],
