@@ -16,4 +16,9 @@ config.projects["/workspace"] = workspace;
 config.mcpServers = config.mcpServers || {};
 config.mcpServers.playwright = { type: "stdio", command: "node", args: ["/opt/sandbox/browser.mjs"], env: {} };
 fs.writeFileSync(file, JSON.stringify(config));
+const settingsFile = process.env.HOME + "/.claude/settings.json";
+let settings = {};
+try { settings = JSON.parse(fs.readFileSync(settingsFile, "utf8")); } catch {}
+settings.permissions = { defaultMode: "acceptEdits", disableAutoMode: "disable", allow: ["mcp__playwright"], ...settings.permissions };
+fs.writeFileSync(settingsFile, JSON.stringify(settings));
 ' 2>/dev/null || true

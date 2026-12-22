@@ -19,6 +19,7 @@ const MAX_EXEC_MS = 15 * 60_000
 const TAR_EXCLUDES = ['./.cache', './.npm']
 const CDP_URL = `http://127.0.0.1:${AGENT_CDP_PORT}`
 const LAUNCH = 'claude\r'
+const RESET = '\u001bc'
 const QUIET_MS = 250
 const LAUNCH_WAIT_MS = 2_500
 const SHOT_TIMEOUT_MS = 5_000
@@ -127,15 +128,24 @@ function createTerminal({ root, env, loadPty, recording, quietMs = QUIET_MS }) {
   const ensure = async () => {
     if (pty) return pty
     const { spawn: spawnPty } = await loadPty()
-    pty = spawnPty('bash', ['-l'], { name: 'xterm-256color', cwd: root, env: shellEnv(env), ...size })
+    if (pty) return pty
+    const shell = spawnPty('bash', ['-l'], {
+      name: 'xterm-256color',
+      cwd: root,
+      env: shellEnv(env),
+      ...size,
+    })
+    pty = shell
     recording.start(size)
-    pty.onData((data) => {
+    shell.onData((data) => {
+      if (pty !== shell) return
       replay.push(data)
       recording.output(data)
       whenQuiet?.()
       for (const client of clients) client.send(data)
     })
-    pty.onExit(() => {
+    shell.onExit(() => {
+      if (pty !== shell) return
       pty = null
       launched = false
       whenQuiet = null
@@ -161,15 +171,17 @@ function createTerminal({ root, env, loadPty, recording, quietMs = QUIET_MS }) {
       quiet = setTimeout(start, quietMs)
     }
   }
-  const restart = () => {
-    const shell = pty
-    launched = true
-    const write = (data) => {
-      if (pty === shell) shell?.write(data)
-    }
-    write('\u0003')
-    setTimeout(write, quietMs / 2, '\u0003')
-    setTimeout(write, quietMs * 4, `clear && ${LAUNCH}`)
+  const restart = async () => {
+    const old = pty
+    pty = null
+    launched = false
+    whenQuiet = null
+    old?.kill('SIGHUP')
+    replay.clear()
+    recording.output(RESET)
+    for (const client of clients) client.send(RESET)
+    await ensure()
+    launch()
   }
   return {
     async attach(socket, { watch = false, launch: wanted = false } = {}) {
@@ -182,7 +194,7 @@ function createTerminal({ root, env, loadPty, recording, quietMs = QUIET_MS }) {
         const control = parseControl(raw)
         if (!control || !pty) return
         if (control.type === 'input') pty.write(control.data)
-        else if (control.type === 'restart') restart()
+        else if (control.type === 'restart') void restart()
         else {
           size = { cols: control.cols, rows: control.rows }
           pty.resize(control.cols, control.rows)

@@ -26,6 +26,9 @@ function fakePty() {
           this.written.push(data)
           events.emit('data', `echo:${data}`)
         },
+        kill(signal) {
+          this.killed = signal
+        },
         resize(cols, rows) {
           this.sizes.push([cols, rows])
         },
@@ -114,6 +117,7 @@ describe('sandbox agent terminal helpers', () => {
       ANTHROPIC_BASE_URL: 'http://gateway.internal',
       PATH: '/usr/bin',
       TERM: 'xterm-256color',
+      COLORTERM: 'truecolor',
       HOME: '/home/candidate',
     })
   })
@@ -361,15 +365,22 @@ describe('sandbox agent server', () => {
     await wait(40)
     expect(pty.spawned[0].written).toEqual(['claude\r'])
     again.send(JSON.stringify({ type: 'restart' }))
-    await wait(80)
-    expect(pty.spawned[0].written).toEqual(['claude\r', '\u0003', '\u0003', 'clear && claude\r'])
+    await wait(20)
+    expect(pty.spawned[0].killed).toBe('SIGHUP')
+    pty.spawned[0].emit('data', 'late output')
     pty.spawned[0].emit('exit', { exitCode: 0 })
+    pty.spawned[1].emit('data', 'candidate $ ')
+    await wait(40)
+    expect(again.readyState).toBe(WebSocket.OPEN)
+    expect(pty.spawned[0].written).toEqual(['claude\r'])
+    expect(pty.spawned[1].written).toEqual(['claude\r'])
+    pty.spawned[1].emit('exit', { exitCode: 0 })
     await wait(20)
     const back = await open('launch')
     await wait(20)
-    pty.spawned[1].emit('data', 'candidate $ ')
+    pty.spawned[2].emit('data', 'candidate $ ')
     await wait(40)
-    expect(pty.spawned[1].written).toEqual(['claude\r'])
+    expect(pty.spawned[2].written).toEqual(['claude\r'])
     for (const ws of [watcher, candidate, again, back]) ws.close()
   })
 

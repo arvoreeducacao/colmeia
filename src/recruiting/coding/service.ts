@@ -92,6 +92,8 @@ export function gatewayBaseUrl(gatewayUrl: string): string {
   return url.pathname === '/' ? `${url.origin}/hooks/recruiting/sandbox` : gatewayUrl.replace(/\/+$/, '')
 }
 
+const agentModel = (model: string) => model.replace(/^.*\//, '').replaceAll('.', '-')
+
 export type CodingFunnel = {
   advance(viewer: Viewer, trial: TrialSession, note: string | null): Promise<void>
   reject(viewer: Viewer, trial: TrialSession, reason: string | null): Promise<void>
@@ -361,6 +363,8 @@ export class CodingService {
           AGENT_TOKEN: agentToken(this.deps.agentSecret, session.id, 'main'),
           ANTHROPIC_BASE_URL: gatewayBaseUrl(network.gatewayUrl),
           ANTHROPIC_AUTH_TOKEN: key,
+          ANTHROPIC_MODEL: agentModel(challenge.model),
+          ANTHROPIC_SMALL_FAST_MODEL: agentModel(challenge.model),
           HTTP_PROXY: network.proxyUrl,
           HTTPS_PROXY: network.proxyUrl,
           http_proxy: network.proxyUrl,

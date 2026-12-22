@@ -428,6 +428,7 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
     key = task?.env.ANTHROPIC_AUTH_TOKEN ?? ''
     expect(task?.env).toMatchObject({
       ANTHROPIC_BASE_URL: 'http://app.internal:3128/sandbox/gateway',
+      ANTHROPIC_MODEL: 'claude-sonnet-5-5',
       HTTPS_PROXY: 'http://proxy.internal:3128',
       NO_PROXY: 'localhost,127.0.0.1,app.internal',
     })

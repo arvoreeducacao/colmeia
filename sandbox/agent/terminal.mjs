@@ -20,6 +20,11 @@ export class Replay {
     }
   }
 
+  clear() {
+    this.chunks = []
+    this.size = 0
+  }
+
   text() {
     return this.chunks.join('')
   }
@@ -93,7 +98,7 @@ export function parseControl(raw) {
 }
 
 export function shellEnv(env) {
-  const next = { ...env, TERM: 'xterm-256color', HOME: env.HOME || '/home/candidate' }
+  const next = { ...env, TERM: 'xterm-256color', COLORTERM: 'truecolor', HOME: env.HOME || '/home/candidate' }
   for (const key of Object.keys(next)) {
     if (key.startsWith('AGENT_') || key.startsWith('ECS_') || key.startsWith('AWS_')) delete next[key]
   }
