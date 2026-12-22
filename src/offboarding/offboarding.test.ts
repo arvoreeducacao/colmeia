@@ -653,6 +653,8 @@ describe.skipIf(!testDatabaseUrl)('offboarding flow', () => {
     const threads = new SlackThreads(pool)
     const door = offboardingSlack({
       service: offboarding.service,
+      mail: offboarding.mail,
+      linkTo: offboarding.linkTo,
       engine: flows.engine,
       core,
       gateway,
@@ -758,7 +760,8 @@ describe.skipIf(!testDatabaseUrl)('offboarding flow', () => {
     expect((await flows.engine.stepsOf(id)).find((step) => step.key === 'conversation')?.status).toBe(
       'waiting',
     )
-    expect(await steps.choose(manager, conversationRef, 'confirm')).toMatchObject({
+    const confirmed = await steps.choose(manager, conversationRef, 'confirm')
+    expect(confirmed).toMatchObject({
       status: 'closed',
       replace: {
         text: expect.stringContaining(
@@ -766,6 +769,20 @@ describe.skipIf(!testDatabaseUrl)('offboarding flow', () => {
         ),
       },
     })
+    expect(confirmed.replace?.text).toContain('Alguém precisa receber os e-mails que chegarem para Bruno?')
+    expect(JSON.stringify(confirmed.replace?.blocks)).toContain(
+      `https://people.example.com/offboardings/${id}`,
+    )
+    expect(await steps.choose(luana, conversationRef, 'after_mine')).toMatchObject({ status: 'asked' })
+    expect(await steps.choose(manager, conversationRef, 'after_other')).toEqual({
+      status: 'closed',
+      messages: [],
+    })
+    expect(await steps.choose(manager, conversationRef, 'after_mine')).toMatchObject({
+      status: 'closed',
+      replace: { text: expect.stringContaining('você recebe os e-mails de Bruno') },
+    })
+    expect(await offboarding.mail.of(id)).toMatchObject({ to: people.manager, state: 'asked' })
     expect((await flows.engine.stepsOf(id)).find((step) => step.key === 'conversation')?.status).toBe('done')
     expect(await steps.update(conversationRef, 'asked')).toMatchObject({ status: 'closed' })
   })
@@ -855,5 +872,57 @@ describe.skipIf(!testDatabaseUrl)('offboarding flow', () => {
     await offboarding.cutoff?.tick()
     expect(cuts.map((cut) => cut.systemId)).toEqual(['google'])
     expect(await hold(leaving, 'slack')).toBe(false)
+  })
+
+  it('routes the mail to who the leader names, after the people team confirms', async () => {
+    clock = new Date('2027-02-08T12:00:00Z')
+    peopleNotices.length = 0
+    const leaving = '00000000-0000-4000-8000-0000000000d4'
+    const id = await confirmedExit(leaving, 'Davi', 'paid', '2027-02-15')
+    const choose = (as: string, to: string | null) => call(as, 'PUT', `/api/offboarding/${id}/mail`, { to })
+    const act = (as: string, verb: string) => call(as, 'POST', `/api/offboarding/${id}/mail/${verb}`)
+    const routeOf = async () => offboarding.mail.of(id)
+    expect((await act(people.peopleTeam, 'confirm')).status).toBe(409)
+    expect((await choose(people.manager, leaving)).status).toBe(422)
+    expect((await choose(people.peer, people.peer)).status).not.toBe(200)
+    expect((await choose(people.manager, null)).status).toBe(200)
+    expect(await routeOf()).toMatchObject({ to: null, askedBy: people.manager })
+    expect((await choose(people.manager, people.peer)).status).toBe(200)
+    expect(await routeOf()).toMatchObject({ to: people.peer, state: 'asked', confirmedBy: null })
+    expect((await act(people.manager, 'confirm')).status).toBe(403)
+    expect((await act(people.peopleTeam, 'done')).status).toBe(409)
+    expect((await act(people.peopleTeam, 'confirm')).status).toBe(200)
+    expect(await routeOf()).toMatchObject({ state: 'manual', confirmedBy: people.peopleTeam })
+    expect((await choose(people.manager, people.manager)).status).toBe(409)
+    peopleNotices.length = 0
+    expect((await act(people.manager, 'done')).status).toBe(403)
+    expect((await act(people.peopleTeam, 'done')).status).toBe(200)
+    expect(await routeOf()).toMatchObject({ state: 'done', doneBy: people.peopleTeam })
+    expect(peopleNotices).toEqual([
+      { personId: people.peer, text: expect.stringContaining('Os e-mails que chegarem para Davi') },
+    ])
+    expect((await choose(people.peopleTeam, people.manager)).status).toBe(409)
+    expect((await stepsOf(id)).conversation?.output).toMatchObject({
+      cutoff: { confirmedBy: people.manager },
+    })
+    await flows.engine.cancel(viewer(people.peopleTeam, 'people_team'), id, 'Teste do encaminhamento')
+  })
+
+  it('tells the people team when the accesses are approved with the mail still to confirm', async () => {
+    clock = new Date('2027-02-09T12:00:00Z')
+    const leaving = '00000000-0000-4000-8000-0000000000d5'
+    const id = await confirmedExit(leaving, 'Gael', 'paid', '2027-02-16')
+    peopleNotices.length = 0
+    await offboarding.mail.accessApproved(id)
+    expect(peopleNotices).toHaveLength(0)
+    await offboarding.mail.choose(viewer(people.manager), id, people.manager)
+    const before = peopleNotices.length
+    await offboarding.mail.accessApproved(id)
+    expect(peopleNotices.length).toBe(before + 1)
+    expect(peopleNotices.at(-1)).toMatchObject({
+      personId: people.peopleTeam,
+      text: expect.stringContaining('Confirme quem recebe os e-mails de Gael'),
+    })
+    await flows.engine.cancel(viewer(people.peopleTeam, 'people_team'), id, 'Teste do aviso')
   })
 })

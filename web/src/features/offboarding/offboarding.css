@@ -302,3 +302,32 @@
     min-height: 44px;
   }
 }
+
+.of-ask .of-ask-text {
+  clear: both;
+  margin: 0 0 14px;
+  padding-top: 4px;
+  font-size: var(--cera-text-14);
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.of-cuts + .of-ask {
+  margin-top: 14px;
+}
+
+.of-cut.of-mail {
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+}
+
+.of-mail > .e-btn {
+  margin: -6px -12px 0 0;
+}
+
+.of-mail-how {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  font-size: var(--cera-text-14);
+  line-height: 1.5;
+  color: var(--muted);
+}

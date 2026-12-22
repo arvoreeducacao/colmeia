@@ -7,6 +7,7 @@ import {
   type CutSystem,
   conversationOutputSchema,
   exitOutputSchema,
+  type MailRoute,
   worksUntilLastDay,
 } from '../../../../src/offboarding/model.js'
 import { ApiError } from '../../api/fetch-json.js'
@@ -26,6 +27,11 @@ const icons = { google: EnvelopeSimple, slack: SlackLogo } as const
 const panels: Record<CutSystem, string> = {
   google: 'https://admin.google.com/ac/users',
   slack: 'https://slack.com/admin',
+}
+
+export function mailOf(steps: readonly StepView[]): MailRoute | null {
+  const step = byAction(steps, 'prepare_conversation')
+  return conversationOutputSchema.safeParse(step?.output).data?.mail ?? null
 }
 
 export type CutPlan = { name: string; lastDay: string; onLastDay: boolean }

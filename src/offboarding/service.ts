@@ -18,6 +18,7 @@ import {
 import { addDays, type FlowRequest, type FlowStep, finishedStep } from '../flows/model.js'
 import type { Calendar } from '../recruiting/ports.js'
 import type { CutoffAccess, CutoffRunner } from './cutoff.js'
+import type { MailRoutes } from './mail-route.js'
 import {
   type Cutoff,
   type CutSystem,
@@ -35,6 +36,7 @@ import {
   exitTypeSchema,
   MAX_WORKED_NOTICE_DAYS,
   type ManyRequest,
+  mailIsRouted,
   noticeDays,
   OFFBOARDING_PREFIX,
   openCutoff,
@@ -167,6 +169,7 @@ export class OffboardingService {
   readonly timeZone: string
   private readonly maxWorkedNotice: number
   private cutoff: CutoffRunner | null = null
+  private mail: MailRoutes | null = null
 
   constructor(private readonly deps: OffboardingDeps) {
     this.timeZone = deps.timeZone ?? 'America/Sao_Paulo'
@@ -177,9 +180,19 @@ export class OffboardingService {
     this.cutoff = cutoff
   }
 
+  attachMail(mail: MailRoutes): void {
+    this.mail = mail
+  }
+
   withRevocationApproval(actions: readonly FlowAction[]): FlowAction[] {
     const access = this.deps.access
     if (!access) return [...actions]
+    const onApproved = (requestId: string) =>
+      setImmediate(() => {
+        this.mail?.accessApproved(requestId).catch((error: unknown) => {
+          console.error('mail route check failed', error instanceof Error ? error.message : error)
+        })
+      })
     return actions.map((action) =>
       action.key !== 'request_revoke'
         ? action
@@ -187,6 +200,7 @@ export class OffboardingService {
             ...action,
             async approved(ctx) {
               if (ctx.request.personId) await access.approveRevocations(ctx.request.personId, ctx.approverId)
+              onApproved(ctx.request.id)
               return action.approved?.(ctx)
             },
           },
@@ -630,6 +644,12 @@ export class OffboardingService {
       if (uncut.length > 0)
         return waiting(
           `Vínculo encerrado. Falta fechar ${uncut.map((line) => systemNames[line.system]).join(' e ')}, na etapa da conversa.`,
+          [],
+        )
+      const mail = await this.mail?.of(ctx.request.id)
+      if (mail && !mailIsRouted(mail))
+        return waiting(
+          `Vínculo encerrado e acessos revogados. Falta passar os e-mails de ${firstName(person)} para ${mail.toName}.`,
           [],
         )
       if (botWaits) return waiting('Vínculo encerrado e os acessos da Colmeia revogados.', [])

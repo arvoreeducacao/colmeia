@@ -5,6 +5,7 @@ import type { FlowEngine } from '../flows/engine.js'
 import type { Calendar } from '../recruiting/ports.js'
 import { createOffboardingApi } from './api.js'
 import { CutoffRunner } from './cutoff.js'
+import { MailRoutes } from './mail-route.js'
 import { type AccessState, OffboardingService, type RoleHolders, type TechBotAccess } from './service.js'
 
 export type OffboardingModuleDeps = {
@@ -27,20 +28,31 @@ export function createOffboardingModule(deps: OffboardingModuleDeps) {
   const service = new OffboardingService(deps)
   deps.engine.registerAgent(service.agent())
   const { access, roles, baseUrl } = deps
+  const peopleTeam = roles ? () => roles.holders('people_team') : undefined
+  const linkTo = baseUrl ? (requestId: string) => `${baseUrl}/offboardings/${requestId}` : undefined
+  const mail = new MailRoutes({
+    engine: deps.engine,
+    core: deps.core,
+    peopleTeam,
+    notify: deps.notify,
+    linkTo,
+    now: deps.now,
+  })
+  service.attachMail(mail)
   const cutoff = access
     ? new CutoffRunner({
         engine: deps.engine,
         core: deps.core,
         access,
-        peopleTeam: roles ? () => roles.holders('people_team') : undefined,
+        peopleTeam,
         notify: deps.notify,
-        linkTo: baseUrl ? (requestId) => `${baseUrl}/offboardings/${requestId}` : undefined,
+        linkTo,
         now: deps.now,
         timeZone: service.timeZone,
       })
     : null
   if (cutoff) service.attachCutoff(cutoff)
-  return { service, cutoff, routes: createOffboardingApi(service) }
+  return { service, cutoff, mail, linkTo, routes: createOffboardingApi(service, mail) }
 }
 
 export type OffboardingModule = ReturnType<typeof createOffboardingModule>

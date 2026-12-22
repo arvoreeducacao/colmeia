@@ -59,10 +59,27 @@ export const cutoffSchema = z.object({
 })
 export type Cutoff = z.infer<typeof cutoffSchema>
 
+export const mailRouteSchema = z.object({
+  to: z.uuid().nullable(),
+  toName: z.string().nullable(),
+  askedAt: z.string(),
+  askedBy: z.uuid(),
+  askedByName: z.string(),
+  state: z.enum(['asked', 'manual', 'done']),
+  confirmedAt: z.string().nullable().default(null),
+  confirmedBy: z.uuid().nullable().default(null),
+  doneAt: z.string().nullable().default(null),
+  doneBy: z.uuid().nullable().default(null),
+})
+export type MailRoute = z.infer<typeof mailRouteSchema>
+
+export const mailIsRouted = (route: MailRoute) => route.to === null || route.state === 'done'
+
 export const conversationOutputSchema = z.object({
   lastDay: calendarDate,
   points: z.array(z.string()),
   cutoff: cutoffSchema.nullable().default(null),
+  mail: mailRouteSchema.nullable().default(null),
 })
 export type ConversationOutput = z.infer<typeof conversationOutputSchema>
 

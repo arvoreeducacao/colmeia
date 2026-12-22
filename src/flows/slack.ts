@@ -59,12 +59,25 @@ export type StepConfirmation = {
   done(request: FlowRequest, step: FlowStep): string
 }
 
+export type StepFollowUp = {
+  text: string
+  choices: readonly { text: string; choice: string; style?: 'primary'; url?: string }[]
+}
+
+export type StepFollowUps = {
+  ask(request: FlowRequest, step: FlowStep, viewer: Viewer): Promise<StepFollowUp | null>
+  choose(viewer: Viewer, request: FlowRequest, step: FlowStep, choice: string): Promise<string | null>
+}
+
 export type FlowSlackKind = {
   kind: FlowKind
   detail?: StepDetail
   reply?: StepReply
   confirm?(request: FlowRequest, step: FlowStep): Promise<StepConfirmation | null>
+  followUp?: StepFollowUps
 }
+
+const FOLLOW_UP = 'after_'
 
 export type FlowSlackDeps = {
   engine: FlowEngine
@@ -108,12 +121,14 @@ const button = (
   choice: string,
   style?: 'primary' | 'danger',
   confirm?: StepConfirmation,
+  url?: string,
 ) => ({
   type: 'button',
   action_id: `flow_${choice}`,
   text: { type: 'plain_text', text },
   value: JSON.stringify({ ref, choice }),
   ...(style ? { style } : {}),
+  ...(url ? { url } : {}),
   ...(confirm
     ? {
         confirm: {
@@ -328,6 +343,40 @@ export class FlowSlack {
     return pending ? { request, pending } : undefined
   }
 
+  private async doneMessage(
+    viewer: Viewer,
+    request: FlowRequest,
+    step: FlowStep,
+    ref: string,
+    line: string,
+  ): Promise<SlackMessage> {
+    const text = `*${escapeText(request.title)}*\n${escapeText(line)}`
+    const next = await this.kindOf(request.kind)?.followUp?.ask(request, step, viewer)
+    if (!next) return { text }
+    return {
+      text: `${text}\n${escapeText(next.text)}`,
+      blocks: [
+        { type: 'section', text: { type: 'mrkdwn', text } },
+        { type: 'section', text: { type: 'mrkdwn', text: escapeText(next.text) } },
+        {
+          type: 'actions',
+          block_id: 'flow_follow_up',
+          elements: next.choices.map((item) =>
+            button(item.text, ref, `${FOLLOW_UP}${item.choice}`, item.style, undefined, item.url),
+          ),
+        },
+      ],
+    }
+  }
+
+  private async followedUp(viewer: Viewer, ref: StepRef, choice: string): Promise<SlackMessage | null> {
+    const request = await this.deps.engine.requestOf(ref.requestId)
+    const step = (await this.deps.engine.stepsOf(ref.requestId)).find((item) => item.key === ref.key)
+    if (!request || !step) return null
+    const line = await this.kindOf(request.kind)?.followUp?.choose(viewer, request, step, choice)
+    return line ? { text: `*${escapeText(request.title)}*\n${escapeText(line)}` } : null
+  }
+
   private replyOf(found: { request: FlowRequest; pending: Pending }): StepReply | undefined {
     const reply = this.kindOf(found.request.kind)?.reply
     return found.pending.step && reply?.wants(found.pending.step) ? reply : undefined
@@ -347,6 +396,10 @@ export class FlowSlack {
       choose: async (viewer, subjectRef, choice) => {
         const ref = parseStepRef(subjectRef)
         if (!ref || ref.personId !== viewer.personId) return { status: 'asked', messages: [] }
+        if (choice.startsWith(FOLLOW_UP)) {
+          const replace = await this.followedUp(viewer, ref, choice.slice(FOLLOW_UP.length))
+          return { ...closed(null), ...(replace ? { replace } : {}) }
+        }
         const found = await this.stillPending(ref)
         if (!found) return closed(flowSlackText.changed)
         const { request, pending } = found
@@ -365,9 +418,13 @@ export class FlowSlack {
             const step = (await this.deps.engine.stepsOf(request.id)).find((item) => item.key === pending.key)
             return {
               ...closed(null),
-              replace: {
-                text: `*${escapeText(request.title)}*\n${escapeText(confirm.done(request, step ?? pending.step))}`,
-              },
+              replace: await this.doneMessage(
+                viewer,
+                request,
+                step ?? pending.step,
+                subjectRef,
+                confirm.done(request, step ?? pending.step),
+              ),
             }
           }
           const person = await this.deps.core.getPerson(viewer.personId)
