@@ -22,7 +22,7 @@ import {
   exampleUndoPreview,
 } from './example.js'
 import { inputOf, MergeForm, problemsOf } from './merge-page.js'
-import { changesFor, firstDraft, outcomeText } from './merge-words.js'
+import { changesFor, firstDraft, newcomersText, outcomeText } from './merge-words.js'
 import { MergedList, UndoView } from './merged-list.js'
 import { nameProblem } from './name-form.js'
 import { createdOption, pickOptions, pickProblem, settlePick } from './pick-fields.js'
@@ -168,9 +168,9 @@ describe('the requests of the positions page', () => {
     ).catch((error) => error)
     expect(refused).toBeInstanceOf(NeedsReview)
     const html = renderToStaticMarkup(<EffectsList effects={effects} />)
-    expect(html).toContain('Abre tarefa para dar acesso')
+    expect(html).toContain('Abre pedido para dar acesso')
     expect(html).toContain('CRM (Vendas)')
-    expect(html).not.toContain('Abre tarefa para tirar acesso')
+    expect(html).not.toContain('Abre pedido para tirar acesso')
     expect(html).toContain('Boas-vindas')
   })
 
@@ -260,6 +260,11 @@ describe('merging positions', () => {
     expect(html).toContain('8 pessoas deixam de receber Metabase.')
     expect(html).toContain('1 trilha não é de todos os cargos')
     expect(html).toContain('1 admissão ou mudança de cargo em andamento')
+    expect(html.indexOf('Ninguém muda de acesso agora')).toBeLessThan(html.indexOf('O de Analista CS'))
+    expect(html).toContain('Quem entrar neste cargo depois recebe CRM e Metabase.')
+    expect(html).toContain('Falta escolher o pacote de acesso.')
+    expect(html).toMatch(/<button[^>]*type="submit"[^>]*disabled=""/)
+    expect(newcomersText([])).toBe('Quem entrar neste cargo depois não recebe nenhum sistema.')
   })
 
   it('sends the merge and tells when something changed', async () => {
@@ -293,5 +298,7 @@ describe('merging positions', () => {
     expect(undo).toContain('2 pessoas voltam para o cargo de antes: Caio Nogueira e Rui Tavares.')
     expect(undo).toContain('Metabase: 2 pessoas')
     expect(undo).toContain('fica como está')
+    expect(undo.indexOf('O que volta')).toBeLessThan(undo.indexOf('O que não volta'))
+    expect(undo).toContain('Trilha já concluída continua concluída.')
   })
 })

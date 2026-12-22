@@ -77,6 +77,7 @@ export function exampleMergePreview(): MergePreview {
         title: 'Analista CS',
         level: 'Júnior',
         archived: false,
+        systems: ['CRM'],
         seniorityId: id('0b', 1),
         people: [person(1, 'Caio Nogueira'), person(2, 'Lívia Sampaio', 'Pleno'), person(3, 'Rui Tavares')],
         left: 1,
@@ -86,12 +87,14 @@ export function exampleMergePreview(): MergePreview {
         title: 'Analista de Sucesso do Cliente',
         level: null,
         archived: false,
+        systems: ['CRM', 'Metabase'],
         seniorityId: null,
         people: [4, 5, 6, 7, 8, 9, 10, 11].map((index) => person(index, `Pessoa ${index}`)),
         left: 0,
       },
     ],
     packages: [
+      { from: 'none', systems: [], outcome: { gains: [], losses: [] } },
       {
         from: leaving,
         systems: ['CRM'],

@@ -2,7 +2,14 @@ import type { PositionCatalog } from '../core/catalog.js'
 import { isSelectable, positionLabel } from '../core/positions.js'
 import type { CoreStore } from '../core/store.js'
 import type { Person } from '../core/types.js'
-import { effectsKey, effectsOfMove, hasEffects, type PositionUses } from './effects.js'
+import {
+  accessOf,
+  effectsKey,
+  effectsOfMove,
+  hasEffects,
+  type OwnItems,
+  type PositionUses,
+} from './effects.js'
 import type {
   AccessItem,
   Catalog,
@@ -16,7 +23,10 @@ import type {
 export type PositionsDeps = {
   core: Pick<CoreStore, 'getPerson' | 'listPeople' | 'listPositions' | 'listSeniorities' | 'upsertPerson'>
   catalog: PositionCatalog
-  access: { positionItems(): Promise<ReadonlyMap<string, readonly AccessItem[]>> }
+  access: {
+    positionItems(): Promise<ReadonlyMap<string, readonly AccessItem[]>>
+    ownItems(): Promise<ReadonlyMap<string, OwnItems>>
+  }
   learning: { positionTracks(): Promise<ReadonlyMap<string, readonly TrackItem[]>> }
 }
 
@@ -116,8 +126,9 @@ export class PositionsService {
       const seniority = (await core.listSeniorities()).find((item) => item.id === to.seniorityId)
       if (!seniority || seniority.archived) throw new PositionsError('unknown_seniority')
     }
-    if (works(person)) {
-      const effects = effectsOfMove(await this.uses(), from.positionId, to.positionId)
+    if (works(person) && from.positionId !== to.positionId) {
+      const uses = await this.uses()
+      const effects = effectsOfMove(uses, from.positionId, to.positionId, accessOf(uses, person))
       const key = effectsKey(effects)
       if (hasEffects(effects) && input.accepted !== key) throw new NeedsReview(key, effects)
     }
@@ -126,11 +137,12 @@ export class PositionsService {
   }
 
   async uses(): Promise<PositionUses> {
-    const [access, tracks] = await Promise.all([
+    const [access, own, tracks] = await Promise.all([
       this.deps.access.positionItems(),
+      this.deps.access.ownItems(),
       this.deps.learning.positionTracks(),
     ])
-    return { access, tracks }
+    return { access, own, tracks }
   }
 
   private async requirePerson(personId: string): Promise<Person> {

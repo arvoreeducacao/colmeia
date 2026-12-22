@@ -78,11 +78,12 @@ describe.skipIf(!testDatabaseUrl)('positions and seniorities', () => {
     const { routes } = createPositionsModule({
       core,
       catalog: new PositionCatalog(db.pool),
-      access: { positionItems: async () => access },
+      access: { positionItems: async () => access, ownItems: async () => new Map() },
       learning: { positionTracks: async () => new Map() },
       merges: new PositionMerges(db.pool),
       openRequests: async () => 0,
       writePackage: async () => {},
+      writeOwnPackages: async () => {},
       writeTrackPositions: async () => {},
     })
     app.route('/', routes)

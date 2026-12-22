@@ -22,6 +22,7 @@ import {
   type PositionEntry,
   placementSchema,
   type SeniorityEntry,
+  sameAccess,
   type UndoPreview,
   undoPreviewSchema,
 } from '../../../../src/positions/model.js'
@@ -44,7 +45,7 @@ export type {
   SeniorityEntry,
   UndoPreview,
 }
-export { everyPackage }
+export { everyPackage, sameAccess }
 
 export const positionsPath = '/api/positions'
 

@@ -35,30 +35,42 @@ export function UndoView({
   ].filter((group) => group.items.length > 0)
   return (
     <div className="pos-form">
-      <p className="pos-note">
-        {interpolate(plural(preview.returning.length, t.undo.returning), {
-          names: joinNames(preview.returning.map((person) => person.name)),
-        })}
-      </p>
-      {preview.staying > 0 ? <p className="pos-note">{plural(preview.staying, t.undo.staying)}</p> : null}
-      {preview.separated > 0 ? (
-        <p className="pos-note">{plural(preview.separated, t.undo.separated)}</p>
-      ) : null}
-      {lines.length > 0 ? (
-        <dl className="pos-effects">
-          {lines.map((group) => (
-            <div key={group.label}>
-              <dt>{group.label}</dt>
-              {group.items.map((line) => (
-                <dd key={line.names.join()}>
-                  {interpolate(plural(line.people, t.undo.line), { names: joinNames(line.names) })}
-                </dd>
-              ))}
-            </div>
-          ))}
-        </dl>
-      ) : null}
-      {preview.keepsPackage ? <p className="pos-note">{t.undo.keepsPackage}</p> : null}
+      <section className="pos-undo">
+        <h3>{t.undo.back}</h3>
+        <ul>
+          <li>{t.undo.names}</li>
+          <li>
+            {interpolate(plural(preview.returning.length, t.undo.returning), {
+              names: joinNames(preview.returning.map((person) => person.name)),
+            })}
+          </li>
+          {preview.separated > 0 ? <li>{plural(preview.separated, t.undo.separated)}</li> : null}
+        </ul>
+        {lines.length > 0 ? (
+          <dl className="pos-effects">
+            {lines.map((group) => (
+              <div key={group.label}>
+                <dt>{group.label}</dt>
+                {group.items.map((line) => (
+                  <dd key={line.names.join()}>
+                    {interpolate(plural(line.people, t.undo.line), { names: joinNames(line.names) })}
+                  </dd>
+                ))}
+              </div>
+            ))}
+          </dl>
+        ) : null}
+      </section>
+      <section className="pos-undo">
+        <h3>{t.undo.notBack}</h3>
+        <ul>
+          <li>{t.undo.accessDone}</li>
+          <li>{t.undo.tracksDone}</li>
+          <li>{t.undo.newcomers}</li>
+          {preview.staying > 0 ? <li>{plural(preview.staying, t.undo.staying)}</li> : null}
+          {preview.keepsPackage ? <li>{t.undo.keepsPackage}</li> : null}
+        </ul>
+      </section>
       {problem ? (
         <p className="e-field-error" role="alert">
           <WarningCircle weight="fill" aria-hidden="true" />

@@ -19,6 +19,7 @@ export function createPositionsModule(
     uses: () => service.uses(),
     openRequests: deps.openRequests,
     writePackage: deps.writePackage,
+    writeOwnPackages: deps.writeOwnPackages,
     writeTrackPositions: deps.writeTrackPositions,
   })
   return { routes: createPositionsApi({ service, merges, catalog: deps.catalog }), service }

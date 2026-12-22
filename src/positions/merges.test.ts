@@ -1,6 +1,7 @@
 import { Hono } from 'hono'
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
-import { createPostgresAccessRepository, writePackageItems } from '../access/postgres.js'
+import { createPostgresAccessRepository, writeOwnPackages, writePackageItems } from '../access/postgres.js'
+import { AccessService } from '../access/service.js'
 import type { AuthEnv } from '../auth/middleware.js'
 import { PositionCatalog } from '../core/catalog.js'
 import { PositionMerges } from '../core/position-merges.js'
@@ -65,35 +66,41 @@ describe('the choices of a merge', () => {
     { positionId: support, people: 2 },
     { positionId: supportJr, people: 3 },
   ]
+  const optionsOf = (access: Map<string, (typeof crm)[]>) =>
+    packageOptions(
+      members.map((member) => member.positionId),
+      members.map(({ positionId, people }) => ({ people, items: access.get(positionId) ?? [] })),
+      access,
+    )
 
   it('says who gains and who loses with each access package', () => {
-    const options = packageOptions(
-      members,
+    const options = optionsOf(
       new Map([
         [support, [crm]],
         [supportJr, [drive]],
       ]),
     )
-    expect(options.map((option) => option.from)).toEqual([support, supportJr, 'all'])
-    expect(options[0]?.outcome).toEqual({
+    expect(options.map((option) => option.from)).toEqual(['none', support, supportJr, 'all'])
+    expect(options[0]?.outcome).toEqual({ gains: [], losses: [] })
+    expect(options[1]?.outcome).toEqual({
       gains: [{ people: 3, names: ['CRM'] }],
       losses: [{ people: 3, names: ['Drive'] }],
     })
-    expect(options[2]?.outcome.losses).toEqual([])
+    expect(options[3]?.outcome.losses).toEqual([])
   })
 
   it('asks nothing when the packages are the same', () => {
     expect(
-      packageOptions(
-        members,
+      optionsOf(
         new Map([
           [support, [crm]],
           [supportJr, [crm]],
         ]),
       ),
     ).toEqual([])
-    expect(packageOptions(members, new Map())).toEqual([])
-    expect(packageOptions(members, new Map([[support, [crm]]])).map((option) => option.from)).toEqual([
+    expect(optionsOf(new Map())).toEqual([])
+    expect(optionsOf(new Map([[support, [crm]]])).map((option) => option.from)).toEqual([
+      'none',
       support,
       supportJr,
     ])
@@ -126,6 +133,7 @@ describe.skipIf(!testDatabaseUrl)('merging positions', () => {
     body?: unknown,
     roles?: Viewer['roles'],
   ) => Promise<{ status: number; body: never }>
+  let access: AccessService
   let updated: string[] = []
   let byName: Record<string, string> = {}
 
@@ -212,26 +220,20 @@ describe.skipIf(!testDatabaseUrl)('merging positions', () => {
     ])
     updated = []
     core.events.on('person.updated', (changed) => updated.push(changed.id))
-    const names = new Map([
-      ['crm', 'CRM'],
-      ['drive', 'Drive'],
-    ])
+    access = new AccessService({
+      repository: createPostgresAccessRepository(db.pool),
+      people: core,
+      timeline: { appendEvent: (event) => core.appendEvent(event) },
+    })
     const { routes } = createPositionsModule({
       core,
       catalog: new PositionCatalog(db.pool),
       merges: new PositionMerges(db.pool),
       openRequests: async (ids) => (ids.includes(supportJr) ? 1 : 0),
       writePackage: writePackageItems,
+      writeOwnPackages,
       writeTrackPositions,
-      access: {
-        positionItems: async () =>
-          new Map(
-            (await createPostgresAccessRepository(pool()).listPackages()).map((item) => [
-              item.positionId,
-              item.items.map((entry) => ({ ...entry, name: names.get(entry.systemId) ?? '' })),
-            ]),
-          ),
-      },
+      access,
       learning: {
         positionTracks: async () =>
           new Map((await audience('sales')).map((item) => [item, [{ id: 'sales', title: 'Vendas' }]])),
@@ -265,7 +267,7 @@ describe.skipIf(!testDatabaseUrl)('merging positions', () => {
       ['Analista de Suporte Jr', 2, 1],
     ])
     expect(seen.members[1]?.seniorityId).toBe(byName.Júnior)
-    expect(seen.packages).toHaveLength(3)
+    expect(seen.packages.map((option) => option.from)).toEqual(['none', support, supportJr, 'all'])
     expect(seen.tracks).toEqual([
       { id: 'sales', title: 'Vendas', positionIds: [supportJr], starts: 1, stops: 2 },
     ])
@@ -347,6 +349,87 @@ describe.skipIf(!testDatabaseUrl)('merging positions', () => {
     expect(await place(ana)).toEqual([supportFull, 'Júnior'])
     expect(await place(leo)).toEqual([supportJr, 'Sênior'])
     expect((await packages()).get(support)).toEqual([])
+  })
+
+  const tasksOf = async (personId: string) => {
+    const found = await core.getPerson(personId)
+    if (found) await access.reconcile(found)
+    return (await access.openTasksFor(personId))
+      .map((task) => [task.action, task.systemId, task.reason])
+      .sort()
+  }
+  const team = { personId: lia, roles: ['employee', 'people_team'] } as Viewer
+
+  it('changes the access of nobody when that is the choice, now or later', async () => {
+    for (const personId of [lia, ana, bia]) await tasksOf(personId)
+    const [task] = await access.openTasksFor(ana)
+    await access.completeTask(team, (task as { id: string }).id)
+    const before = await Promise.all([lia, ana, bia].map(tasksOf))
+    expect(before[1]).toEqual([])
+    const mergeId = await merge({ packageFrom: 'none' })
+    expect(await place(ana)).toEqual([support, 'Júnior'])
+    expect(await Promise.all([lia, ana, bia].map(tasksOf))).toEqual(before)
+    await core.upsertPerson({ ...((await core.getPerson(ana)) as Person), preferredName: 'Aninha' })
+    expect(await tasksOf(ana)).toEqual([])
+    const rui = id('a9')
+    await core.upsertPerson(person(rui, 'Rui', { positionId: supportJr }))
+    expect(await tasksOf(rui)).toEqual([['grant', 'crm', 'joined']])
+
+    await access.savePackage(team, support, [{ systemId: 'crm', scope: null }])
+    expect(await tasksOf(ana)).toEqual([])
+    const undo = await undoPreview(mergeId)
+    expect(undo.access).toEqual({ gains: [], losses: [] })
+    expect((await call('POST', `/merges/${mergeId}/undo`, { key: undo.key })).status).toBe(200)
+    expect(await place(ana)).toEqual([supportJr, null])
+    expect(await tasksOf(ana)).toEqual([])
+    const { rows } = await pool().query('SELECT 1 FROM access_own_packages')
+    expect(rows).toHaveLength(0)
+  })
+
+  it('only opens requests when the choice changes access', async () => {
+    await tasksOf(ana)
+    const [task] = await access.openTasksFor(ana)
+    await access.completeTask(team, (task as { id: string }).id)
+    await merge({ packageFrom: support })
+    expect(await tasksOf(ana)).toEqual([
+      ['grant', 'crm', 'position_changed'],
+      ['revoke', 'drive', 'position_changed'],
+    ])
+    const grants = await createPostgresAccessRepository(pool()).listGrants(ana)
+    expect(grants.map((grant) => [grant.systemId, grant.status])).toEqual([['drive', 'active']])
+  })
+
+  it('carries the access a person kept through edits, a new merge and its undo', async () => {
+    await merge({ packageFrom: 'none' })
+    await access.savePackage(team, support, [
+      { systemId: 'crm', scope: null },
+      { systemId: 'drive', scope: 'leitura' },
+    ])
+    const own = async () =>
+      (await access.ownItems()).get(ana)?.items.map((item) => [item.systemId, item.scope])
+    expect(await own()).toEqual([['drive', 'leitura']])
+    await access.savePackage(team, supportFull, [{ systemId: 'crm', scope: null }])
+    const seen = await preview(support, supportFull)
+    const answer = await call('POST', '/merges', {
+      key: seen.key,
+      positionId: supportFull,
+      title: 'Atendimento',
+      members: [support, supportFull].map((positionId) => ({ positionId, seniorityId: null })),
+      packageFrom: supportFull,
+      tracks: seen.tracks.map((track) => ({ id: track.id, keep: true })),
+    } satisfies MergeInput)
+    expect(answer.status).toBe(201)
+    expect(await own()).toBeUndefined()
+    const second = (answer.body as { id: string }).id
+    const undo = await undoPreview(second)
+    expect((await call('POST', `/merges/${second}/undo`, { key: undo.key })).status).toBe(200)
+    expect(await own()).toEqual([['drive', 'leitura']])
+    const correction = await call('PUT', `/people/${ana}`, { positionId: support, seniorityId: null })
+    expect(correction.status).toBe(200)
+    expect(await own()).toEqual([['drive', 'leitura']])
+    await core.upsertPerson({ ...((await core.getPerson(ana)) as Person), positionId: supportFull })
+    await tasksOf(ana)
+    expect(await own()).toBeUndefined()
   })
 
   it('undoes only from the newest merge backwards', async () => {

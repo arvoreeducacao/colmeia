@@ -1,5 +1,5 @@
 import { CaretRight, WarningCircle } from '@phosphor-icons/react'
-import { type FormEvent, useCallback, useEffect, useMemo, useState } from 'react'
+import { type FormEvent, useCallback, useEffect, useId, useMemo, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { interpolate, plural } from '../../i18n/format.js'
 import { pageTitle } from '../../shell/page-header.js'
@@ -20,6 +20,7 @@ import {
   type MergeInput,
   type MergePreview,
   mergePositions,
+  sameAccess,
 } from './api.js'
 import {
   type Change,
@@ -28,6 +29,7 @@ import {
   joinNames,
   type MergeDraft,
   memberLabel,
+  newcomersText,
   outcomeText,
   packageName,
 } from './merge-words.js'
@@ -154,6 +156,8 @@ export function MergeForm({
       setBusy(false)
     }
   }
+  const waiting = problemsOf(preview, draft)
+  const missingId = useId()
   const moving = members
     .filter((member) => member.id !== draft.positionId)
     .reduce((sum, member) => sum + member.people.length, 0)
@@ -248,8 +252,21 @@ export function MergeForm({
               label: (
                 <span className="pos-choice">
                   <b>{packageName(option.from, members)}</b>
-                  <small>{option.systems.length > 0 ? `${joinNames(option.systems)}.` : t.noSystems}</small>
-                  <small>{outcomeText(option.outcome)}</small>
+                  {option.from === sameAccess ? (
+                    <>
+                      <small>{t.packageSameHint}</small>
+                      <small>
+                        {newcomersText(members.find((member) => member.id === draft.positionId)?.systems)}
+                      </small>
+                    </>
+                  ) : (
+                    <>
+                      <small>
+                        {option.systems.length > 0 ? `${joinNames(option.systems)}.` : t.noSystems}
+                      </small>
+                      <small>{outcomeText(option.outcome)}</small>
+                    </>
+                  )}
                 </span>
               ),
             }))}
@@ -305,17 +322,27 @@ export function MergeForm({
       </section>
       <footer className="pos-merge-foot">
         <p className="e-muted pos-note">{t.note}</p>
-        {problems.general || problems.package || problems.tracks ? (
+        {waiting.package || waiting.tracks ? (
+          <p className="pos-note" id={missingId}>
+            {waiting.package ? t.missing.package : t.missing.tracks}
+          </p>
+        ) : null}
+        {problems.general ? (
           <p className="e-field-error" role="alert">
             <WarningCircle weight="fill" aria-hidden="true" />
-            {problems.general ?? t.missing}
+            {problems.general}
           </p>
         ) : null}
         <div className="pos-form-actions">
           <ButtonLink variant="quiet" to="/settings/positions">
             {t.cancel}
           </ButtonLink>
-          <Button type="submit" variant="primary" disabled={busy}>
+          <Button
+            type="submit"
+            variant="primary"
+            disabled={busy || Boolean(waiting.package || waiting.tracks)}
+            aria-describedby={waiting.package || waiting.tracks ? missingId : undefined}
+          >
             {busy ? t.busy : plural(members.length, t.confirm)}
           </Button>
         </div>

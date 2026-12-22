@@ -22,3 +22,9 @@ CREATE TABLE position_merge_people (
   to_seniority_id uuid REFERENCES seniorities (id),
   PRIMARY KEY (merge_id, person_id)
 );
+
+CREATE TABLE access_own_packages (
+  person_id uuid PRIMARY KEY REFERENCES people (id) ON DELETE CASCADE,
+  position_id uuid NOT NULL REFERENCES positions (id),
+  items jsonb NOT NULL
+);

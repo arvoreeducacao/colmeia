@@ -89,12 +89,14 @@ export const outcomeSchema = z.object({
 export type Outcome = z.infer<typeof outcomeSchema>
 
 export const everyPackage = 'all'
+export const sameAccess = 'none'
 
 export const mergeMemberSchema = z.object({
   id,
   title: z.string(),
   level: z.string().nullable(),
   archived: z.boolean(),
+  systems: z.array(z.string()),
   seniorityId: id.nullable(),
   people: z.array(z.object({ id, name: z.string(), seniority: z.string().nullable() })),
   left: z.number().int().nonnegative(),
@@ -106,7 +108,7 @@ export const mergePreviewSchema = z.object({
   members: z.array(mergeMemberSchema),
   packages: z.array(
     z.object({
-      from: z.union([id, z.literal(everyPackage)]),
+      from: z.union([id, z.literal(everyPackage), z.literal(sameAccess)]),
       systems: z.array(z.string()),
       outcome: outcomeSchema,
     }),
@@ -129,7 +131,7 @@ export const mergeInputSchema = z.object({
   positionId: id,
   title: titleSchema,
   members: z.array(titledSchema).min(1).max(50),
-  packageFrom: z.union([id, z.literal(everyPackage)]).nullable(),
+  packageFrom: z.union([id, z.literal(everyPackage), z.literal(sameAccess)]).nullable(),
   tracks: z.array(z.object({ id: z.string().max(200), keep: z.boolean() })).max(200),
 })
 export type MergeInput = z.infer<typeof mergeInputSchema>
