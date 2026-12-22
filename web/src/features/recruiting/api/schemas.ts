@@ -1137,6 +1137,7 @@ export const codingAiCallSchema = z.object({
   outputTokens: count,
   costUsd: z.number().nonnegative(),
   status: z.number().int(),
+  agent: z.string().default('main'),
   createdAt: z.iso.datetime({ offset: true }),
 })
 export type CodingAiCall = z.infer<typeof codingAiCallSchema>
@@ -1299,8 +1300,38 @@ export const codingEventSchema = z.object({
   createdAt: z.iso.datetime({ offset: true }),
 })
 export type CodingEvent = z.infer<typeof codingEventSchema>
+export const attemptAgentSchema = z.object({
+  key: z.string().min(1),
+  name: z.string(),
+  createdAt: z.iso.datetime({ offset: true }),
+  mergedAt: z.iso.datetime({ offset: true }).nullable(),
+  closedAt: z.iso.datetime({ offset: true }).nullable(),
+  hasRecording: z.boolean().default(false),
+})
+export type AttemptAgent = z.infer<typeof attemptAgentSchema>
+export const liveAgentSchema = z.object({
+  key: z.string().min(1),
+  status: z.enum(['working', 'waiting', 'idle']),
+})
+export type LiveAgent = z.infer<typeof liveAgentSchema>
+export const liveAgentsSchema = z.object({ agents: z.array(liveAgentSchema) })
+export const watchedFilesSchema = z.object({
+  files: z.array(z.object({ path: z.string(), size: count, mtime: z.number().optional() })),
+})
+export type WatchedFile = z.infer<typeof watchedFilesSchema>['files'][number]
+export const watchedDocSchema = z.object({
+  path: z.string(),
+  size: count,
+  mtime: z.number().nullable(),
+  content: z.string().nullable(),
+  tooLarge: z.boolean(),
+  binary: z.boolean(),
+})
+export type WatchedDoc = z.infer<typeof watchedDocSchema>
 export const liveSessionSchema = z.object({
   attempt: liveAttemptSchema,
+  agents: z.array(attemptAgentSchema).default([]),
+  traps: z.array(codingTrapSchema).default([]),
   events: z.array(codingEventSchema),
   aiCalls: z.array(codingAiCallSchema),
   remarks: z.array(codingRemarkSchema).default([]),
@@ -1308,12 +1339,6 @@ export const liveSessionSchema = z.object({
 })
 export type LiveSession = z.infer<typeof liveSessionSchema>
 export const liveChangesSchema = z.object({ diff: z.string() })
-export const liveBrowserSchema = z.object({
-  url: z.string(),
-  title: z.string(),
-  image: z.string().min(1),
-})
-export type LiveBrowser = z.infer<typeof liveBrowserSchema>
 
 export const prepLimits = {
   howWeWork: 20_000,

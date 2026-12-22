@@ -224,12 +224,14 @@ async function restoreSnapshot(body, { root, worktrees, terminals }) {
 function createTerminal({ root, env, loadPty, recording, quietMs = QUIET_MS }) {
   const replay = new Replay()
   const clients = new Set()
+  const watching = new Set()
   let pty = null
   let launched = false
   let whenQuiet = null
   let lastInputAt = 0
   let lastOutputAt = null
   let size = { cols: 120, rows: 32 }
+  const tellSize = (socket) => socket.send(Buffer.from(JSON.stringify({ type: 'size', ...size })))
   const ensure = async () => {
     if (pty) return pty
     const { spawn: spawnPty } = await loadPty()
@@ -294,6 +296,10 @@ function createTerminal({ root, env, loadPty, recording, quietMs = QUIET_MS }) {
     async attach(socket, { watch = false, launch: wanted = false } = {}) {
       await ensure()
       clients.add(socket)
+      if (watch) {
+        watching.add(socket)
+        tellSize(socket)
+      }
       const past = replay.text()
       if (past) socket.send(past)
       socket.on('message', (raw) => {
@@ -309,9 +315,13 @@ function createTerminal({ root, env, loadPty, recording, quietMs = QUIET_MS }) {
           size = { cols: control.cols, rows: control.rows }
           pty.resize(control.cols, control.rows)
           recording.resize(control.cols, control.rows)
+          for (const watcher of watching) tellSize(watcher)
         }
       })
-      socket.on('close', () => clients.delete(socket))
+      socket.on('close', () => {
+        clients.delete(socket)
+        watching.delete(socket)
+      })
       if (wanted && !watch) launch()
     },
     end() {

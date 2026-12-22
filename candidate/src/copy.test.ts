@@ -9,6 +9,7 @@ import {
   nextStep,
   remaining,
   setPlace,
+  watchingText,
 } from './copy.js'
 
 describe('candidate trial page helpers', () => {
@@ -18,6 +19,12 @@ describe('candidate trial page helpers', () => {
     )
     expect(tokenFromPath('/public/trial/short')).toBeNull()
     expect(tokenFromPath('/public/trial/abcdefghijklmnopqrstuvwxyz/extra')).toBeNull()
+  })
+
+  it('says who is watching', () => {
+    expect(watchingText(['Ana'])).toBe('Ana está acompanhando')
+    expect(watchingText(['Ana', 'Bia'])).toBe('Ana e Bia estão acompanhando')
+    expect(watchingText(['Ana', 'Bia', 'Caio'])).toBe('3 pessoas estão acompanhando')
   })
 
   it('formats the call clock and the number of calls', () => {

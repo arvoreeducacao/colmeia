@@ -23,14 +23,21 @@ import {
   eventLine,
   extendChoices,
   extraRoom,
+  lastTests,
   liveByTrial,
   liveLog,
   liveRoomPath,
   liveStatus,
   minutesLeft,
+  openFile,
+  pasteCount,
   screenSource,
 } from './live.js'
-import { BrowserView, ChangesView, LiveControls, LiveRoomView, RequestsView } from './live-room-page.js'
+import { agentCards } from './live-agents.js'
+import { BrowserView, noBrowser, readBrowser } from './live-browser.js'
+import { ChangesView, LiveControls, LiveRoomView } from './live-room-page.js'
+import { fontFor, sizeOf } from './live-terminal.js'
+import { groupTurns } from './turns.js'
 
 const now = new Date(2026, 11, 15, 15, 0)
 const data = buildExampleData(now)
@@ -46,6 +53,8 @@ const sessionOf = (live: typeof tomas): LiveSession => ({
   events: live.events,
   aiCalls: live.aiCalls,
   remarks: live.remarks,
+  agents: live.agents,
+  traps: live.traps,
 })
 
 const room = (session: LiveSession, extra: Partial<Parameters<typeof LiveRoomView>[0]> = {}) =>
@@ -125,14 +134,28 @@ describe('live room helpers', () => {
 })
 
 describe('live room client', () => {
-  it('calls the people-team routes and treats a missing browser as none', async () => {
+  it('calls the people-team routes and builds the live addresses', async () => {
     const calls: [string, string][] = []
     const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input)
       calls.push([url, init?.method ?? 'GET'])
-      if (url.endsWith('/browser')) return new Response('{}', { status: 404 })
+      if (url.endsWith('/agents'))
+        return Response.json({
+          agents: [{ key: 'main', name: null, status: 'waiting', pendingFiles: 0 }],
+          max: 4,
+        })
+      if (url.endsWith('/files')) return Response.json({ files: [{ path: 'a.ts', size: 2, mtime: 1 }] })
+      if (url.includes('/file?'))
+        return Response.json({
+          path: 'a.ts',
+          size: 2,
+          mtime: 1,
+          content: 'ok',
+          tooLarge: false,
+          binary: false,
+        })
       if (url.endsWith('/live')) return Response.json({ attempts: [tomas.attempt] })
-      if (url.endsWith('/changes')) return Response.json({ diff: tomas.diff })
+      if (url.includes('/changes?')) return Response.json({ diff: tomas.diff })
       if (url === '/api/org/chart') return Response.json({ people: [{ id: 'p1', name: 'Ana' }], areas: [] })
       if (init?.method === 'POST') return Response.json({ attempt: tomas.attempt })
       return Response.json(sessionOf(tomas))
@@ -140,16 +163,25 @@ describe('live room client', () => {
     const client = createHttpRecruitingClient(fetcher)
     const id = tomas.attempt.id
     expect(await client.listLiveAttempts()).toHaveLength(1)
-    expect((await client.getLiveSession(id)).aiCalls).toHaveLength(2)
+    expect((await client.getLiveSession(id)).aiCalls).toHaveLength(4)
     await client.extendAttempt(id, 15)
     await client.cutAttemptAi(id)
     await client.endAttempt(id)
-    expect(await client.getAttemptChanges(id)).toBe(tomas.diff)
-    expect(await client.getAttemptBrowser(id)).toBeNull()
-    expect(await client.personNames()).toEqual({ p1: 'Ana' })
-    expect(client.attemptTerminal(id, 'https://colmeia.test')).toEqual({
+    expect(await client.getAttemptChanges(id, 'agent-2')).toBe(tomas.diff)
+    expect(await client.getAttemptAgents(id)).toEqual([{ key: 'main', status: 'waiting' }])
+    expect(await client.getAttemptFiles(id)).toHaveLength(1)
+    expect((await client.getAttemptFile(id, 'src/a b.ts')).content).toBe('ok')
+    expect(client.attemptFileUrl(id, 'a b.png', { version: 3, download: true })).toBe(
+      `/api/recruiting/coding/sessions/${id}/raw?path=a%20b.png&v=3&download=1`,
+    )
+    expect(client.attemptBrowser(id, 'https://colmeia.test')).toEqual({
       kind: 'socket',
-      url: `wss://colmeia.test/api/recruiting/coding/sessions/${id}/terminal`,
+      url: `wss://colmeia.test/api/recruiting/coding/sessions/${id}/browser/live`,
+    })
+    expect(await client.personNames()).toEqual({ p1: 'Ana' })
+    expect(client.attemptTerminal(id, 'https://colmeia.test', 'agent-2')).toEqual({
+      kind: 'socket',
+      url: `wss://colmeia.test/api/recruiting/coding/sessions/${id}/terminal?agent=agent-2`,
     })
     expect(calls).toEqual([
       ['/api/recruiting/coding/live', 'GET'],
@@ -157,8 +189,10 @@ describe('live room client', () => {
       [`/api/recruiting/coding/sessions/${id}/extend`, 'POST'],
       [`/api/recruiting/coding/sessions/${id}/cut-ai`, 'POST'],
       [`/api/recruiting/coding/sessions/${id}/end`, 'POST'],
-      [`/api/recruiting/coding/sessions/${id}/changes`, 'GET'],
-      [`/api/recruiting/coding/sessions/${id}/browser`, 'GET'],
+      [`/api/recruiting/coding/sessions/${id}/changes?agent=agent-2`, 'GET'],
+      [`/api/recruiting/coding/sessions/${id}/agents`, 'GET'],
+      [`/api/recruiting/coding/sessions/${id}/files`, 'GET'],
+      [`/api/recruiting/coding/sessions/${id}/file?path=src%2Fa%20b.ts`, 'GET'],
       ['/api/org/chart', 'GET'],
     ])
     expect(JSON.parse(String(fetcher.mock.calls[2]?.[1]?.body))).toEqual({ minutes: 15 })
@@ -191,10 +225,7 @@ describe('live room client', () => {
       'extend',
       'end',
     ])
-    expect(await client.getAttemptBrowser(exampleLiveIds.tomasAttempt)).toMatchObject({
-      title: 'Estoque de livros',
-    })
-    expect(client.attemptTerminal(exampleLiveIds.tomasAttempt, '')).toMatchObject({ kind: 'replay' })
+    expect(client.attemptTerminal(exampleLiveIds.tomasAttempt, '', 'main')).toMatchObject({ kind: 'replay' })
     await expect(client.getLiveSession(crypto.randomUUID())).rejects.toMatchObject({ status: 404 })
   })
 })
@@ -246,12 +277,20 @@ describe('live room screen', () => {
     expect(html).toContain('Dar mais tempo')
     expect(html).toContain('Cortar a IA')
     expect(html).toContain('Encerrar a prova')
-    for (const tab of ['Terminal', 'Navegador', 'Mudanças', 'Pedidos à IA']) expect(html).toContain(tab)
+    for (const tab of ['Pedidos', 'Acontecimentos', 'Código', 'Mudanças', 'Navegador'])
+      expect(html).toContain(tab)
+    expect(html).toContain('A pessoa vê que você acompanha')
+    expect(html).toContain('de 5 passam')
+    expect(html).toContain('Pegadinhas para conversar depois')
     expect(html).toContain('Mandar mensagem')
     expect(html).toContain('para guardar no minuto 28')
-    expect(html).toContain('Joana Ribeiro · minuto 11')
-    expect(html.indexOf('minuto 19')).toBeLessThan(html.indexOf('minuto 11'))
-    expect(room({ ...sessionOf(tomas), remarks: [] })).toContain('Ninguém mexeu na prova ainda.')
+    const events = room(sessionOf(tomas), { initialTab: 'events' })
+    expect(events).toContain('Joana Ribeiro · minuto 11')
+    expect(events.indexOf('minuto 19')).toBeLessThan(events.indexOf('minuto 11'))
+    expect(events).toContain('A pessoa pediu a Testes extras')
+    expect(
+      room({ ...sessionOf(tomas), events: [], aiCalls: [], remarks: [] }, { initialTab: 'events' }),
+    ).toContain('Nada aconteceu na prova ainda.')
     expect(html).toContain('href="/assessments/coding"')
   })
 
@@ -259,8 +298,8 @@ describe('live room screen', () => {
     const html = room(sessionOf(rafael), { initialTab: 'requests' })
     expect(html).toContain('IA cortada')
     expect(html).toContain('+15 min extras')
-    expect(html).toContain('Joana Ribeiro deu mais 15 min')
     expect(html).toContain('A IA recusou este pedido')
+    expect(room(sessionOf(rafael), { initialTab: 'events' })).toContain('Joana Ribeiro deu mais 15 min')
     expect(html).toMatch(/<button[^>]*data-action="cut"[^>]*disabled/)
   })
 
@@ -295,24 +334,68 @@ describe('live room screen', () => {
     expect(html).not.toContain('Dar mais tempo')
     expect(html).not.toContain('Mandar mensagem')
     expect(html).not.toContain('para guardar no minuto')
-    expect(html).toContain('Joana Ribeiro · minuto 11')
     expect(html).not.toContain('>Mudanças<')
+    expect(html).not.toContain('A pessoa vê que você acompanha')
   })
 
-  it('renders the browser, the changes and the requests panes', () => {
-    const shot = renderToStaticMarkup(
-      <BrowserView shot={{ url: 'http://localhost:5173/', title: 'Estoque', image: 'abc' }} />,
+  it('shows one card per agent, with what each one is doing', () => {
+    const session = sessionOf(tomas)
+    const { turns } = groupTurns(session.aiCalls)
+    const cards = agentCards(session, turns, tomas.working)
+    expect(cards).toMatchObject([
+      { key: 'main', name: 'Principal', status: 'waiting', prompts: 2, merged: false },
+      { key: 'agent-2', name: 'Testes extras', status: 'working', prompts: 1 },
+    ])
+    expect(cards[0]?.costUsd).toBeCloseTo(0.16)
+    const closed = { ...session, agents: session.agents.map((a) => ({ ...a, closedAt: a.createdAt })) }
+    expect(agentCards(closed, turns, tomas.working)[1]?.status).toBe('closed')
+    const html = room(session)
+    expect(html).toContain('aria-pressed="true"')
+    expect(html).toContain('Mostrar 1 chamada interna do Claude Code')
+    expect(room({ ...session, agents: [] })).not.toContain('Agentes da pessoa')
+  })
+
+  it('reads tests, pastes and the open file from what happened', () => {
+    expect(lastTests(tomas.events)).toEqual({ passed: 4, total: 5 })
+    expect(lastTests([])).toBeNull()
+    expect(pasteCount(tomas.events)).toBe(1)
+    expect(openFile(tomas.events)).toBe('src/stock.ts')
+    expect(openFile([])).toBeNull()
+  })
+
+  it('follows the size of the terminal of the person', () => {
+    const bytes = (value: unknown) => new TextEncoder().encode(JSON.stringify(value)).buffer as ArrayBuffer
+    expect(sizeOf(bytes({ type: 'size', cols: 120, rows: 32 }))).toEqual({ cols: 120, rows: 32 })
+    expect(sizeOf(bytes({ type: 'other' }))).toBeNull()
+    expect(fontFor({ cols: 200, rows: 50 }, { cols: 120, rows: 32 })).toBe(13)
+    expect(fontFor({ cols: 60, rows: 50 }, { cols: 120, rows: 32 })).toBe(6.5)
+    expect(fontFor({ cols: 20, rows: 50 }, { cols: 120, rows: 32 })).toBe(6)
+  })
+
+  it('shows the browser of the person or of the agent, and the changes', () => {
+    const view = (state = noBrowser, source: 'own' | 'agent' = 'own') =>
+      renderToStaticMarkup(<BrowserView state={state} source={source} onSource={() => undefined} />)
+    expect(view()).toContain('Conectando ao navegador')
+    const linked = { ...noBrowser, linked: true }
+    expect(view(linked)).toContain('A pessoa ainda não abriu uma página')
+    const page = readBrowser(linked, 'own', { type: 'page', url: 'http://localhost:3000/', title: 'Loja' })
+    const framed = readBrowser(page, 'own', { type: 'frame', image: 'abc' })
+    expect(view(framed)).toContain('alt="Navegador da pessoa: Loja"')
+    expect(view(framed)).toContain('src="data:image/jpeg;base64,abc"')
+    const agent = readBrowser(linked, 'agent', {
+      type: 'status',
+      agent: { url: 'http://localhost:5173/', title: 'Estoque' },
+    })
+    expect(view(readBrowser(agent, 'agent', { type: 'frame', image: 'x' }), 'agent')).toContain(
+      'Navegador do agente: Estoque',
     )
-    expect(shot).toContain('alt="Tela do navegador da IA: Estoque"')
-    expect(shot).toContain('src="data:image/jpeg;base64,abc"')
-    expect(renderToStaticMarkup(<BrowserView shot={null} />)).toContain('A IA ainda não abriu o navegador.')
+    expect(view(readBrowser(agent, 'agent', { type: 'status', agent: null }), 'agent')).toContain(
+      'O agente ainda não abriu o navegador',
+    )
     const changes = renderToStaticMarkup(<ChangesView diff={tomas.diff} />)
     expect(changes).toContain('src/stock.ts')
     expect(changes).toContain('+2 −1')
-    expect(renderToStaticMarkup(<ChangesView diff="" />)).toContain('A pessoa ainda não mudou os arquivos.')
-    expect(renderToStaticMarkup(<RequestsView calls={[]} startedAt={tomas.attempt.startedAt} />)).toContain(
-      'A pessoa ainda não pediu nada à IA.',
-    )
+    expect(renderToStaticMarkup(<ChangesView diff="" />)).toContain('Nenhuma mudança nos arquivos ainda.')
   })
 })
 

@@ -112,6 +112,7 @@ describe('the terminal relay', () => {
             agent: {
               terminalUrl: (mode?: string) =>
                 `ws://127.0.0.1:${agentPort}/terminal${mode ? `?mode=${mode}` : ''}`,
+              browserUrl: () => `ws://127.0.0.1:${agentPort}/browser/live?mode=watch`,
               token: 'task-token',
             },
           }) as never,
@@ -129,6 +130,13 @@ describe('the terminal relay', () => {
     expect(ctx.seen.messages).toEqual([])
     expect(received).toEqual(['welcome'])
     ws?.close()
+    const browserPath = path.replace('/terminal', '/browser/live')
+    const browser = await connect(ctx.appPort, browserPath, undefined, 'colmeia_session=team')
+    browser.ws?.send('{"type":"open","port":3000,"path":"/"}')
+    browser.ws?.send('{"type":"view","source":"agent"}')
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect(ctx.seen.messages).toEqual(['{"type":"view","source":"agent"}'])
+    browser.ws?.close()
   })
 
   it('keeps the terminal open when the deadline moved, and closes it at the new one', async () => {

@@ -20,8 +20,17 @@ import {
   SidebarSimple,
   X,
 } from '@phosphor-icons/react'
-import { type ComponentType, lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
-import { codingApi, LONG_PASTE_CHARS, type WorkspaceFile } from '../api.js'
+import {
+  type ComponentType,
+  lazy,
+  type ReactNode,
+  Suspense,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
+import type { WorkspaceFile } from '../api.js'
 import { BriefText } from '../brief.js'
 import { fileSize } from '../copy.js'
 import { say } from '../i18n.js'
@@ -29,7 +38,7 @@ import { extensionOf, type FileKind, filterTree, hasRenderedView, kindOf } from 
 import { Empty } from './panels.js'
 import PlainEditor, { type EditorProps } from './plain-editor.js'
 import { shortcut } from './theme.js'
-import { type Doc, type FileTabs, isMissing, type SaveState } from './use-file-tabs.js'
+import { type Doc, type FileSource, type FileTabs, isMissing, type SaveState } from './use-file-tabs.js'
 import { Download, ImageView, JsonView, TableView } from './viewers.js'
 
 let editorModule: Promise<{ default: ComponentType<EditorProps> }> | undefined
@@ -129,24 +138,26 @@ const saveDot: Record<SaveState, string> = {
 }
 
 function Viewer({
-  token,
+  source,
   path,
   doc,
-  source,
+  asCode,
   tabs,
+  readOnly,
 }: {
-  token: string
+  source: FileSource
   path: string
   doc: Doc | undefined
-  source: boolean
+  asCode: boolean
   tabs: FileTabs
+  readOnly: boolean
 }) {
   if (!doc) return <div className="w-pane" aria-busy="true" />
   if (isMissing(doc))
     return <Empty icon={FileX} title={say('Este arquivo não existe mais', 'This file no longer exists')} />
   const kind = kindOf(path)
-  const raw = codingApi.rawUrl(token, path, { version: doc.mtime })
-  const download = codingApi.rawUrl(token, path, { download: true })
+  const raw = source.rawUrl(path, { version: doc.mtime })
+  const download = source.rawUrl(path, { download: true })
   if (kind === 'image') return <ImageView key={raw} src={raw} name={nameOf(path)} size={doc.size} />
   if (doc.content === null)
     return (
@@ -162,7 +173,7 @@ function Viewer({
         <Download href={download} />
       </Empty>
     )
-  if (!source && kind === 'markdown')
+  if (!asCode && kind === 'markdown')
     return (
       <div className="w-scroll">
         <div className="w-brief">
@@ -170,10 +181,10 @@ function Viewer({
         </div>
       </div>
     )
-  if (!source && kind === 'csv') return <TableView text={doc.content} delimiter="," />
-  if (!source && kind === 'tsv') return <TableView text={doc.content} delimiter={'\t'} />
-  if (!source && kind === 'json') return <JsonView text={doc.content} />
-  if (!source && kind === 'svg') return <ImageView key={raw} src={raw} name={nameOf(path)} size={doc.size} />
+  if (!asCode && kind === 'csv') return <TableView text={doc.content} delimiter="," />
+  if (!asCode && kind === 'tsv') return <TableView text={doc.content} delimiter={'\t'} />
+  if (!asCode && kind === 'json') return <JsonView text={doc.content} />
+  if (!asCode && kind === 'svg') return <ImageView key={raw} src={raw} name={nameOf(path)} size={doc.size} />
   return (
     <Suspense fallback={<div className="w-pane" aria-busy="true" />}>
       <CodeEditor
@@ -181,31 +192,33 @@ function Viewer({
         path={path}
         content={doc.content}
         onChange={tabs.change}
-        onPaste={(from, chars) => {
-          if (chars >= LONG_PASTE_CHARS)
-            void codingApi.paste(token, 'editor', from, chars).catch(() => undefined)
-        }}
+        onPaste={(from, chars) => source.onPaste?.(from, chars)}
+        readOnly={readOnly}
       />
     </Suspense>
   )
 }
 
 export function FilesPanel({
-  token,
+  source,
   files,
   tabs,
   wide,
-  searchFocus,
+  readOnly = false,
+  toolbar,
+  searchFocus = false,
   onSearchFocused,
   onOpenInBrowser,
 }: {
-  token: string
+  source: FileSource
   files: readonly WorkspaceFile[]
   tabs: FileTabs
   wide: boolean
-  searchFocus: boolean
-  onSearchFocused: () => void
-  onOpenInBrowser: (path: string) => void
+  readOnly?: boolean
+  toolbar?: ReactNode
+  searchFocus?: boolean
+  onSearchFocused?: () => void
+  onOpenInBrowser?: (path: string) => void
 }) {
   const [query, setQuery] = useState('')
   const [closed, setClosed] = useState<Set<string>>(new Set())
@@ -220,13 +233,17 @@ export function FilesPanel({
   const treeShown = treeOpen || !active
   const treeOnly = !wide && treeShown
   const text = doc && !isMissing(doc) && doc.content !== null
-  const source = active ? (sources[active] ?? !hasRenderedView(kind)) : true
+  const asCode = active ? (sources[active] ?? !hasRenderedView(kind)) : true
+
+  useEffect(() => {
+    if (active && !wide) setTreeOpen(false)
+  }, [active, wide])
 
   useEffect(() => {
     if (!searchFocus) return
     setTreeOpen(true)
     requestAnimationFrame(() => search.current?.focus())
-    onSearchFocused()
+    onSearchFocused?.()
   }, [searchFocus, onSearchFocused])
 
   const open = (path: string) => {
@@ -243,7 +260,7 @@ export function FilesPanel({
     ? entries
     : entries.filter((entry) => ![...closed].some((dir) => entry.path.startsWith(`${dir}/`)))
 
-  return (
+  const panel = (
     <div className="w-files">
       {treeShown ? (
         <nav
@@ -274,7 +291,7 @@ export function FilesPanel({
               >
                 <X size={14} weight="bold" />
               </button>
-            ) : (
+            ) : readOnly ? null : (
               <kbd className="w-kbd">{shortcut('P')}</kbd>
             )}
           </div>
@@ -358,7 +375,7 @@ export function FilesPanel({
             <>
               <div className="w-path">
                 <code title={active}>{active}</code>
-                {kind === 'html' && text ? (
+                {kind === 'html' && text && onOpenInBrowser ? (
                   <button type="button" className="e-btn e-btn-quiet" onClick={() => onOpenInBrowser(active)}>
                     <Browser size={14} weight="bold" /> {say('Abrir no navegador', 'Open in the browser')}
                   </button>
@@ -369,22 +386,33 @@ export function FilesPanel({
                       <button
                         key={String(value)}
                         type="button"
-                        aria-pressed={source === value}
+                        aria-pressed={asCode === value}
                         onClick={() => setSources((all) => ({ ...all, [active]: value }))}
                       >
-                        {value ? say('Editar', 'Edit') : say('Ver', 'View')}
+                        {value
+                          ? readOnly
+                            ? say('Código', 'Code')
+                            : say('Editar', 'Edit')
+                          : say('Ver', 'View')}
                       </button>
                     ))}
                   </fieldset>
                 ) : null}
-                {source && text ? (
+                {asCode && text && !readOnly ? (
                   <span className="w-state" role="status">
                     <i className={saveDot[tabs.saved]} />
                     {saveText()[tabs.saved]}
                   </span>
                 ) : null}
               </div>
-              <Viewer token={token} path={active} doc={doc} source={source} tabs={tabs} />
+              <Viewer
+                source={source}
+                path={active}
+                doc={doc}
+                asCode={asCode}
+                tabs={tabs}
+                readOnly={readOnly}
+              />
             </>
           ) : (
             <Empty icon={FileCode} title={say('Escolha um arquivo', 'Choose a file')} />
@@ -392,5 +420,13 @@ export function FilesPanel({
         </div>
       )}
     </div>
+  )
+  return toolbar ? (
+    <div className="w-pane">
+      {toolbar}
+      {panel}
+    </div>
+  ) : (
+    panel
   )
 }

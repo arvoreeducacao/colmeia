@@ -1,5 +1,6 @@
 import { ApiError } from '../../../api/fetch-json.js'
 import { fixtureSession } from '../../../session/fixture-session.js'
+import { noBrowser } from '../live-browser.js'
 import {
   ChallengeImportError,
   type DraftField,
@@ -608,6 +609,12 @@ export function createMockRecruitingClient(
     const found = liveSession(sessionId)
     if (found.attempt.status !== 'starting' && found.attempt.status !== 'running')
       throw new ApiError(409, `/coding/sessions/${sessionId}`)
+    return found
+  }
+
+  const runningLive = (sessionId: string, part: string) => {
+    const found = liveSession(sessionId)
+    if (found.attempt.status !== 'running') throw new ApiError(409, `/coding/sessions/${sessionId}/${part}`)
     return found
   }
 
@@ -1752,8 +1759,8 @@ export function createMockRecruitingClient(
       )
     },
     async getLiveSession(sessionId) {
-      const { attempt, events, aiCalls, remarks, setup } = liveSession(sessionId)
-      return clone({ attempt, events, aiCalls, remarks, setup })
+      const { attempt, events, aiCalls, remarks, setup, agents, traps } = liveSession(sessionId)
+      return clone({ attempt, events, aiCalls, remarks, setup, agents, traps })
     },
     async getBroughtSetup() {
       return clone(exampleBroughtSetup)
@@ -1793,22 +1800,42 @@ export function createMockRecruitingClient(
     async addAttemptNote(sessionId, text, atSeconds) {
       remarkLive(sessionId, 'note', text, atSeconds)
     },
-    async getAttemptChanges(sessionId) {
-      const session = liveSession(sessionId)
-      if (session.attempt.status !== 'running')
-        throw new ApiError(409, `/coding/sessions/${sessionId}/changes`)
-      return session.diff
+    async getAttemptAgents(sessionId) {
+      return clone(runningLive(sessionId, 'agents').working)
     },
-    async getAttemptBrowser(sessionId) {
-      const session = liveSession(sessionId)
-      if (session.attempt.status !== 'running')
-        throw new ApiError(409, `/coding/sessions/${sessionId}/browser`)
-      if (!session.browser) return null
-      const { exampleBrowserImage } = await import('./example-browser.js')
-      return { url: 'http://localhost:5173/', title: 'Estoque de livros', image: exampleBrowserImage }
+    async getAttemptChanges(sessionId, agent) {
+      const session = runningLive(sessionId, 'changes')
+      return agent === 'main' ? session.diff : ''
     },
-    attemptTerminal(sessionId) {
-      return { kind: 'replay', text: liveSession(sessionId).terminal }
+    async getAttemptFiles(sessionId) {
+      return runningLive(sessionId, 'files').files.map(({ path, content }) => ({
+        path,
+        size: content.length,
+        mtime: 1,
+      }))
+    },
+    async getAttemptFile(sessionId, path) {
+      const file = runningLive(sessionId, 'file').files.find((item) => item.path === path)
+      if (!file) throw new ApiError(404, `/coding/sessions/${sessionId}/file`)
+      return { ...file, size: file.content.length, mtime: 1, tooLarge: false, binary: false }
+    },
+    attemptFileUrl: () => '',
+    attemptBrowser(sessionId) {
+      const { browser } = liveSession(sessionId)
+      return {
+        kind: 'replay',
+        load: async () => {
+          const empty = { ...noBrowser, linked: true }
+          if (!browser) return empty
+          const { exampleBrowserImage: image } = await import('./example-browser.js')
+          const screen = { image, url: 'localhost:5173/', title: 'Estoque de livros' }
+          return { ...empty, agentOpen: true, screens: { own: screen, agent: screen } }
+        },
+      }
+    },
+    attemptTerminal(sessionId, _origin, agent) {
+      const session = liveSession(sessionId)
+      return { kind: 'replay', text: agent === 'main' ? session.terminal : session.secondTerminal }
     },
     async personNames() {
       return Object.fromEntries(

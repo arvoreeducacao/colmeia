@@ -66,6 +66,8 @@ type Body = Record<string, unknown> & {
   messages?: { role?: string; content?: unknown }[]
 }
 
+const TOOL_LOADED = 'Tool loaded.'
+
 export function lastUserText(body: Body): string | null {
   const last = [...(Array.isArray(body.messages) ? body.messages : [])]
     .reverse()
@@ -79,7 +81,7 @@ export function lastUserText(body: Body): string | null {
         block?.type === 'text' && typeof block.text === 'string',
     )
     .map((block) => block.text.replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, '').trim())
-    .filter(Boolean)
+    .filter((text) => text && text !== TOOL_LOADED)
   if (texts.length) return texts.join('\n').slice(0, 20_000)
   const results = last.content.filter((block) => block?.type === 'tool_result').length
   return results ? `[${results} tool result(s)]` : null

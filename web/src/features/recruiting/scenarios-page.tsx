@@ -414,7 +414,8 @@ export function ScenariosPage() {
   }, [])
 
   const body = () => {
-    if (state.status === 'loading') return <CardListBones eyebrow={messages.writingLibrary.eyebrow} title={text.title} />
+    if (state.status === 'loading')
+      return <CardListBones eyebrow={messages.writingLibrary.eyebrow} title={text.title} />
     if (state.status === 'error') {
       if (state.error instanceof ApiError && state.error.status === 403) {
         return (

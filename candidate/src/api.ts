@@ -162,6 +162,7 @@ export type CodingOverview = {
   attempt: CodingAttempt | null
   workspace: { id: string; model: string | null; testCommand: string | null } | null
   messages: TeamMessage[]
+  watching: string[]
   canStart: boolean
   finished: boolean
 }

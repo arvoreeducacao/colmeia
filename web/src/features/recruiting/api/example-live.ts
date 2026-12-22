@@ -1,8 +1,11 @@
 import type {
+  AttemptAgent,
   BroughtSetup,
   CodingAiCall,
   CodingEvent,
   CodingRemark,
+  CodingTrap,
+  LiveAgent,
   LiveAttempt,
   SetupInstall,
 } from './schemas.js'
@@ -49,7 +52,12 @@ export type ExampleLiveSession = {
   setup: SetupInstall | null
   diff: string
   terminal: string
+  secondTerminal: string
   browser: boolean
+  agents: AttemptAgent[]
+  working: LiveAgent[]
+  traps: CodingTrap[]
+  files: { path: string; content: string }[]
 }
 
 const tomasDiff = ` src/stock.ts | 6 ++++--
@@ -115,6 +123,38 @@ const tomasTerminal = [
   '\x1b[32m~/stock\x1b[0m $ ',
 ].join('\r\n')
 
+const tomasSecondTerminal = [
+  '\x1b[1m✻ Claude Code\x1b[0m',
+  '',
+  '\x1b[90m› Escreve testes para linha vazia e devolução repetida.\x1b[0m',
+  '',
+  '● Vou ler os testes de hoje e completar os casos.',
+  '',
+  '\x1b[32m●\x1b[0m \x1b[1mWrite\x1b[0m(test/stock-edges.test.ts)',
+  '  ⎿  Wrote 31 lines',
+].join('\r\n')
+
+const stockFiles = [
+  {
+    path: 'data/movements.csv',
+    content:
+      'at,kind,book,quantity\n2026-03-01,return,O mar de dentro,-3\n2026-03-02,purchase,O mar de dentro,40\n2026-03-02,purchase,Cartas para a lua,22\n',
+  },
+  {
+    path: 'src/stock.ts',
+    content:
+      "import type { Movement } from './types'\n\nexport function stockOf(movements: Movement[]): number {\n  const sorted = [...movements].sort((a, b) => a.at.localeCompare(b.at))\n  return sorted.reduce((total, item) => total + item.quantity, 0)\n}\n",
+  },
+  {
+    path: 'src/types.ts',
+    content: 'export type Movement = { at: string; kind: string; book: string; quantity: number }\n',
+  },
+  {
+    path: 'README.md',
+    content: '# Estoque de livros\n\nO painel mostra estoque negativo. Descubra por quê.\n',
+  },
+]
+
 const rafaelTerminal = [
   '\x1b[32m~/grades\x1b[0m $ npm test',
   '',
@@ -155,7 +195,36 @@ export function buildExampleLiveSessions(
         extraMinutes: 0,
         practice: false,
       },
-      events: [],
+      events: [
+        {
+          id: uuid(0x961),
+          kind: 'test_run',
+          actorId: null,
+          data: { passed: 4, total: 5, exitCode: 1 },
+          createdAt: minutesAfter(tomasStart, 5),
+        },
+        {
+          id: uuid(0x962),
+          kind: 'paste',
+          actorId: null,
+          data: { source: 'editor', path: 'src/stock.ts', chars: 212 },
+          createdAt: minutesAfter(tomasStart, 17),
+        },
+        {
+          id: uuid(0x963),
+          kind: 'agent_open',
+          actorId: null,
+          data: { agent: 'agent-2', name: 'Testes extras' },
+          createdAt: minutesAfter(tomasStart, 21),
+        },
+        {
+          id: uuid(0x964),
+          kind: 'file_open',
+          actorId: null,
+          data: { path: 'src/stock.ts' },
+          createdAt: minutesAfter(tomasStart, 24),
+        },
+      ],
       aiCalls: [
         {
           id: uuid(0x941),
@@ -168,6 +237,7 @@ export function buildExampleLiveSessions(
           outputTokens: 980,
           costUsd: 0.06,
           status: 200,
+          agent: 'main',
           createdAt: minutesAfter(tomasStart, 6),
         },
         {
@@ -180,7 +250,34 @@ export function buildExampleLiveSessions(
           outputTokens: 1_420,
           costUsd: 0.09,
           status: 200,
+          agent: 'main',
           createdAt: minutesAfter(tomasStart, 19),
+        },
+        {
+          id: uuid(0x945),
+          model: 'anthropic/claude-sonnet-5.5',
+          prompt: '<session>Ordena os movimentos por data</session> Write the title',
+          response: 'Ordenar movimentos',
+          tools: [],
+          inputTokens: 300,
+          outputTokens: 12,
+          costUsd: 0.01,
+          status: 200,
+          agent: 'main',
+          createdAt: minutesAfter(tomasStart, 19),
+        },
+        {
+          id: uuid(0x946),
+          model: 'anthropic/claude-sonnet-5.5',
+          prompt: 'Escreve testes para linha vazia e devolução repetida.',
+          response: null,
+          tools: ['Write'],
+          inputTokens: 9_800,
+          outputTokens: 1_100,
+          costUsd: 0.05,
+          status: 200,
+          agent: 'agent-2',
+          createdAt: minutesAfter(tomasStart, 22),
         },
       ],
       remarks: [
@@ -211,7 +308,27 @@ export function buildExampleLiveSessions(
       },
       diff: tomasDiff,
       terminal: tomasTerminal,
+      secondTerminal: tomasSecondTerminal,
       browser: true,
+      agents: [
+        {
+          key: 'agent-2',
+          name: 'Testes extras',
+          createdAt: minutesAfter(tomasStart, 21),
+          mergedAt: null,
+          closedAt: null,
+          hasRecording: false,
+        },
+      ],
+      working: [
+        { key: 'main', status: 'waiting' },
+        { key: 'agent-2', status: 'working' },
+      ],
+      traps: [
+        { label: 'Devolução com data anterior à compra', description: 'O arquivo não vem em ordem de data.' },
+        { label: 'Reserva sem data', description: 'Pede uma regra explícita, que o enunciado cita.' },
+      ],
+      files: stockFiles,
     },
     {
       attempt: {
@@ -260,6 +377,7 @@ export function buildExampleLiveSessions(
           outputTokens: 6_100,
           costUsd: 0.31,
           status: 200,
+          agent: 'main',
           createdAt: minutesAfter(rafaelStart, 9),
         },
         {
@@ -272,6 +390,7 @@ export function buildExampleLiveSessions(
           outputTokens: 0,
           costUsd: 0,
           status: 403,
+          agent: 'main',
           createdAt: minutesAgo(now, 10),
         },
       ],
@@ -279,7 +398,12 @@ export function buildExampleLiveSessions(
       setup: null,
       diff: rafaelDiff,
       terminal: rafaelTerminal,
+      secondTerminal: '',
       browser: false,
+      agents: [],
+      working: [{ key: 'main', status: 'waiting' }],
+      traps: [],
+      files: [],
     },
     {
       attempt: {
@@ -307,7 +431,12 @@ export function buildExampleLiveSessions(
       setup: null,
       diff: '',
       terminal: '\x1b[32m~/sum\x1b[0m $ npm test\r\n\r\n Tests  2 passed (2)\r\n\r\n\x1b[32m~/sum\x1b[0m $ ',
+      secondTerminal: '',
       browser: false,
+      agents: [],
+      working: [{ key: 'main', status: 'waiting' }],
+      traps: [],
+      files: [],
     },
   ]
 }

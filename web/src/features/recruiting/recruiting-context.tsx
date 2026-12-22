@@ -123,11 +123,7 @@ const tagBones = ['kind', 'level', 'size'] as const
 export function CardListBones({ eyebrow, title }: { eyebrow: string; title: string }) {
   return (
     <div className="e-body rc-scenarios">
-      <ModelHead
-        eyebrow={eyebrow}
-        title={title}
-        pending
-      />
+      <ModelHead eyebrow={eyebrow} title={title} pending />
       <div className="rc-card-list-loading" role="status" aria-busy="true">
         <span className="e-visually-hidden">{messages.loading}</span>
         <ul className="rc-scenario-list" aria-hidden="true">

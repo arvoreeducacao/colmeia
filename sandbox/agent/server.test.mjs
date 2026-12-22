@@ -408,7 +408,14 @@ describe('sandbox agent server', () => {
     await new Promise((resolve) => setTimeout(resolve, 50))
     expect(pty.spawned[0].written).toEqual(['pwd\r'])
     expect(pty.spawned[0].sizes).toEqual([])
-    expect(watcher.received.join('')).toBe('echo:pwd\r')
+    candidate.ws.send(JSON.stringify({ type: 'resize', cols: 90, rows: 20 }))
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(watcher.received).toEqual([
+      '{"type":"size","cols":120,"rows":32}',
+      'echo:pwd\r',
+      '{"type":"size","cols":90,"rows":20}',
+    ])
+    expect(candidate.received).toEqual(['echo:pwd\r'])
     candidate.ws.close()
     watcher.ws.close()
   })

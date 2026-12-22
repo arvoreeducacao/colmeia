@@ -1,7 +1,8 @@
 import {
+  ArrowsInLineHorizontal,
+  ArrowsOutLineHorizontal,
   CaretRight,
   ChatCircleText,
-  Globe,
   LockKey,
   MagnifyingGlass,
   NotePencil,
@@ -15,6 +16,7 @@ import { useSession } from '../../session/session-context.js'
 import { pageTitle } from '../../shell/page-header.js'
 import { Button, ButtonLink } from '../../ui/button.js'
 import { Chip } from '../../ui/chip.js'
+import { ChoiceGroup } from '../../ui/choice-group.js'
 import { Composer } from '../../ui/composer.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { FilterTabs } from '../../ui/filter-tabs.js'
@@ -23,10 +25,9 @@ import { RadioGroup } from '../../ui/radio-group.js'
 import { StatusDot } from '../../ui/status-dot.js'
 import type { RecruitingClient } from './api/client.js'
 import {
-  type CodingAiCall,
   type CodingRemark,
+  type LiveAgent,
   type LiveAttempt,
-  type LiveBrowser,
   type LiveSession,
   maxExtraMinutes,
   remarkLimits,
@@ -34,7 +35,7 @@ import {
 import { BroughtSetupButton } from './brought-setup.js'
 import { challengesPath } from './challenges-page.js'
 import { formatDollars, parseDiff } from './coding.js'
-import { DiffFileView, Request } from './coding-page.js'
+import { DiffFileView } from './coding-page.js'
 import {
   actionFailure,
   attemptStatusLabel,
@@ -44,26 +45,32 @@ import {
   extraRoom,
   isOpenAttempt,
   isTimeUp,
+  lastTests,
   liveLog,
   liveStatus,
   minutesLeft,
-  screenSource,
+  openFile,
+  pasteCount,
   secondsIn,
   totalMinutes,
 } from './live.js'
+import { AgentCards, agentCards, agentLabel, agentNames } from './live-agents.js'
+import { LiveBrowserPane } from './live-browser.js'
+import { LiveFiles } from './live-files.js'
+import { type AgentTag, TurnList } from './live-requests.js'
 import { LiveTerminal } from './live-terminal.js'
 import { messages } from './messages.js'
 import { ExampleDataTag, LoadError, LoadingTop, useRecruiting } from './recruiting-context.js'
+import { groupTurns, MAIN_AGENT, type Turn } from './turns.js'
 import { useLoader } from './use-loader.js'
 
 const text = messages.live
 
-export type LiveTab = 'terminal' | 'browser' | 'changes' | 'requests'
+export type LiveTab = 'requests' | 'events' | 'code' | 'changes' | 'browser'
 type Asking = 'message' | 'extend' | 'cut' | 'end' | null
 
 const SESSION_POLL_MS = 10_000
-const BROWSER_POLL_MS = 5_000
-const BROWSER_MISSES = 3
+const AGENTS_POLL_MS = 5_000
 const CLOCK_MS = 15_000
 
 function timeClock(at: string): string {
@@ -91,8 +98,10 @@ function Crumbs({ name }: { name: string }) {
   )
 }
 
-function Stats({ attempt, now }: { attempt: LiveAttempt; now: Date }) {
+function Stats({ session, turns, now }: { session: LiveSession; turns: readonly Turn[]; now: Date }) {
+  const { attempt, events } = session
   const open = isOpenAttempt(attempt)
+  const tests = lastTests(events)
   return (
     <dl className="rc-live-stats">
       <div className="rc-live-stat">
@@ -105,6 +114,36 @@ function Stats({ attempt, now }: { attempt: LiveAttempt; now: Date }) {
           {attempt.extraMinutes > 0 ? (
             <Chip outlined>{interpolate(text.extra, { minutes: attempt.extraMinutes })}</Chip>
           ) : null}
+        </dd>
+      </div>
+      <div className="rc-live-stat">
+        <dt>{text.stats.tests}</dt>
+        <dd className="e-num">
+          {tests ? (
+            <>
+              <b>{tests.passed}</b>{' '}
+              <span className="rc-live-stat-of">
+                {interpolate(text.stats.testsOf, { total: tests.total })}
+              </span>
+            </>
+          ) : (
+            <span className="rc-live-stat-of">{text.stats.testsNone}</span>
+          )}
+        </dd>
+      </div>
+      <div className="rc-live-stat">
+        <dt>{text.stats.requests}</dt>
+        <dd className="e-num">
+          <b>{turns.length}</b>
+        </dd>
+      </div>
+      <div className="rc-live-stat">
+        <dt>
+          {text.stats.pastes}
+          <HelpTip label={text.stats.pastesHelpLabel} text={text.stats.pastesHelp} side="below" />
+        </dt>
+        <dd className="e-num">
+          <b>{pasteCount(events)}</b>
         </dd>
       </div>
       <div className="rc-live-stat">
@@ -301,86 +340,6 @@ function PaneFailed({ onRetry }: { onRetry: () => void }) {
 
 type PaneState<T> = { status: 'loading' } | { status: 'ready'; data: T } | { status: 'error' }
 
-export function BrowserView({ shot }: { shot: LiveBrowser | null }) {
-  if (!shot) {
-    return (
-      <div className="rc-live-pane-empty">
-        <EmptyState icon={Globe} title={text.browser.none} text={text.browser.noneText} />
-      </div>
-    )
-  }
-  return (
-    <figure className="rc-live-browser">
-      <figcaption className="rc-live-browser-bar">
-        <span className="rc-live-browser-url">{shot.url}</span>
-        <span className="rc-live-browser-note">{text.browser.refresh}</span>
-      </figcaption>
-      <img
-        src={screenSource(shot.image)}
-        alt={interpolate(text.browser.alt, { title: shot.title || text.browser.untitled })}
-      />
-    </figure>
-  )
-}
-
-function BrowserPane({ client, sessionId }: { client: RecruitingClient; sessionId: string }) {
-  const [round, setRound] = useState(0)
-  return (
-    <BrowserFeed
-      key={round}
-      client={client}
-      sessionId={sessionId}
-      onRetry={() => setRound((value) => value + 1)}
-    />
-  )
-}
-
-function BrowserFeed({
-  client,
-  sessionId,
-  onRetry,
-}: {
-  client: RecruitingClient
-  sessionId: string
-  onRetry: () => void
-}) {
-  const [state, setState] = useState<PaneState<LiveBrowser | null>>({ status: 'loading' })
-  useEffect(() => {
-    let alive = true
-    let timer: ReturnType<typeof setTimeout> | undefined
-    let misses = 0
-    let seen = false
-    const pull = () => {
-      client.getAttemptBrowser(sessionId).then(
-        (shot) => {
-          if (!alive) return
-          misses = 0
-          seen = true
-          setState({ status: 'ready', data: shot })
-          timer = setTimeout(pull, BROWSER_POLL_MS)
-        },
-        () => {
-          if (!alive) return
-          misses += 1
-          if (!seen && misses >= BROWSER_MISSES) {
-            setState({ status: 'error' })
-            return
-          }
-          timer = setTimeout(pull, BROWSER_POLL_MS)
-        },
-      )
-    }
-    pull()
-    return () => {
-      alive = false
-      clearTimeout(timer)
-    }
-  }, [client, sessionId])
-  if (state.status === 'loading') return <PaneBones />
-  if (state.status === 'error') return <PaneFailed onRetry={onRetry} />
-  return <BrowserView shot={state.data} />
-}
-
 export function ChangesView({ diff }: { diff: string }) {
   const files = parseDiff(diff)
   if (files.length === 0) return <p className="rc-live-pane-note e-muted">{text.changes.empty}</p>
@@ -397,51 +356,56 @@ function ChangesPane({
   client,
   sessionId,
   practice,
+  scopes,
 }: {
   client: RecruitingClient
   sessionId: string
   practice: boolean
+  scopes: { id: string; label: string }[]
 }) {
+  const [agent, setAgent] = useState(MAIN_AGENT)
   const [state, setState] = useState<PaneState<string>>({ status: 'loading' })
   const [round, setRound] = useState(0)
+  const scope = scopes.some((item) => item.id === agent) ? agent : MAIN_AGENT
   useEffect(() => {
     let alive = true
-    if (round > 0) setState({ status: 'loading' })
-    client.getAttemptChanges(sessionId).then(
+    void round
+    setState({ status: 'loading' })
+    client.getAttemptChanges(sessionId, scope).then(
       (diff) => alive && setState({ status: 'ready', data: diff }),
       () => alive && setState({ status: 'error' }),
     )
     return () => {
       alive = false
     }
-  }, [client, sessionId, round])
+  }, [client, sessionId, scope, round])
   return (
-    <div className="rc-live-changes">
-      <div className="rc-live-pane-head">
-        <p className="e-muted">{practice ? text.changes.sincePractice : text.changes.since}</p>
+    <>
+      <div className="rc-live-bar">
+        {scopes.length > 1 ? (
+          <ChoiceGroup label={text.changes.whose} value={scope} onChange={setAgent} choices={scopes} />
+        ) : null}
+        <p className="e-muted">
+          {scope !== MAIN_AGENT
+            ? text.changes.sinceAgent
+            : practice
+              ? text.changes.sincePractice
+              : text.changes.since}
+        </p>
         <Button size="sm" disabled={state.status === 'loading'} onClick={() => setRound(round + 1)}>
           {text.changes.refresh}
         </Button>
       </div>
-      {state.status === 'loading' ? (
-        <PaneBones />
-      ) : state.status === 'error' ? (
-        <PaneFailed onRetry={() => setRound(round + 1)} />
-      ) : (
-        <ChangesView diff={state.data} />
-      )}
-    </div>
-  )
-}
-
-export function RequestsView({ calls, startedAt }: { calls: readonly CodingAiCall[]; startedAt: string }) {
-  if (calls.length === 0) return <p className="rc-live-pane-note e-muted">{text.requests.empty}</p>
-  return (
-    <ol className="rc-ai-requests">
-      {calls.map((call) => (
-        <Request key={call.id} call={call} startedAt={startedAt} />
-      ))}
-    </ol>
+      <div className="rc-live-scroll">
+        {state.status === 'loading' ? (
+          <PaneBones />
+        ) : state.status === 'error' ? (
+          <PaneFailed onRetry={() => setRound(round + 1)} />
+        ) : (
+          <ChangesView diff={state.data} />
+        )}
+      </div>
+    </>
   )
 }
 
@@ -534,47 +498,100 @@ function RemarkItem({
 
 function Timeline({
   session,
+  turns,
+  tag,
   names,
   viewerId,
 }: {
   session: LiveSession
+  turns: readonly Turn[]
+  tag: AgentTag
   names: Readonly<Record<string, string>>
   viewerId: string
 }) {
-  const titleId = useId()
-  const log = liveLog(session)
+  const log = liveLog(session, turns)
+  if (log.length === 0)
+    return (
+      <p className="rc-live-pane-note e-muted">
+        {session.attempt.practice ? text.timeline.emptyPractice : text.timeline.empty}
+      </p>
+    )
   return (
-    <section className="rc-live-log" aria-labelledby={titleId}>
-      <h2 id={titleId} className="rc-brief-label">
-        {text.timeline.title}
-      </h2>
-      {log.length === 0 ? (
-        <p className="e-muted">
-          {session.attempt.practice ? text.timeline.emptyPractice : text.timeline.empty}
-        </p>
-      ) : (
-        <ol className="rc-live-events">
-          {log.map((entry) =>
-            'remark' in entry ? (
-              <RemarkItem
-                key={entry.remark.id}
-                remark={entry.remark}
-                viewerId={viewerId}
-                attempt={session.attempt}
-              />
-            ) : (
-              <li key={entry.event.id}>
-                <span>{eventLine(entry.event, names, viewerId, session.attempt.practice)}</span>
-                <time className="e-num e-muted" dateTime={entry.event.createdAt}>
-                  {timeClock(entry.event.createdAt)}
-                </time>
-              </li>
-            ),
-          )}
-        </ol>
-      )}
-    </section>
+    <ol className="rc-live-events">
+      {log.map((entry) => {
+        if ('remark' in entry)
+          return (
+            <RemarkItem
+              key={entry.remark.id}
+              remark={entry.remark}
+              viewerId={viewerId}
+              attempt={session.attempt}
+            />
+          )
+        if ('turn' in entry) {
+          const name = tag(entry.turn.agent)
+          return (
+            <li key={entry.turn.id} className="rc-live-asked">
+              <span>
+                {name ? interpolate(text.timeline.askedAgent, { name }) : text.timeline.asked}
+                <q>{entry.turn.prompt}</q>
+              </span>
+              <time className="e-num e-muted" dateTime={entry.turn.at}>
+                {timeClock(entry.turn.at)}
+              </time>
+            </li>
+          )
+        }
+        return (
+          <li key={entry.event.id}>
+            <span>{eventLine(entry.event, names, viewerId, session.attempt.practice)}</span>
+            <time className="e-num e-muted" dateTime={entry.event.createdAt}>
+              {timeClock(entry.event.createdAt)}
+            </time>
+          </li>
+        )
+      })}
+    </ol>
   )
+}
+
+function Traps({ traps }: { traps: LiveSession['traps'] }) {
+  if (traps.length === 0) return null
+  return (
+    <details className="rc-live-traps">
+      <summary>
+        {text.traps} <span className="e-num e-muted">{traps.length}</span>
+      </summary>
+      <ul>
+        {traps.map((trap) => (
+          <li key={trap.label}>
+            {trap.label}
+            {trap.description ? <small>{trap.description}</small> : null}
+          </li>
+        ))}
+      </ul>
+    </details>
+  )
+}
+
+function useLiveAgents(client: RecruitingClient, sessionId: string, running: boolean): LiveAgent[] {
+  const [agents, setAgents] = useState<LiveAgent[]>([])
+  useEffect(() => {
+    if (!running) return
+    let alive = true
+    const pull = () =>
+      client.getAttemptAgents(sessionId).then(
+        (found) => alive && setAgents(found),
+        () => undefined,
+      )
+    void pull()
+    const timer = setInterval(() => void pull(), AGENTS_POLL_MS)
+    return () => {
+      alive = false
+      clearInterval(timer)
+    }
+  }, [client, sessionId, running])
+  return agents
 }
 
 export function LiveRoomView({
@@ -583,7 +600,7 @@ export function LiveRoomView({
   names,
   viewerId,
   client,
-  initialTab = 'terminal',
+  initialTab = 'requests',
   busy = false,
   notice = '',
   initialAsking = null,
@@ -610,8 +627,22 @@ export function LiveRoomView({
 }) {
   const { attempt } = session
   const running = attempt.status === 'running'
-  const [tab, setTab] = useState<LiveTab>(running ? initialTab : 'requests')
-  const shown: LiveTab = running ? tab : 'requests'
+  const [tab, setTab] = useState<LiveTab>(initialTab)
+  const [wide, setWide] = useState(false)
+  const [agent, setAgent] = useState(MAIN_AGENT)
+  const [browserSeen, setBrowserSeen] = useState(initialTab === 'browser')
+  const { turns, internal } = useMemo(() => groupTurns(session.aiCalls), [session.aiCalls])
+  const live = useLiveAgents(client, attempt.id, running)
+  const cards = agentCards(session, turns, live)
+  const several = cards.length > 1
+  const shownAgent = cards.find((card) => card.key === agent) ?? cards[0]
+  const agentKey = shownAgent?.key ?? MAIN_AGENT
+  const agentNameOf = agentNames(session.agents)
+  const tag: AgentTag = (key) => (several ? agentLabel(agentNameOf, key) : null)
+  const workingId = cards
+    .filter((card) => card.status === 'working')
+    .flatMap((card) => turns.filter((turn) => turn.agent === card.key).at(-1)?.id ?? [])
+  const shown: LiveTab = running || tab === 'events' ? tab : 'requests'
   const noticeRef = useRef<HTMLParagraphElement>(null)
   const wasOpen = useRef(isOpenAttempt(attempt))
   const open = isOpenAttempt(attempt)
@@ -619,16 +650,27 @@ export function LiveRoomView({
     if (wasOpen.current && !open) noticeRef.current?.focus()
     wasOpen.current = open
   }, [open])
+  const origin = globalThis.location?.origin ?? ''
   const terminal = useMemo(
-    () => (running ? client.attemptTerminal(attempt.id, globalThis.location?.origin ?? '') : null),
-    [client, attempt.id, running],
+    () => (running ? client.attemptTerminal(attempt.id, origin, agentKey) : null),
+    [client, attempt.id, running, origin, agentKey],
   )
-  const tabs = [
-    { id: 'terminal' as const, label: text.tabs.terminal },
-    { id: 'browser' as const, label: text.tabs.browser },
-    { id: 'changes' as const, label: text.tabs.changes },
-    { id: 'requests' as const, label: text.tabs.requests, count: session.aiCalls.length },
+  const browser = useMemo(() => client.attemptBrowser(attempt.id, origin), [client, attempt.id, origin])
+  const tabs: { id: LiveTab; label: string; count?: number }[] = [
+    { id: 'requests', label: text.tabs.requests, count: turns.length },
+    { id: 'events', label: text.tabs.events },
+    ...(running
+      ? [
+          { id: 'code' as const, label: text.tabs.code },
+          { id: 'changes' as const, label: text.tabs.changes },
+          { id: 'browser' as const, label: text.tabs.browser },
+        ]
+      : []),
   ]
+  const pick = (next: LiveTab) => {
+    setTab(next)
+    if (next === 'browser') setBrowserSeen(true)
+  }
   const meta = [attempt.openingTitle, attempt.challengeTitle].filter(Boolean).join(' · ')
 
   return (
@@ -648,47 +690,100 @@ export function LiveRoomView({
               <StatusDot status={liveStatus(attempt, now)} />
               {running ? (isTimeUp(attempt, now) ? text.timeUp : text.badge) : attemptStatusLabel(attempt)}
             </p>
+            {running ? <p className="rc-live-seen">{text.seen}</p> : null}
           </div>
+          <LiveControls
+            key={attempt.status}
+            attempt={attempt}
+            busy={busy}
+            initialAsking={initialAsking}
+            onMessage={onMessage}
+            onExtend={onExtend}
+            onCut={onCut}
+            onEnd={onEnd}
+          />
         </div>
-        <Stats attempt={attempt} now={now} />
-        <LiveControls
-          key={attempt.status}
-          attempt={attempt}
-          busy={busy}
-          initialAsking={initialAsking}
-          onMessage={onMessage}
-          onExtend={onExtend}
-          onCut={onCut}
-          onEnd={onEnd}
-        />
+        <Stats session={session} turns={turns} now={now} />
         <p className="rc-live-notice" role="status" tabIndex={-1} data-live-notice ref={noticeRef}>
           {notice}
         </p>
-        <div className="rc-live-grid">
+        <div className={wide ? 'rc-live-grid is-wide' : 'rc-live-grid'}>
           <div className="rc-live-main">
-            {running ? (
-              <FilterTabs label={text.tabsLabel} tabs={tabs} value={shown} onChange={setTab} />
-            ) : (
+            {several ? <AgentCards cards={cards} value={agentKey} onChange={setAgent} /> : null}
+            {!running ? (
               <div className="rc-live-pane-empty">
                 <EmptyState icon={TerminalWindow} title={text.closed.title} text={text.closed.text} />
               </div>
-            )}
-            {terminal ? (
-              <div hidden={shown !== 'terminal'}>
-                <LiveTerminal source={terminal} />
+            ) : shownAgent?.status === 'closed' ? (
+              <div className="rc-live-pane-empty">
+                <EmptyState icon={TerminalWindow} title={shownAgent.name} text={text.agents.closed} />
+              </div>
+            ) : terminal ? (
+              <LiveTerminal key={agentKey} source={terminal} name={shownAgent?.name ?? text.agents.main} />
+            ) : null}
+            {running ? <NoteBox attempt={attempt} now={now} busy={busy} onNote={onNote} /> : null}
+          </div>
+          <aside className="rc-live-side" aria-label={text.tabsLabel}>
+            <div className="rc-live-tabs">
+              <FilterTabs label={text.tabsLabel} tabs={tabs} value={shown} onChange={pick} />
+              <Button
+                size="sm"
+                variant="quiet"
+                className="rc-live-widen"
+                aria-pressed={wide}
+                aria-label={wide ? text.narrow : text.widen}
+                title={wide ? text.narrow : text.widen}
+                onClick={() => setWide(!wide)}
+              >
+                {wide ? <ArrowsInLineHorizontal /> : <ArrowsOutLineHorizontal />}
+              </Button>
+            </div>
+            {shown === 'requests' || shown === 'events' ? (
+              <>
+                <div className="rc-live-scroll">
+                  {shown === 'events' ? (
+                    <Timeline session={session} turns={turns} tag={tag} names={names} viewerId={viewerId} />
+                  ) : session.aiCalls.length ? (
+                    <TurnList
+                      turns={turns}
+                      internal={internal}
+                      startedAt={attempt.startedAt}
+                      tag={tag}
+                      workingId={workingId}
+                    />
+                  ) : (
+                    <p className="rc-live-pane-note e-muted">{text.requests.empty}</p>
+                  )}
+                </div>
+                <Traps traps={session.traps} />
+              </>
+            ) : null}
+            {shown === 'code' ? (
+              <LiveFiles
+                client={client}
+                sessionId={attempt.id}
+                focus={openFile(session.events)}
+                wide={wide}
+              />
+            ) : null}
+            {shown === 'changes' ? (
+              <ChangesPane
+                client={client}
+                sessionId={attempt.id}
+                practice={attempt.practice}
+                scopes={cards
+                  .filter((card) => card.status !== 'closed')
+                  .map((card) => ({
+                    id: card.key,
+                    label: card.key === MAIN_AGENT ? text.changes.project : card.name,
+                  }))}
+              />
+            ) : null}
+            {running && browserSeen ? (
+              <div className="rc-live-pane" hidden={shown !== 'browser'}>
+                <LiveBrowserPane source={browser} />
               </div>
             ) : null}
-            {running && shown === 'browser' ? <BrowserPane client={client} sessionId={attempt.id} /> : null}
-            {running && shown === 'changes' ? (
-              <ChangesPane client={client} sessionId={attempt.id} practice={attempt.practice} />
-            ) : null}
-            {shown === 'requests' ? (
-              <RequestsView calls={session.aiCalls} startedAt={attempt.startedAt} />
-            ) : null}
-          </div>
-          <aside className="rc-live-side">
-            {running ? <NoteBox attempt={attempt} now={now} busy={busy} onNote={onNote} /> : null}
-            <Timeline session={session} names={names} viewerId={viewerId} />
           </aside>
         </div>
       </div>
@@ -711,22 +806,28 @@ export function LiveRoomLoading() {
         <div className="rc-live-head" aria-hidden="true">
           <i className="sk-bone rc-bone-live-title" />
           <i className="sk-bone rc-bone-live-status" />
+          <span className="rc-live-actions rc-live-controls">
+            <i className="sk-bone rc-bone-live-action" />
+            <i className="sk-bone rc-bone-live-action" />
+            <i className="sk-bone rc-bone-live-action" />
+          </span>
         </div>
-        <span className="rc-live-stats" aria-hidden="true">
+        <div className="rc-live-stats" aria-hidden="true">
           <i className="sk-bone rc-bone-live-stat" />
           <i className="sk-bone rc-bone-live-stat" />
-        </span>
-        <span className="rc-live-actions" aria-hidden="true">
-          <i className="sk-bone rc-bone-live-action" />
-          <i className="sk-bone rc-bone-live-action" />
-          <i className="sk-bone rc-bone-live-action" />
-        </span>
+          <i className="sk-bone rc-bone-live-stat" />
+          <i className="sk-bone rc-bone-live-stat" />
+          <i className="sk-bone rc-bone-live-stat" />
+        </div>
         <div className="rc-live-grid" aria-hidden="true">
           <div className="rc-live-main">
-            <i className="sk-bone rc-bone-live-tabs" />
             <i className="sk-bone rc-bone-live-term" />
+            <i className="sk-bone rc-bone-live-note" />
           </div>
           <div className="rc-live-side">
+            <div className="rc-live-tabs">
+              <i className="sk-bone rc-bone-live-tabs" />
+            </div>
             <i className="sk-bone rc-bone-live-line" />
             <i className="sk-bone rc-bone-live-line" />
           </div>
