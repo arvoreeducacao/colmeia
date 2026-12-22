@@ -13,9 +13,12 @@ import {
   orderSeniorities,
   renameEntry,
 } from './api.js'
+import { CleanupView } from './cleanup-page.js'
+import { applyCleanup, chooseLink, cleanupSummary, mixedNames, searchGroups } from './cleanup-words.js'
 import { CorrectForm, EffectsList } from './correct-dialog.js'
 import {
   exampleCatalog,
+  exampleCleanup,
   exampleMergePreview,
   exampleMerges,
   exampleOptions,
@@ -293,5 +296,80 @@ describe('merging positions', () => {
     expect(undo).toContain('2 pessoas voltam para o cargo de antes: Caio Nogueira e Rui Tavares.')
     expect(undo).toContain('Metabase: 2 pessoas')
     expect(undo).toContain('fica como está')
+  })
+})
+
+describe('separating the seniority from the names', () => {
+  const groups = exampleCleanup()
+  const [support, sales, design] = groups as [
+    (typeof groups)[number],
+    (typeof groups)[number],
+    (typeof groups)[number],
+  ]
+  const memberId = support.members[0]?.id as string
+
+  it('invites from the list of positions only when there is something to separate', () => {
+    const page = (cleanup: typeof groups) =>
+      renderToStaticMarkup(
+        <MemoryRouter>
+          <CatalogView catalog={exampleCatalog()} cleanup={cleanup} onCreate={nothing} actions={actions} />
+        </MemoryRouter>,
+      )
+    expect(page(groups)).toContain('5 cargos têm a senioridade misturada')
+    expect(page(groups)).toContain('Analista de Suporte Pleno; Analista de Vendas Pleno e mais 3')
+    expect(page([])).not.toContain('misturada')
+    expect(mixedNames([support])).toEqual({ count: 1, names: 'Analista de Suporte Pleno', more: 0 })
+  })
+
+  it('counts only who receives a seniority, and follows what the person changes', () => {
+    expect(cleanupSummary(groups, {})).toBe(
+      '5 cargos viram 3. 14 pessoas recebem a senioridade no campo próprio.',
+    )
+    expect(cleanupSummary([support], { [memberId]: null })).toBe('Ninguém recebe senioridade nova.')
+    expect(searchGroups(groups, 'junior').map((group) => group.title)).toEqual(['Designer'])
+  })
+
+  it('picks what is safe, and leaves to the person what changes access', () => {
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <CleanupView
+          groups={groups}
+          seniorities={exampleOptions().seniorities}
+          save={async () => ''}
+          onApplied={nothing}
+        />
+      </MemoryRouter>,
+    )
+    expect(html).toContain('Aplicar os 2 escolhidos')
+    expect(html).toContain('Pacotes de acesso diferentes')
+    expect(html).toContain('aria-label="Aplicar em Designer"')
+    expect(html).not.toContain('aria-label="Aplicar em Analista de Vendas"')
+    expect(chooseLink(sales)).toBe(
+      `/settings/positions/merge?${sales.members.map((member) => `id=${member.id}`).join('&')}&title=Analista+de+Vendas&keep=${sales.positionId}`,
+    )
+  })
+
+  it('applies one after the other, creates a new seniority once and says what did not change', async () => {
+    const steps: number[] = []
+    const settle = vi.fn(async () => 'created')
+    const save = vi.fn(async (input: { title: string }) => {
+      if (input.title === 'Designer') throw new MergeChanged()
+    })
+    const drafts = { [memberId]: 'new:Trainee', [design.members[0]?.id as string]: 'new:Trainee' }
+    const problems = await applyCleanup([support, design], drafts, save, (step) => steps.push(step), settle)
+    expect(steps).toEqual([1, 2])
+    expect(settle).toHaveBeenCalledTimes(1)
+    expect(save.mock.calls[0]?.[0]).toEqual({
+      key: 'support',
+      positionId: support.positionId,
+      title: 'Analista de Suporte',
+      members: [{ positionId: memberId, seniorityId: 'created' }],
+      packageFrom: null,
+      tracks: [],
+    })
+    expect(problems).toEqual({ [design.positionId]: expect.stringContaining('Algo mudou') })
+    const empty = await applyCleanup([support], { [memberId]: null }, save, nothing)
+    expect(empty[support.positionId]).toBe('Escolha a senioridade de pelo menos um cargo.')
+    expect(save).toHaveBeenCalledTimes(2)
   })
 })

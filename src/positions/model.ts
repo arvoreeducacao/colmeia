@@ -134,6 +134,25 @@ export const mergeInputSchema = z.object({
 })
 export type MergeInput = z.infer<typeof mergeInputSchema>
 
+export const cleanupGroupSchema = z.object({
+  key: z.string(),
+  positionId: id,
+  title: z.string(),
+  members: z.array(
+    z.object({
+      id,
+      title: z.string(),
+      level: z.string().nullable(),
+      marked: z.boolean(),
+      seniorityId: id.nullable(),
+      people: z.number().int().nonnegative(),
+      receiving: z.number().int().nonnegative(),
+    }),
+  ),
+  choice: z.enum(['seniority', 'package', 'tracks']).nullable(),
+})
+export type CleanupGroup = z.infer<typeof cleanupGroupSchema>
+
 export const mergeRecordSchema = z.object({
   id,
   title: z.string(),

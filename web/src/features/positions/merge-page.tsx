@@ -33,7 +33,7 @@ import {
 } from './merge-words.js'
 import { positionsMessages } from './messages.js'
 import { nameProblem } from './name-form.js'
-import { newNameOf, pickProblem, SeniorityField, settlePick } from './pick-fields.js'
+import { newNameOf, pickProblem, SeniorityField, settleOnce, type settlePick } from './pick-fields.js'
 
 const t = positionsMessages.merge
 const column = dataColumns<Change>()
@@ -73,15 +73,9 @@ export function problemsOf(preview: MergePreview, draft: MergeDraft): Problems {
 export async function inputOf(
   preview: MergePreview,
   draft: MergeDraft,
-  settle: typeof settlePick = settlePick,
+  settle?: typeof settlePick,
 ): Promise<MergeInput> {
-  const created = new Map<string, Promise<string | null>>()
-  const settled = (value: string | null) => {
-    if (newNameOf(value) === null) return Promise.resolve(value)
-    const known = created.get(value as string) ?? settle('seniority', value)
-    created.set(value as string, known)
-    return known
-  }
+  const settled = settleOnce(settle)
   return {
     key: preview.key,
     positionId: draft.positionId,
@@ -89,7 +83,7 @@ export async function inputOf(
     members: await Promise.all(
       preview.members.map(async (member) => ({
         positionId: member.id,
-        seniorityId: await settled(draft.seniorities[member.id] ?? null),
+        seniorityId: await settled('seniority', draft.seniorities[member.id] ?? null),
       })),
     ),
     packageFrom: preview.packages.length > 0 ? draft.packageFrom : null,

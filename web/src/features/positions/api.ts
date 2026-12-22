@@ -2,9 +2,11 @@ import { z } from 'zod'
 import {
   type Catalog,
   type CatalogOptions,
+  type CleanupGroup,
   type CorrectionReview,
   catalogOptionsSchema,
   catalogSchema,
+  cleanupGroupSchema,
   correctionReviewSchema,
   createdSchema,
   duplicateSchema,
@@ -31,6 +33,7 @@ import type { Session } from '../../session/session.js'
 export type {
   Catalog,
   CatalogOptions,
+  CleanupGroup,
   CorrectionReview,
   EffectLine,
   Effects,
@@ -178,6 +181,16 @@ export const loadMergePreview = (ids: readonly string[], signal: AbortSignal): P
       fallback: dev ? async () => (await example()).exampleMergePreview() : undefined,
     },
   )
+
+const cleanupSchema = z.object({ groups: z.array(cleanupGroupSchema) })
+
+export const loadCleanup = async (signal: AbortSignal): Promise<CleanupGroup[]> =>
+  (
+    await fetchJsonOr(`${positionsPath}/cleanup`, cleanupSchema, {
+      signal,
+      fallback: dev ? async () => ({ groups: (await example()).exampleCleanup() }) : undefined,
+    })
+  ).groups
 
 export async function mergePositions(input: MergeInput, fetcher: typeof fetch = fetch): Promise<string> {
   return createdSchema.parse(await send('POST', mergesPath, input, fetcher)).id

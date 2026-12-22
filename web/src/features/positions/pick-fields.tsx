@@ -60,6 +60,17 @@ export async function settlePick(
   }
 }
 
+export function settleOnce(settle: typeof settlePick = settlePick) {
+  const created = new Map<string, Promise<string | null>>()
+  return (kind: EntryKind, value: string | null): Promise<string | null> => {
+    if (newNameOf(value) === null) return Promise.resolve(value)
+    const key = `${kind} ${value}`
+    const known = created.get(key) ?? settle(kind, value)
+    created.set(key, known)
+    return known
+  }
+}
+
 export function pickProblem(error: unknown, fallback: string): string {
   if (error instanceof ArchivedName) return interpolate(t.archived, { name: error.entryName })
   if (error instanceof DuplicateName && error.existing.mergedInto)

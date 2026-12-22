@@ -91,6 +91,34 @@
   gap: var(--cera-space-3);
 }
 
+.pos-today > li {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 200px);
+}
+
+.pos-today > li:first-child {
+  padding-top: 0;
+}
+
+.pos-today > li:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.pos-kept {
+  display: grid;
+  gap: var(--cera-space-2);
+}
+
+.pos-cleanup-card {
+  padding: var(--cera-space-4);
+  border: 1px solid var(--line-2);
+  border-radius: 10px;
+}
+
+.pos-cleanup-card .e-card-header {
+  align-items: center;
+}
+
 .pos-before {
   margin: 0;
   padding: 0;
@@ -198,7 +226,8 @@
   }
 
   .pos-pair,
-  .pos-rows > li {
+  .pos-rows > li,
+  .pos-today > li {
     grid-template-columns: minmax(0, 1fr);
   }
 
