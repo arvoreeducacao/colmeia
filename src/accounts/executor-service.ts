@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { keepsAccessOf } from '../access/model.js'
-import { type AccessExecutor, ExecutorFailure } from '../access/ports.js'
+import { type AccessExecutor, DAILY_LIMIT, ExecutorFailure } from '../access/ports.js'
 import type { Person } from '../core/types.js'
 import { type AwsCredentials, sha256Hex, signedCallerIdentity, taskCredentials } from './caller-identity.js'
 import { accessHeadersOf, httpsBase, READ_TIMEOUT_MS } from './http.js'
@@ -25,6 +25,7 @@ export type ServiceOrder = {
 export type ServiceOutcome = {
   outcome: 'done' | 'absent' | 'existing' | 'needs_person'
   detail: string | null
+  reason?: string
 }
 
 export const IDENTITY_HEADER = 'x-colmeia-identity'
@@ -83,6 +84,11 @@ const refusalSchema = z.object({
 const outcomeSchema = z.object({
   outcome: z.enum(['done', 'absent', 'existing', 'needs_person']),
   detail: z.string().nullish(),
+  reason: z
+    .string()
+    .regex(/^[a-z_]{1,40}$/)
+    .nullish()
+    .catch(null),
 })
 
 export function executorModeOf(env: NodeJS.ProcessEnv): ExecutorMode {
@@ -253,10 +259,17 @@ export function createExecutorServiceClient(
       const parsed = outcomeSchema.safeParse(await response.json().catch(() => undefined))
       if (!parsed.success)
         throw new ExecutorFailure('unexpected_answer', `${SERVICE_TITLE} respondeu de um jeito inesperado.`)
-      return { outcome: parsed.data.outcome, detail: cleanDetail(parsed.data.detail) }
+      return {
+        outcome: parsed.data.outcome,
+        detail: cleanDetail(parsed.data.detail),
+        ...(parsed.data.reason ? { reason: parsed.data.reason } : {}),
+      }
     },
   }
 }
+
+export const personFailure = (result: ServiceOutcome, fallback: string) =>
+  new ExecutorFailure(result.reason === 'daily_limit' ? DAILY_LIMIT : 'needs_person', result.detail ?? fallback)
 
 export type ServiceExecutorDeps = {
   people: RevokerPeople
@@ -268,8 +281,8 @@ export function createServiceExecutor(
   client: ExecutorServiceClient,
   deps: ServiceExecutorDeps,
 ): AccessExecutor {
-  const waitsForPerson = (detail: string | null) =>
-    new ExecutorFailure('needs_person', detail ?? `O ${system.name} precisa de alguém da engenharia antes.`)
+  const waitsForPerson = (result: ServiceOutcome) =>
+    personFailure(result, `O ${system.name} precisa de alguém da engenharia antes.`)
   const unexpected = () =>
     new ExecutorFailure('unexpected_answer', `${SERVICE_TITLE} respondeu de um jeito inesperado.`)
 
@@ -294,7 +307,7 @@ export function createServiceExecutor(
       ? {
           async grant(person: Person, options: { groups?: string[] }) {
             const result = await orderFor('grant', person, options.groups?.[0] ?? null)
-            if (result.outcome === 'needs_person') throw waitsForPerson(result.detail)
+            if (result.outcome === 'needs_person') throw waitsForPerson(result)
             if (result.outcome === 'absent') throw unexpected()
             return {
               outcome: result.outcome === 'existing' ? ('existing' as const) : ('created' as const),
@@ -311,7 +324,7 @@ export function createServiceExecutor(
           'Esta pessoa continua na empresa, então a Colmeia não remove a conta dela.',
         )
       const result = await orderFor('revoke', latest ?? person, null)
-      if (result.outcome === 'needs_person') throw waitsForPerson(result.detail)
+      if (result.outcome === 'needs_person') throw waitsForPerson(result)
       if (result.outcome === 'existing') throw unexpected()
       return { outcome: result.outcome === 'done' ? 'removed' : 'absent' }
     },

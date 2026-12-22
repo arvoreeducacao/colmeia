@@ -65,6 +65,8 @@ export type AccessExecutor = {
   ): Promise<{ outcome: 'removed' | 'absent' }>
 }
 
+export const DAILY_LIMIT = 'daily_limit_reached'
+
 export class ExecutorFailure extends Error {
   constructor(
     readonly code: string,

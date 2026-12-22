@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { type AccessExecutor, ExecutorFailure } from '../access/ports.js'
+import { type AccessExecutor, DAILY_LIMIT, ExecutorFailure } from '../access/ports.js'
 import { getJson, httpsBase, READ_TIMEOUT_MS } from './http.js'
 
 export type ArvoreExecutorConfig = { baseUrl: string; writeKey: string; readKey: string | null }
@@ -26,7 +26,7 @@ export function arvoreExecutorConfigOf(env: NodeJS.ProcessEnv): ArvoreExecutorCo
 
 const limitReasons: Record<number, [string, string]> = {
   429: [
-    'daily_limit_reached',
+    DAILY_LIMIT,
     'A plataforma já atendeu o limite de pessoas das últimas 24 horas. Nada foi feito: tente amanhã ou chame a engenharia.',
   ],
   503: [

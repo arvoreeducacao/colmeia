@@ -455,6 +455,9 @@ describe('revoke config', () => {
       code: 'needs_person',
       message: 'Conta protegida.',
     })
+    expect(
+      (await run({ outcome: 'needs_person', detail: 'Limite.', reason: 'daily_limit' })).answer,
+    ).toMatchObject({ code: 'daily_limit_reached' })
     expect((await run(new ExecutorFailure('service_unreachable', 'down'))).answer).toMatchObject({
       code: 'service_unreachable',
     })

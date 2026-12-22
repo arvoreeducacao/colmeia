@@ -44,6 +44,7 @@ export type AccessModule = {
   personAccess(personId: string): Promise<PersonAccess>
   approveRevocations(personId: string, approvedBy: string): Promise<RevocationRun>
   openTasksFor(personId: string): Promise<AccessTask[]>
+  retryLimited(): Promise<RevocationRun>
   cutAccount(personId: string, systemId: string, closedBy: string): Promise<AccountCut>
   settleCut(personId: string, systemId: string, closedBy: string): Promise<void>
   holdRevocations(hold: RevocationHold): void
@@ -75,6 +76,7 @@ export function createAccessModule(deps: AccessModuleDeps): AccessModule {
     personAccess: (personId) => service.personAccess(personId),
     approveRevocations: (personId, approvedBy) => service.approveRevocations(personId, approvedBy),
     openTasksFor: (personId) => service.openTasksFor(personId),
+    retryLimited: () => service.retryLimited(),
     cutAccount: (personId, systemId, closedBy) => service.cutAccount(personId, systemId, closedBy),
     settleCut: (personId, systemId, closedBy) => service.settleCut(personId, systemId, closedBy),
     holdRevocations: (hold) => service.holdRevocations(hold),
