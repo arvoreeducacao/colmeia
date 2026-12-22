@@ -8,6 +8,7 @@ import { inflateRaw } from '../../careers/pages/inflate.js'
 import { isPeopleTeam } from '../../flows/policy.js'
 import { RecruitingError, viewerReader } from '../context.js'
 import { AgentError } from './agent.js'
+import { isAgentKey, MAIN_AGENT, MAX_AGENTS } from './agents.js'
 import { type ChallengeStatus, challengeInputSchema } from './challenge.js'
 import { CHALLENGE_ZIP_BYTES, ChallengeZipError, readChallengeZip } from './challenge-zip.js'
 import { prepKitSchema } from './prep.js'
@@ -42,6 +43,15 @@ function onError(error: Error, c: Context) {
   throw error
 }
 
+const agentKeySchema = z.string().refine((key) => isAgentKey(key), { message: 'unknown agent' })
+const agentScopeSchema = z
+  .union([z.literal(MAIN_AGENT), agentKeySchema])
+  .optional()
+  .transform((key) => key ?? MAIN_AGENT)
+const agentNameSchema = z
+  .string()
+  .transform((name) => name.replace(/\p{Cc}/gu, '').trim())
+  .pipe(z.string().min(1).max(40))
 const pathSchema = z.string().trim().min(1).max(300)
 const CHALLENGE_STATUSES: ChallengeStatus[] = ['draft', 'checking', 'error', 'active']
 const challengeStatusSchema = z
@@ -172,8 +182,35 @@ export function createCodingPublicRoutes(coding: CodingService): Hono {
     return c.body(new Uint8Array(file.bytes), 200, rawHeaders(path, c.req.query('download') === '1'))
   })
   api.get('/:token/changes', async (c) =>
-    c.json({ diff: await coding.candidateChanges(c.req.param('token')) }),
+    c.json({
+      diff: await coding.candidateChanges(c.req.param('token'), agentScopeSchema.parse(c.req.query('agent'))),
+    }),
   )
+  api.get('/:token/agents', async (c) => {
+    const { session, agent } = await coding.running(c.req.param('token'))
+    return c.json({ agents: await coding.agents.list(session, agent), max: MAX_AGENTS })
+  })
+  api.post('/:token/agents', async (c) => {
+    const { name } = z.object({ name: agentNameSchema.optional() }).parse(await c.req.json())
+    const { session, agent } = await coding.running(c.req.param('token'))
+    const { key } = await coding.agents.create(session, agent, name ?? null)
+    return c.json({ key }, 201)
+  })
+  api.patch('/:token/agents/:key', async (c) => {
+    const { name } = z.object({ name: agentNameSchema }).parse(await c.req.json())
+    const { session } = await coding.running(c.req.param('token'))
+    await coding.agents.rename(session, agentKeySchema.parse(c.req.param('key')), name)
+    return c.json({ renamed: true })
+  })
+  api.post('/:token/agents/:key/merge', async (c) => {
+    const { session, agent } = await coding.running(c.req.param('token'))
+    return c.json(await coding.agents.merge(session, agent, agentKeySchema.parse(c.req.param('key'))))
+  })
+  api.delete('/:token/agents/:key', async (c) => {
+    const { session, agent } = await coding.running(c.req.param('token'))
+    await coding.agents.close(session, agent, agentKeySchema.parse(c.req.param('key')))
+    return c.json({ closed: true })
+  })
   api.post('/:token/tests', async (c) => c.json(await coding.runVisibleTests(c.req.param('token'))))
   api.post('/:token/events', async (c) => {
     const { kind, ...data } = workEventSchema.parse(await c.req.json())
@@ -278,7 +315,11 @@ export function createCodingPeopleRoutes(coding: CodingService, store: CodingSto
   })
   api.get('/sessions/:id/changes', async (c) => {
     const id = z.uuid().parse(c.req.param('id'))
-    return c.json({ diff: await coding.changes(id) })
+    return c.json({ diff: await coding.changes(id, agentScopeSchema.parse(c.req.query('agent'))) })
+  })
+  api.get('/sessions/:id/agents', async (c) => {
+    const id = z.uuid().parse(c.req.param('id'))
+    return c.json({ agents: await coding.liveAgents(id) })
   })
   api.get('/sessions/:id/browser', async (c) => {
     const id = z.uuid().parse(c.req.param('id'))
@@ -306,7 +347,11 @@ export function createCodingPeopleRoutes(coding: CodingService, store: CodingSto
   })
   api.get('/sessions/:id/recording', async (c) => {
     const id = z.uuid().parse(c.req.param('id'))
-    const recording = await coding.recording(id, viewerReader(c.get('viewer'), 'trial_review'))
+    const recording = await coding.recording(
+      id,
+      viewerReader(c.get('viewer'), 'trial_review'),
+      agentScopeSchema.parse(c.req.query('agent')),
+    )
     return c.body(recording, 200, { 'content-type': 'application/x-asciicast', 'cache-control': 'no-store' })
   })
   api.put('/trials/:id/plan', async (c) => {

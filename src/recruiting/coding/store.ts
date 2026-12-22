@@ -68,7 +68,27 @@ export type CodingReview = ReviewInput & {
   updatedAt: string
 }
 
-export type CodingEventKind = 'extend' | 'cut_ai' | 'end' | 'paste' | 'test_run' | 'file_open' | 'browse'
+export type CodingEventKind =
+  | 'extend'
+  | 'cut_ai'
+  | 'end'
+  | 'paste'
+  | 'test_run'
+  | 'file_open'
+  | 'browse'
+  | 'agent_open'
+  | 'agent_rename'
+  | 'agent_merge'
+  | 'agent_close'
+
+export type CandidateAgent = {
+  key: string
+  name: string
+  createdAt: string
+  mergedAt: string | null
+  closedAt: string | null
+  hasRecording: boolean
+}
 
 export type CodingEvent = {
   id: string
@@ -90,6 +110,7 @@ export type CodingRemark = {
 }
 
 export type AiCallInput = {
+  agent: string
   model: string
   prompt: string | null
   response: string | null
@@ -218,11 +239,11 @@ const diffRef = (candidateId: string, sessionId: string): SealedRef => ({
   scope: sessionId,
 })
 
-const recordingRef = (candidateId: string, sessionId: string): SealedRef => ({
+const recordingRef = (candidateId: string, sessionId: string, agent = 'main'): SealedRef => ({
   subject: { kind: 'candidate', id: candidateId },
   field: 'coding_recording',
   tier: 'personal',
-  scope: sessionId,
+  scope: agent === 'main' ? sessionId : `${sessionId}:${agent}`,
 })
 
 const defenseRef = (candidateId: string, sessionId: string): SealedRef => ({
@@ -690,6 +711,86 @@ export class CodingStore {
     })
   }
 
+  async agents(sessionId: string): Promise<CandidateAgent[]> {
+    const { rows } = await this.pool.query<{
+      key: string
+      name: string
+      has_recording: boolean
+      created_at: Date
+      merged_at: Date | null
+      closed_at: Date | null
+    }>(
+      `SELECT key, name, recording IS NOT NULL AS has_recording, created_at, merged_at, closed_at
+       FROM recruiting_coding_agents WHERE session_id = $1 ORDER BY created_at, key`,
+      [sessionId],
+    )
+    return rows.map((row) => ({
+      key: row.key,
+      name: row.name,
+      createdAt: row.created_at.toISOString(),
+      mergedAt: iso(row.merged_at),
+      closedAt: iso(row.closed_at),
+      hasRecording: row.has_recording,
+    }))
+  }
+
+  async addAgent(sessionId: string, key: string, name: string): Promise<CandidateAgent> {
+    const createdAt = new Date()
+    await this.pool.query(
+      'INSERT INTO recruiting_coding_agents (session_id, key, name, created_at) VALUES ($1, $2, $3, $4)',
+      [sessionId, key, name, createdAt],
+    )
+    return {
+      key,
+      name,
+      createdAt: createdAt.toISOString(),
+      mergedAt: null,
+      closedAt: null,
+      hasRecording: false,
+    }
+  }
+
+  async updateAgent(
+    sessionId: string,
+    key: string,
+    change: { name?: string; mergedAt?: Date; closedAt?: Date },
+  ): Promise<void> {
+    await this.pool.query(
+      `UPDATE recruiting_coding_agents
+       SET name = COALESCE($3, name), merged_at = COALESCE($4, merged_at), closed_at = COALESCE($5, closed_at)
+       WHERE session_id = $1 AND key = $2`,
+      [sessionId, key, change.name ?? null, change.mergedAt ?? null, change.closedAt ?? null],
+    )
+  }
+
+  async saveAgentRecording(session: CodingSession, key: string, recording: string): Promise<void> {
+    await this.pool.query(
+      'UPDATE recruiting_coding_agents SET recording = $3 WHERE session_id = $1 AND key = $2',
+      [session.id, key, await this.vault.seal(recordingRef(session.candidateId, session.id, key), recording)],
+    )
+  }
+
+  async readAgentRecording(reader: Reader, session: CodingSession, key: string): Promise<string | null> {
+    const { rows } = await this.pool.query<{ recording: string | null }>(
+      'SELECT recording FROM recruiting_coding_agents WHERE session_id = $1 AND key = $2',
+      [session.id, key],
+    )
+    if (!rows[0]?.recording) return null
+    return this.vault.readOne(reader, {
+      ...recordingRef(session.candidateId, session.id, key),
+      sealed: rows[0].recording,
+    })
+  }
+
+  async lastAiCalls(sessionId: string): Promise<Map<string, number>> {
+    const { rows } = await this.pool.query<{ agent_key: string; at: Date }>(
+      `SELECT agent_key, max(created_at) AS at FROM recruiting_coding_ai_calls
+       WHERE session_id = $1 GROUP BY agent_key`,
+      [sessionId],
+    )
+    return new Map(rows.map((row) => [row.agent_key, row.at.getTime()]))
+  }
+
   async hasRecording(sessionId: string): Promise<boolean> {
     const { rowCount } = await this.pool.query(
       'SELECT 1 FROM recruiting_coding_recordings WHERE session_id = $1',
@@ -753,8 +854,9 @@ export class CodingStore {
       await client.query('BEGIN')
       await client.query(
         `INSERT INTO recruiting_coding_ai_calls
-          (id, session_id, model, prompt, response, tools, input_tokens, output_tokens, cost_usd, status)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+          (id, session_id, model, prompt, response, tools, input_tokens, output_tokens, cost_usd, status,
+           agent_key)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
         [
           id,
           session.id,
@@ -766,6 +868,7 @@ export class CodingStore {
           input.outputTokens,
           input.costUsd,
           input.status,
+          input.agent,
         ],
       )
       if (input.costUsd > 0) {
@@ -794,6 +897,7 @@ export class CodingStore {
       output_tokens: number
       cost_usd: string
       status: number
+      agent_key: string
       created_at: Date
     }>('SELECT * FROM recruiting_coding_ai_calls WHERE session_id = $1 ORDER BY created_at, id', [session.id])
     const texts = await this.vault.read(
@@ -813,6 +917,7 @@ export class CodingStore {
       outputTokens: row.output_tokens,
       costUsd: Number(row.cost_usd),
       status: row.status,
+      agent: row.agent_key,
       createdAt: row.created_at.toISOString(),
     }))
   }

@@ -1414,6 +1414,12 @@ export const messages = {
       test_run: 'A pessoa rodou os testes: {passed} de {total} passaram',
       file_open: 'A pessoa abriu {path}',
       browse: 'A pessoa abriu {address} no navegador',
+      agents: {
+        agent_open: 'A pessoa abriu o agente {name}',
+        agent_rename: 'A pessoa mudou o nome de um agente para {name}',
+        agent_merge: 'A pessoa juntou {files} do agente {name} no projeto',
+        agent_close: 'A pessoa fechou o agente {name}',
+      },
       you: 'Você',
       someone: 'Alguém do time de Gente',
     },

@@ -22,8 +22,8 @@ RUN git config --system --add safe.directory "*" \
 RUN userdel -r node \
  && groupadd -g 1000 candidate \
  && useradd -m -u 1000 -g 1000 -s /bin/bash candidate \
- && mkdir -p /workspace \
- && chown candidate:candidate /workspace
+ && mkdir -p /workspace /agents \
+ && chown candidate:candidate /workspace /agents
 
 COPY --from=agent /opt/sandbox/agent/node_modules /opt/sandbox/agent/node_modules
 COPY agent/*.mjs agent/package.json /opt/sandbox/agent/
@@ -38,7 +38,8 @@ ENV DISABLE_AUTOUPDATER=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     HOME=/home/candidate \
     AGENT_PORT=7681 \
-    AGENT_ROOT=/workspace
+    AGENT_ROOT=/workspace \
+    AGENT_WORKTREES=/agents
 
 USER candidate
 WORKDIR /workspace

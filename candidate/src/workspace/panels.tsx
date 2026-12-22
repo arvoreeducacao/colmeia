@@ -20,13 +20,14 @@ export function Empty({ icon: Mark, title, children }: { icon: Icon; title: stri
 const POLL_ACTIVE_MS = 4_000
 const POLL_IDLE_MS = 12_000
 
-export function useChanges(token: string, active: boolean): DiffFile[] | null {
+export function useChanges(token: string, active: boolean, agent = 'main', round = 0): DiffFile[] | null {
   const [files, setFiles] = useState<DiffFile[] | null>(null)
   useEffect(() => {
     let alive = true
     let before: string | null = null
+    void round
     const load = async () => {
-      const answer = await codingApi.changes(token).catch(() => null)
+      const answer = await codingApi.changes(token, agent).catch(() => null)
       if (!alive || !answer || answer.diff === before) return
       before = answer.diff
       setFiles(parseDiff(answer.diff))
@@ -37,7 +38,7 @@ export function useChanges(token: string, active: boolean): DiffFile[] | null {
       alive = false
       clearInterval(timer)
     }
-  }, [token, active])
+  }, [token, active, agent, round])
   return files
 }
 
@@ -72,7 +73,7 @@ export function ChangesPanel({
   onOpen,
 }: {
   files: DiffFile[] | null
-  onOpen: (path: string) => void
+  onOpen?: (path: string) => void
 }) {
   const [selected, setSelected] = useState<string | null>(null)
   if (!files) return <div className="w-pane" aria-busy="true" />
@@ -107,7 +108,7 @@ export function ChangesPanel({
       </div>
       <div className="w-path">
         <code>{current.path}</code>
-        {current.change !== 'removed' ? (
+        {onOpen && current.change !== 'removed' ? (
           <button type="button" className="e-btn e-btn-quiet" onClick={() => onOpen(current.path)}>
             Abrir no editor
           </button>

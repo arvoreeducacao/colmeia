@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { Hono } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
+import { AGENT_HEADER, agentKeyOf } from './agents.js'
 import type { AiCallInput, CodingSession, CodingStore } from './store.js'
 
 export type Usage = {
@@ -20,7 +21,7 @@ const PRICES: [RegExp, Price][] = [
 const FALLBACK_PRICE: Price = { input: 5, output: 25 }
 const MAX_OUTPUT_TOKENS = 32_000
 const MIN_OUTPUT_TOKENS = 1_024
-const MAX_INFLIGHT = 4
+const MAX_INFLIGHT = 8
 const PREMIUM_BETAS = /context-1m|fast-mode/i
 const DEADLINE_GRACE_MS = 60_000
 
@@ -261,6 +262,7 @@ export function createSandboxGatewayRoutes(deps: SandboxGatewayDeps): Hono {
       if (usage.input_tokens === undefined) usage.input_tokens = inputTokens
       if (!complete) usage.output_tokens = Math.max(usage.output_tokens ?? 0, Math.ceil(chars / 3))
       const call: AiCallInput = {
+        agent: agentKeyOf(c.req.header(AGENT_HEADER)),
         model,
         prompt: lastUserText(body),
         response: collected.text.slice(0, 20_000) || null,

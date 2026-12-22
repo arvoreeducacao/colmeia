@@ -31,6 +31,7 @@ export class Replay {
 }
 
 export const RECORDING_BYTES = 8_000_000
+export const AGENT_RECORDING_BYTES = 4_000_000
 
 export class Recording {
   constructor({ limit = RECORDING_BYTES, now = () => Date.now() } = {}) {
