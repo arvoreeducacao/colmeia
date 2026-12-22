@@ -55,6 +55,7 @@ import {
   exitOutputSchema,
   exitTypeSchema,
   filesAreSettled,
+  hasNotice,
   isVoluntaryType,
   leaverDecided,
   MAX_WORKED_NOTICE_DAYS,
@@ -581,7 +582,7 @@ export class OffboardingService {
         effort: 'low',
       },
     })
-    const kept = contractor ? withoutNotice(points) : points
+    const kept = hasNotice(input.notice) ? points : withoutNotice(points)
     return breaksScriptRules(points) || kept.length < MIN_SCRIPT_POINTS
       ? { points: safeScript(input), replaced: true }
       : { points: kept, replaced: false }

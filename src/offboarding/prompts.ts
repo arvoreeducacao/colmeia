@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { exitTypes, type Notice, noticeKinds, noticeText, shortDate } from './model.js'
+import { exitTypes, hasNotice, type Notice, noticeKinds, noticeText, shortDate } from './model.js'
 import { MAX_GUIDE_LENGTH } from './script-guide.js'
 
 export const exitReadingSchema = z.object({
@@ -92,9 +92,12 @@ export function scriptPrompt(input: {
   return [
     `Person: ${input.firstName}`,
     input.leaverDecided ? 'Who decided: the person asked to leave.' : 'Who decided: the company.',
+    hasNotice(input.notice)
+      ? `Last day: ${shortDate(input.lastDay)}; ${noticeText(input.notice)}`
+      : `Last day: ${shortDate(input.lastDay)}`,
     input.contractor
-      ? `Last day: ${shortDate(input.lastDay)}. The person is a service provider (PJ): never mention CLT, severance, FGTS, unemployment insurance or a medical exam.`
-      : `Last day: ${shortDate(input.lastDay)}; ${noticeText(input.notice)}`,
+      ? 'The person is a service provider (PJ): never mention CLT, severance, FGTS, unemployment insurance or a medical exam.'
+      : '',
     input.staysUntilLastDay
       ? `Access: the work e-mail is suspended at 18:00 on the last day and Slack stays open until 19:00 that day.`
       : 'Access: the work e-mail is suspended right after this conversation, and Slack stays open for one more hour, to say goodbye.',
@@ -120,12 +123,11 @@ export function fallbackScript(
   const access = staysUntilLastDay
     ? `Avise que o e-mail é suspenso às 18h de ${shortDate(lastDay)} e que o Slack fica aberto até as 19h, para as despedidas.`
     : 'Avise que o e-mail é suspenso logo depois desta conversa e que o Slack fica aberto por mais uma hora, para as despedidas.'
+  const notified = hasNotice(notice) ? `, e como fica o aviso: ${noticeText(notice)}` : ''
   if (leaverDecided)
     return [
       `Comece agradecendo a ${firstName} por avisar e ouça com calma, sem pedir que justifique a decisão.`,
-      contractor
-        ? `Confirme o último dia, ${shortDate(lastDay)}.`
-        : `Confirme o último dia, ${shortDate(lastDay)}, e como fica o aviso: ${noticeText(notice)}.`,
+      `Confirme o último dia, ${shortDate(lastDay)}${notified}.`,
       'Combinem o que termina até o último dia, o que passa para outra pessoa e para quem.',
       access,
       contractor
@@ -135,9 +137,7 @@ export function fallbackScript(
     ]
   return [
     `Comece pelo essencial: conte a ${firstName} a decisão com clareza e respeito, sem rodeios.`,
-    contractor
-      ? `Diga o último dia, ${shortDate(lastDay)}.`
-      : `Diga o último dia, ${shortDate(lastDay)}, e como fica o aviso: ${noticeText(notice)}.`,
+    `Diga o último dia, ${shortDate(lastDay)}${notified}.`,
     access,
     'Explique os próximos passos: documentos com Gente e devolução de equipamentos.',
     contractor

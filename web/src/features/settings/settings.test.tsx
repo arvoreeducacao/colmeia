@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router'
 import { describe, expect, it } from 'vitest'
 import { flowAnchors, flowDefinitionSchema } from '../../../../src/flows/model.js'
-import { defaultGuides, guideTitle } from '../../../../src/offboarding/script-guide.js'
+import { defaultGuide, guideTitle } from '../../../../src/offboarding/script-guide.js'
 import { renderSignedIn } from '../../app/test-render.js'
 import { fixtureSession } from '../../session/fixture-session.js'
 import type { Session } from '../../session/session.js'
@@ -255,11 +255,13 @@ describe('settings', () => {
     expect(html).toContain('Texto padrão')
     expect(html.split('Voltar ao padrão')).toHaveLength(2)
     expect(html.split('Ver um exemplo')).toHaveLength(3)
-    const back = withGuide(definition.documents, definition.documents, 'person', defaultGuides.person)
+    const back = withGuide(definition, definition.documents, 'person', defaultGuide(definition, 'person'))
     const restored = { ...definition, documents: back }
     expect(guideState(restored, definition, {}, 'person')).toBe(messages.guide.unsaved)
     expect(sameDefinition(restored, definition)).toBe(false)
-    expect(withGuide(back, [], 'person', defaultGuides.person)).toEqual(version.definition.documents)
+    expect(withGuide(restored, [], 'person', defaultGuide(definition, 'person'))).toEqual(
+      version.definition.documents,
+    )
   })
 
   it('keeps the texts that came before, with who wrote each one', () => {
@@ -276,7 +278,7 @@ describe('settings', () => {
       [versionOf(4, 'Terceiro'), versionOf(3, 'Segundo'), versionOf(2, 'Segundo'), versionOf(1)],
       'person',
     )
-    expect(past.map((item) => item.body)).toEqual(['Segundo', defaultGuides.person])
+    expect(past.map((item) => item.body)).toEqual(['Segundo', defaultGuide(version.definition, 'person')])
     expect(guideHistory([versionOf(2, 'Segundo'), versionOf(1)], 'company')).toEqual([])
     const html = inRouter(<GuideHistory past={past} editors={{ helena: 'Helena Braga' }} onUse={() => {}} />)
     expect(html).toContain('Mudado por Helena Braga em 11/01 às 12:10')

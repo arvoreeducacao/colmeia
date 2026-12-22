@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { cutoffNotice, lineAfter } from './cutoff.js'
 import { type CutLine, cutLineSchema, cutTimes, lineIsDue, worksUntilLastDay } from './model.js'
-import { fallbackScript } from './prompts.js'
+import { fallbackScript, scriptPrompt, withoutNotice } from './prompts.js'
 
 const now = new Date('2027-01-11T17:42:00Z')
 const endOfLastDay = new Date('2027-01-21T21:00:00Z')
@@ -90,5 +90,48 @@ describe('the script without the AI', () => {
       expect(script).toContain('encerramento do contrato')
       expect(script).not.toMatch(/rescis|aviso prévio/)
     }
+  })
+  it('speaks of notice only when it is given, whatever the contract', () => {
+    const none = { kind: 'none', days: 0 } as const
+    const given = { kind: 'worked', days: 30 } as const
+    const promptWith = (notice: typeof none | typeof given, contractor: boolean) =>
+      scriptPrompt({
+        firstName: 'Nina',
+        lastDay: '2027-01-21',
+        notice,
+        staysUntilLastDay: true,
+        contractor,
+        leaverDecided: true,
+        guide: 'Agradeça.',
+        documents: [],
+        feedback: null,
+        lessons: [],
+      })
+    for (const contractor of [true, false]) {
+      expect(promptWith(none, contractor)).not.toMatch(/aviso|notice/i)
+      expect(promptWith(given, contractor)).toContain('aviso trabalhado de 30 dias')
+      for (const leaverDecided of [true, false]) {
+        const script = (notice: typeof none | typeof given) =>
+          fallbackScript('Nina', '2027-01-21', notice, true, leaverDecided, contractor).join(' ')
+        expect(script(none)).not.toMatch(/\baviso\b/i)
+        expect(script(given)).toContain('aviso trabalhado de 30 dias')
+      }
+    }
+  })
+
+  it('takes out the sentences about the notice period and keeps the verb', () => {
+    const kept = [
+      'Avise sobre os acessos.',
+      'Avise a pessoa que o e-mail fecha às 18:00.',
+      'O time de Gente avisa a data da entrevista.',
+    ]
+    expect(
+      withoutNotice([
+        ...kept,
+        'Confirme que o último dia de trabalho é 21/1. Não há prazo de aviso informado, então não fale de aviso prévio.',
+        'Informe o último dia: 21/1. Não fale de aviso prévio, pois o prazo não foi informado.',
+        'O aviso trabalhado segue até o fim.',
+      ]),
+    ).toEqual([...kept, 'Confirme que o último dia de trabalho é 21/1.', 'Informe o último dia: 21/1.'])
   })
 })
