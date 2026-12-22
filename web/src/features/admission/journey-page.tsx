@@ -311,8 +311,17 @@ export function JourneyScreen({
   const hasLinks = linksIn(links, 'journey').length > 0
   const hasOwn = own !== null && (own.phase !== null || own.contents.length > 0)
   const hasSide = hasLinks || (own?.agenda.length ?? 0) > 0
-  if (journey.checkins.length === 0 && journey.messages.length === 0 && !hasLinks && !hasOwn) {
+  const hasMain = sent || hasOwn || journey.checkins.length > 0 || journey.messages.length > 0
+  if (!hasMain && !hasSide) {
     return <EmptyState icon={Handshake} title={text.empty.title} text={text.empty.text} />
+  }
+  if (!hasMain) {
+    return (
+      <div className="jo-only">
+        <OwnLinksGroup own={links} place="journey" />
+        {own ? <OwnAgenda agenda={own.agenda} /> : null}
+      </div>
+    )
   }
   return (
     <div className={hasSide ? 'jo-columns' : undefined}>

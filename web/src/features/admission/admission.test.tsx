@@ -579,6 +579,8 @@ describe('integration journey screen', () => {
     )
     expect(html).toContain('Sempre à mão')
     expect(html).toContain('Foto e assinatura de e-mail')
+    expect(html).toContain('class="jo-only"')
+    expect(html).not.toContain('<aside')
     expect(html).not.toContain('Qualidade de Vida no Trabalho')
     expect(html).not.toContain('Nada por aqui ainda')
   })
