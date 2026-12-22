@@ -322,6 +322,7 @@
 }
 
 .in-kpis > div:nth-child(4) {
+  padding-left: 0;
   border-left: none;
 }
 
@@ -348,10 +349,12 @@
   }
 
   .in-kpis > div:nth-child(odd) {
+    padding-left: 0;
     border-left: none;
   }
 
   .in-kpis > div:nth-child(4) {
+    padding-left: 16px;
     border-left: 1px solid var(--line);
   }
 
