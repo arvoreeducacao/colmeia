@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { buildZip } from '../../careers/pages/testing.js'
 import { people } from '../../core/fixtures.js'
 import { testDatabaseUrl } from '../../db/test-database.js'
-import { candidate, createHarness, type Harness } from '../test-harness.js'
+import { candidate, createHarness, type Harness, NOW } from '../test-harness.js'
 import type { AgentClient, ExecResult, SandboxFile } from './agent.js'
 import { costOf, filterBetas, keyHash, lastUserText, outputAllowance } from './gateway.js'
 import { checksScore, evaluationPrompt, finalScore } from './grading.js'
@@ -1040,8 +1040,14 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
       challengeIds: ids,
       minutes: 30,
       locale: 'pt',
+      scheduledAt: null,
     })
-    expect((await planned()).plan).toEqual({ challengeIds: ids, minutes: 30, locale: 'pt' })
+    expect((await planned()).plan).toEqual({
+      challengeIds: ids,
+      minutes: 30,
+      locale: 'pt',
+      scheduledAt: null,
+    })
     expect(await planned(people.manager)).toBeNull()
 
     const overview = await (await candidateCall('')).json()
@@ -1103,6 +1109,64 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
     }>('SELECT status, score, result FROM recruiting_trials WHERE id = $1', [setTrial])
     expect(closed[0]).toMatchObject({ status: 'done', score: '4.8' })
     expect(closed[0]?.result.criteria.map((item) => item.label)).toContain('Estoque: Testes escondidos')
+  })
+
+  it('schedules the interview, reuses a setup and tells the candidate in the language of the plan', async () => {
+    const opening = await h.openOpening()
+    await h.call(people.manager, 'POST', `/openings/${opening.id}/trials`, { kind: 'coding', minScore: null })
+    await h.apply(opening.slug, candidate('Ada Moura', 'ada@example.com', { phone: null }))
+    const id = await h.applicationIdOf('ada@example.com')
+    await h.recruiting.screening.screenPending()
+    const notice = (method: string, who = people.peopleTeam) =>
+      h.call(who, method, `/applications/${id}/coding-notice`)
+    expect((await notice('GET')).status).toBe(409)
+    await h.call(people.peopleTeam, 'POST', `/applications/${id}/move`, { stage: 'coding' })
+    const token = h.messenger.sent.at(-1)?.body.match(/\/public\/trial\/(c_[\w-]+)/)?.[1] ?? ''
+    const trial = (await h.call(people.peopleTeam, 'GET', `/applications/${id}`)).body.codingTrial.id
+    const plans = await h.call(people.peopleTeam, 'GET', '/coding/plans')
+    expect(plans.body.plans).toHaveLength(1)
+    expect(plans.body.plans[0]).toMatchObject({ minutes: 30, locale: 'pt' })
+    expect((await h.call(people.manager, 'GET', '/coding/plans')).status).toBe(403)
+    const plan = (scheduledAt: string | null) =>
+      h.call(people.peopleTeam, 'PUT', `/coding/trials/${trial}/plan`, {
+        challengeIds: plans.body.plans[0].challengeIds,
+        minutes: 45,
+        locale: 'en',
+        scheduledAt,
+      })
+    const inDays = (days: number) => new Date(NOW.getTime() + days * 86_400_000).toISOString()
+    expect((await plan(inDays(-1))).status).toBe(400)
+    expect((await plan(inDays(121))).status).toBe(400)
+    const when = inDays(20)
+    expect((await plan(when)).body.plan.scheduledAt).toBe(when)
+    const overview = await (await h.app.request(`/public/recruiting/coding/${token}`)).json()
+    expect(overview).toMatchObject({ locale: 'en', scheduledAt: when })
+    expect(Date.parse(overview.expiresAt)).toBeGreaterThanOrEqual(Date.parse(when) + 86_400_000)
+
+    expect((await notice('GET', people.manager)).status).toBe(403)
+    const preview = await notice('GET')
+    expect(preview.body.locale).toBe('en')
+    expect(preview.body.text).toMatch(
+      /^Hi, Ada! Your coding interview for .+ is set for .+ \(Brasília time\)/,
+    )
+    const before = h.messenger.sent.length
+    expect((await notice('POST')).status).toBe(201)
+    expect(h.messenger.sent).toHaveLength(before + 1)
+    expect(h.messenger.sent.at(-1)?.body).toBe(preview.body.text)
+    expect((await h.app.request(`/public/recruiting/coding/${token}`)).status).toBe(200)
+
+    await h.pool.query('UPDATE recruiting_trials SET link_sent_at = NULL WHERE id = $1', [trial])
+    expect((await notice('POST')).status).toBe(201)
+    const fresh = h.messenger.sent.at(-1)?.body.match(/Link: \S+\/public\/trial\/(c_[\w-]+)/)?.[1]
+    expect(fresh).toBeTruthy()
+    expect(await (await h.app.request(`/public/recruiting/coding/${fresh}`)).json()).toMatchObject({
+      scheduledAt: when,
+      expiresAt: new Date(Date.parse(when) + 86_400_000).toISOString(),
+    })
+    expect((await plan(null)).body.plan.scheduledAt).toBeNull()
+    expect(
+      Date.parse((await (await h.app.request(`/public/recruiting/coding/${fresh}`)).json()).expiresAt),
+    ).toBeLessThan(Date.now() + 8 * 86_400_000)
   })
 
   it('offers a prep kit and one ungraded practice run before the real attempt', async () => {

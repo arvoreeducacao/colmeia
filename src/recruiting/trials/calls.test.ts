@@ -239,7 +239,10 @@ describe('a persona turn with a deadline', () => {
       yield* []
       throw new Error('gateway down')
     })
-    expect(result).toMatchObject({ text: 'Pode repetir?', report: { outcome: 'error', error: 'gateway down' } })
+    expect(result).toMatchObject({
+      text: 'Pode repetir?',
+      report: { outcome: 'error', error: 'gateway down' },
+    })
   })
 
   it('stops waiting for a slow first word and cancels the model call', async () => {
@@ -473,7 +476,9 @@ describe.skipIf(!testDatabaseUrl)('the simulated sales call inside Colmeia', () 
   })
 
   it('erases everything the candidate left when they ask', async () => {
-    expect((await h.app.request('/public/recruiting/trials/wrong-token/data', { method: 'DELETE' })).status).toBe(404)
+    expect(
+      (await h.app.request('/public/recruiting/trials/wrong-token/data', { method: 'DELETE' })).status,
+    ).toBe(404)
     expect(await (await open('/data')).json()).toEqual({ stored: true })
     expect((await open('/data', 'DELETE')).status).toBe(200)
     expect([...voice.deleted].sort()).toEqual(['conv-1', 'conv-2'])

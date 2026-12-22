@@ -51,6 +51,31 @@ import { testCounts, visibleCommandOf } from './visible-tests.js'
 import { Watchers } from './watchers.js'
 
 export const CODING_INVITE_DAYS = 7
+const DAY_MS = 24 * 60 * 60 * 1000
+const MAX_SCHEDULE_DAYS = 120
+const MAX_RECENT_PLANS = 8
+
+export type CodingPlan = {
+  challengeIds: string[]
+  minutes: number
+  locale: CodingLocale
+  scheduledAt: string | null
+}
+export type RecentPlan = Omit<CodingPlan, 'scheduledAt'> & { trialId: string; openingTitle: string }
+
+export function schedulable(at: string | null, now: Date): boolean {
+  if (at === null) return true
+  const wait = Date.parse(at) - now.getTime()
+  return wait > 0 && wait <= MAX_SCHEDULE_DAYS * DAY_MS
+}
+
+export const expiryFor = (invitedAt: string, scheduledAt: string | null) =>
+  new Date(
+    Math.max(
+      Date.parse(invitedAt) + CODING_INVITE_DAYS * DAY_MS,
+      scheduledAt ? Date.parse(scheduledAt) + DAY_MS : 0,
+    ),
+  )
 export const MAX_ATTEMPTS = 2
 const START_TIMEOUT_MS = 10 * 60_000
 const GRADING_TIMEOUT_MS = 20 * 60_000
@@ -141,7 +166,7 @@ export type CodingTrialView = {
   id: string
   status: TrialSession['status']
   started: boolean
-  plan: { challengeIds: string[]; minutes: number; locale: CodingLocale } | null
+  plan: CodingPlan | null
 }
 
 type Readiness = { host: string } | { waiting: true } | { failed: string; error: Error }
@@ -256,7 +281,7 @@ export class CodingService {
     return { challenges: [challenge], minutes: trial.plan.minutes ?? challenge.durationMinutes }
   }
 
-  async setPlan(trialId: string, input: { challengeIds: string[]; minutes: number; locale: CodingLocale }) {
+  async setPlan(trialId: string, input: CodingPlan): Promise<CodingPlan> {
     const trial = await this.deps.trials.sessionById(trialId)
     if (trial?.kind !== 'coding') throw new RecruitingError('not_found', 'trial not found')
     if (trial.status !== 'invited' || (await this.deps.store.sessionsOfTrial(trial.id)).length)
@@ -264,9 +289,25 @@ export class CodingService {
     const challenges = await Promise.all(input.challengeIds.map((id) => this.deps.store.challenge(id)))
     if (challenges.some((challenge) => challenge?.status !== 'active'))
       throw new RecruitingError('unprocessable', 'only published challenges')
-    const plan = { ...trial.plan, ...input }
-    await this.deps.trials.setPlan(trial.id, plan)
-    return { challengeIds: plan.challengeIds, minutes: plan.minutes, locale: plan.locale }
+    const moved = (trial.plan.scheduledAt ?? null) !== input.scheduledAt
+    if (moved && !schedulable(input.scheduledAt, this.deps.now()))
+      throw new RecruitingError('invalid_input', 'the interview date is out of range')
+    await this.deps.trials.setPlan(trial.id, { ...trial.plan, ...input })
+    if (moved) await this.deps.trials.setExpiry(trial.id, expiryFor(trial.invitedAt, input.scheduledAt))
+    return input
+  }
+
+  async recentPlans(): Promise<RecentPlan[]> {
+    const seen = new Map<string, RecentPlan>()
+    for (const row of await this.deps.store.recentPlans()) {
+      const locale = codingLocaleOf(row.plan.locale)
+      const { challengeIds, minutes } = row.plan
+      if (!challengeIds?.length || !minutes) continue
+      const key = `${challengeIds.join(',')}:${minutes}:${locale}`
+      if (!seen.has(key))
+        seen.set(key, { trialId: row.id, openingTitle: row.openingTitle, challengeIds, minutes, locale })
+    }
+    return [...seen.values()].slice(0, MAX_RECENT_PLANS)
   }
 
   async trialOf(applicationId: string): Promise<CodingTrialView | null> {
@@ -278,7 +319,11 @@ export class CodingService {
       id: trial.id,
       status: trial.status,
       started: trial.started,
-      plan: planned && { ...planned, locale: codingLocaleOf(trial.plan.locale) },
+      plan: planned && {
+        ...planned,
+        locale: codingLocaleOf(trial.plan.locale),
+        scheduledAt: trial.plan.scheduledAt ?? null,
+      },
     }
   }
 
@@ -303,6 +348,7 @@ export class CodingService {
       firstName: trial.candidateName.trim().split(/\s+/)[0] ?? '',
       openingTitle: trial.openingTitle,
       expiresAt: trial.expiresAt,
+      scheduledAt: trial.plan.scheduledAt ?? null,
       consented: trial.consentAt !== null,
       challenge: {
         title: challenge.title,

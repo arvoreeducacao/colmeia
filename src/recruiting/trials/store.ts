@@ -12,6 +12,7 @@ export type TrialPlan = {
   challengeIds?: string[]
   minutes?: number
   locale?: 'pt' | 'en'
+  scheduledAt?: string | null
 }
 
 export type TrialSession = {
@@ -24,6 +25,7 @@ export type TrialSession = {
   kind: string
   status: string
   expiresAt: string
+  invitedAt: string
   consentAt: string | null
   plan: TrialPlan
 }
@@ -309,11 +311,12 @@ export class TrialStore {
       kind: string
       status: string
       expires_at: Date
+      invited_at: Date
       consent_at: Date | null
       plan: TrialPlan
     }>(
       `SELECT t.id, t.application_id, a.candidate_id, coalesce(a.contact_name, c.name) AS candidate_name,
-              o.title AS opening_title, t.stage, t.kind, t.status, t.expires_at, t.consent_at, t.plan
+              o.title AS opening_title, t.stage, t.kind, t.status, t.expires_at, t.invited_at, t.consent_at, t.plan
        FROM recruiting_trials t
        JOIN recruiting_applications a ON a.id = t.application_id
        JOIN recruiting_candidates c ON c.id = a.candidate_id
@@ -333,6 +336,7 @@ export class TrialStore {
       kind: row.kind,
       status: row.status,
       expiresAt: row.expires_at.toISOString(),
+      invitedAt: row.invited_at.toISOString(),
       consentAt: iso(row.consent_at),
       plan: row.plan,
     }
@@ -357,6 +361,13 @@ export class TrialStore {
     await this.pool.query('UPDATE recruiting_trials SET plan = $2, updated_at = now() WHERE id = $1', [
       trialId,
       JSON.stringify(plan),
+    ])
+  }
+
+  async setExpiry(trialId: string, at: Date): Promise<void> {
+    await this.pool.query('UPDATE recruiting_trials SET expires_at = $2, updated_at = now() WHERE id = $1', [
+      trialId,
+      at,
     ])
   }
 

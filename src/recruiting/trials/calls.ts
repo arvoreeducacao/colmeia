@@ -443,7 +443,12 @@ export class CallsService {
         }),
       { firstTokenMs: PERSONA_FIRST_TOKEN_MS, turnMs: PERSONA_TURN_MS, fallback: PERSONA_FALLBACK },
       (turn) => {
-        const line = JSON.stringify({ event: 'recruiting persona turn', call: call.id, turns: messages.length, ...turn })
+        const line = JSON.stringify({
+          event: 'recruiting persona turn',
+          call: call.id,
+          turns: messages.length,
+          ...turn,
+        })
         if (turn.outcome === 'ok') console.info(line)
         else console.warn(line)
       },

@@ -275,6 +275,24 @@ export class ConversationService {
     return message
   }
 
+  async codingNotice(viewer: Viewer, id: string) {
+    this.ctx.requirePeopleTeam(viewer)
+    return this.trials.noticePreview(await this.ctx.requireApplication(viewer, id))
+  }
+
+  async sendCodingNotice(viewer: Viewer, id: string): Promise<void> {
+    this.ctx.requirePeopleTeam(viewer)
+    const loaded = await this.ctx.requireApplication(viewer, id)
+    const history = await this.ctx.deps.store.listMessages(agentReader('message_candidate'), id)
+    if (loaded.candidate.hasPhone && !whatsappOpen(history))
+      throw new RecruitingError('invalid_state', 'the WhatsApp window is closed')
+    await this.trials.notify(
+      loaded,
+      { personId: viewer.personId, name: await this.ctx.nameOf(viewer.personId) },
+      (text) => this.deliver(loaded, history, text, viewer.personId),
+    )
+  }
+
   async recordPersonMessage(
     applicationId: string,
     input: { channel: 'whatsapp' | 'email'; body: string; externalId: string; personId: string },
