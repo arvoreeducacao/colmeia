@@ -18,10 +18,11 @@ export const seniorityFor = (member: Member, drafts: SeniorityDrafts): string | 
 export function mixedNames(groups: readonly CleanupGroup[]) {
   const marked = groups.flatMap((group) => group.members.filter((member) => member.marked))
   const shown = marked.slice(0, 2)
+  const count = groups.reduce((sum, group) => sum + group.members.length, 0)
   return {
-    count: marked.length,
+    count,
     names: shown.map(memberLabel).join('; '),
-    more: marked.length - shown.length,
+    more: count - shown.length,
   }
 }
 

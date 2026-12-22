@@ -2,7 +2,7 @@ import { ECSClient } from '@aws-sdk/client-ecs'
 import { S3Client } from '@aws-sdk/client-s3'
 import { serve } from '@hono/node-server'
 import { createAccessModule } from './access/index.js'
-import { writePackageItems } from './access/postgres.js'
+import { writeOwnPackages, writePackageItems } from './access/postgres.js'
 import { createAccountsModule, loadAccountsConfig, SIGN_UP_SYSTEMS } from './accounts/index.js'
 import { createAdmissionModule, slackSignupUrlOf } from './admission/index.js'
 import { createSignatree, loadSignatreeConfig } from './admission/signatree.js'
@@ -886,6 +886,7 @@ const app = createApp(
       openRequests: (ids) =>
         new FlowRequestStore(pool).countOpenMentions(['admission', 'position_change'], ids),
       writePackage: writePackageItems,
+      writeOwnPackages,
       writeTrackPositions,
     }).routes,
     agentWork: createAgentWorkApi({ source: new AgentActionLog(pool) }),

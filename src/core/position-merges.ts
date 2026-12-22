@@ -3,12 +3,15 @@ import { CatalogError, type Db, inCatalog, refuseSameTitle } from './catalog.js'
 
 export type MergeItem = { systemId: string; scope: string | null }
 
+export type MergeOwnPackage = { personId: string; positionId: string; items: MergeItem[] }
+
 export type MergeChanges = {
   title: { before: string; after: string }
   level: { before: string | null; after: string | null }
   members: { positionId: string; title: string; level: string | null; seniorityId: string | null }[]
   access: { before: MergeItem[]; after: MergeItem[] } | null
   tracks: { trackId: string; before: string[]; after: string[] }[]
+  own?: { before: MergeOwnPackage[]; after: MergeOwnPackage[] }
 }
 
 export type PositionMerge = {

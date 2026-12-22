@@ -144,6 +144,12 @@
   overflow-wrap: anywhere;
 }
 
+.pos-uses {
+  display: block;
+  font-size: var(--cera-text-13);
+  color: var(--muted);
+}
+
 .pos-actions {
   display: flex;
   flex-wrap: wrap;
@@ -197,6 +203,22 @@
   border-radius: 10px;
 }
 
+.pos-undo {
+  display: grid;
+  gap: var(--cera-space-2);
+}
+
+.pos-undo h3,
+.pos-undo ul {
+  margin: 0;
+}
+
+.pos-undo ul {
+  display: grid;
+  gap: var(--cera-space-1);
+  padding-left: var(--cera-space-4);
+}
+
 .pos-effects {
   display: grid;
   gap: var(--cera-space-3);
@@ -224,7 +246,6 @@
     background: var(--sel);
   }
 
-  .pos-table td:has(> .pos-uses:empty),
   .pos-table td:last-child::before {
     display: none;
   }

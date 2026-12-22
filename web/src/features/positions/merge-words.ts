@@ -1,6 +1,6 @@
 import { interpolate, normalize, plural } from '../../i18n/format.js'
 import type { MergeMember, MergePreview, Outcome } from './api.js'
-import { everyPackage } from './api.js'
+import { everyPackage, sameAccess } from './api.js'
 import { positionsMessages } from './messages.js'
 
 const t = positionsMessages.merge
@@ -19,6 +19,9 @@ export function outcomeText({ gains, losses }: Outcome): string {
       : outcome.map((line) => interpolate(plural(line.people, forms), { names: joinNames(line.names) }))
   return [...lines(gains, t.gains, t.noGains), ...lines(losses, t.losses, t.noLosses)].join(' ')
 }
+
+export const newcomersText = (systems: readonly string[] = []) =>
+  systems.length > 0 ? interpolate(t.newcomers, { names: joinNames(systems) }) : t.newcomersNone
 
 export type MergeDraft = {
   positionId: string
@@ -73,6 +76,7 @@ export function changesFor(
 }
 
 export const packageName = (from: string, members: readonly MergeMember[]) => {
+  if (from === sameAccess) return t.packageSame
   if (from === everyPackage) return t.packageAll
   const member = members.find((item) => item.id === from)
   return interpolate(t.packageOf, { name: member ? memberLabel(member) : '' })

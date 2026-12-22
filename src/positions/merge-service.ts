@@ -3,15 +3,17 @@ import {
   MergeError,
   type MergeItem,
   type MergeMove,
+  type MergeOwnPackage,
   type PositionMerge,
   type PositionMerges,
 } from '../core/position-merges.js'
 import type { CoreStore } from '../core/store.js'
 import type { Person, Position, Seniority } from '../core/types.js'
 import { groupsToSeparate } from './cleanup.js'
-import { effectsKey, type PositionUses } from './effects.js'
+import { accessOf, effectsKey, type PositionUses } from './effects.js'
 import {
   changesOf,
+  itemLabel,
   linesOf,
   type MissingChoice,
   missingChoice,
@@ -39,6 +41,7 @@ export type MergeDeps = {
   uses: () => Promise<PositionUses>
   openRequests: (positionIds: readonly string[]) => Promise<number>
   writePackage: (db: Db, item: { positionId: string; items: MergeItem[] }) => Promise<void>
+  writeOwnPackages: (db: Db, change: { personIds: string[]; own: MergeOwnPackage[] }) => Promise<void>
   writeTrackPositions: (db: Db, trackId: string, positionIds: readonly string[]) => Promise<void>
 }
 
@@ -106,10 +109,13 @@ export class MergeService {
       throw new MergeRefused('unknown_seniority')
     const missing = missingChoice(input, preview)
     if (missing) throw new MergeRefused('choice_needed', missing)
-    const changes = changesOf(input, preview, facts.positions, facts.uses)
+    const changes = changesOf(input, preview, facts.positions, facts.people.filter(works), facts.uses)
     const { positionId } = input
     const mergeId = await this.deps.merges.apply({ positionId, changes, by }, async (db) => {
       if (changes.access) await this.deps.writePackage(db, { positionId, items: changes.access.after })
+      const { before = [], after = [] } = changes.own ?? {}
+      if (before.length + after.length > 0)
+        await this.deps.writeOwnPackages(db, { personIds: before.map((own) => own.personId), own: after })
       for (const track of changes.tracks) await this.deps.writeTrackPositions(db, track.trackId, track.after)
     })
     await this.announceHolders([positionId])
@@ -139,12 +145,13 @@ export class MergeService {
   }
 
   async undo(mergeId: string, accepted: string, by: string): Promise<void> {
-    const { merge, preview, uses, tracks } = await this.undoFacts(mergeId)
+    const { merge, preview, uses, tracks, own } = await this.undoFacts(mergeId)
     if (preview.key !== accepted) throw new MergeRefused('changed')
     const { positionId, changes } = merge
     await this.deps.merges.undo(merge, by, async (db) => {
       if (changes.access && !preview.keepsPackage)
         await this.deps.writePackage(db, { positionId, items: changes.access.before })
+      await this.deps.writeOwnPackages(db, own)
       for (const track of tracks) await this.deps.writeTrackPositions(db, track.trackId, track.positionIds)
     })
     await this.announceHolders([...uses.members, positionId])
@@ -179,6 +186,7 @@ export class MergeService {
         title: position.title,
         level: position.level,
         archived: position.archived === true,
+        systems: (facts.uses.access.get(id) ?? []).map(itemLabel),
         seniorityId: suggestSeniority(position, facts.seniorities),
         people: holders.filter(works).map((person) => ({
           id: person.id,
@@ -189,9 +197,12 @@ export class MergeService {
       }
     })
     const counted = members.map((member) => ({ positionId: member.id, people: member.people.length }))
+    const holders = facts.people
+      .filter((person) => works(person) && person.positionId && ids.includes(person.positionId))
+      .map((person) => ({ people: 1, items: accessOf(facts.uses, person) }))
     const preview = {
       members,
-      packages: packageOptions(counted, facts.uses.access),
+      packages: packageOptions(ids, holders, facts.uses.access),
       tracks: trackOptions(counted, facts.uses.tracks),
     }
     return { ...preview, key: previewKey(preview, facts.uses) }
@@ -211,6 +222,7 @@ export class MergeService {
     const keepsPackage = changes.access !== null && packageKey(now) !== packageKey(changes.access.after)
     const restored = this.restoredPackage(merge, facts.uses, keepsPackage)
     const tracks = this.restoredTracks(merge, facts.uses)
+    const ownOf = (person: Person) => this.ownAfterUndo(merge, person, targetOf(person), facts.uses)
     const preview = {
       returning: returning.map((person) => ({ id: person.id, name: shownName(person) })),
       staying: moves.filter(
@@ -226,13 +238,23 @@ export class MergeService {
           ? move.toSeniorityId !== null
           : false
       }).length,
-      access: this.accessAfterUndo(holders.map(targetOf), positionId, restored, facts.uses),
+      access: this.accessAfterUndo(
+        holders.map((person) => {
+          const target = targetOf(person)
+          const items = target === positionId ? restored : (facts.uses.access.get(target) ?? [])
+          return { now: accessOf(facts.uses, person), after: ownOf(person)?.items ?? items }
+        }),
+      ),
       tracks: this.tracksAfterUndo(holders.map(targetOf), positionId, tracks, facts.uses),
       keepsPackage,
     }
     return {
       merge,
       tracks,
+      own: {
+        personIds: holders.map((person) => person.id),
+        own: holders.flatMap((person) => ownOf(person) ?? []),
+      },
       uses: { members: changes.members.map((member) => member.positionId) },
       preview: { ...preview, key: effectsKey(preview) },
     }
@@ -241,11 +263,7 @@ export class MergeService {
   private restoredPackage(merge: PositionMerge, uses: PositionUses, keepsPackage: boolean): AccessItem[] {
     const now = [...(uses.access.get(merge.positionId) ?? [])]
     if (!merge.changes.access || keepsPackage) return now
-    const names = new Map([...uses.access.values()].flat().map((item) => [item.systemId, item.name]))
-    return merge.changes.access.before.map((item) => ({
-      ...item,
-      name: names.get(item.systemId) ?? item.systemId,
-    }))
+    return this.named(merge.changes.access.before, uses)
   }
 
   private restoredTracks(merge: PositionMerge, uses: PositionUses) {
@@ -263,20 +281,32 @@ export class MergeService {
     })
   }
 
-  private accessAfterUndo(
-    targets: readonly string[],
-    positionId: string,
-    restored: readonly AccessItem[],
+  private ownAfterUndo(
+    merge: PositionMerge,
+    person: Person,
+    target: string,
     uses: PositionUses,
-  ) {
-    const now = uses.access.get(positionId) ?? []
-    const outcomes = targets.map((target) =>
-      packageOutcome(
-        [{ positionId, people: 1 }],
-        new Map([[positionId, now]]),
-        target === positionId ? restored : (uses.access.get(target) ?? []),
-      ),
+  ): (MergeOwnPackage & { items: AccessItem[] }) | null {
+    const { before = [], after = [] } = merge.changes.own ?? {}
+    const now = uses.own.get(person.id)
+    const written = after.find((own) => own.personId === person.id)
+    if (
+      now?.positionId === person.positionId &&
+      !(written && packageKey(written.items) === packageKey(now.items))
     )
+      return { personId: person.id, positionId: target, items: [...now.items] }
+    const old = before.find((own) => own.personId === person.id && own.positionId === target)
+    return old ? { ...old, items: this.named(old.items, uses) } : null
+  }
+
+  private named(items: readonly MergeItem[], uses: PositionUses): AccessItem[] {
+    const known = [...uses.access.values(), ...[...uses.own.values()].map((own) => own.items)].flat()
+    const names = new Map(known.map((item) => [item.systemId, item.name]))
+    return items.map((item) => ({ ...item, name: names.get(item.systemId) ?? item.systemId }))
+  }
+
+  private accessAfterUndo(people: readonly { now: readonly AccessItem[]; after: readonly AccessItem[] }[]) {
+    const outcomes = people.map(({ now, after }) => packageOutcome([{ people: 1, items: now }], after))
     return {
       gains: linesOf(outcomes.flatMap((outcome) => outcome.gains)),
       losses: linesOf(outcomes.flatMap((outcome) => outcome.losses)),

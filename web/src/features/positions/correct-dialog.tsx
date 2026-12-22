@@ -94,6 +94,9 @@ export function CorrectForm({
         <section className="pos-review" role="alert">
           <h3 className="e-label">{t.review.title}</h3>
           <EffectsList effects={review.effects} />
+          {review.effects.access.added.length + review.effects.access.removed.length > 0 ? (
+            <p className="e-muted pos-note">{t.review.note}</p>
+          ) : null}
         </section>
       ) : null}
       {problem ? (

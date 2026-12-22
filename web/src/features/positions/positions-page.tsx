@@ -182,6 +182,7 @@ function NameCell({ row }: { row: Row }) {
     <span className="pos-name">
       <b>{row.name}</b>
       {row.level ? <span className="e-muted"> {interpolate(t.level, { level: row.level })}</span> : null}
+      {row.uses ? <small className="pos-uses">{row.uses}</small> : null}
     </span>
   )
   if (tab !== 'positions') return name
@@ -280,17 +281,6 @@ function columnsOf(tab: CatalogTab) {
       sortFn: byNumber,
       meta: { label: t.columns.people, numeric: true },
     }),
-    ...(tab === 'positions'
-      ? [
-          column.accessor((row) => row.uses, {
-            id: 'uses',
-            header: t.columns.uses,
-            sortFn: byText,
-            meta: { label: t.columns.uses },
-            cell: ({ row }) => <span className="pos-uses e-muted">{row.original.uses}</span>,
-          }),
-        ]
-      : []),
     column.display({
       id: 'actions',
       header: t.columns.actions,

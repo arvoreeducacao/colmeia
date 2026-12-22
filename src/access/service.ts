@@ -6,6 +6,7 @@ import {
   type AccessTask,
   type CellState,
   cellState,
+  followPackageEdit,
   type Grant,
   keepsAccessOf,
   type LiveReading,
@@ -75,6 +76,8 @@ export type PersonNote =
   | { kind: 'left'; date: string | null }
   | { kind: 'joining'; date: string }
   | { kind: 'moved'; fromPositionId: string | null; toPositionId: string | null }
+
+type NamedItem = PackageItem & { name: string }
 
 export type AccessBoardRow = {
   id: string
@@ -216,9 +219,13 @@ export class AccessService {
   reconcile(person: Person): Promise<ReconcilePlan> {
     return this.serial(person.id, async () => {
       const { repository } = this.deps
+      const own = (await repository.listOwnPackages()).find((item) => item.personId === person.id)
+      if (own && own.positionId !== person.positionId)
+        await repository.dropLeftOwnPackage(person.id, person.positionId)
       const plan = planReconcile({
         person,
         packages: await this.packageMap(),
+        own,
         grants: await repository.listGrants(person.id),
         openTasks: await repository.listTasks({ personId: person.id, status: 'open' }),
         kept: new Set(
@@ -950,14 +957,27 @@ export class AccessService {
     return system
   }
 
-  async positionItems(): Promise<Map<string, { systemId: string; name: string; scope: string | null }[]>> {
-    const names = new Map((await this.systemsWithReadings()).map((system) => [system.id, system.name]))
+  async positionItems(): Promise<Map<string, NamedItem[]>> {
+    const named = await this.itemNamer()
     return new Map(
-      (await this.deps.repository.listPackages()).map((item) => [
-        item.positionId,
-        item.items.map(({ systemId, scope }) => ({ systemId, name: names.get(systemId) ?? systemId, scope })),
+      (await this.deps.repository.listPackages()).map((item) => [item.positionId, named(item.items)]),
+    )
+  }
+
+  async ownItems(): Promise<Map<string, { positionId: string; items: NamedItem[] }>> {
+    const named = await this.itemNamer()
+    return new Map(
+      (await this.deps.repository.listOwnPackages()).map(({ personId, positionId, items }) => [
+        personId,
+        { positionId, items: named(items) },
       ]),
     )
+  }
+
+  private async itemNamer() {
+    const names = new Map((await this.systemsWithReadings()).map((system) => [system.id, system.name]))
+    return (items: readonly PackageItem[]): NamedItem[] =>
+      items.map(({ systemId, scope }) => ({ systemId, name: names.get(systemId) ?? systemId, scope }))
   }
 
   async savePackage(
@@ -970,7 +990,14 @@ export class AccessService {
       throw new AccessError('unknown_system')
     const unique = [...new Map(items.map((item) => [item.systemId, item])).values()]
     const saved: AccessPackage = { positionId, items: unique }
+    const before = (await this.packageMap()).get(positionId)?.items ?? []
     await this.deps.repository.savePackage(saved)
+    for (const own of await this.deps.repository.listOwnPackages())
+      if (own.positionId === positionId)
+        await this.deps.repository.saveOwnPackage({
+          ...own,
+          items: followPackageEdit(own.items, before, unique),
+        })
     for (const person of await this.deps.people.listPeople()) {
       const holdsPackage = (await this.deps.repository.listGrants(person.id)).some(
         (grant) => grant.source === 'package' && grant.positionId === positionId,
