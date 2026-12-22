@@ -318,6 +318,7 @@ function BringEditor({ form, onChange }: { form: PrepForm; onChange: (patch: Par
   const titleId = useId()
   const skillsHint = useId()
   const claudeMdHint = useId()
+  const mcpHint = useId()
   return (
     <section className="rc-box rc-prep-practice" aria-labelledby={titleId}>
       <h2 id={titleId} className="rc-prep-h">
@@ -343,6 +344,16 @@ function BringEditor({ form, onChange }: { form: PrepForm; onChange: (patch: Par
           {text.bringClaudeMd}
         </Checkbox>
         <p id={claudeMdHint}>{text.bringClaudeMdHint}</p>
+      </div>
+      <div className="rc-prep-bring">
+        <Checkbox
+          checked={form.bring.mcpServers}
+          aria-describedby={mcpHint}
+          onChange={(mcpServers) => onChange({ bring: { ...form.bring, mcpServers } })}
+        >
+          {text.bringMcp}
+        </Checkbox>
+        <p id={mcpHint}>{text.bringMcpHint}</p>
       </div>
     </section>
   )

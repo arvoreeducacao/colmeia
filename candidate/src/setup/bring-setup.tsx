@@ -7,11 +7,19 @@ import './setup.css'
 export type FlushRef = RefObject<(() => Promise<void>) | null>
 
 const SAVE_DELAY_MS = 900
+const MCP_EXAMPLE = `{
+  "mcpServers": {
+    "context7": { "command": "npx", "args": ["-y", "@upstash/context7-mcp"] }
+  }
+}`
 
-export const hasSomething = (setup: CandidateSetup) => setup.skills.length > 0 || setup.claudeMd !== null
+export const hasSomething = (setup: CandidateSetup) =>
+  setup.skills.length > 0 || setup.claudeMd !== null || setup.mcpServers.length > 0
 
 export const setupShown = (setup: CandidateSetup) =>
-  setup.locked ? hasSomething(setup) : setup.bring.skills || setup.bring.claudeMd || hasSomething(setup)
+  setup.locked
+    ? hasSomething(setup)
+    : setup.bring.skills || setup.bring.claudeMd || setup.bring.mcpServers || hasSomething(setup)
 
 function Failure({ children }: { children: string | null }) {
   if (!children) return null
@@ -242,6 +250,131 @@ function Skills({
   )
 }
 
+function McpServers({
+  token,
+  setup,
+  onChange,
+}: {
+  token: string
+  setup: CandidateSetup
+  onChange: (setup: CandidateSetup) => void
+}) {
+  const titleId = useId()
+  const hintId = useId()
+  const bodyId = useId()
+  const [busy, setBusy] = useState<'add' | 'remove' | null>(null)
+  const [adding, setAdding] = useState(false)
+  const [body, setBody] = useState('')
+  const [failure, setFailure] = useState<string | null>(null)
+  const field = useRef<HTMLTextAreaElement>(null)
+  const open = !setup.locked && setup.bring.mcpServers
+  useEffect(() => {
+    if (adding) field.current?.focus()
+  }, [adding])
+
+  const run = async (kind: 'add' | 'remove', work: () => Promise<CandidateSetup>) => {
+    setBusy(kind)
+    setFailure(null)
+    try {
+      onChange(await work())
+      return true
+    } catch (error) {
+      setFailure(setupFailure(error))
+      return false
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  return (
+    <section className="s-part" aria-labelledby={titleId} aria-busy={busy !== null}>
+      <div className="s-head">
+        <h3 id={titleId}>{text().mcp}</h3>
+        {open ? (
+          <button
+            type="button"
+            className="e-btn e-btn-quiet"
+            aria-expanded={adding}
+            onClick={() => setAdding((before) => !before)}
+          >
+            {text().mcpPaste}
+          </button>
+        ) : null}
+      </div>
+      {open && !setup.mcpServers.length ? <p className="c-muted">{text().mcpHint}</p> : null}
+      {open && adding ? (
+        <form
+          className="s-paste"
+          onSubmit={async (event) => {
+            event.preventDefault()
+            if (!(await run('add', () => codingApi.addMcpServers(token, body)))) return
+            setBody('')
+            setAdding(false)
+          }}
+        >
+          <div className="e-field">
+            <label className="e-label" htmlFor={bodyId}>
+              {text().mcpBody}
+            </label>
+            <textarea
+              ref={field}
+              id={bodyId}
+              className="e-control e-textarea s-code"
+              rows={8}
+              value={body}
+              spellCheck={false}
+              aria-describedby={hintId}
+              placeholder={MCP_EXAMPLE}
+              onChange={(event) => setBody(event.target.value)}
+            />
+            <span id={hintId} className="e-field-hint">
+              {text().mcpBodyHint}
+            </span>
+          </div>
+          <div className="c-actions">
+            <button type="submit" className="e-btn e-btn-primary" disabled={busy !== null || !body.trim()}>
+              {busy === 'add' ? text().adding : text().add}
+            </button>
+            <button
+              type="button"
+              className="e-btn e-btn-quiet"
+              onClick={() => setAdding(false)}
+              disabled={busy !== null}
+            >
+              {text().cancel}
+            </button>
+          </div>
+        </form>
+      ) : null}
+      <Failure>{failure}</Failure>
+      {setup.mcpServers.length ? (
+        <ul className="s-items">
+          {setup.mcpServers.map((server) => (
+            <li key={server.name}>
+              <div>
+                <b>{server.name}</b>
+                <span>{server.detail}</span>
+              </div>
+              {setup.locked ? null : (
+                <button
+                  type="button"
+                  className="e-btn e-btn-quiet s-remove"
+                  aria-label={text().remove(server.name)}
+                  title={text().remove(server.name)}
+                  disabled={busy !== null}
+                  onClick={() => run('remove', () => codingApi.removeMcpServer(token, server.name))}
+                >
+                  <Trash aria-hidden="true" />
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </section>
+  )
+}
+
 type SaveState = 'clean' | 'dirty' | 'saving' | 'saved' | 'failed'
 
 function ClaudeMd({
@@ -354,7 +487,7 @@ export type SetupState = {
 }
 
 export const broughtItems = (setup: CandidateSetup | null) =>
-  setup ? setup.skills.length + (setup.claudeMd === null ? 0 : 1) : 0
+  setup ? setup.skills.length + setup.mcpServers.length + (setup.claudeMd === null ? 0 : 1) : 0
 
 export function useCandidateSetup(token: string): SetupState {
   const [setup, setSetup] = useState<CandidateSetup | null>(null)
@@ -390,6 +523,9 @@ export function BringSetup({
       ) : null}
       {setup && (setup.claudeMd !== null || (!setup.locked && setup.bring.claudeMd)) ? (
         <ClaudeMd token={token} setup={setup} flush={flush} onChange={change} />
+      ) : null}
+      {setup && (setup.mcpServers.length || (!setup.locked && setup.bring.mcpServers)) ? (
+        <McpServers token={token} setup={setup} onChange={change} />
       ) : null}
     </div>
   )

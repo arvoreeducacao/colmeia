@@ -206,14 +206,21 @@ export type CodingOverview = {
   finished: boolean
 }
 
-export type InstalledSetup = { at: string; skills: string[]; claudeMd: boolean; failed: boolean }
+export type InstalledSetup = {
+  at: string
+  skills: string[]
+  claudeMd: boolean
+  mcpServers: string[]
+  failed: boolean
+}
 
 export type SkippedFile = { path: string; reason: 'hidden' | 'binary' | 'too_large' | 'outside' }
 
 export type CandidateSetup = {
   skills: { name: string; description: string | null; files: { path: string; size: number }[] }[]
   claudeMd: string | null
-  bring: { skills: boolean; claudeMd: boolean }
+  mcpServers: { name: string; detail: string }[]
+  bring: { skills: boolean; claudeMd: boolean; mcpServers: boolean }
   locked: boolean
 }
 
@@ -275,6 +282,13 @@ export const codingApi = {
     }),
   removeSkill: (token: string, name: string) =>
     codingRequest<CandidateSetup>(token, `/setup/skills/${encodeURIComponent(name)}`, { method: 'DELETE' }),
+  addMcpServers: (token: string, content: string) =>
+    codingRequest<CandidateSetup>(token, '/setup/mcp', {
+      method: 'POST',
+      body: JSON.stringify({ content }),
+    }),
+  removeMcpServer: (token: string, name: string) =>
+    codingRequest<CandidateSetup>(token, `/setup/mcp/${encodeURIComponent(name)}`, { method: 'DELETE' }),
   saveClaudeMd: (token: string, content: string) =>
     codingRequest<CandidateSetup>(token, '/setup/claude-md', {
       method: 'PUT',

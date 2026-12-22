@@ -39,7 +39,7 @@ export const prepKitSchema = z.object({
       budgetUsd: z.number().min(0.1).max(20).default(1),
     })
     .default({ enabled: false, mode: 'free', challengeId: null, minutes: 20, budgetUsd: 1 }),
-  bring: bringSchema.default({ skills: true, claudeMd: true }),
+  bring: bringSchema.default({ skills: true, claudeMd: true, mcpServers: true }),
   monthlyAiUsd: z.number().min(10).max(5_000).default(200),
   opensDaysBefore: z.number().int().min(1).max(60).nullable().default(null),
 })
@@ -80,7 +80,7 @@ export const DEFAULT_PREP_KIT: PrepKit = {
     },
   ],
   practice: { enabled: false, mode: 'free', challengeId: null, minutes: 20, budgetUsd: 1 },
-  bring: { skills: true, claudeMd: true },
+  bring: { skills: true, claudeMd: true, mcpServers: true },
   monthlyAiUsd: 200,
   opensDaysBefore: null,
 }

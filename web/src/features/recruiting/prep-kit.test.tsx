@@ -129,8 +129,12 @@ describe('prep kit screen', () => {
 
   it('lets the team turn off what the candidate brings', () => {
     expect(render()).toContain('O que a pessoa pode trazer')
-    const form = { ...formOf(kit), bring: { skills: false, claudeMd: true } }
-    expect(validatePrep(form, activeIds).kit?.bring).toEqual({ skills: false, claudeMd: true })
+    const form = { ...formOf(kit), bring: { skills: false, claudeMd: true, mcpServers: true } }
+    expect(validatePrep(form, activeIds).kit?.bring).toEqual({
+      skills: false,
+      claudeMd: true,
+      mcpServers: true,
+    })
   })
 
   it('asks to publish a challenge when none is active', () => {
@@ -179,7 +183,7 @@ describe('prep kit client', () => {
       howWeWork: '',
       sections: [],
       practice: { enabled: false, mode: 'free', challengeId: null, minutes: 20, budgetUsd: 1 },
-      bring: { skills: true, claudeMd: true },
+      bring: { skills: true, claudeMd: true, mcpServers: true },
       monthlyAiUsd: 200,
       opensDaysBefore: null,
     })

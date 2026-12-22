@@ -31,6 +31,11 @@ const pt = {
   saving: 'Salvando…',
   saved: 'Salvo',
   notSaved: 'Não salvou',
+  mcp: 'Servidores MCP',
+  mcpHint: 'Os que você abre com npx ou uvx. Eles são instalados dentro do seu ambiente.',
+  mcpPaste: 'Colar a configuração',
+  mcpBody: 'Configuração dos servidores',
+  mcpBodyHint: 'O bloco mcpServers do seu .mcp.json ou do ~/.claude.json, sem chave nem senha.',
   installed: 'A sua configuração',
   installedTitle: 'Instalado neste ambiente',
   installFailed: 'A instalação da sua configuração falhou. O ambiente funciona sem ela.',
@@ -64,6 +69,11 @@ const en: typeof pt = {
   saving: 'Saving…',
   saved: 'Saved',
   notSaved: 'Not saved',
+  mcp: 'MCP servers',
+  mcpHint: 'The ones you open with npx or uvx. They are installed inside your environment.',
+  mcpPaste: 'Paste the configuration',
+  mcpBody: 'Server configuration',
+  mcpBodyHint: 'The mcpServers block of your .mcp.json or ~/.claude.json, with no key or password.',
   installed: 'Your setup',
   installedTitle: 'Installed in this environment',
   installFailed: 'Your setup was not installed. The environment works without it.',
@@ -122,6 +132,44 @@ const failures: Record<string, (item: string) => string> = {
   too_many_files: () => say('Você pode trazer até 50 arquivos.', 'You can bring up to 50 files.'),
   setup_too_large: () =>
     say('Tudo junto passa de 2 MB. Tire algum arquivo.', 'Everything together is over 2 MB. Remove a file.'),
+  too_many_mcp: () => say('Você pode trazer até 10 servidores MCP.', 'You can bring up to 10 MCP servers.'),
+  mcp_not_json: () =>
+    say(
+      'Isto não é um JSON válido. Confira as chaves e as vírgulas.',
+      'This is not valid JSON. Check the braces and commas.',
+    ),
+  mcp_no_servers: () =>
+    say(
+      'Não achamos servidores aqui. Cole o bloco mcpServers inteiro, com o nome de cada servidor.',
+      'There are no servers here. Paste the whole mcpServers block, with the name of each server.',
+    ),
+  mcp_bad_name: (item) =>
+    say(
+      `O nome “${item}” não é aceito. Use letras, números, hífen e sublinhado.`,
+      `The name “${item}” is not accepted. Use letters, numbers, hyphens and underscores.`,
+    ),
+  mcp_reserved_name: (item) =>
+    say(
+      `“${item}” já existe no ambiente. Escolha outro nome.`,
+      `“${item}” already exists in the environment. Choose another name.`,
+    ),
+  mcp_remote: (item) =>
+    say(
+      `“${item}” fica em um endereço da internet. Só aceitamos servidores que rodam com npx ou uvx.`,
+      `“${item}” is at an internet address. We only accept servers that run with npx or uvx.`,
+    ),
+  mcp_command: (item) =>
+    say(
+      `“${item}” precisa rodar com npx ou uvx, com os argumentos em uma lista.`,
+      `“${item}” has to run with npx or uvx, with the arguments in a list.`,
+    ),
+  mcp_no_package: (item) =>
+    say(`Falta o nome do pacote em “${item}”.`, `The package name is missing in “${item}”.`),
+  mcp_secret: (item) =>
+    say(
+      `“${item}” traz uma chave, uma senha ou um env. Tire isso: o ambiente não recebe segredos.`,
+      `“${item}” has a key, a password or an env. Remove it: the environment takes no secrets.`,
+    ),
   turned_off: () =>
     say(
       'O time desligou esta opção. Recarregue a página.',

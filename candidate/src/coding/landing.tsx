@@ -117,7 +117,10 @@ function StartCard({
                   brought === 1 ? 'Você trouxe 1 item seu' : `Você trouxe ${brought} itens seus`,
                   brought === 1 ? 'You brought 1 item' : `You brought ${brought} items`,
                 )
-              : say('Traga as suas skills e o seu CLAUDE.md', 'Bring your skills and your CLAUDE.md')}
+              : say(
+                  'Traga as suas skills, o CLAUDE.md e os servidores MCP',
+                  'Bring your skills, CLAUDE.md and MCP servers',
+                )}
           </span>
           <CaretRight aria-hidden="true" />
         </button>

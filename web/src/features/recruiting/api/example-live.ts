@@ -38,6 +38,7 @@ export const exampleBroughtSetup: BroughtSetup = {
     },
   ],
   claudeMd: 'Mostre o plano antes de mudar mais de um arquivo.\nRode os testes depois de cada mudança.',
+  mcpServers: [{ name: 'context7', detail: 'npx -y @upstash/context7-mcp' }],
 }
 
 const minutesAgo = (now: Date, minutes: number) => new Date(now.getTime() - minutes * 60_000).toISOString()
@@ -304,6 +305,7 @@ export function buildExampleLiveSessions(
         at: minutesAgo(now, 24),
         skills: ['revisar-mudanca', 'testes-primeiro'],
         claudeMd: true,
+        mcpServers: ['context7'],
         failed: false,
       },
       diff: tomasDiff,
