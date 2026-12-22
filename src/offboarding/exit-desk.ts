@@ -11,6 +11,7 @@ import {
   conversationOutputSchema,
   type ExitApproval,
   exitApprovalSchema,
+  filesAreSettled,
 } from './model.js'
 
 const CONVERSATION = 'prepare_conversation'
@@ -122,6 +123,7 @@ export class ExitDesk {
     this.ticking = true
     try {
       for (const requestId of this.toCancel) await this.cancel(requestId)
+      await this.dropLists()
       for (const request of await this.deps.engine.openRequests('offboarding')) {
         if (request.status !== 'running') continue
         await this.follow(request.id).catch((error: unknown) => {
@@ -132,6 +134,13 @@ export class ExitDesk {
       console.error('exit tick failed', messageOf(error))
     } finally {
       this.ticking = false
+    }
+  }
+
+  private async dropLists(): Promise<void> {
+    for (const [id, list] of this.lists) {
+      const output = this.now().getTime() - list.at < LIST_MS ? (await this.find(id))?.output : null
+      if (!output || (output.files && filesAreSettled(output.files))) this.lists.delete(id)
     }
   }
 
@@ -156,11 +165,13 @@ export class ExitDesk {
     if (!found?.output.cutoff) return null
     const { output, person } = found
     const { approval, mail, cutoff } = output
+    if (approval?.status === 'refused' && !options.renew) return approval
     const now = this.now()
     const receiver = mail?.state === 'asked' ? mail.to : (approval?.mailTo ?? null)
     const changed =
       approval !== null &&
       (approval.mailTo !== receiver || (approval.lastDay !== null && approval.lastDay !== output.lastDay))
+    if (changed && !options.renew && missingOf(output).length === 0) return approval
     if (!approval) {
       const waited = now.getTime() - Date.parse(cutoff?.confirmedAt ?? '') >= ASK_AFTER_MS
       if (!options.due && ((!mail && !waited) || !this.dayCame(output))) return null
