@@ -154,7 +154,7 @@ export const probationMessages = {
   },
   situation: {
     overdue: 'Decisão atrasada',
-    risk: 'Risco na leitura',
+    risk: 'Pede atenção',
     waiting: 'Esperando decisão',
     asking: 'Esperando respostas',
     held: 'Conversa parada, falta aprovar',

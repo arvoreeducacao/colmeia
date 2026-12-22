@@ -60,7 +60,7 @@ describe('probation screens', () => {
   })
 
   it('names the situation of each period', () => {
-    expect(situationOf(diego)).toEqual({ status: 'risk', label: 'Risco na leitura' })
+    expect(situationOf(diego)).toEqual({ status: 'risk', label: 'Pede atenção' })
     expect(situationOf(nina)).toEqual({ status: 'warn', label: 'Conversa parada, falta aprovar' })
     expect(
       situationOf({ ...nina, current: { day: 45, dueOn: '2026-12-19', status: 'asking', held: false } }),
