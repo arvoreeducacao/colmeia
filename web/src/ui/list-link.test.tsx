@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router'
 import { describe, expect, it } from 'vitest'
-import { listSearchOf, useListSearch, useUrlChoice, withParam } from './list-link.js'
+import { listSearchOf, pageOf, useListSearch, useUrlChoice, withParam } from './list-link.js'
 
 function Probe() {
   const [filter] = useUrlChoice('filter', ['all', 'late'], 'all')
@@ -29,6 +29,12 @@ describe('list link', () => {
     expect(render({ pathname: '/', state: { listSearch: '?filter=late' } })).toContain('?filter=late')
     expect(render('/')).toContain('?month=2026-12')
     expect(listSearchOf({ listSearch: 3 })).toBeNull()
+  })
+
+  it('reads the page number and falls back to the first', () => {
+    expect(pageOf('3')).toBe(3)
+    expect(pageOf('0')).toBe(1)
+    expect(pageOf('abc')).toBe(1)
   })
 
   it('keeps the other parameters and drops the default value', () => {

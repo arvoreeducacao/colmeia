@@ -1,18 +1,19 @@
-import { useMemo, useState } from 'react'
-import { useParams, useSearchParams } from 'react-router'
+import { useMemo } from 'react'
+import { useParams } from 'react-router'
 import { useResource } from '../../api/use-resource.js'
 import { plural } from '../../i18n/format.js'
 import { FilterBar } from '../../ui/filter-bar.js'
 import { FilterTabs } from '../../ui/filter-tabs.js'
+import { pageOf, useListSearch, useUrlChoice, useUrlFilters } from '../../ui/list-link.js'
 import { ModelHead } from '../../ui/model-head.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { SearchField } from '../../ui/search-field.js'
 import { Select } from '../../ui/select.js'
 import { Skeleton } from '../../ui/skeleton.js'
-import { type HistoryJobDetail, loadJob, loadJobPeople, type ResultFilter, resultFilters } from './api.js'
+import { type HistoryJobDetail, loadJob, loadJobPeople, resultFilters } from './api.js'
 import { jobSummary, reasonLabel, textBlocks, withKeys } from './format.js'
 import { messages } from './messages.js'
-import { HistoryFailure, HistoryHeader, useSettled } from './parts.js'
+import { HistoryFailure, HistoryHeader, historyPath, useSettled } from './parts.js'
 import { PeopleTable } from './people-table.js'
 
 const f = messages.filters
@@ -106,9 +107,10 @@ export function JobRail({ job }: { job: Pick<HistoryJobDetail, 'reasons' | 'step
 }
 
 function JobPeople({ jobId }: { jobId: string }) {
-  const [query, setQuery] = useState('')
-  const [result, setResult] = useState<ResultFilter | typeof anyResult>(anyResult)
-  const [page, setPage] = useState(1)
+  const [filters, change] = useUrlFilters({ q: '', result: anyResult, page: '1' })
+  const query = filters.q
+  const result = resultFilters.find((value) => value === filters.result) ?? anyResult
+  const page = pageOf(filters.page)
   const settled = useSettled(query.trim())
   const load = useMemo(
     () => loadJobPeople(jobId, settled, result === anyResult ? null : result, page),
@@ -122,20 +124,9 @@ function JobPeople({ jobId }: { jobId: string }) {
         label={f.people}
         count={total}
         filtering={Boolean(query) || result !== anyResult}
-        onClear={() => {
-          setQuery('')
-          setResult(anyResult)
-          setPage(1)
-        }}
+        onClear={() => change({ q: '', result: anyResult, page: '1' })}
       >
-        <SearchField
-          label={f.searchPerson}
-          value={query}
-          onChange={(next) => {
-            setQuery(next)
-            setPage(1)
-          }}
-        />
+        <SearchField label={f.searchPerson} value={query} onChange={(q) => change({ q, page: '1' })} />
         <Select
           aria-label={f.result}
           size="sm"
@@ -144,10 +135,7 @@ function JobPeople({ jobId }: { jobId: string }) {
             ...resultFilters.map((value) => ({ value, label: messages.results[value] })),
           ]}
           value={result}
-          onChange={(next) => {
-            setResult(next)
-            setPage(1)
-          }}
+          onChange={(next) => change({ result: next, page: '1' })}
         />
       </FilterBar>
       <ResourceView
@@ -157,21 +145,26 @@ function JobPeople({ jobId }: { jobId: string }) {
         rows={8}
         error={messages.error}
       >
-        {(data) => <PeopleTable data={data} empty={messages.empty.noPeople} onPage={setPage} />}
+        {(data) => (
+          <PeopleTable
+            data={data}
+            empty={messages.empty.noPeople}
+            onPage={(next) => change({ page: String(next) })}
+          />
+        )}
       </ResourceView>
     </>
   )
 }
 
 const tabs = ['people', 'text', 'summary'] as const
-type Tab = (typeof tabs)[number]
 
 export function HistoryJobPage() {
   const { jobId = '' } = useParams()
   const load = useMemo(() => loadJob(jobId), [jobId])
   const resource = useResource(load)
-  const [params, setParams] = useSearchParams()
-  const tab: Tab = tabs.find((value) => value === params.get('tab')) ?? 'people'
+  const [tab, setTab] = useUrlChoice('tab', tabs, 'people')
+  const backTo = `${historyPath}${useListSearch()}`
   if (resource.status === 'error')
     return (
       <>
@@ -193,7 +186,7 @@ export function HistoryJobPage() {
   const job = resource.data
   return (
     <>
-      <HistoryHeader job={job.name} />
+      <HistoryHeader backTo={backTo} trail={[{ label: job.name }]} />
       <div className="e-body">
         <ModelHead eyebrow={job.area} title={job.name} summary={jobSummary(job)} />
         <div className={`hh-detail is-${tab}`}>
@@ -206,7 +199,7 @@ export function HistoryJobPage() {
                 { id: 'summary', label: messages.tabs.summary },
               ]}
               value={tab}
-              onChange={(next) => setParams(next === 'people' ? {} : { tab: next }, { replace: true })}
+              onChange={setTab}
             />
             <div className="hh-panel">
               {tab === 'text' ? <JobText text={job.text} /> : <JobPeople jobId={jobId} />}

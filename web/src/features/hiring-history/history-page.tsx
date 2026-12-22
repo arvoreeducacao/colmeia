@@ -1,12 +1,13 @@
 import { ClockCounterClockwise, MagnifyingGlass } from '@phosphor-icons/react'
-import { useMemo, useState } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { useMemo } from 'react'
+import { useSearchParams } from 'react-router'
 import { useResource } from '../../api/use-resource.js'
 import { plural } from '../../i18n/format.js'
 import { byNumber, byText, DataTable, dataColumns } from '../../ui/data-table.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { FilterBar } from '../../ui/filter-bar.js'
 import { FilterTabs } from '../../ui/filter-tabs.js'
+import { ListLink, pageOf, useUrlFilters } from '../../ui/list-link.js'
 import { matches } from '../../ui/listbox.js'
 import { ModelHead } from '../../ui/model-head.js'
 import { ResourceView } from '../../ui/resource-view.js'
@@ -24,7 +25,7 @@ const everything = ''
 
 export type JobFilters = { query: string; area: string; year: string }
 
-const noFilters: JobFilters = { query: '', area: everything, year: everything }
+const noFilters = { q: '', area: everything, year: everything }
 
 export function filterJobs(jobs: readonly HistoryJob[], filters: JobFilters): HistoryJob[] {
   return jobs.filter(
@@ -48,7 +49,7 @@ function jobColumns() {
       meta: { label: c.job },
       cell: ({ row }) => (
         <div className="hh-job">
-          <Link to={`${historyPath}/${row.original.id}`}>{row.original.name}</Link>
+          <ListLink to={`${historyPath}/${row.original.id}`}>{row.original.name}</ListLink>
           {row.original.area ? <p className="e-muted">{row.original.area}</p> : null}
         </div>
       ),
@@ -91,9 +92,9 @@ function jobColumns() {
 }
 
 export function JobsTab({ jobs }: { jobs: HistoryJob[] }) {
-  const [filters, setFilters] = useState(noFilters)
+  const [{ q: query, area, year }, change] = useUrlFilters(noFilters)
   const columns = useMemo(() => jobColumns(), [])
-  const rows = useMemo(() => filterJobs(jobs, filters), [jobs, filters])
+  const rows = useMemo(() => filterJobs(jobs, { query, area, year }), [jobs, query, area, year])
   const areas = useMemo(
     () => unique(jobs.map((job) => job.area)).sort((a, b) => a.localeCompare(b, 'pt-BR')),
     [jobs],
@@ -105,7 +106,6 @@ export function JobsTab({ jobs }: { jobs: HistoryJob[] }) {
         .reverse(),
     [jobs],
   )
-  const change = (next: Partial<JobFilters>) => setFilters((current) => ({ ...current, ...next }))
   const options = (all: string, values: string[]) => [
     { value: everything, label: all },
     ...values.map((value) => ({ value, label: value })),
@@ -115,23 +115,23 @@ export function JobsTab({ jobs }: { jobs: HistoryJob[] }) {
       <FilterBar
         label={f.label}
         count={plural(rows.length, messages.count.jobs)}
-        filtering={Boolean(filters.query || filters.area || filters.year)}
-        onClear={() => setFilters(noFilters)}
+        filtering={Boolean(query || area || year)}
+        onClear={() => change(noFilters)}
       >
-        <SearchField label={f.searchJob} value={filters.query} onChange={(query) => change({ query })} />
+        <SearchField label={f.searchJob} value={query} onChange={(q) => change({ q })} />
         <Select
           aria-label={f.area}
           size="sm"
           options={options(f.allAreas, areas)}
-          value={filters.area}
-          onChange={(area) => change({ area })}
+          value={area}
+          onChange={(next) => change({ area: next })}
         />
         <Select
           aria-label={f.year}
           size="sm"
           options={options(f.allYears, years)}
-          value={filters.year}
-          onChange={(year) => change({ year })}
+          value={year}
+          onChange={(next) => change({ year: next })}
         />
       </FilterBar>
       {rows.length ? (
@@ -150,8 +150,15 @@ export function JobsTab({ jobs }: { jobs: HistoryJob[] }) {
   )
 }
 
-function FoundPeople({ query }: { query: string }) {
-  const [page, setPage] = useState(1)
+function FoundPeople({
+  query,
+  page,
+  onPage,
+}: {
+  query: string
+  page: number
+  onPage: (page: number) => void
+}) {
   const load = useMemo(() => loadPeople(query, page), [query, page])
   const resource = useResource(load)
   return (
@@ -167,7 +174,7 @@ function FoundPeople({ query }: { query: string }) {
           <p className="e-toolbar-count e-num hh-found" role="status">
             {plural(data.total, messages.count.people)}
           </p>
-          <PeopleTable data={data} across empty={messages.empty.nobody} onPage={setPage} />
+          <PeopleTable data={data} across empty={messages.empty.nobody} onPage={onPage} />
         </>
       )}
     </ResourceView>
@@ -177,18 +184,28 @@ function FoundPeople({ query }: { query: string }) {
 export const shortestSearch = 2
 
 export function PeopleTab() {
-  const [query, setQuery] = useState('')
+  const [{ q: query, page }, change] = useUrlFilters({ q: '', page: '1' })
   const settled = useSettled(query.trim())
   return (
     <>
       <fieldset className="e-toolbar">
         <legend className="e-visually-hidden">{f.people}</legend>
-        <SearchField className="hh-search" label={f.searchAnyone} value={query} onChange={setQuery} />
+        <SearchField
+          className="hh-search"
+          label={f.searchAnyone}
+          value={query}
+          onChange={(q) => change({ q, page: '1' })}
+        />
       </fieldset>
       {settled.length < shortestSearch ? (
         <EmptyState icon={MagnifyingGlass} {...messages.empty.start} />
       ) : (
-        <FoundPeople key={settled} query={settled} />
+        <FoundPeople
+          key={settled}
+          query={settled}
+          page={pageOf(page)}
+          onPage={(next) => change({ page: String(next) })}
+        />
       )}
     </>
   )

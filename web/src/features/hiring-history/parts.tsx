@@ -1,5 +1,5 @@
 import { CaretRight, ClockCounterClockwise, LockSimple } from '@phosphor-icons/react'
-import { type ReactNode, useEffect, useState } from 'react'
+import { Fragment, type ReactNode, useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import type { Role } from '../../../../src/core/types.js'
 import { ApiError } from '../../api/fetch-json.js'
@@ -12,6 +12,11 @@ import { resultLabel } from './format.js'
 import { messages } from './messages.js'
 
 export const historyPath = '/openings/history'
+
+export const personPath = (applicationId: number, jobId: number | null) =>
+  jobId === null
+    ? `${historyPath}/people/${applicationId}`
+    : `${historyPath}/${jobId}/people/${applicationId}`
 
 export const canReadHistory = (roles: readonly Role[]) =>
   roles.some((role) => role === 'people_team' || role === 'admin')
@@ -34,34 +39,51 @@ export function HiringHistoryLink() {
   )
 }
 
-export function HistoryHeader({ job }: { job?: string }) {
+export type Crumb = { label: string; to?: string }
+
+export function HistoryHeader({ trail = [], backTo = historyPath }: { trail?: Crumb[]; backTo?: string }) {
+  const current = trail.at(-1)?.label ?? messages.title
+  const crumbs: Crumb[] = [{ label: messages.title, to: backTo }, ...trail]
   useEffect(() => {
-    document.title = pageTitle(job ?? messages.title)
-  }, [job])
+    document.title = pageTitle(current)
+  }, [current])
   return (
     <header className="e-top">
       <nav aria-label={messages.breadcrumb} className="rc-crumb">
         <Link className="rc-crumb-link" to="/openings">
           {messages.openings}
         </Link>
-        <CaretRight aria-hidden="true" />
-        {job === undefined ? (
-          <span aria-current="page">{messages.title}</span>
-        ) : (
-          <>
-            <Link className="rc-crumb-link" to={historyPath}>
-              {messages.title}
-            </Link>
+        {crumbs.map((crumb, index) => (
+          <Fragment key={crumb.to ?? crumb.label}>
             <CaretRight aria-hidden="true" />
-            <span aria-current="page">{job}</span>
-          </>
-        )}
+            {crumb.to && index < crumbs.length - 1 ? (
+              <Link className="rc-crumb-link" to={crumb.to}>
+                {crumb.label}
+              </Link>
+            ) : (
+              <span aria-current="page">{crumb.label}</span>
+            )}
+          </Fragment>
+        ))}
       </nav>
     </header>
   )
 }
 
-export function HistoryFailure({ error, retry }: { error: unknown; retry?: () => void }) {
+type FailureText = {
+  missing: { title: string; text: string }
+  error: { title: string; text: string; retry: string }
+}
+
+export function HistoryFailure({
+  error,
+  retry,
+  text = messages,
+}: {
+  error: unknown
+  retry?: () => void
+  text?: FailureText
+}) {
   const status = error instanceof ApiError ? error.status : null
   if (status === 403)
     return <EmptyState icon={LockSimple} title={messages.forbidden.title} text={messages.forbidden.text} />
@@ -69,8 +91,8 @@ export function HistoryFailure({ error, retry }: { error: unknown; retry?: () =>
     return (
       <EmptyState
         icon={ClockCounterClockwise}
-        title={messages.missing.title}
-        text={messages.missing.text}
+        title={text.missing.title}
+        text={text.missing.text}
         action={
           <ButtonLink to={historyPath} size="sm">
             {messages.back}
@@ -78,7 +100,7 @@ export function HistoryFailure({ error, retry }: { error: unknown; retry?: () =>
         }
       />
     )
-  return <ErrorState {...messages.error} onRetry={retry ?? (() => window.location.reload())} />
+  return <ErrorState {...text.error} onRetry={retry ?? (() => window.location.reload())} />
 }
 
 export function Result({ person }: { person: Pick<HistoryPerson, 'status' | 'reason'> }): ReactNode {
