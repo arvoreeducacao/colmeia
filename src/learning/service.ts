@@ -17,6 +17,8 @@ import {
   type Lesson,
   type LessonKind,
   onboardingTypeId,
+  type Survey,
+  type SurveyQuestion,
   type Track,
   type TrackType,
   trackSchema,
@@ -36,6 +38,7 @@ import {
   isRequired,
   type LessonCompletion,
   leaderIds,
+  lessonOpensOn,
   lessonsOf,
   linkedTrackIds,
   localDate,
@@ -65,6 +68,9 @@ import type {
   TrackEmailsPort,
 } from './ports.js'
 import type { LearningRepository } from './repository.js'
+import { readSurveyValues, type SurveyValues } from './survey/model.js'
+import type { SurveyStore } from './survey/store.js'
+import type { VisitStore } from './visits/store.js'
 
 export type LearningErrorCode =
   | 'forbidden'
@@ -82,6 +88,8 @@ export type LearningErrorCode =
   | 'emails_running'
   | 'empty_track'
   | 'linked_track'
+  | 'invalid_survey'
+  | 'already_answered'
 
 export class LearningError extends Error {
   constructor(readonly code: LearningErrorCode) {
@@ -111,6 +119,27 @@ export type LessonView = {
   unit: { id: string; title: string; number: number; framing: Unit['framing'] }
   lesson: PublicLesson
   contacts: Contacts
+  done: boolean
+}
+
+export type SurveyAudience = {
+  track: Track
+  lesson: { id: string; title: string; survey: Survey }
+  today: string
+  names: Map<string, string>
+  reached: { personId: string; openedOn: string | null }[]
+}
+
+export type TrackProgress = {
+  track: { id: string; title: string }
+  people: {
+    id: string
+    name: string
+    startDate: string | null
+    path: TrackPath
+    completedAt: Map<string, string>
+    opensOn: Map<string, string | null>
+  }[]
 }
 
 export type LessonFile = { kind: 'link'; url: string } | { kind: 'captions'; text: string }
@@ -179,6 +208,7 @@ export type BuildItem = {
   day: number | null
   required: boolean
   linkedTrackId: string | null
+  questions: SurveyQuestion[]
 }
 
 export type TrackBuild = TrackDetails & {
@@ -250,9 +280,15 @@ const buildItem = (lesson: Lesson): BuildItem => ({
   day: lesson.day ?? null,
   required: isRequired(lesson),
   linkedTrackId: lesson.linkedTrackId ?? null,
+  questions: lesson.survey?.questions ?? [],
 })
 
-function lessonOf(lessonId: string, input: ItemInput, linked: Track | undefined): Lesson {
+function lessonOf(
+  lessonId: string,
+  input: ItemInput,
+  linked: Track | undefined,
+  newId: () => string,
+): Lesson {
   const base = {
     id: lessonId,
     questions: [],
@@ -269,6 +305,13 @@ function lessonOf(lessonId: string, input: ItemInput, linked: Track | undefined)
     }
   }
   const named = { ...base, title: input.title, tip: input.detail ?? null }
+  if (input.kind === 'survey') {
+    return {
+      ...named,
+      kind: 'survey',
+      survey: { questions: input.questions.map((question) => ({ ...question, id: question.id ?? newId() })) },
+    }
+  }
   if (input.kind === 'material') return { ...named, kind: 'material', material: { url: input.url } }
   return {
     ...named,
@@ -311,6 +354,8 @@ export class LearningService {
       securityTrackId?: string
       emails?: TrackEmailsPort
       files?: LessonFiles
+      surveys?: SurveyStore
+      visits?: VisitStore
       now?: () => Date
       newId?: () => string
     },
@@ -509,8 +554,8 @@ export class LearningService {
   }
 
   async lesson(viewer: Viewer, trackId: string, lessonId: string): Promise<LessonView> {
-    const { track, unit, unitIndex, lesson } = await this.openLesson(viewer, trackId, lessonId)
-    return this.lessonView(track, unit, unitIndex, lesson)
+    const { track, unit, unitIndex, lesson, completions } = await this.openLesson(viewer, trackId, lessonId)
+    return this.lessonView(track, unit, unitIndex, lesson, doneLessons(completions, trackId).has(lessonId))
   }
 
   async previewLesson(viewer: Viewer, trackId: string, lessonId: string): Promise<LessonView> {
@@ -530,7 +575,7 @@ export class LearningService {
     return trackPath(await this.findTrack(trackId), new Set())
   }
 
-  private lessonView(track: Track, unit: Unit, unitIndex: number, lesson: Lesson): LessonView {
+  private lessonView(track: Track, unit: Unit, unitIndex: number, lesson: Lesson, done = false): LessonView {
     return {
       track: { id: track.id, title: track.title },
       unit: {
@@ -541,6 +586,7 @@ export class LearningService {
       },
       lesson: publicLesson(lesson),
       contacts: this.deps.contacts ?? { report: null, privacy: null },
+      done,
     }
   }
 
@@ -577,6 +623,7 @@ export class LearningService {
     lessonId: string,
     answers: Record<string, Answer>,
     confirmed: readonly string[] = [],
+    survey: SurveyValues = {},
   ): Promise<LessonDone> {
     return this.serial(viewer.personId, async () => {
       const { track, lesson, completions, tracks, moment } = await this.openLesson(viewer, trackId, lessonId)
@@ -590,6 +637,7 @@ export class LearningService {
         lessonId: lesson.id,
         completedAt: this.now().toISOString(),
       }
+      await this.saveSurvey(lesson, completion, survey, completions)
       await repository.addLessonCompletion(completion)
       const all = withLinkedTracks([...completions, completion], tracks)
       const pathOf = (item: Track, items: readonly LessonCompletion[]) =>
@@ -624,10 +672,100 @@ export class LearningService {
     })
   }
 
-  async catalog(): Promise<{ id: string; title: string }[]> {
+  private async saveSurvey(
+    lesson: Lesson,
+    completion: LessonCompletion,
+    given: SurveyValues,
+    completions: readonly LessonCompletion[],
+  ): Promise<void> {
+    if (!lesson.survey) return
+    if (!this.deps.surveys) throw new LearningError('not_found')
+    if (doneLessons(completions, completion.trackId).has(lesson.id))
+      throw new LearningError('already_answered')
+    const values = readSurveyValues(lesson.survey, given)
+    if (!values) throw new LearningError('invalid_survey')
+    await this.deps.surveys.save({
+      personId: completion.personId,
+      trackId: completion.trackId,
+      lessonId: lesson.id,
+      values,
+      answeredAt: completion.completedAt,
+    })
+  }
+
+  async surveyAudience(trackId: string, lessonId: string): Promise<SurveyAudience> {
+    const people = await this.deps.people.listPeople()
+    const tracks = await this.listTracks()
+    const track = tracks.find((item) => item.id === trackId)
+    const lesson = track && lessonsOf(track).find((item) => item.id === lessonId)
+    if (!track || !lesson?.survey) throw new LearningError('not_found')
+    const context = await this.audienceContext(people)
+    const today = localDate(this.now(), this.deps.timeZone)
+    return {
+      track,
+      lesson: { id: lesson.id, title: lesson.title, survey: lesson.survey },
+      today,
+      names: new Map(people.map((person) => [person.id, person.preferredName ?? person.name])),
+      reached: people
+        .filter((person) => reaches(person, track, tracks, context))
+        .map((person) => ({
+          personId: person.id,
+          openedOn: lessonOpensOn(track, lesson, person.startDate),
+        }))
+        .filter((person) => person.openedOn === null || person.openedOn <= today),
+    }
+  }
+
+  async progress(trackId: string, personId?: string): Promise<TrackProgress> {
+    const people = await this.deps.people.listPeople()
+    const tracks = await this.listTracks()
+    const track = tracks.find((item) => item.id === trackId)
+    if (!track) throw new LearningError('not_found')
+    const context = await this.audienceContext(people)
+    const byPerson = new Map<string, LessonCompletion[]>()
+    for (const item of await this.completions(tracks, personId)) {
+      if (item.trackId !== track.id) continue
+      byPerson.set(item.personId, [...(byPerson.get(item.personId) ?? []), item])
+    }
+    const today = localDate(this.now(), this.deps.timeZone)
+    return {
+      track: { id: track.id, title: track.title },
+      people: people
+        .filter((person) => personId === undefined || person.id === personId)
+        .filter((person) => reaches(person, track, tracks, context))
+        .map((person) => {
+          const completedAt = firstDoneAt(byPerson.get(person.id) ?? [])
+          return {
+            id: person.id,
+            name: person.preferredName ?? person.name,
+            startDate: person.startDate,
+            path: trackPath(track, new Set(completedAt.keys()), { today, startDate: person.startDate }),
+            completedAt,
+            opensOn: new Map(
+              lessonsOf(track).map((lesson) => [lesson.id, lessonOpensOn(track, lesson, person.startDate)]),
+            ),
+          }
+        }),
+    }
+  }
+
+  private async openedBy(tracks: readonly Track[]): Promise<Map<string, Set<string>>> {
+    const opened = new Map<string, Set<string>>()
+    const add = (trackId: string, personId: string) =>
+      opened.set(trackId, (opened.get(trackId) ?? new Set<string>()).add(personId))
+    const visits = (await this.deps.visits?.totals()) ?? []
+    for (const visit of visits) add(visit.trackId, visit.personId)
+    const direct = new Map([...opened].map(([id, people]) => [id, [...people]]))
+    for (const track of tracks)
+      for (const linked of linkedTrackIds(track))
+        for (const personId of direct.get(linked) ?? []) add(track.id, personId)
+    return opened
+  }
+
+  async catalog(): Promise<{ id: string; title: string; type: string }[]> {
     return (await this.deps.repository.listTracks())
       .filter((track) => !isDraft(track))
-      .map((track) => ({ id: track.id, title: track.title }))
+      .map((track) => ({ id: track.id, title: track.title, type: track.type }))
   }
 
   async positionTracks(): Promise<Map<string, { id: string; title: string }[]>> {
@@ -645,6 +783,7 @@ export class LearningService {
     const people = await this.deps.people.listPeople()
     const context = await this.audienceContext(people)
     const tracks = await this.listTracks()
+    const openedBy = await this.openedBy(tracks)
     const doneByPerson = new Map<string, Set<string>>()
     for (const item of await this.completions(tracks)) {
       const key = `${item.personId}:${item.trackId}`
@@ -661,7 +800,7 @@ export class LearningService {
           audienceIds.map((id) => [id, doneByPerson.get(`${id}:${track.id}`) ?? new Set<string>()]),
         )
         return {
-          ...trackOverview(track, audienceIds, doneInTrack),
+          ...trackOverview(track, audienceIds, doneInTrack, openedBy.get(track.id)),
           hasLessons: hasLessons(track),
           emails: await this.emailsOf(track),
         }
@@ -901,7 +1040,7 @@ export class LearningService {
   async addItem(viewer: Viewer, trackId: string, input: ItemInput): Promise<TrackBuild> {
     return this.changeLessons(viewer, trackId, (lessons, track, tracks) => [
       ...lessons,
-      lessonOf(this.newId(), input, this.linkedFor(input, track, tracks)),
+      lessonOf(this.newId(), input, this.linkedFor(input, track, tracks), () => this.newId()),
     ])
   }
 
@@ -914,7 +1053,7 @@ export class LearningService {
         track,
         lessons.filter((lesson) => lesson.id !== itemId),
       )
-      const next = lessonOf(itemId, input, this.linkedFor(input, others, tracks))
+      const next = lessonOf(itemId, input, this.linkedFor(input, others, tracks), () => this.newId())
       return lessons.map((lesson) => (lesson.id === itemId ? next : lesson))
     })
   }
@@ -1010,9 +1149,18 @@ export class LearningService {
       if (item.trackId !== track.id) continue
       byPerson.set(item.personId, [...(byPerson.get(item.personId) ?? []), item])
     }
+    const opened = scope === 'everyone' ? (await this.openedBy(tracks)).get(track.id) : undefined
     const records = visible
       .filter((person) => reaches(person, track, tracks, context))
-      .map((person) => trainingRecord(track, person, byPerson.get(person.id) ?? [], this.deps.timeZone))
+      .map((person) =>
+        trainingRecord(
+          track,
+          person,
+          byPerson.get(person.id) ?? [],
+          this.deps.timeZone,
+          opened?.has(person.id),
+        ),
+      )
       .sort(byTrainingProgress)
     return {
       scope,

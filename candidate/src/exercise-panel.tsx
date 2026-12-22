@@ -94,7 +94,7 @@ export function ExercisePanel({
       <section className="c-card">
         <h2>Exercício entregue</h2>
         <p className="c-muted">
-          Você entregou o teste {exercise.delivered}. O time vai avaliar e te avisa do próximo passo.
+          Você entregou o teste {exercise.delivered}. O time vai avaliar e avisa você do próximo passo.
         </p>
       </section>
     )

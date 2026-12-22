@@ -14,6 +14,7 @@ export const lessonKind = z.enum([
   'video',
   'material',
   'track',
+  'survey',
 ])
 export type LessonKind = z.infer<typeof lessonKind>
 
@@ -234,6 +235,14 @@ const lessonVideo = z.object({
 })
 export type LessonVideo = z.infer<typeof lessonVideo>
 
+export const surveyQuestionSchema = z.object({
+  id: z.string(),
+  text: z.string(),
+  kind: z.enum(['score', 'text']),
+})
+export type SurveyQuestion = z.infer<typeof surveyQuestionSchema>
+export type SurveyValues = Record<string, number | string>
+
 export type Framing = 'scam' | 'privacy'
 
 export const lessonSchema = z.object({
@@ -253,7 +262,12 @@ export const lessonSchema = z.object({
     video: lessonVideo.nullable().default(null),
     material: z.object({ url: z.string() }).nullable().default(null),
     linkedTrackId: z.string().nullable().default(null),
+    survey: z
+      .object({ questions: z.array(surveyQuestionSchema) })
+      .nullable()
+      .default(null),
   }),
+  done: z.boolean().default(false),
   contacts: z.object({ report: z.string().nullable(), privacy: z.string().nullable() }),
 })
 export type LessonView = z.infer<typeof lessonSchema>
@@ -385,11 +399,12 @@ export const completeLesson = (
   lessonId: string,
   answers: Record<string, Answer>,
   confirmed: string[] = [],
+  survey: SurveyValues = {},
 ) =>
   post(
     `${lessonPath(trackId, lessonId)}/complete`,
     lessonDoneSchema,
-    { answers, confirmed },
+    { answers, confirmed, survey },
     devOnly(async () => (await examples()).doneExample),
   )
 

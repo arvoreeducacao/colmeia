@@ -1,7 +1,10 @@
 import { S3Client } from '@aws-sdk/client-s3'
 import type { Hono } from 'hono'
+import type { AgentActionLog } from '../agents/actions.js'
+import type { ModelGateway } from '../agents/gateway.js'
 import type { AuthEnv } from '../auth/middleware.js'
 import type { Pool } from '../db/pool.js'
+import type { FieldVault } from '../security/vault.js'
 import type { LearningConfig } from './config.js'
 import { orgFrom, securityTrackId } from './curriculum/index.js'
 import { createS3LessonFiles } from './files.js'
@@ -17,6 +20,12 @@ import { InMemoryLearningRepository, type LearningRepository } from './repositor
 import { createLearningRoutes } from './routes.js'
 import { LearningService } from './service.js'
 import { starterTracks } from './starter-tracks.js'
+import { SurveyService } from './survey/service.js'
+import { createPostgresSurveyStore, InMemorySurveyStore, type SurveyStore } from './survey/store.js'
+import { VisitService } from './visits/service.js'
+import { createPostgresVisitStore, InMemoryVisitStore, type VisitStore } from './visits/store.js'
+
+const reminderMinutes = 30
 
 export type LearningModuleDeps = {
   people: LearningPeopleSource
@@ -28,6 +37,13 @@ export type LearningModuleDeps = {
   phishingRepository?: PhishingRepository
   sendProvider?: SendProvider
   files?: LessonFiles
+  vault?: FieldVault
+  surveyStore?: SurveyStore
+  visitStore?: VisitStore
+  gateway?: ModelGateway
+  actions?: AgentActionLog
+  notify?: (personId: string, text: string) => Promise<boolean>
+  baseUrl?: string
   now?: () => Date
 }
 
@@ -37,6 +53,7 @@ export type LearningModule = {
   service: LearningService
   phishing: PhishingService
   startDispatch(): () => void
+  startReminders(): () => void
 }
 
 function providerFor(config: PhishingConfig): SendProvider {
@@ -78,6 +95,11 @@ export function createLearningModule(deps: LearningModuleDeps): LearningModule {
     (config.filesBucket && config.region
       ? createS3LessonFiles(config.filesBucket, new S3Client({ region: config.region }))
       : undefined)
+  const surveyStore =
+    deps.surveyStore ??
+    (deps.pool && deps.vault ? createPostgresSurveyStore(deps.pool, deps.vault) : new InMemorySurveyStore())
+  const visitStore =
+    deps.visitStore ?? (deps.pool ? createPostgresVisitStore(deps.pool) : new InMemoryVisitStore())
   const service = new LearningService({
     repository,
     people: deps.people,
@@ -87,13 +109,34 @@ export function createLearningModule(deps: LearningModuleDeps): LearningModule {
     organization: org.name,
     securityTrackId,
     files,
+    surveys: surveyStore,
+    visits: visitStore,
     emails: {
       summary: (trackId) => phishing.summary(trackId),
       locked: (trackId) => phishing.locked(trackId),
     },
     now: deps.now,
   })
-  const routes = createLearningRoutes(service)
+  const surveys = new SurveyService({
+    learning: service,
+    store: surveyStore,
+    gateway: deps.gateway,
+    actions: deps.actions,
+    notify: deps.notify,
+    baseUrl: deps.baseUrl ?? '',
+    timeZone: config.timeZone ?? 'America/Sao_Paulo',
+    now: deps.now,
+  })
+  const visits = new VisitService({
+    learning: service,
+    store: visitStore,
+    reminders: surveyStore,
+    notify: deps.notify,
+    baseUrl: deps.baseUrl ?? '',
+    timeZone: config.timeZone ?? 'America/Sao_Paulo',
+    now: deps.now,
+  })
+  const routes = createLearningRoutes(service, surveys, visits)
   routes.route('/', createTrackEmailRoutes(phishing))
   let dispatching = false
   const startDispatch = () => {
@@ -113,11 +156,27 @@ export function createLearningModule(deps: LearningModuleDeps): LearningModule {
     timer.unref()
     return () => clearInterval(timer)
   }
+  const startReminders = () => {
+    let reminding = false
+    const timer = setInterval(() => {
+      if (reminding) return
+      reminding = true
+      void visits
+        .remindIdle()
+        .catch((error: unknown) => console.error('learning reminders failed', error))
+        .finally(() => {
+          reminding = false
+        })
+    }, reminderMinutes * 60_000)
+    timer.unref()
+    return () => clearInterval(timer)
+  }
   return {
     routes,
     publicRoutes: createPhishingPublicRoutes(phishing),
     service,
     phishing,
     startDispatch,
+    startReminders,
   }
 }

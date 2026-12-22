@@ -27,6 +27,7 @@ import {
   type LessonView,
   loadLesson,
   type Question,
+  type SurveyValues,
 } from './api.js'
 import { myCertificateRoute } from './certificate-page.js'
 import { endText, feedbackTitle, rightAnswerText, toneOf, wordsFor } from './feedback.js'
@@ -48,6 +49,9 @@ import { lessonRoute, trackRoute } from './my-tracks-page.js'
 import { markedText, QuestionView } from './question-view.js'
 import { ReadingLesson } from './reading-lesson.js'
 import { Pin } from './rich-text.js'
+import { SurveyAnswered, SurveyLesson } from './survey-lesson.js'
+import { surveyMessages } from './survey-messages.js'
+import { useVisit } from './use-visit.js'
 import { VideoLesson } from './video-lesson.js'
 
 function ClueList({ question }: { question: Question }) {
@@ -142,11 +146,15 @@ function Finished({ view, done, flow }: { view: LessonView; done: LessonDone; fl
         )}
       </span>
       <h1 className="lr-finished-title">
-        {view.lesson.kind === 'trophy' ? messages.lesson.done.trophyTitle : messages.lesson.done.title}
+        {view.lesson.survey
+          ? surveyMessages.lesson.done
+          : view.lesson.kind === 'trophy'
+            ? messages.lesson.done.trophyTitle
+            : messages.lesson.done.title}
       </h1>
       {text ? <p className="lr-finished-text">{text}</p> : null}
-      <dl className={view.lesson.video ? 'lr-tiles lr-tiles-one' : 'lr-tiles'}>
-        {view.lesson.video ? null : (
+      <dl className={view.lesson.questions.length === 0 ? 'lr-tiles lr-tiles-one' : 'lr-tiles'}>
+        {view.lesson.questions.length === 0 ? null : (
           <div className="lr-tile">
             <dt>
               <Target aria-hidden="true" />
@@ -211,6 +219,7 @@ export function LessonRunner({
   const [saving, setSaving] = useState<Saving>(initialSaving)
   const [turn, setTurn] = useState(0)
   const [confirmed, setConfirmed] = useState<string[]>([])
+  const [survey, setSurvey] = useState<SurveyValues>({})
   const stage = useRef<HTMLDivElement>(null)
   const questionId = currentQuestion(flow)
   const asked = view.lesson.questions.find((item) => item.id === questionId)
@@ -218,13 +227,15 @@ export function LessonRunner({
   const checked = flow.verdict !== null
   const framing = view.unit.framing
 
+  useVisit(view.track.id, view.lesson.id, saving.status === 'idle')
+
   useEffect(() => {
     if (turn > 0) stage.current?.querySelector<HTMLElement>('.lr-prompt')?.focus()
   }, [turn])
 
-  const save = (answers: Record<string, Answer>) => {
+  const save = (answers: Record<string, Answer>, values = survey) => {
     setSaving({ status: 'saving' })
-    completeLesson(view.track.id, view.lesson.id, answers, confirmed).then(
+    completeLesson(view.track.id, view.lesson.id, answers, confirmed, values).then(
       (done) => setSaving({ status: 'done', done }),
       () => setSaving({ status: 'failed' }),
     )
@@ -273,13 +284,29 @@ export function LessonRunner({
       />
     )
   }
+  if (saving.status === 'idle' && view.lesson.survey) {
+    const backTo = trackRoute(view.track.id)
+    if (view.done) return <SurveyAnswered backTo={backTo} />
+    return (
+      <SurveyLesson
+        view={view}
+        questions={view.lesson.survey.questions}
+        backTo={backTo}
+        initial={survey}
+        onFinish={(values) => {
+          setSurvey(values)
+          save({}, values)
+        }}
+      />
+    )
+  }
   if (saving.status !== 'idle' || !question) {
     return (
       <div className="lr-finished">
         {saving.status === 'failed' ? (
           <>
             <p className="lr-finished-text" role="alert">
-              {messages.lesson.saveError}
+              {view.lesson.survey ? surveyMessages.lesson.saveError : messages.lesson.saveError}
             </p>
             <Button variant="primary" onClick={() => save(flow.answers)}>
               {messages.lesson.retrySave}

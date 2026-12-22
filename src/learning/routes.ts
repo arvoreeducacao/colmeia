@@ -11,13 +11,20 @@ import {
   trackSchema,
 } from './content.js'
 import { LearningError, type LearningErrorCode, type LearningService } from './service.js'
+import { surveyValuesSchema } from './survey/model.js'
+import type { SurveyService } from './survey/service.js'
+import type { VisitService } from './visits/service.js'
+import { maxVisitSeconds } from './visits/store.js'
 
 const key = z.string().min(1).max(80)
 const checkBody = z.object({ questionId: key, answer: answerSchema })
 const completeBody = z.object({
   answers: z.record(key, answerSchema),
   confirmed: z.array(key).max(5).default([]),
+  survey: surveyValuesSchema.default({}),
 })
+const visitBody = z.object({ visitId: z.uuid(), seconds: z.number().int().min(0).max(maxVisitSeconds) })
+const remindBody = z.object({ personId: z.uuid().optional() })
 const trackBody = z.looseObject({})
 const name = z.string().trim().min(1).max(120)
 const typeBody = z.object({ name: z.string().trim().min(1).max(40) })
@@ -68,6 +75,8 @@ const statusByCode: Record<LearningErrorCode, 403 | 404 | 409 | 422> = {
   emails_running: 409,
   empty_track: 422,
   linked_track: 422,
+  invalid_survey: 422,
+  already_answered: 409,
 }
 
 async function body<T extends z.ZodType>(c: Context<AuthEnv>, schema: T): Promise<z.infer<T> | undefined> {
@@ -76,7 +85,11 @@ async function body<T extends z.ZodType>(c: Context<AuthEnv>, schema: T): Promis
   return parsed.success ? parsed.data : undefined
 }
 
-export function createLearningRoutes(service: LearningService): Hono<AuthEnv> {
+export function createLearningRoutes(
+  service: LearningService,
+  surveys?: SurveyService,
+  visits?: VisitService,
+): Hono<AuthEnv> {
   const app = new Hono<AuthEnv>()
 
   app.onError((error, c) => {
@@ -170,6 +183,52 @@ export function createLearningRoutes(service: LearningService): Hono<AuthEnv> {
     c.json(await service.previewLesson(c.get('viewer'), c.req.param('trackId'), c.req.param('lessonId'))),
   )
 
+  if (surveys) {
+    const survey = '/tracks/:trackId/surveys/:lessonId'
+
+    app.get(survey, async (c) =>
+      c.json(await surveys.report(c.get('viewer'), c.req.param('trackId'), c.req.param('lessonId'))),
+    )
+
+    app.get(`${survey}/themes`, async (c) =>
+      c.json(await surveys.themes(c.get('viewer'), c.req.param('trackId'), c.req.param('lessonId'))),
+    )
+
+    app.post(`${survey}/remind`, async (c) =>
+      c.json(await surveys.remind(c.get('viewer'), c.req.param('trackId'), c.req.param('lessonId'))),
+    )
+  }
+
+  if (visits) {
+    app.post('/tracks/:trackId/lessons/:lessonId/visits', async (c) => {
+      const input = await body(c, visitBody)
+      if (!input) return c.json({ error: 'invalid_body' }, 400)
+      const { trackId, lessonId } = c.req.param()
+      await visits.record(c.get('viewer'), trackId, lessonId, input)
+      return c.json({ ok: true })
+    })
+
+    app.get('/me/tracks/:trackId/visits', async (c) =>
+      c.json(await visits.mine(c.get('viewer'), c.req.param('trackId'))),
+    )
+
+    app.get('/tracks/:trackId/visits', async (c) =>
+      c.json(await visits.people(c.get('viewer'), c.req.param('trackId'))),
+    )
+
+    app.get('/tracks/:trackId/visits/:personId', async (c) => {
+      const personId = z.uuid().safeParse(c.req.param('personId'))
+      if (!personId.success) return c.json({ error: 'not_found' }, 404)
+      return c.json(await visits.person(c.get('viewer'), c.req.param('trackId'), personId.data))
+    })
+
+    app.post('/tracks/:trackId/remind', async (c) => {
+      const input = await body(c, remindBody)
+      if (!input) return c.json({ error: 'invalid_body' }, 400)
+      return c.json(await visits.remind(c.get('viewer'), c.req.param('trackId'), input.personId))
+    })
+  }
+
   app.get('/tracks/:trackId/settings', async (c) =>
     c.json(await service.settings(c.get('viewer'), c.req.param('trackId'))),
   )
@@ -229,6 +288,7 @@ export function createLearningRoutes(service: LearningService): Hono<AuthEnv> {
         c.req.param('lessonId'),
         input.answers,
         input.confirmed,
+        input.survey,
       ),
     )
   })

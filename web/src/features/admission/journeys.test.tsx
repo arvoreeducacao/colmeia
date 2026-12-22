@@ -31,7 +31,7 @@ const board = (props: Partial<Parameters<typeof JourneyBoardView>[0]> = {}) =>
     </MemoryRouter>,
   )
 
-const page = (requestId: string, phase?: string, followsOnly = false) =>
+const page = (requestId: string, phase?: string, followsOnly = false, readsTime = false) =>
   renderToStaticMarkup(
     <MemoryRouter initialEntries={[phase ? `/?phase=${phase}` : '/']}>
       <SessionProvider session={fixtureSession}>
@@ -48,6 +48,7 @@ const page = (requestId: string, phase?: string, followsOnly = false) =>
           today={today()}
           onChanged={() => {}}
           followsOnly={followsOnly}
+          readsTime={readsTime}
         />
       </SessionProvider>
     </MemoryRouter>,
@@ -152,6 +153,15 @@ describe('the journey of one person', () => {
     expect(html).toContain('Falta')
     expect(html).toContain('href="/tracks/onboarding/preview/lessons/who"')
     expect(html).toContain('Ainda não concluiu')
+  })
+
+  it('leads to the time and the reminder only for the people team', () => {
+    const html = page(exampleRequestIds.firstDays, 'first_days', false, true)
+    expect(html).toContain('Ver o tempo em cada um')
+    expect(html).toContain('Lembrar agora')
+    const plain = page(exampleRequestIds.firstDays, 'first_days')
+    expect(plain).not.toContain('Ver o tempo em cada um')
+    expect(plain).not.toContain('Lembrar agora')
   })
 
   it('follows the check-ins and the conversations up to day 90', () => {

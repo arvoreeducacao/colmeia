@@ -26,7 +26,7 @@ describe('the terminal relay', () => {
 
   async function setup(
     running: CodingService['running'],
-    more: Partial<Pick<CodingService, 'watch' | 'deadlineOf'>> = {},
+    more: Partial<Pick<CodingService, 'watch' | 'deadlineOf' | 'canWatch'>> = {},
     viewerOf?: ViewerOf,
     refused?: RefusalLog,
   ) {
@@ -97,18 +97,20 @@ describe('the terminal relay', () => {
     ws?.close()
   })
 
-  it('lets the people team watch the terminal without typing, and only them', async () => {
+  it('lets the people team and the interviewer watch the terminal without typing, and only them', async () => {
     let agentPort = 0
     const sessionId = '6f1c2a34-7b8d-4e9f-a0b1-c2d3e4f5a6b7'
     const viewers: Record<string, Viewer> = {
       team: { personId: people.peopleTeam, roles: ['people_team'] },
       manager: { personId: people.manager, roles: ['employee'] },
+      interviewer: { personId: people.peer, roles: ['employee'] },
     }
     const ctx = await setup(
       async () => {
         throw new RecruitingError('not_found', 'trial not found')
       },
       {
+        canWatch: async (viewer, id) => id === sessionId && viewer.personId !== people.manager,
         watch: async (id) =>
           ({
             session: { id, deadlineAt: new Date(Date.now() + 60_000).toISOString() },
@@ -125,8 +127,12 @@ describe('the terminal relay', () => {
     agentPort = ctx.agentPort
     const path = `/api/recruiting/coding/sessions/${sessionId}/terminal`
     expect((await connect(ctx.appPort, path)).status).toBe(401)
-    expect((await connect(ctx.appPort, path, undefined, 'colmeia_session=manager')).status).toBe(403)
-    const { ws, received } = await connect(ctx.appPort, path, undefined, 'colmeia_session=team')
+    expect((await connect(ctx.appPort, path, undefined, 'colmeia_session=manager')).status).toBe(404)
+    const otherAttempt = path.replace('6f1c', '7f1c')
+    expect((await connect(ctx.appPort, otherAttempt, undefined, 'colmeia_session=interviewer')).status).toBe(
+      404,
+    )
+    const { ws, received } = await connect(ctx.appPort, path, undefined, 'colmeia_session=interviewer')
     ws?.send('{"type":"input","data":"rm -rf ."}')
     await new Promise((resolve) => setTimeout(resolve, 100))
     expect(ctx.seen.url).toBe('/terminal?mode=watch')

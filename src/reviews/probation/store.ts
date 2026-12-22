@@ -1,4 +1,6 @@
+import { randomUUID } from 'node:crypto'
 import type { Pool } from '../../db/pool.js'
+import type { ExtraQuestions } from './model.js'
 
 export const periodStatuses = ['open', 'confirmed', 'ended', 'cancelled'] as const
 export type PeriodStatus = (typeof periodStatuses)[number]
@@ -345,6 +347,38 @@ export class ProbationStore {
   async checkin(id: string): Promise<CheckinRow | undefined> {
     const { rows } = await this.pool.query<CheckinDb>('SELECT * FROM probation_checkins WHERE id = $1', [id])
     return rows[0] ? checkinFromRow(rows[0]) : undefined
+  }
+
+  async extraQuestions(): Promise<ExtraQuestions> {
+    const { rows } = await this.pool.query<{ respondent: Respondent; text: string }>(
+      'SELECT respondent, text FROM probation_questions ORDER BY respondent, position',
+    )
+    const of = (respondent: Respondent) =>
+      rows.filter((row) => row.respondent === respondent).map((row) => row.text)
+    return { person: of('person'), leader: of('leader') }
+  }
+
+  async saveExtraQuestions(questions: ExtraQuestions, updatedBy: string): Promise<void> {
+    const client = await this.pool.connect()
+    try {
+      await client.query('BEGIN')
+      await client.query('DELETE FROM probation_questions')
+      for (const respondent of respondents) {
+        for (const [position, text] of questions[respondent].entries()) {
+          await client.query(
+            `INSERT INTO probation_questions (id, respondent, position, text, updated_by)
+             VALUES ($1, $2, $3, $4, $5)`,
+            [randomUUID(), respondent, position, text, updatedBy],
+          )
+        }
+      }
+      await client.query('COMMIT')
+    } catch (error) {
+      await client.query('ROLLBACK')
+      throw error
+    } finally {
+      client.release()
+    }
   }
 
   async markAsked(id: string): Promise<void> {

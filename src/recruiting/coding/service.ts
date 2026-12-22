@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 import type { ModelGateway } from '../../agents/gateway.js'
 import type { Viewer } from '../../core/types.js'
+import { isPeopleTeam } from '../../flows/policy.js'
 import type { TrialKind } from '../../flows/types.js'
 import type { Reader } from '../../security/audit.js'
 import { agentReader, logFailure, RecruitingError } from '../context.js'
@@ -26,7 +27,7 @@ import {
   toEvaluation,
 } from './grading.js'
 import { type CodingLocale, codingLocaleOf } from './locale.js'
-import { localizedKit, type PrepKit } from './prep.js'
+import { localizedKit, oppositeMark, type PrepKit, type PrepMark } from './prep.js'
 import { agentToken, type SandboxDriver, SandboxUnavailableError, type TaskRole } from './sandbox.js'
 import {
   allowedSetup,
@@ -240,13 +241,13 @@ export class CodingService {
     return { status: 'done', score, result: resultOfSet(parts, total) }
   }
 
-  private async open(token: string): Promise<TrialSession> {
+  private async open(token: string, statuses: readonly string[] = ['invited']): Promise<TrialSession> {
     const trial = isCodingToken(token)
       ? await this.deps.trials.sessionByExternalId(codingTokenHash(token))
       : undefined
     if (
       trial?.kind !== 'coding' ||
-      trial.status !== 'invited' ||
+      !statuses.includes(trial.status) ||
       Date.parse(trial.expiresAt) <= this.deps.now().getTime()
     ) {
       throw new RecruitingError('not_found', 'trial not found')
@@ -328,7 +329,8 @@ export class CodingService {
   }
 
   async overview(token: string) {
-    const trial = await this.open(token)
+    const trial = await this.open(token, ['invited', 'done'])
+    const closed = trial.status === 'done'
     const plan = await this.planOf(trial)
     const attempts = await this.deps.store.sessionsOfTrial(trial.id)
     const current = attempts.at(-1) ?? null
@@ -340,8 +342,8 @@ export class CodingService {
     const practice = (await this.deps.store.practiceOf(trial.id)) ?? null
     const practised = practice ? await this.deps.store.challengeOf(practice) : prep.challenge
     const working = [current, practice].find((attempt) => attempt?.status === 'running')
-    if (!current && (prep.kit.howWeWork || prep.kit.sections.length))
-      await this.deps.store.seePrep(trial.id, this.deps.now())
+    if (!current && !closed) await this.deps.store.seePrep(trial.id, this.deps.now())
+    const progress = await this.deps.store.prepProgress(trial.id)
     return {
       kind: 'coding' as const,
       locale: codingLocaleOf(trial.plan.locale),
@@ -352,41 +354,57 @@ export class CodingService {
       consented: trial.consentAt !== null,
       challenge: {
         title: challenge.title,
-        brief: challenge.brief,
+        brief: current ? challenge.brief : '',
         durationMinutes: plan.minutes,
       },
       set: {
         position,
         total: plan.challenges.length,
         minutes: plan.minutes,
-        titles: plan.challenges.map((item) => item.title),
+        budgetUsd: plan.challenges.reduce((sum, item) => sum + item.budgetUsd, 0),
+        challenges: plan.challenges.map((item, at) => challengeStep(item, at, attempts)),
       },
+      available: this.enabled,
+      aiOffAt: attempts.some((attempt) => LIVE_STATUSES.includes(attempt.status))
+        ? null
+        : (current?.aiCutAt ?? current?.submittedAt ?? current?.finishedAt ?? null),
       prep: {
         howWeWork: prep.kit.howWeWork,
         sections: prep.kit.sections,
-        read: (await this.deps.store.prepProgress(trial.id))?.sectionsRead ?? [],
+        read: progress?.sectionsRead ?? [],
+        steps: progress?.stepsDone ?? [],
         practice: practised
           ? {
               free: isFreePractice(practised),
               minutes: prep.kit.practice.minutes,
               title: practised.title,
-              brief: practised.brief,
+              brief: practice ? practised.brief : '',
+              budgetUsd: practice?.budgetUsd ?? prep.kit.practice.budgetUsd,
+              usedMinutes: practice?.finishedAt
+                ? minutesBetween(practice.startedAt, practice.finishedAt)
+                : null,
             }
           : null,
       },
       practice: practice ? attemptView(practice) : null,
       installed: working ? await this.deps.store.setupInstall(trial.id) : null,
       canPractice:
-        this.enabled && prep.challenge !== null && !current && !practice && trial.consentAt !== null,
+        this.enabled &&
+        !closed &&
+        prep.challenge !== null &&
+        !current &&
+        !practice &&
+        trial.consentAt !== null,
       attempt: current ? attemptView(current) : null,
       messages: working ? await this.messagesFor(working) : [],
       watching: working ? await this.watching(working.id) : [],
       workspace: working ? await this.workspaceOf(working) : null,
       canStart:
         this.enabled &&
+        !closed &&
         !(practice && LIVE_STATUSES.includes(practice.status)) &&
         (!current || (current.status === 'failed' && !exhausted)),
-      finished: !open && (current?.status === 'done' || exhausted),
+      finished: closed || (!open && (current?.status === 'done' || exhausted)),
     }
   }
 
@@ -396,6 +414,11 @@ export class CodingService {
     if (!kit.sections.some((section) => section.title === title))
       throw new RecruitingError('not_found', 'section not found')
     return this.deps.store.markPrepSection(trial.id, title, read, this.deps.now())
+  }
+
+  async markPrepStep(token: string, mark: PrepMark): Promise<string[]> {
+    const trial = await this.open(token)
+    return this.deps.store.markPrepStep(trial.id, mark, oppositeMark(mark), this.deps.now())
   }
 
   async consent(token: string): Promise<void> {
@@ -949,6 +972,25 @@ export class CodingService {
     return names.flatMap((name) => name?.trim().split(/\s+/)[0] || [])
   }
 
+  async canWatch(viewer: Viewer, sessionId: string): Promise<boolean> {
+    return isPeopleTeam(viewer) || (await this.deps.store.interviews(sessionId, viewer.personId))
+  }
+
+  async liveFor(viewer: Viewer, sessionId: string, reader: Reader) {
+    const live = await this.live(sessionId, reader, viewer.personId)
+    if (!isPeopleTeam(viewer))
+      return {
+        ...live,
+        readOnly: true,
+        interviewers: [],
+        traps: [],
+        remarks: live.remarks.filter((remark) => remark.kind === 'message'),
+      }
+    const ids = live.attempt.practice ? [] : await this.deps.store.interviewersOf(live.attempt.trialId)
+    const names = await Promise.all(ids.map((id) => this.deps.funnel?.nameOf(id)))
+    return { ...live, readOnly: false, interviewers: names.flatMap((name) => name || []).sort() }
+  }
+
   async live(sessionId: string, reader: Reader, viewerId?: string) {
     const session = await this.attemptOf(sessionId)
     if (viewerId && session.status === 'running') this.watchers.mark(session.id, viewerId)
@@ -1329,6 +1371,24 @@ export function attemptView(session: CodingSession): AttemptView {
     spentUsd: session.spentUsd,
     failed: session.status === 'failed',
     aiCut: session.aiCutAt !== null,
+  }
+}
+
+const minutesBetween = (from: string, to: string) =>
+  Math.max(0, Math.round((Date.parse(to) - Date.parse(from)) / 60_000))
+
+function challengeStep(challenge: Challenge, position: number, attempts: CodingSession[]) {
+  const mine = attempts.filter((attempt) => attempt.position === position)
+  const delivered = mine.find((attempt) => attempt.submittedAt && attempt.status !== 'failed')
+  const opened = mine.some((attempt) => attempt.status !== 'failed')
+  return {
+    position,
+    title: position === 0 || mine.length ? challenge.title : null,
+    minutes: challenge.durationMinutes,
+    status: delivered ? ('delivered' as const) : opened ? ('opened' as const) : ('waiting' as const),
+    seconds: delivered?.submittedAt
+      ? Math.max(0, Math.round((Date.parse(delivered.submittedAt) - Date.parse(delivered.startedAt)) / 1000))
+      : null,
   }
 }
 

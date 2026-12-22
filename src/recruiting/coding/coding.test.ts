@@ -415,7 +415,7 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
     expect(challenges[0].hiddenFiles).toEqual(challengeInput.hiddenFiles.map(({ path }) => ({ path })))
   })
 
-  it('sends the candidate a link and shows the brief without the hidden checks', async () => {
+  it('sends the candidate a link and keeps the brief for when the clock runs', async () => {
     const opening = await h.openOpening()
     await h.call(people.manager, 'POST', `/openings/${opening.id}/trials`, {
       kind: 'coding',
@@ -438,12 +438,18 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
       kind: 'coding',
       firstName: 'Rafael',
       consented: false,
-      challenge: { title: 'Soma de pedidos', durationMinutes: 60 },
+      challenge: { title: 'Soma de pedidos', brief: '', durationMinutes: 60 },
+      set: {
+        budgetUsd: 2,
+        challenges: [{ position: 0, title: 'Soma de pedidos', status: 'waiting', seconds: null }],
+      },
+      aiOffAt: null,
       attempt: null,
       canStart: true,
       finished: false,
     })
     const text = JSON.stringify(overview)
+    expect(text).not.toContain(challengeInput.brief)
     expect(text).not.toContain('secret hidden test')
     expect(text).not.toContain('check-pass')
     expect(text).not.toContain('Correctness first')
@@ -618,7 +624,7 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
     const id = await sessionId()
     const watched = await h.call(people.peopleTeam, 'GET', `/coding/sessions/${id}/agents`)
     expect(watched.body.agents).toHaveLength(2)
-    expect((await h.call(people.manager, 'GET', `/coding/sessions/${id}/agents`)).status).toBe(403)
+    expect((await h.call(people.manager, 'GET', `/coding/sessions/${id}/agents`)).status).toBe(404)
     expect((await (await open('')).json()).watching).toEqual([])
     const live = await h.call(people.peopleTeam, 'GET', `/coding/sessions/${id}`)
     expect(live.body.agents).toMatchObject([
@@ -648,7 +654,62 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
     })
     expect(raw.headers.get('content-disposition')).toContain('attachment')
     for (const path of ['files', 'file?path=orders.py', 'raw?path=orders.py'])
-      expect((await h.call(people.manager, 'GET', `${at}/${path}`)).status).toBe(403)
+      expect((await h.call(people.manager, 'GET', `${at}/${path}`)).status).toBe(404)
+  })
+
+  it('lets who interviews the candidate watch only that attempt, and never act on it', async () => {
+    const id = (await sessionId()) ?? ''
+    const at = `/coding/sessions/${id}`
+    const as = (method: string, path: string, body?: unknown) => h.call(people.peer, method, path, body)
+    const book = (application: string, status = 'scheduled') =>
+      h.pool.query(
+        `INSERT INTO recruiting_interviews
+           (id, application_id, stage, starts_at, ends_at, interviewer_ids, calendar_event_id, status)
+         VALUES (gen_random_uuid(), $1, 'leader', now(), now() + interval '1 hour', $2, 'event', $3)`,
+        [application, [people.peer], status],
+      )
+    const missing = await as('GET', '/coding/sessions/00000000-0000-4000-8000-0000000000aa')
+    expect(missing.status).toBe(404)
+    const opening = await h.openOpening()
+    await h.apply(opening.slug, candidate('Outra Pessoa', 'outra@example.com', { phone: null }))
+    await book(await h.applicationIdOf('outra@example.com'))
+    await book(applicationId, 'cancelled')
+    const other = await as('GET', at)
+    expect([other.status, other.body]).toEqual([404, missing.body])
+
+    await h.call(people.peopleTeam, 'POST', `${at}/notes`, { text: 'nota do time', atSeconds: 5 })
+    await book(applicationId)
+    const live = await as('GET', at)
+    expect(live.status).toBe(200)
+    expect(live.body).toMatchObject({ readOnly: true, traps: [], interviewers: [], attempt: { id } })
+    expect(JSON.stringify(live.body)).not.toContain('nota do time')
+    for (const path of ['agents', 'changes', 'files', 'file?path=orders.py'])
+      expect((await as('GET', `${at}/${path}`)).status).toBe(200)
+    for (const [path, body] of [
+      ['messages', { text: 'oi' }],
+      ['notes', { text: 'oi', atSeconds: 1 }],
+      ['extend', { minutes: 5 }],
+      ['cut-ai', {}],
+      ['end', {}],
+      ['decision', { decision: 'talk' }],
+      ['defense', {}],
+    ] as const)
+      expect((await as('POST', `${at}/${path}`, body)).status).toBe(403)
+    for (const path of [
+      '/coding/live',
+      '/coding/challenges',
+      `/coding/trials/${trialId}`,
+      `${at}/recording`,
+      `${at}/setup`,
+    ])
+      expect((await as('GET', path)).status).toBe(403)
+    const team = await h.call(people.peopleTeam, 'GET', at)
+    expect(team.body.readOnly).toBe(false)
+    expect(team.body.interviewers).toHaveLength(1)
+
+    await h.pool.query('DELETE FROM recruiting_interviews WHERE $1 = ANY (interviewer_ids)', [people.peer])
+    await h.pool.query("DELETE FROM recruiting_coding_remarks WHERE session_id = $1 AND kind = 'note'", [id])
+    expect((await as('GET', at)).status).toBe(404)
   })
 
   it('lets the people team follow the attempt live, add time and cut the AI', async () => {
@@ -839,7 +900,8 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
       'SELECT diff FROM recruiting_coding_sessions',
     )
     expect(sealed[0]?.diff).not.toContain('sum(orders)')
-    expect((await open('')).status).toBe(404)
+    expect(await (await open('')).json()).toMatchObject({ finished: true, canStart: false, workspace: null })
+    expect((await open('/files')).status).toBe(404)
   })
 
   it('suggests sealed defense questions from the attempt evidence', async () => {
@@ -1053,7 +1115,12 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
     const overview = await (await candidateCall('')).json()
     expect(overview).toMatchObject({
       challenge: { title: 'Soma de pedidos', durationMinutes: 30 },
-      set: { position: 0, total: 2, minutes: 30, titles: ['Soma de pedidos', 'Estoque'] },
+      set: {
+        position: 0,
+        total: 2,
+        minutes: 30,
+        challenges: [{ title: 'Soma de pedidos' }, { title: null, status: 'waiting' }],
+      },
     })
     await candidateCall('/consent', 'POST')
     expect((await candidateCall('/start', 'POST')).status).toBe(202)
@@ -1074,7 +1141,10 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
     ])
     expect(open[1]?.deadline_at.getTime()).toBe(open[0]?.deadline_at.getTime())
     expect((await (await candidateCall('')).json()).set.position).toBe(1)
-    expect((await (await candidateCall('')).json()).challenge.title).toBe('Estoque')
+    expect(await (await candidateCall('')).json()).toMatchObject({
+      challenge: { title: 'Estoque' },
+      set: { challenges: [{ status: 'delivered' }, { title: 'Estoque', status: 'opened' }] },
+    })
 
     const second = sandbox.byRole('main')
     if (second) second[1].state = { status: 'running', host: '10.0.1.2' }
@@ -1109,6 +1179,17 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
     }>('SELECT status, score, result FROM recruiting_trials WHERE id = $1', [setTrial])
     expect(closed[0]).toMatchObject({ status: 'done', score: '4.8' })
     expect(closed[0]?.result.criteria.map((item) => item.label)).toContain('Estoque: Testes escondidos')
+
+    const ended = await (await candidateCall('')).json()
+    expect(ended).toMatchObject({ finished: true, canStart: false, canPractice: false, workspace: null })
+    expect(ended.aiOffAt).not.toBeNull()
+    expect(JSON.stringify(ended)).not.toMatch(/"(score|evaluation|checks|rubric)"/)
+    for (const [path, method] of [
+      ['/start', 'POST'],
+      ['/files', 'GET'],
+      ['/setup', 'GET'],
+    ] as const)
+      expect((await candidateCall(path, method)).status).toBe(404)
   })
 
   it('schedules the interview, reuses a setup and tells the candidate in the language of the plan', async () => {
@@ -1221,8 +1302,26 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
         },
       ],
       read: [],
-      practice: { free: false, minutes: 15, title: 'Soma de pedidos', brief: challengeInput.brief },
+      steps: [],
+      practice: {
+        free: false,
+        minutes: 15,
+        title: 'Soma de pedidos',
+        brief: '',
+        budgetUsd: practice.budgetUsd,
+        usedMinutes: null,
+      },
     })
+    const step = (name: string) =>
+      h.app.request(`/public/recruiting/coding/${practiceToken}/prep/steps`, {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ mark: name }),
+      })
+    expect((await step('ready')).status).toBe(400)
+    expect(await (await step('welcome')).json()).toEqual({ steps: ['welcome'] })
+    expect(await (await step('setup_skipped')).json()).toEqual({ steps: ['welcome', 'setup_skipped'] })
+    expect(await (await step('setup')).json()).toEqual({ steps: ['welcome', 'setup'] })
     const mark = (section: string, read: boolean) =>
       h.app.request(`/public/recruiting/coding/${practiceToken}/prep`, {
         method: 'PUT',
@@ -1247,6 +1346,7 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
     const during = await (await call('')).json()
     expect(during).toMatchObject({
       practice: { status: 'running' },
+      prep: { steps: ['welcome', 'setup'], practice: { brief: challengeInput.brief } },
       attempt: null,
       canStart: false,
       canPractice: false,

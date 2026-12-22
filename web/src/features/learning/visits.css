@@ -1,0 +1,108 @@
+.vw-head {
+  grid-area: head;
+  margin-bottom: var(--cera-space-8);
+}
+
+.vw-title {
+  display: flex;
+  align-items: center;
+  gap: var(--cera-space-2);
+  font-size: var(--cera-text-20);
+}
+
+.mo-row.vw-row {
+  grid-template-columns: minmax(0, 1fr) 112px minmax(120px, 176px) 112px;
+  gap: var(--cera-space-6);
+}
+
+.vw-opens,
+.vw-time {
+  font-size: var(--cera-text-14);
+  color: var(--ink);
+}
+
+.vw-opens.mo-muted {
+  color: var(--muted);
+}
+
+.vw-time {
+  display: grid;
+  gap: var(--cera-space-2);
+  font-variant-numeric: tabular-nums;
+}
+
+.vw-last {
+  text-align: right;
+}
+
+.vw .lr-side-title {
+  margin: 0;
+}
+
+.vw-who {
+  margin: 0;
+  font-size: var(--cera-text-14);
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+
+.vw-note:empty {
+  display: none;
+}
+
+.vw-time-cell {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.lr-proof-table:has(.vw-situation) .lr-proof-lessons {
+  gap: var(--cera-space-2);
+  white-space: nowrap;
+}
+
+.lr-proof-table:has(.vw-situation) .lr-proof-lessons-bar {
+  width: 56px;
+}
+
+.vw-situation {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--cera-space-2);
+  white-space: nowrap;
+}
+
+.vw-person-link {
+  font-weight: 550;
+  color: var(--person);
+  text-decoration: none;
+}
+
+.vw-person-link:hover {
+  text-decoration: underline;
+}
+
+.vw-own-link {
+  font-size: var(--cera-text-14);
+  font-weight: 600;
+  color: var(--person);
+}
+
+@media (max-width: 720px) {
+  .mo-row.vw-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--cera-space-2) var(--cera-space-4);
+  }
+
+  .vw-row > .mo-text,
+  .vw-row > .vw-time {
+    grid-column: 1 / -1;
+  }
+
+  .vw-row > .vw-time {
+    order: 1;
+  }
+
+  .vw-row > .vw-time:empty {
+    display: none;
+  }
+}

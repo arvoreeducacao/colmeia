@@ -347,16 +347,16 @@ function ClaudeMd({
   )
 }
 
-export function BringSetup({
-  token,
-  practice,
-  flush,
-}: {
-  token: string
-  practice: boolean
-  flush: FlushRef
-}) {
-  const titleId = useId()
+export type SetupState = {
+  setup: CandidateSetup | null
+  failed: boolean
+  change: (setup: CandidateSetup) => void
+}
+
+export const broughtItems = (setup: CandidateSetup | null) =>
+  setup ? setup.skills.length + (setup.claudeMd === null ? 0 : 1) : 0
+
+export function useCandidateSetup(token: string): SetupState {
   const [setup, setSetup] = useState<CandidateSetup | null>(null)
   const [failed, setFailed] = useState(false)
   useEffect(() => {
@@ -369,22 +369,28 @@ export function BringSetup({
       alive = false
     }
   }, [token])
+  return { setup, failed, change: setSetup }
+}
 
-  if (setup && !setupShown(setup)) return null
+export function BringSetup({
+  token,
+  state: { setup, failed, change },
+  flush,
+}: {
+  token: string
+  state: SetupState
+  flush: FlushRef
+}) {
   return (
-    <section className="c-card" aria-labelledby={titleId} aria-busy={!setup && !failed}>
-      <h2 id={titleId}>{text().title}</h2>
-      <p className="c-muted">
-        {setup?.locked ? text().locked : practice ? text().leadWithPractice : text().lead}
-      </p>
+    <div className="s-setup" aria-busy={!setup && !failed}>
       {failed ? <p className="c-muted">{text().loadFailed}</p> : null}
       {!setup && !failed ? <p className="c-muted">{text().loading}</p> : null}
       {setup && (setup.skills.length || (!setup.locked && setup.bring.skills)) ? (
-        <Skills token={token} setup={setup} onChange={setSetup} />
+        <Skills token={token} setup={setup} onChange={change} />
       ) : null}
       {setup && (setup.claudeMd !== null || (!setup.locked && setup.bring.claudeMd)) ? (
-        <ClaudeMd token={token} setup={setup} flush={flush} onChange={setSetup} />
+        <ClaudeMd token={token} setup={setup} flush={flush} onChange={change} />
       ) : null}
-    </section>
+    </div>
   )
 }

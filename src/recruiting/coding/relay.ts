@@ -2,7 +2,6 @@ import type { IncomingMessage } from 'node:http'
 import type { Duplex } from 'node:stream'
 import WebSocket, { WebSocketServer } from 'ws'
 import type { Viewer } from '../../core/types.js'
-import { isPeopleTeam } from '../../flows/policy.js'
 import type { AgentClient } from './agent.js'
 import { isAgentKey, MAIN_AGENT } from './agents.js'
 import { logRefusal, type RefusalLog, refusalOfSocket } from './refusals.js'
@@ -72,8 +71,8 @@ export function createTerminalRelay(
     if (!watched) return null
     const viewer = viewerOf ? await viewerOf(req).catch(() => undefined) : undefined
     if (!viewer) return '401 Unauthorized'
-    if (!isPeopleTeam(viewer)) return '403 Forbidden'
     try {
+      if (!(await coding.canWatch(viewer, watched[1] as string))) return '404 Not Found'
       return targetOf(await coding.watch(watched[1] as string), watched[2], true, key)
     } catch {
       return '404 Not Found'

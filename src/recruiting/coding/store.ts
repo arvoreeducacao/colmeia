@@ -108,7 +108,7 @@ export type CandidateAgent = {
 export type ChangeSummary = { files: string[]; added: number; removed: number }
 export type AgentChanges = { merged: ChangeSummary | null; pending: ChangeSummary | null }
 
-export type PrepProgress = { sectionsRead: string[]; openedAt: string; seenAt: string }
+export type PrepProgress = { sectionsRead: string[]; stepsDone: string[]; openedAt: string; seenAt: string }
 
 export type CodingEvent = {
   id: string
@@ -493,6 +493,29 @@ export class CodingStore {
     return rows[0] ? sessionFromRow(rows[0]) : undefined
   }
 
+  async interviews(sessionId: string, personId: string): Promise<boolean> {
+    const { rowCount } = await this.pool.query(
+      `SELECT 1 FROM recruiting_coding_sessions s
+       JOIN recruiting_trials t ON t.id = s.trial_id
+       JOIN recruiting_interviews i ON i.application_id = t.application_id AND i.status = 'scheduled'
+       WHERE s.id = $1 AND NOT s.practice AND s.status IN ('starting', 'running', 'grading')
+         AND $2 = ANY (i.interviewer_ids)
+       LIMIT 1`,
+      [sessionId, personId],
+    )
+    return Boolean(rowCount)
+  }
+
+  async interviewersOf(trialId: string): Promise<string[]> {
+    const { rows } = await this.pool.query<{ person_id: string }>(
+      `SELECT DISTINCT unnest(i.interviewer_ids) AS person_id FROM recruiting_trials t
+       JOIN recruiting_interviews i ON i.application_id = t.application_id AND i.status = 'scheduled'
+       WHERE t.id = $1`,
+      [trialId],
+    )
+    return rows.map((row) => row.person_id)
+  }
+
   async sessionByKeyHash(keyHash: string): Promise<CodingSession | undefined> {
     const { rows } = await this.pool.query<SessionRow>(`${SESSION_SELECT} WHERE s.gateway_key_hash = $1`, [
       keyHash,
@@ -641,14 +664,20 @@ export class CodingStore {
   }
 
   async prepProgress(trialId: string): Promise<PrepProgress | null> {
-    const { rows } = await this.pool.query<{ sections_read: string[]; opened_at: Date; seen_at: Date }>(
-      'SELECT sections_read, opened_at, seen_at FROM recruiting_coding_prep_progress WHERE trial_id = $1',
+    const { rows } = await this.pool.query<{
+      sections_read: string[]
+      steps_done: string[]
+      opened_at: Date
+      seen_at: Date
+    }>(
+      'SELECT sections_read, steps_done, opened_at, seen_at FROM recruiting_coding_prep_progress WHERE trial_id = $1',
       [trialId],
     )
     const row = rows[0]
     return row
       ? {
           sectionsRead: row.sections_read,
+          stepsDone: row.steps_done,
           openedAt: row.opened_at.toISOString(),
           seenAt: row.seen_at.toISOString(),
         }
@@ -675,6 +704,19 @@ export class CodingStore {
       [trialId, section, read, now],
     )
     return rows[0]?.sections_read ?? []
+  }
+
+  async markPrepStep(trialId: string, mark: string, replaces: string | null, now: Date): Promise<string[]> {
+    const { rows } = await this.pool.query<{ steps_done: string[] }>(
+      `INSERT INTO recruiting_coding_prep_progress AS p (trial_id, steps_done, opened_at, seen_at)
+       VALUES ($1, ARRAY[$2::text], $4, $4)
+       ON CONFLICT (trial_id) DO UPDATE SET
+         steps_done = array_remove(array_remove(p.steps_done, $2::text), $3::text) || EXCLUDED.steps_done,
+         seen_at = EXCLUDED.seen_at
+       RETURNING steps_done`,
+      [trialId, mark, replaces, now],
+    )
+    return rows[0]?.steps_done ?? []
   }
 
   async activeSessions(): Promise<CodingSession[]> {
