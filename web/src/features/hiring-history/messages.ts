@@ -112,6 +112,8 @@ export const messages = {
     openApplications: 'Ver candidaturas',
     openFor: '{action} de {name}',
     noName: 'Pessoa sem nome',
+    page: 'Candidatura',
+    job: 'Vaga',
     experience: 'Experiência',
     education: 'Formação',
     languages: 'Idiomas',
@@ -123,6 +125,8 @@ export const messages = {
       blank: 'O currículo desta pessoa está vazio na Gupy.',
       manual: 'Quem cadastrou esta pessoa foi o time, sem currículo.',
       pending: 'O currículo desta pessoa ainda está a caminho.',
+      title: 'Esta pessoa não está no histórico',
+      text: 'Volte à lista e escolha outra.',
     },
     error: {
       title: 'O currículo não abriu',

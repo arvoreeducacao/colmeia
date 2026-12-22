@@ -143,9 +143,13 @@ export const loadPeople =
     })
 
 export const loadFile =
-  (applicationId: number) =>
+  (applicationId: string) =>
   (signal: AbortSignal): Promise<HistoryFile> =>
-    fetchJsonOr(`/api/gupy/applications/${applicationId}/file`, z.object({ file: fileSchema }), {
-      signal,
-      fallback: example((module) => ({ file: module.exampleFile(applicationId) })),
-    }).then((body) => body.file)
+    fetchJsonOr(
+      `/api/gupy/applications/${encodeURIComponent(applicationId)}/file`,
+      z.object({ file: fileSchema }),
+      {
+        signal,
+        fallback: example((module) => ({ file: module.exampleFile(Number(applicationId)) })),
+      },
+    ).then((body) => body.file)

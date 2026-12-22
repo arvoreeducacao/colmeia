@@ -167,13 +167,12 @@
   padding: 3px 0;
 }
 
-.hh-sheet.e-dialog-right {
-  width: min(560px, calc(100vw - 16px));
-}
-
-.hh-sheet .e-h2 {
-  margin: 0;
-  font-size: 20px;
+.hh-person {
+  display: grid;
+  grid-template-columns: minmax(0, 72ch) 320px;
+  justify-content: space-between;
+  gap: 56px;
+  align-items: start;
 }
 
 .hh-file {
@@ -313,6 +312,11 @@
 }
 
 @media (max-width: 900px) {
+  .hh-person {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--cera-space-8);
+  }
+
   .hh-detail {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--cera-space-4);
