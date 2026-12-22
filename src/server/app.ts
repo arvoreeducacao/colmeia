@@ -36,6 +36,7 @@ import type { PulseModule } from '../pulse/index.js'
 import type { RecruitingModule } from '../recruiting/index.js'
 import type { ReviewsModule } from '../reviews/index.js'
 import type { SlackConnectionsModule } from '../slack/connections/index.js'
+import type { StandoutModule } from '../standout/index.js'
 import { themedPages } from '../theme/page.js'
 import type { TimeModule } from '../time/index.js'
 import { mountWeb } from './web.js'
@@ -80,6 +81,7 @@ export type AppDeps = {
   employerBrand?: Pick<EmployerBrandModule, 'routes'>
   policies?: PoliciesModule
   launches?: LaunchesModule
+  standout?: StandoutModule
   feedback?: FeedbackModule
   agentWork?: Hono<AuthEnv>
   slackConnections?: SlackConnectionsModule
@@ -118,6 +120,7 @@ function apiRoutes({
   employerBrand,
   policies,
   launches,
+  standout,
   feedback,
   agentWork,
   slackConnections,
@@ -163,6 +166,7 @@ function apiRoutes({
   if (employerBrand) api.route('/employer-brand', employerBrand.routes)
   if (policies) api.route('/policies', policies.routes)
   if (launches) api.route('/launches', launches.routes)
+  if (standout) api.route('/standout', standout.routes)
   if (feedback) api.route('/feedback', feedback.routes)
   if (agentWork) api.route('/agents/work', agentWork)
   if (slackConnections) api.route('/slack', slackConnections.api)

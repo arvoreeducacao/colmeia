@@ -215,6 +215,15 @@ Every request to the people team (an opening, an admission, a promotion, time of
 - `POST /import` (people team and admin) takes the format of `pastImportSchema` in `src/past-reviews/model.ts` and answers only counts: what is ready, without a person in Colmeia, empty or below the minimum. It writes only with `?write=true`, and a second run updates the same rows.
 - The review and the feedback text are sealed (tier `development`, subject the person who received it, fields `past_review` and `past_feedback`), and so is the survey (subject the survey, field `past_survey`); each opening is in `read_audit`. The tables `past_review_cycles`, `past_reviews`, `past_feedbacks` and `past_surveys` belong to past reviews.
 
+## What the standout signal offers
+
+- `/api/standout/*` answers only the people team; admin alone does not read it. `GET /people/:id` gives the signal of a person and refuses the person themself, the leaders and everyone else with 403, recorded in `read_audit`. `PUT /people/:id/answer` takes `makes_sense`, `does_not_hold` or `null` to undo. `GET /waiting` lists who has a signal without an answer, by the date of the reading, without its content.
+- `GET` and `PUT /settings` keep the criteria, the minimum and the switch. Off is the default, and while it is off nobody is read and nothing is shown. A criterion about a protected attribute, health, family, pay or conduct is refused with 422.
+- The sweep runs every hour in the background copy, up to 20 readings at a time. A person is read again when a source changes, when the criteria change or after 30 days with new evidence; the same evidence never pays for another reading.
+- Each source implements `StandoutSource` in `src/standout/service.ts`: `stampOf` says cheaply whether something changed and `itemsOf` opens the evidence with the agent `standout`. An item that mentions a forbidden topic is dropped before the model, and the name of the person is hidden.
+- The model answers per criterion with the ids of the evidence. The server drops invented ids, criteria without evidence and texts that mention a forbidden topic, and keeps a signal only with the minimum of criteria and two different records. What passes unnoticed (days without a conversation, time in the position, a new leader) is computed without a model.
+- The content is sealed (tier `development`, subject the person, field `standout_signal`). The tables `standout_settings` and `standout_readings` belong to this module, and the reading of who left is deleted.
+
 ## What pulse offers
 
 - Climate (#97, decision 20): the people team runs a long survey twice a year and short pulses. A survey has a `kind` (`survey` or `pulse`), a `name`, the `questions` (`key`, `text`, `kind` `scale` 1 to 5, `nps` 0 to 10 or `open`, and a `topic`), an optional audience `teamIds` (each with its subtree; empty is everyone), `opensOn` and `closesOn`. A pulse has at most five questions. Without questions the survey takes the starter set at `GET /api/pulse/surveys/model?kind=` (an example until the people team brings its own).

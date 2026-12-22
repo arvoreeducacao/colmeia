@@ -5,6 +5,7 @@ export const messages = {
     flows: 'Modelos de fluxo',
     listening: 'Canal de escuta',
     agents: 'Agentes',
+    standout: 'Destaque',
     timeClock: 'Ponto',
     publicPage: 'Página pública',
   },

@@ -550,9 +550,7 @@ export class PerformanceService {
   }
 
   private async openLastSigned(reader: Reader, personId: string) {
-    const signed = (await this.deps.store.ofPerson(personId))
-      .filter((review) => review.status === 'signed' || review.status === 'closed')
-      .sort((a, b) => (b.signedAt ?? '').localeCompare(a.signedAt ?? ''))[0]
+    const signed = (await this.signedRows(personId))[0]
     if (!signed) return null
     const [cycle, content, placement] = await Promise.all([
       this.requireCycle(signed.cycleId),
@@ -569,6 +567,40 @@ export class PerformanceService {
       toDevelop: content?.toDevelop ?? '',
       cycleId: cycle.id,
     }
+  }
+
+  private async signedRows(personId: string): Promise<ReviewRow[]> {
+    return (await this.deps.store.ofPerson(personId))
+      .filter((review) => review.status === 'signed' || review.status === 'closed')
+      .sort((a, b) => (b.signedAt ?? '').localeCompare(a.signedAt ?? ''))
+  }
+
+  async signedStamp(personId: string): Promise<string[]> {
+    return (await this.signedRows(personId)).map((review) => `${review.id}:${review.signedAt}`)
+  }
+
+  async signedReviews(reader: Reader, personId: string) {
+    const signed = await this.signedRows(personId)
+    return Promise.all(
+      signed.map(async (review) => {
+        const [cycle, content] = await Promise.all([
+          this.requireCycle(review.cycleId),
+          this.openJson<ReviewContent>(reader, review, CONTENT_FIELD, review.content),
+        ])
+        return {
+          cycle: cycle.name,
+          cycleId: cycle.id,
+          signedAt: review.signedAt,
+          criteria: (content?.criteria ?? []).map((criterion) => ({
+            name: cycle.model.criteria.find((item) => item.key === criterion.key)?.name ?? criterion.key,
+            level: criterion.level,
+            text: criterion.text,
+          })),
+          strongest: content?.strongest ?? '',
+          toDevelop: content?.toDevelop ?? '',
+        }
+      }),
+    )
   }
 
   async mine(viewer: Viewer) {

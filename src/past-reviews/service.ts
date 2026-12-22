@@ -2,6 +2,7 @@ import { MIN_GROUP_SIZE } from '../core/groups.js'
 import type { CoreStore } from '../core/store.js'
 import type { Person, Role, Viewer } from '../core/types.js'
 import { stableId } from '../people-import/plan.js'
+import type { Reader } from '../security/audit.js'
 import type { FieldVault, SealedRef } from '../security/vault.js'
 import { isPeopleTeam, pastFeedbackAccess, pastReviewAccess } from './access.js'
 import {
@@ -176,6 +177,46 @@ export class PastReviewService {
     return {
       ...this.feedbackItem(await this.people(), row, access.giver, row.content !== null),
       text: text ?? null,
+    }
+  }
+
+  private async receivedBy(personId: string) {
+    const { store } = this.deps
+    const [reviews, feedbacks] = await Promise.all([store.reviewsOf(personId), store.feedbacksOf(personId)])
+    return { reviews, feedbacks: feedbacks.filter((row) => row.content !== null) }
+  }
+
+  async stampOf(personId: string): Promise<string[]> {
+    const { reviews, feedbacks } = await this.receivedBy(personId)
+    return [...reviews.map((row) => `review:${row.id}`), ...feedbacks.map((row) => `feedback:${row.id}`)]
+  }
+
+  async evidenceOf(reader: Reader, personId: string) {
+    const { store, vault } = this.deps
+    const [{ reviews, feedbacks }, cycles] = await Promise.all([this.receivedBy(personId), store.cycles()])
+    const [results, texts] = await Promise.all([
+      vault.read(
+        reader,
+        reviews.map((row) => ({ ...reviewRef(row), sealed: row.content })),
+      ),
+      vault.read(
+        reader,
+        feedbacks.map((row) => ({ ...feedbackRef(row), sealed: row.content })),
+      ),
+    ])
+    return {
+      reviews: reviews.flatMap((row, index) => {
+        const cycle = cycles.find((item) => item.id === row.cycleId)
+        const result = results[index]
+        if (!cycle || !result) return []
+        return [
+          { id: row.id, cycle, result: visibleReview(storedReviewSchema.parse(JSON.parse(result)), false) },
+        ]
+      }),
+      feedbacks: feedbacks.flatMap((row, index) => {
+        const text = texts[index]
+        return text ? [{ id: row.id, givenOn: row.givenOn, text }] : []
+      }),
     }
   }
 

@@ -85,6 +85,14 @@ import { createReferralNotice } from './slack/referral-notice.js'
 import { SlackThreads } from './slack/threads.js'
 import { createTimeOffDecisionNotice, createTimeOffNotice, type RoleHolders } from './slack/time-off.js'
 import { createSlackChannelList, createSlackDirect, createSlackWebApi } from './slack/web-api.js'
+import { createStandoutModule } from './standout/index.js'
+import {
+  pastReviewSource,
+  positionSource,
+  probationSource,
+  reviewSource,
+  workSource,
+} from './standout/sources.js'
 import { createPublicThemeRoutes, createThemeApi } from './theme/api.js'
 import { setThemeStore } from './theme/index.js'
 import { ThemeStore } from './theme/store.js'
@@ -630,6 +638,24 @@ const insights = createInsightsModule({
   baseUrl: config.baseUrl,
   timeZone: process.env.TIME_ZONE || undefined,
 })
+const pastReviews = createPastReviewsModule({ pool, core, vault })
+const standout = createStandoutModule({
+  pool,
+  core,
+  vault,
+  gateway,
+  sources: [
+    reviewSource(reviews.performance),
+    pastReviewSource(pastReviews.service),
+    probationSource(reviews.probation),
+    positionSource(core),
+    workSource(evidence.service),
+  ],
+  async daysWithoutConversation(person) {
+    const { contacts } = await conversations.service.overdueContacts()
+    return contacts.find((contact) => contact.personId === person.id)?.days ?? null
+  },
+})
 await conversations.seedStarter()
 await flows.engine.seedStarters()
 backgroundLoops.push(
@@ -668,6 +694,7 @@ backgroundLoops.push(
   () => feedback.start(),
   () => conversations.start(),
   () => insights.start(),
+  () => standout.start(),
   () => gupy.start(),
 )
 access.listen(core.events)
@@ -818,7 +845,8 @@ const app = createApp(
     memory,
     insights,
     gupy,
-    pastReviews: createPastReviewsModule({ pool, core, vault }),
+    pastReviews,
+    standout,
     employerBrand,
     policies,
     launches,

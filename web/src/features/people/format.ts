@@ -3,7 +3,7 @@ import { messages } from './messages.js'
 
 const text = messages.person
 
-function monthsBetween(from: string, to: string): number {
+export function monthsBetween(from: string, to: string): number {
   const [fromYear, fromMonth, fromDay] = from.split('-').map(Number)
   const [toYear, toMonth, toDay] = to.split('-').map(Number)
   if (!fromYear || !fromMonth || !fromDay || !toYear || !toMonth || !toDay) return 0

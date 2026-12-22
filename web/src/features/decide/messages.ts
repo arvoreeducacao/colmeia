@@ -1,4 +1,9 @@
 export const decideMessages = {
+  standout: {
+    title: 'Olhar o sinal de destaque de {name}',
+    marked: 'Leitura de {date}',
+    action: 'Ver o sinal',
+  },
   indicators: {
     nudge: 'A IA sugere mandar uma mensagem para {leader}',
     action: 'Ver e aprovar',
@@ -38,6 +43,7 @@ export const decideMessages = {
     listening: 'Escuta',
     indicators: 'Indicadores',
     policies: 'Políticas',
+    standout: 'Destaque',
   },
   failed: 'Não deu para carregar {areas}',
   failedRest: 'O resto da caixa está em dia. Tente de novo em instantes.',

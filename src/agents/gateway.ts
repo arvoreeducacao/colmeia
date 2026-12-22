@@ -114,6 +114,7 @@ const featureTiers: Record<string, Tier> = {
   admission_conversation: 'standard',
   'recruiting.stranger_reply': 'light',
   probation_reading: 'standard',
+  standout_reading: 'standard',
   'recruiting.conversation': 'standard',
   'recruiting.opening_request': 'standard',
   'recruiting.opening_intake': 'standard',
