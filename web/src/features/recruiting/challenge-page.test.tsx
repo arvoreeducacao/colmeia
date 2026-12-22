@@ -79,7 +79,7 @@ describe('the page of a challenge', () => {
   it('reads the settings and refuses what is out of range', () => {
     const read = (change: object) => settingsOf({ ...form, checks: [...form.checks], ...change })
     expect(read({})).toMatchObject({ title: 'Estoque', area: null, level: null, budgetUsd: 2.5 })
-    for (const change of [{ title: ' ' }, { minutes: '4' }, { minutes: 'x' }, { budget: '80' }])
+    for (const change of [{ title: ' ' }, { minutes: '4' }, { minutes: 'x' }, { budget: '101' }])
       expect(read(change)).toBeNull()
     expect(read({ checks: [{ key: 'a', name: '', command: 'true' }] })).toBeNull()
   })

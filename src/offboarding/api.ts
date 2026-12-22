@@ -3,10 +3,21 @@ import type { ContentfulStatusCode } from 'hono/utils/http-status'
 import { z } from 'zod'
 import type { AuthEnv } from '../auth/middleware.js'
 import { FlowError } from '../flows/engine.js'
+import { isPeopleTeam } from '../flows/policy.js'
 import type { ExitDesk } from './exit-desk.js'
 import type { LeaverFilesDesk } from './files.js'
 import type { MailRoutes } from './mail-route.js'
 import { cutSystemSchema, exitPatchSchema, filesChoiceSchema, manyRequestSchema } from './model.js'
+import { DuplicateReason } from './reasons.js'
+import { type ExitRegister, RegisterError } from './register.js'
+import {
+  contactSchema,
+  exitSettingsSchema,
+  newReasonSchema,
+  ownAskSchema,
+  type RegisterErrorCode,
+  reasonPatchSchema,
+} from './register-model.js'
 import { OffboardingError, type OffboardingService } from './service.js'
 
 const statusOf: Record<OffboardingError['code'] | FlowError['code'], ContentfulStatusCode> = {
@@ -19,8 +30,18 @@ const statusOf: Record<OffboardingError['code'] | FlowError['code'], ContentfulS
   agents_off: 503,
 }
 
+const registerStatus: Record<RegisterErrorCode, ContentfulStatusCode> = {
+  work_email: 422,
+  past_day: 422,
+  unknown_reason: 422,
+  already_asked: 409,
+  handled: 409,
+  closed: 409,
+}
+
 export function createOffboardingApi(
   service: OffboardingService,
+  register: ExitRegister,
   mail: MailRoutes,
   files: LeaverFilesDesk | null,
   exits: ExitDesk | null = null,
@@ -29,6 +50,9 @@ export function createOffboardingApi(
   api.onError((error, c) => {
     if (error instanceof OffboardingError) return c.json({ error: error.code }, statusOf[error.code])
     if (error instanceof FlowError) return c.json({ error: error.code }, statusOf[error.code])
+    if (error instanceof RegisterError) return c.json({ error: error.code }, registerStatus[error.code])
+    if (error instanceof DuplicateReason)
+      return c.json({ error: 'duplicate_name', archived: error.archived }, 409)
     if (error instanceof z.ZodError) return c.json({ error: 'invalid_input' }, 422)
     throw error
   })
@@ -36,12 +60,49 @@ export function createOffboardingApi(
     const input = manyRequestSchema.parse(await c.req.json().catch(() => null))
     return c.json(await service.requestMany(c.get('viewer'), input), 201)
   })
-  api.get('/:requestId', async (c) =>
-    c.json(await service.details(c.get('viewer'), c.req.param('requestId'))),
-  )
+  api.get('/mine/door', async (c) => c.json(await register.door(c.get('viewer').personId)))
+  api.get('/mine', async (c) => c.json(await register.mine(c.get('viewer'))))
+  api.post('/mine', async (c) => {
+    const input = ownAskSchema.parse(await c.req.json().catch(() => null))
+    return c.json(await register.ask(c.get('viewer'), input), 201)
+  })
+  api.post('/mine/cancel', async (c) => c.json(await register.cancel(c.get('viewer'))))
+  api.use('/settings', async (c, next) => {
+    if (!isPeopleTeam(c.get('viewer'))) return c.json({ error: 'forbidden' }, 403)
+    return next()
+  })
+  api.get('/settings', async (c) => c.json(await register.settings(c.get('viewer'))))
+  api.put('/settings', async (c) => {
+    const input = exitSettingsSchema.parse(await c.req.json().catch(() => null))
+    return c.json(await register.changeSettings(c.get('viewer'), input))
+  })
+  api.use('/reasons/*', async (c, next) => {
+    if (!isPeopleTeam(c.get('viewer'))) return c.json({ error: 'forbidden' }, 403)
+    return next()
+  })
+  api.get('/reasons', async (c) => c.json({ reasons: await register.reasons.list() }))
+  api.post('/reasons', async (c) => {
+    const input = newReasonSchema.parse(await c.req.json().catch(() => null))
+    return c.json(await register.reasons.create(input, c.get('viewer').personId), 201)
+  })
+  api.put('/reasons/:id', async (c) => {
+    const id = z.uuid().parse(c.req.param('id'))
+    const patch = reasonPatchSchema.parse(await c.req.json().catch(() => null))
+    const reason = await register.reasons.change(id, patch, c.get('viewer').personId)
+    return reason ? c.json(reason) : c.json({ error: 'not_found' }, 404)
+  })
+  api.put('/:requestId/contact', async (c) => {
+    const { email } = contactSchema.parse(await c.req.json().catch(() => null))
+    const requestId = c.req.param('requestId')
+    await service.confirmContact(c.get('viewer'), requestId, email)
+    return c.json(await service.page(c.get('viewer'), requestId))
+  })
+  api.get('/:requestId', async (c) => c.json(await service.page(c.get('viewer'), c.req.param('requestId'))))
   api.put('/:requestId/exit', async (c) => {
     const patch = exitPatchSchema.parse(await c.req.json().catch(() => null))
-    return c.json(await service.correct(c.get('viewer'), c.req.param('requestId'), patch))
+    const requestId = c.req.param('requestId')
+    await service.correct(c.get('viewer'), requestId, patch)
+    return c.json(await service.page(c.get('viewer'), requestId))
   })
   api.post('/:requestId/cutoff/:system/retry', async (c) => {
     const system = cutSystemSchema.parse(c.req.param('system'))

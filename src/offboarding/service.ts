@@ -14,10 +14,12 @@ import {
   type FlowEngine,
   FlowError,
   type KindAgent,
+  localDate,
   requestRef,
 } from '../flows/engine.js'
 import { addDays, type FlowRequest, type FlowStep, finishedStep } from '../flows/model.js'
 import type { Calendar } from '../recruiting/ports.js'
+import { type ExitAsk, isOwn } from './asks.js'
 import type { CutoffAccess, CutoffRunner } from './cutoff.js'
 import type { ExitDesk } from './exit-desk.js'
 import type { LeaverFilesDesk } from './files.js'
@@ -65,6 +67,14 @@ import {
   scriptSchema,
   scriptSystem,
 } from './prompts.js'
+import {
+  askedByLeaver,
+  type ExitRegister,
+  type OpenedExit,
+  planIsWaiting,
+  RegisterError,
+} from './register.js'
+import type { ExitRegistration, OwnDoor } from './register-model.js'
 import { offboardingStarters } from './starters.js'
 import type { TechBot, TechBotSystem } from './tech-bot.js'
 
@@ -204,6 +214,7 @@ export class OffboardingService {
   private mail: MailRoutes | null = null
   private files: LeaverFilesDesk | null = null
   private exits: ExitDesk | null = null
+  private register: ExitRegister | null = null
 
   constructor(private readonly deps: OffboardingDeps) {
     this.timeZone = deps.timeZone ?? 'America/Sao_Paulo'
@@ -224,6 +235,15 @@ export class OffboardingService {
 
   attachMail(mail: MailRoutes): void {
     this.mail = mail
+  }
+
+  attachRegister(register: ExitRegister): void {
+    this.register = register
+  }
+
+  private get asks(): ExitRegister {
+    if (!this.register) throw new Error('the exit register is not attached')
+    return this.register
   }
 
   withRevocationApproval(actions: readonly FlowAction[]): FlowAction[] {
@@ -254,6 +274,12 @@ export class OffboardingService {
       kind: 'offboarding',
       starters: offboardingStarters,
       confidential: true,
+      hiddenFromLeaders: (request, steps) =>
+        askedByLeaver(request) &&
+        (planIsWaiting(request) ||
+          (request.closedAt !== null && steps.every((step) => step.startedAt === null))),
+      planApprover: (request, chosen) => (askedByLeaver(request) ? 'people_team' : chosen),
+      requesterCancels: planIsWaiting,
       subject: (request) => this.describe(request),
       subjectFor: (viewer, personId) => this.subjectFor(viewer, personId),
       cancelled: (request) => this.cancelled(request),
@@ -290,19 +316,36 @@ export class OffboardingService {
         continue
       }
       try {
-        const request = await this.deps.engine.startFromViewer(viewer, {
-          kind: 'offboarding',
-          text: input.text,
+        const { request } = await this.asks.open(viewer, {
           personId,
+          text: input.text,
           source: 'web',
+          lastDay: input.lastDay,
+          words: { reason: null, comment: input.text },
         })
         result.created.push({ personId, requestId: request.id })
       } catch (error) {
-        if (!(error instanceof FlowError)) throw error
+        if (!(error instanceof FlowError || error instanceof RegisterError)) throw error
         result.failed.push({ personId, error: error.code })
       }
     }
     return result
+  }
+
+  openInSlack(viewer: Viewer, personId: string, text: string): Promise<OpenedExit> {
+    if (viewer.personId === personId)
+      throw new FlowError('forbidden', 'the person asks on their own page, after reading who sees it')
+    return this.asks.open(viewer, {
+      personId,
+      text,
+      source: 'slack',
+      lastDay: null,
+      words: { reason: null, comment: text },
+    })
+  }
+
+  ownDoor(personId: string): Promise<OwnDoor> {
+    return this.asks.door(personId)
   }
 
   async subjectFor(viewer: Viewer, personId: string | null): Promise<string> {
@@ -396,10 +439,34 @@ export class OffboardingService {
     }
   }
 
+  private async exitSaid(ctx: ActionContext, person: Person) {
+    const own = askedByLeaver(ctx.request)
+    const ask = (await this.asks.openAsks(ctx.request)).find(
+      (item: ExitAsk) => isOwn(item) === own && item.lastDay !== null,
+    )
+    const asked = ask?.lastDay ?? null
+    if (own && ask?.hasReason && ctx.step.feedback === null) {
+      const reading: ExitReading = {
+        exitType: 'Pedido de demissão',
+        reason: null,
+        lastDay: asked,
+        notice: null,
+      }
+      return { reading, failed: false, keepsReason: true }
+    }
+    const { reading, failed } = await this.readExit(ctx, person)
+    const lastDay = ctx.step.feedback === null ? (asked ?? reading.lastDay) : (reading.lastDay ?? asked)
+    return {
+      reading: { ...reading, lastDay },
+      failed,
+      keepsReason: own && ask?.hasReason === true && reading.reason === null,
+    }
+  }
+
   private async draftExit(ctx: ActionContext): Promise<ActionResult> {
     const { core } = this.deps
     const person = await this.requirePerson(ctx.request)
-    const { reading, failed } = await this.readExit(ctx, person)
+    const { reading, failed, keepsReason } = await this.exitSaid(ctx, person)
     const exitType: ExitType =
       reading.exitType ??
       (ctx.request.requestedBy === person.id ? 'Pedido de demissão' : 'Demissão pela empresa')
@@ -417,11 +484,11 @@ export class OffboardingService {
         : proposedLastDay(notice, ctx.today)
     const reason = reading.reason?.trim() || null
     await core.writeField(person.id, 'exit_type', exitType)
-    await core.writeField(person.id, 'exit_reason', reason)
+    if (!keepsReason) await core.writeField(person.id, 'exit_reason', reason)
     const output: ExitOutput = {
       lastDay,
       notice,
-      fields: reason ? ['exit_type', 'exit_reason'] : ['exit_type'],
+      fields: reason || keepsReason ? ['exit_type', 'exit_reason'] : ['exit_type'],
       approvedBy: null,
       immediate,
     }
@@ -429,6 +496,11 @@ export class OffboardingService {
       failed ? 'A IA não conseguiu ler o pedido: confira tipo, motivo e data antes de aprovar.' : null,
       !failed && !reading.exitType ? 'O pedido não diz o tipo de saída: confira antes de aprovar.' : null,
       !failed && !reading.lastDay ? 'O último dia foi calculado pelo aviso: confira.' : null,
+      askedByLeaver(ctx.request) &&
+      notice.kind === 'worked' &&
+      lastDay < addDays(localDate(new Date(ctx.request.createdAt), this.timeZone), notice.days)
+        ? 'O último dia pedido vem antes do fim do aviso: combine com a pessoa e corrija.'
+        : null,
     ].filter(Boolean)
     return { status: 'done', note: [exitNote(output), ...warnings].join(' '), output }
   }
@@ -895,6 +967,7 @@ export class OffboardingService {
 
   async cancelled(request: FlowRequest): Promise<void> {
     await this.exits?.cancelled(request.id)
+    await this.register?.cancelled(request)
     if (!request.personId) return
     const person = await this.deps.core.getPerson(request.personId)
     if (!person || person.status === 'offboarded') return
@@ -977,6 +1050,20 @@ export class OffboardingService {
       }
       return { output }
     })
+  }
+
+  async page(viewer: Viewer, requestId: string): Promise<OffboardingDetails & ExitRegistration> {
+    const { request, person } = await this.managedRequest(viewer, requestId, ['people_team', 'payroll'])
+    const [details, registration] = await Promise.all([
+      this.details(viewer, requestId),
+      this.asks.registration(viewer, request, person),
+    ])
+    return { ...details, ...registration }
+  }
+
+  async confirmContact(viewer: Viewer, requestId: string, email: string): Promise<void> {
+    const { request, person } = await this.managedRequest(viewer, requestId, ['people_team'])
+    await this.asks.confirmContact(viewer, request, person, email)
   }
 
   async correct(viewer: Viewer, requestId: string, patch: ExitPatch): Promise<OffboardingDetails> {

@@ -1,0 +1,370 @@
+import { Plus, WarningCircle } from '@phosphor-icons/react'
+import { type FormEvent, type ReactNode, useState } from 'react'
+import { interpolate } from '../../i18n/format.js'
+import { AlertDialog } from '../../ui/alert-dialog.js'
+import { Button } from '../../ui/button.js'
+import { ConfirmPopover } from '../../ui/confirm-popover.js'
+import { Dialog } from '../../ui/dialog.js'
+import { FieldLabel, FieldNotes, useFieldIds } from '../../ui/field.js'
+import { Input } from '../../ui/input.js'
+import { ModelHead } from '../../ui/model-head.js'
+import { RadioGroup } from '../../ui/radio-group.js'
+import { ResourceView } from '../../ui/resource-view.js'
+import { StatusDot } from '../../ui/status-dot.js'
+import { useReloadable } from '../time/use-reloadable.js'
+import {
+  changeReason,
+  createReason,
+  type DecidedBy,
+  DuplicateReason,
+  type ExitReason,
+  type ExitSettings,
+  loadExitSettings,
+  loadReasons,
+  openOwnAsks,
+} from './api.js'
+import { messages } from './messages.js'
+import { Crumb } from './offboarding-page.js'
+
+const t = messages.reasons
+const MIN_NAME = 2
+
+export function reasonProblem(error: unknown): string | null {
+  if (!(error instanceof DuplicateReason)) return null
+  return error.archived ? t.form.duplicateArchived : t.form.duplicate
+}
+
+export function ReasonForm({
+  reason,
+  save,
+  onClose,
+}: {
+  reason: ExitReason | null
+  save: (decidedBy: DecidedBy, name: string) => Promise<void>
+  onClose: () => void
+}) {
+  const f = t.form
+  const [name, setName] = useState(reason?.name ?? '')
+  const [decidedBy, setDecidedBy] = useState<DecidedBy>(reason?.decidedBy ?? 'person')
+  const [problem, setProblem] = useState<string | null>(null)
+  const [state, setState] = useState<'idle' | 'busy' | 'failed'>('idle')
+  const busy = state === 'busy'
+  const ids = useFieldIds({ label: f.name, error: problem ?? undefined })
+  const submit = async (event: FormEvent) => {
+    event.preventDefault()
+    const next = name.trim()
+    if (busy) return
+    if (next.length < MIN_NAME) {
+      setProblem(f.short)
+      return
+    }
+    if (next === reason?.name) {
+      onClose()
+      return
+    }
+    setState('busy')
+    setProblem(null)
+    try {
+      await save(decidedBy, next)
+      onClose()
+    } catch (error) {
+      const duplicate = reasonProblem(error)
+      setProblem(duplicate)
+      setState(duplicate ? 'idle' : 'failed')
+    }
+  }
+  return (
+    <form className="of-reason-form" noValidate onSubmit={(event) => void submit(event)}>
+      {reason ? null : (
+        <RadioGroup
+          label={f.decidedBy}
+          look="pill"
+          name="decidedBy"
+          value={decidedBy}
+          onChange={setDecidedBy}
+          options={[
+            { value: 'person', label: f.person },
+            { value: 'company', label: f.company },
+          ]}
+        />
+      )}
+      <div className="e-field">
+        <FieldLabel ids={ids} label={f.name} />
+        <Input
+          id={ids.controlId}
+          value={name}
+          maxLength={80}
+          autoComplete="off"
+          aria-invalid={problem ? true : undefined}
+          aria-describedby={ids.describedBy}
+          onChange={(event) => {
+            setName(event.target.value)
+            setProblem(null)
+          }}
+        />
+        <FieldNotes ids={ids} error={problem ?? undefined} />
+      </div>
+      {state === 'failed' ? (
+        <p className="e-field-error" role="alert">
+          <WarningCircle weight="fill" aria-hidden="true" />
+          {t.failed}
+        </p>
+      ) : null}
+      <div className="of-reason-actions">
+        <Button variant="quiet" disabled={busy} onClick={onClose}>
+          {f.cancel}
+        </Button>
+        <Button type="submit" variant="primary" disabled={busy}>
+          {busy ? f.saving : f.save}
+        </Button>
+      </div>
+    </form>
+  )
+}
+
+export type ReasonActions = {
+  add: () => void
+  rename: (reason: ExitReason) => void
+  archive: (reason: ExitReason, archived: boolean) => Promise<boolean>
+}
+
+function ArchiveReason({ reason, archive }: { reason: ExitReason; archive: ReasonActions['archive'] }) {
+  const [open, setOpen] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const run = async () => {
+    setBusy(true)
+    const done = await archive(reason, true)
+    setBusy(false)
+    setFailed(!done)
+    if (done) setOpen(false)
+  }
+  return (
+    <ConfirmPopover
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next)
+        setFailed(false)
+      }}
+      trigger={
+        <Button size="sm" variant="tertiary" aria-label={interpolate(t.archiveNamed, { name: reason.name })}>
+          {t.archive}
+        </Button>
+      }
+      title={interpolate(t.archiveTitle, { name: reason.name })}
+      text={t.archiveText}
+      confirmLabel={t.archive}
+      cancelLabel={t.form.cancel}
+      busy={busy}
+      error={failed ? t.failed : null}
+      onConfirm={() => void run()}
+    />
+  )
+}
+
+function RestoreReason({ reason, archive }: { reason: ExitReason; archive: ReasonActions['archive'] }) {
+  const [state, setState] = useState<'idle' | 'busy' | 'failed'>('idle')
+  const run = async () => {
+    setState('busy')
+    setState((await archive(reason, false)) ? 'idle' : 'failed')
+  }
+  return (
+    <>
+      {state === 'failed' ? (
+        <span className="e-field-error" role="alert">
+          {t.failed}
+        </span>
+      ) : null}
+      <Button
+        size="sm"
+        variant="tertiary"
+        disabled={state === 'busy'}
+        aria-label={interpolate(t.restoreNamed, { name: reason.name })}
+        onClick={() => void run()}
+      >
+        {t.restore}
+      </Button>
+    </>
+  )
+}
+
+export function OwnAsksSwitch({
+  settings,
+  change,
+}: {
+  settings: ExitSettings
+  change: (open: boolean) => Promise<void>
+}) {
+  const o = t.own
+  const on = settings.ownAsks
+  const [asking, setAsking] = useState(false)
+  const [state, setState] = useState<'idle' | 'busy' | 'failed'>('idle')
+  const run = async () => {
+    setState('busy')
+    try {
+      await change(!on)
+      setAsking(false)
+      setState('idle')
+    } catch {
+      setState('failed')
+    }
+  }
+  return (
+    <section aria-labelledby="of-own-asks">
+      <h3 className="of-reasons-title" id="of-own-asks">
+        {o.title}
+      </h3>
+      <div className="of-reason of-own-asks">
+        <span className="of-reason-name">
+          <StatusDot status={on ? 'ok' : 'idle'} /> {on ? o.on : o.off}
+        </span>
+        {settings.canChange ? (
+          <Button onClick={() => setAsking(true)}>{on ? o.turnOff : o.turnOn}</Button>
+        ) : null}
+      </div>
+      <AlertDialog
+        open={asking}
+        onOpenChange={(open) => {
+          setAsking(open)
+          if (!open) setState('idle')
+        }}
+        title={on ? o.offTitle : o.onTitle}
+        text={on ? o.offText : o.onText}
+        confirmLabel={state === 'busy' ? o.saving : on ? o.turnOff : o.turnOn}
+        cancelLabel={t.form.cancel}
+        busy={state === 'busy'}
+        error={state === 'failed' ? t.failed : null}
+        onConfirm={() => void run()}
+      />
+    </section>
+  )
+}
+
+export function ReasonsView({
+  reasons,
+  actions,
+  own = null,
+}: {
+  own?: ReactNode
+  reasons: readonly ExitReason[]
+  actions: ReasonActions
+}) {
+  const archived = reasons.filter((reason) => reason.archived)
+  const groups = [
+    ...(['person', 'company'] as const).map((id) => ({
+      id: id as DecidedBy | 'archived',
+      items: reasons.filter((reason) => reason.decidedBy === id && !reason.archived),
+    })),
+    ...(archived.length > 0 ? [{ id: 'archived' as const, items: archived }] : []),
+  ]
+  return (
+    <div className="e-model">
+      <ModelHead
+        title={t.title}
+        summary={t.summary}
+        actions={
+          <Button variant="primary" onClick={actions.add}>
+            <Plus aria-hidden="true" />
+            {t.add}
+          </Button>
+        }
+      />
+      {own}
+      {groups.map((group) => (
+        <section key={group.id} aria-labelledby={`of-reasons-${group.id}`}>
+          <h3 className="of-reasons-title" id={`of-reasons-${group.id}`}>
+            {t.groups[group.id]}
+          </h3>
+          <ul className="of-reasons">
+            {group.items.length === 0 ? <li className="of-reasons-none">{t.none}</li> : null}
+            {group.items.map((reason) => (
+              <li key={reason.id} className="of-reason">
+                <span className="of-reason-name">{reason.name}</span>
+                <span className="of-reason-buttons">
+                  {reason.archived ? (
+                    <RestoreReason reason={reason} archive={actions.archive} />
+                  ) : (
+                    <>
+                      <Button
+                        size="sm"
+                        variant="tertiary"
+                        aria-label={interpolate(t.renameNamed, { name: reason.name })}
+                        onClick={() => actions.rename(reason)}
+                      >
+                        {t.rename}
+                      </Button>
+                      <ArchiveReason reason={reason} archive={actions.archive} />
+                    </>
+                  )}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </div>
+  )
+}
+
+export function ExitReasonsPage() {
+  const { resource, reload } = useReloadable(() => async (signal) => {
+    const [reasons, settings] = await Promise.all([loadReasons(signal), loadExitSettings(signal)])
+    return { reasons, settings }
+  })
+  const [editing, setEditing] = useState<ExitReason | 'new' | null>(null)
+  const reason = editing === 'new' ? null : editing
+  return (
+    <>
+      <Crumb name={t.title} />
+      <div className="e-body">
+        <ResourceView resource={resource} loading={t.loading} shape="groups" error={t.failure}>
+          {({ reasons, settings }) => (
+            <ReasonsView
+              own={
+                <OwnAsksSwitch
+                  settings={settings}
+                  change={async (open) => {
+                    await openOwnAsks(open)
+                    reload()
+                  }}
+                />
+              }
+              reasons={reasons}
+              actions={{
+                add: () => setEditing('new'),
+                rename: setEditing,
+                archive: async (item, archived) => {
+                  try {
+                    await changeReason(item.id, { archived })
+                    reload()
+                    return true
+                  } catch {
+                    return false
+                  }
+                },
+              }}
+            />
+          )}
+        </ResourceView>
+      </div>
+      <Dialog
+        open={editing !== null}
+        onClose={() => setEditing(null)}
+        title={reason ? t.form.rename : t.form.add}
+        className="of-reason-dialog"
+      >
+        {editing === null ? null : (
+          <ReasonForm
+            reason={reason}
+            save={async (decidedBy, name) => {
+              if (reason) await changeReason(reason.id, { name })
+              else await createReason(decidedBy, name)
+              reload()
+            }}
+            onClose={() => setEditing(null)}
+          />
+        )}
+      </Dialog>
+    </>
+  )
+}

@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { withoutTags } from '../../agents/outside-text.js'
+import { personPrompts } from './call-kind.js'
 import type { Challenge } from './challenge.js'
 import type { AiCall, CheckResult, Evaluation } from './store.js'
 import { sumCounts } from './visible-tests.js'
@@ -82,10 +83,9 @@ export function evaluationPrompt(input: {
   minutesUsed: number
   spentUsd: number
 }): string {
-  const prompts = input.aiCalls
-    .filter((call) => call.prompt && !call.prompt.startsWith('['))
+  const prompts = personPrompts(input.aiCalls)
     .slice(-MAX_AI_CALLS)
-    .map((call, index) => `${index + 1}. ${candidateText(clip(call.prompt ?? '', 800))}`)
+    .map((prompt, index) => `${index + 1}. ${candidateText(clip(prompt, 800))}`)
   const tools = input.aiCalls.flatMap((call) => call.tools)
   const toolCounts = Object.entries(
     tools.reduce<Record<string, number>>((all, tool) => {

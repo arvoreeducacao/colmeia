@@ -306,7 +306,7 @@ describe('live room screen', () => {
       expect(html).toContain(tab)
     expect(html).toContain('A pessoa vê que você acompanha')
     expect(html).toContain('de 5 passam')
-    expect(html).toContain('Pegadinhas para conversar depois')
+    expect(html).toContain('Armadilhas para conversar depois')
     expect(html).toContain('Mandar mensagem')
     expect(html).toContain('para guardar no minuto 28')
     const events = room(sessionOf(tomas), { initialTab: 'events' })
