@@ -155,6 +155,14 @@ describe.skipIf(!testDatabaseUrl)('the record of the exit talk', () => {
     expect(await exits.stepOf(id, 'exit_talk')).toMatchObject({ status: 'skipped' })
   })
 
+  it('can be recorded after the exit closes', async () => {
+    const id = await exits.accept(await exits.requestLeave())
+    await exits.engine.skipStep(helena, id, 'exit_talk', 'A conversa não aconteceu.')
+    await exits.pool.query(`UPDATE flow_requests SET status = 'done', closed_at = now() WHERE id = $1`, [id])
+    expect((await record(id)).body.talk).toMatchObject({ notes: NOTES })
+    expect((await read(id, people.manager)).body.talk).toMatchObject({ reason: null, notes: null })
+  })
+
   it('prepares the leader to listen when the person asked to leave', async () => {
     const promptOf = async (id: string) => {
       await exits.accept(id)
