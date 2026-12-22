@@ -198,12 +198,34 @@ describe.skipIf(!testDatabaseUrl)('probation check-ins', () => {
     const path = '/api/reviews/probation/questions'
     expect((await call(people.admin, 'GET', path)).status).toBe(403)
     expect((await call(people.manager, 'PUT', path, { person: [], leader: [] })).status).toBe(403)
-    expect((await call(people.peopleTeam, 'GET', path)).body).toEqual({ person: [], leader: [] })
+    const first = (await call(people.peopleTeam, 'GET', path)).body
+    expect(first).toMatchObject({ person: [], leader: [], draft: { suggested: true } })
+    expect(first.draft.person.length).toBeGreaterThan(0)
+    const draft = { person: ['O que ainda falta?'], leader: ['Como foi a chegada?'] }
+    expect((await call(people.manager, 'PUT', `${path}/draft`, draft)).status).toBe(403)
+    expect((await call(people.admin, 'PUT', `${path}/draft`, draft)).status).toBe(403)
+    expect((await call(people.peopleTeam, 'PUT', `${path}/draft`, draft)).body).toEqual({
+      person: [],
+      leader: [],
+      draft: { ...draft, suggested: false },
+    })
+    expect(await reviews.probation.askedQuestions()).toEqual({ person: [], leader: [] })
     expect((await call(people.peopleTeam, 'PUT', path, { person: ['?'], leader: [] })).status).toBe(400)
     await call(people.peopleTeam, 'PUT', path, { person: ['Primeira pergunta'], leader: [] })
     const questions = { person: ['O que falta aprender?', 'O que mudou?'], leader: ['A pessoa fica?'] }
-    expect((await call(people.peopleTeam, 'PUT', path, questions)).body).toEqual(questions)
-    expect((await call(people.peopleTeam, 'GET', path)).body).toEqual(questions)
+    expect((await call(people.peopleTeam, 'PUT', path, questions)).body).toEqual({
+      ...questions,
+      draft: null,
+    })
+    await call(people.peopleTeam, 'PUT', path, { person: [], leader: [] })
+    expect((await call(people.peopleTeam, 'GET', path)).body).toEqual({ person: [], leader: [], draft: null })
+    await call(people.peopleTeam, 'PUT', path, questions)
+    await call(people.peopleTeam, 'PUT', `${path}/draft`, { person: ['Outra pergunta'], leader: [] })
+    expect((await call(people.peopleTeam, 'GET', path)).body).toMatchObject({
+      ...questions,
+      draft: { person: ['Outra pergunta'] },
+    })
+    expect(await reviews.probation.askedQuestions()).toEqual(questions)
   })
 
   it('schedules the checkpoints at 45 and 90 days, asking ten days before each', () => {
@@ -474,6 +496,7 @@ describe.skipIf(!testDatabaseUrl)('probation check-ins', () => {
     expect(sentTo('bruna').at(-1)?.text).toContain('90 dias')
     expect(sentTo('bruna').at(-1)?.text).toContain('• O que falta aprender?\n• O que mudou?')
     expect(sentTo('marcos').at(-1)?.text).toContain('• A pessoa fica?')
+    expect(sentTo('bruna').at(-1)?.text).not.toContain('Outra pergunta')
     clock = new Date('2027-03-30T12:00:00Z')
     await reviews.probation.tick()
     const prompt = String(gateway.calls.at(-1)?.prompt)
