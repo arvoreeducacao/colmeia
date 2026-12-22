@@ -11,6 +11,7 @@ import type { TrialResult } from '../types.js'
 import type { AgentClient, AgentFactory } from './agent.js'
 import { type AgentView, CandidateAgents, MAIN_AGENT } from './agents.js'
 import { type Board, boardRow, boardSets, weekOf } from './board.js'
+import { browserKeyHash } from './browser-lock.js'
 import { callKind } from './call-kind.js'
 import { type Challenge, CODING_MODELS, type CodingFormat, type CodingModel } from './challenge.js'
 import { changesOutside, IGNORED } from './changes.js'
@@ -180,6 +181,7 @@ export type LiveAttempt = AttemptView & {
   openingTitle: string
   challengeTitle: string | null
   aiCutAt: string | null
+  browserReleased: boolean
   extraMinutes: number
   position: number
   practice: boolean
@@ -399,6 +401,51 @@ export class CodingService {
     }
   }
 
+  get secure(): boolean {
+    return this.deps.baseUrl.startsWith('https:')
+  }
+
+  private async liveOf(trialId: string): Promise<CodingSession | null> {
+    const latest = (await this.deps.store.sessionsOfTrial(trialId)).at(-1)
+    if (latest && LIVE_STATUSES.includes(latest.status)) return latest
+    const practice = await this.deps.store.practiceOf(trialId)
+    return practice && LIVE_STATUSES.includes(practice.status) ? practice : null
+  }
+
+  async enterBrowser(token: string, key: string): Promise<void> {
+    const session = await this.liveOf((await this.open(token, ['invited', 'done'])).id)
+    if (!session) return
+    const hash = browserKeyHash(key)
+    if (session.browserKeyHash === hash) return
+    if (await this.deps.store.claimBrowser(session.id, hash)) {
+      if (session.browserKeyHash) await this.deps.store.addEvent(session.id, 'browser_change', null)
+      return
+    }
+    await this.guardBrowser(token, key)
+  }
+
+  async guardBrowser(token: string, key: string | null): Promise<void> {
+    const session = await this.liveOf((await this.open(token, ['invited', 'done'])).id)
+    if (!session?.browserKeyHash) return
+    if (!key || browserKeyHash(key) !== session.browserKeyHash)
+      throw new RecruitingError('in_use', 'the interview is open in another browser')
+  }
+
+  async holdsBrowser(sessionId: string, key: string | null): Promise<boolean> {
+    const session = await this.deps.store.session(sessionId)
+    return !session?.browserKeyHash || (key !== null && browserKeyHash(key) === session.browserKeyHash)
+  }
+
+  async releaseBrowser(sessionId: string, actorId: string): Promise<LiveAttempt> {
+    const session = await this.attemptOf(sessionId)
+    if (!session.browserKeyHash || session.browserReleasedAt) return this.liveView(session)
+    const browserReleasedAt = this.deps.now()
+    if (!(await this.deps.store.update(session.id, LIVE_STATUSES, { browserReleasedAt })))
+      throw new RecruitingError('invalid_state', 'the attempt is not open')
+    await this.deps.store.addEvent(session.id, 'browser_release', actorId)
+    return this.liveView({ ...session, browserReleasedAt: browserReleasedAt.toISOString() })
+  }
+
   async overview(token: string) {
     const trial = await this.open(token, ['invited', 'done'])
     const closed = trial.status === 'done'
@@ -534,7 +581,7 @@ export class CodingService {
     return { ...setupView(setup), bring, locked: false }
   }
 
-  async start(token: string): Promise<AttemptView> {
+  async start(token: string, browserKey: string | null = null): Promise<AttemptView> {
     if (!this.deps.sandbox || !this.deps.network) throw new SandboxUnavailableError()
     const trial = await this.open(token)
     if (!trial.consentAt) throw new RecruitingError('invalid_state', 'consent first')
@@ -562,7 +609,10 @@ export class CodingService {
           deadlineAt: new Date(now + minutes * 60_000),
           extraMinutes: latest?.extraMinutes ?? 0,
         },
-        { budgetUsd: leftOf(trial.plan.budgetUsd, attempts) },
+        {
+          budgetUsd: leftOf(trial.plan.budgetUsd, attempts),
+          browserKeyHash: browserKey ? browserKeyHash(browserKey) : null,
+        },
       ),
     )
   }
@@ -571,7 +621,7 @@ export class CodingService {
     trialId: string,
     challenge: Challenge,
     slot: { position: number; deadlineAt: Date; extraMinutes: number },
-    options: { practice?: boolean; budgetUsd?: number } = {},
+    options: { practice?: boolean; budgetUsd?: number; browserKeyHash?: string | null } = {},
   ): Promise<CodingSession> {
     if (!this.enabled) throw new SandboxUnavailableError()
     const key = newKey()
@@ -582,6 +632,7 @@ export class CodingService {
       budgetUsd: options.budgetUsd ?? challenge.budgetUsd,
       startedAt: this.deps.now(),
       practice: options.practice ?? false,
+      browserKeyHash: options.browserKeyHash ?? null,
       ...slot,
     })
     if (!session) throw new RecruitingError('invalid_state', 'an attempt is already open')
@@ -631,7 +682,7 @@ export class CodingService {
     return { kit, challenge: challenge?.status === 'active' ? challenge : null }
   }
 
-  async startPractice(token: string): Promise<AttemptView> {
+  async startPractice(token: string, browserKey: string | null = null): Promise<AttemptView> {
     if (!this.enabled) throw new SandboxUnavailableError()
     const trial = await this.open(token)
     if (!trial.consentAt) throw new RecruitingError('invalid_state', 'consent first')
@@ -650,7 +701,11 @@ export class CodingService {
         deadlineAt: new Date(this.deps.now().getTime() + kit.practice.minutes * 60_000),
         extraMinutes: 0,
       },
-      { practice: true, budgetUsd: kit.practice.budgetUsd },
+      {
+        practice: true,
+        budgetUsd: kit.practice.budgetUsd,
+        browserKeyHash: browserKey ? browserKeyHash(browserKey) : null,
+      },
     )
     return attemptView(session)
   }
@@ -698,7 +753,10 @@ export class CodingService {
           deadlineAt: new Date(current.deadlineAt),
           extraMinutes: current.extraMinutes,
         },
-        { budgetUsd: leftOf(trial.plan.budgetUsd, attempts) },
+        {
+          budgetUsd: leftOf(trial.plan.budgetUsd, attempts),
+          browserKeyHash: current.browserKeyHash,
+        },
       ),
     )
   }
@@ -1036,6 +1094,7 @@ export class CodingService {
       extraMinutes: session.extraMinutes,
       position: session.position,
       practice: session.practice,
+      browserReleased: session.browserReleasedAt !== null,
     }
   }
 

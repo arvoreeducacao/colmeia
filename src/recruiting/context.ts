@@ -28,7 +28,8 @@ export class RecruitingError extends Error {
       | 'invalid_input'
       | 'unprocessable'
       | 'duplicate'
-      | 'no_slot',
+      | 'no_slot'
+      | 'in_use',
     message: string,
   ) {
     super(message)

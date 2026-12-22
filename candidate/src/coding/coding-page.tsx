@@ -20,7 +20,11 @@ import {
 } from './steps.js'
 
 type Load =
-  { state: 'loading' } | { state: 'gone' } | { state: 'error' } | { state: 'ready'; overview: CodingOverview }
+  | { state: 'loading' }
+  | { state: 'gone' }
+  | { state: 'in_use' }
+  | { state: 'error' }
+  | { state: 'ready'; overview: CodingOverview }
 
 function useView() {
   const [view, setView] = useState<CodingView>(() => viewFromUrl(new URL(window.location.href)))
@@ -145,7 +149,8 @@ export function CodingPage({ token }: { token: string }) {
       document.title = say('Entrevista de código', 'Coding interview')
       setLoad({ state: 'ready', overview })
     } catch (error) {
-      setLoad({ state: error instanceof TrialRequestError && error.status === 404 ? 'gone' : 'error' })
+      const code = error instanceof TrialRequestError ? error.status : 0
+      setLoad({ state: code === 404 ? 'gone' : code === 423 ? 'in_use' : 'error' })
     }
   }, [token])
 
@@ -159,12 +164,13 @@ export function CodingPage({ token }: { token: string }) {
   const waiting = status === 'starting' || status === 'grading' || practiceStatus === 'starting'
   const opening = status ? overview?.attempt : overview?.practice
   const restarting = opening?.status === 'starting' && opening.restartedAt !== null
+  const blocked = load.state === 'in_use'
   const live = status === 'running' || practiceStatus === 'running'
   useEffect(() => {
-    if (!waiting && !live) return
+    if (!waiting && !live && !blocked) return
     const timer = setInterval(() => void refresh(), waiting ? 3000 : 5000)
     return () => clearInterval(timer)
-  }, [refresh, waiting, live])
+  }, [refresh, waiting, live, blocked])
 
   if (load.state === 'loading') {
     return (
@@ -172,6 +178,20 @@ export function CodingPage({ token }: { token: string }) {
         <p className="c-muted" aria-busy="true">
           {say('Carregando…', 'Loading…')}
         </p>
+      </CodingShell>
+    )
+  }
+  if (load.state === 'in_use') {
+    return (
+      <CodingShell narrow>
+        <Notice
+          title={say('A prova está aberta em outro navegador', 'The interview is open in another browser')}
+        >
+          {say(
+            'Ela funciona só no navegador em que começou. Volte para ele e continue. Se ele fechou ou você trocou de computador, responda à mensagem que trouxe o link. O time libera este navegador, e o seu trabalho está salvo.',
+            'It only works in the browser where it started. Go back to that browser and continue. If it closed or you changed computers, reply to the message that brought the link. The team will allow this browser, and your work is safe.',
+          )}
+        </Notice>
       </CodingShell>
     )
   }

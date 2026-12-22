@@ -4,6 +4,7 @@ import WebSocket, { WebSocketServer } from 'ws'
 import type { Viewer } from '../../core/types.js'
 import type { AgentClient } from './agent.js'
 import { isAgentKey, MAIN_AGENT } from './agents.js'
+import { browserKeyIn } from './browser-lock.js'
 import { logRefusal, type RefusalLog, refusalOfSocket } from './refusals.js'
 import type { CodingService } from './service.js'
 import type { CodingSession } from './store.js'
@@ -12,6 +13,7 @@ const CANDIDATE_PATH = /^\/public\/recruiting\/coding\/([A-Za-z0-9_-]{10,200})\/
 const WATCH_PATH = /^\/api\/recruiting\/coding\/sessions\/([0-9a-f-]{36})\/(terminal|browser\/live)$/
 const MAX_AGENT_MESSAGE = 8 * 1024 * 1024
 const MAX_WAITING = 16 * 1024 * 1024
+const LOCK_CHECK_MS = 10_000
 const MAX_TIMER_MS = 2 ** 31 - 1
 
 export type ViewerOf = (req: IncomingMessage) => Promise<Viewer | undefined>
@@ -25,6 +27,7 @@ type Target = {
   token: string
   watch: boolean
   views: boolean
+  browserKey?: string | null
 }
 
 const targetOf = (
@@ -49,6 +52,7 @@ export function createTerminalRelay(
   baseUrl: string,
   viewerOf?: ViewerOf,
   refused: RefusalLog = logRefusal,
+  lockCheckMs = LOCK_CHECK_MS,
 ) {
   const origin = new URL(baseUrl).origin
   const server = new WebSocketServer({ noServer: true, maxPayload: 1_000_000 })
@@ -62,7 +66,10 @@ export function createTerminalRelay(
     const candidate = CANDIDATE_PATH.exec(pathname)
     if (candidate) {
       try {
-        return targetOf(await coding.running(candidate[1] as string), candidate[2], false, key)
+        const browserKey = browserKeyIn(req.headers.cookie)
+        await coding.guardBrowser(candidate[1] as string, browserKey)
+        const target = targetOf(await coding.running(candidate[1] as string), candidate[2], false, key)
+        return { ...target, browserKey }
       } catch {
         return '404 Not Found'
       }
@@ -112,10 +119,12 @@ export function createTerminalRelay(
       upstream.removeListener('error', unavailable)
       server.handleUpgrade(req, socket, head, (client) => {
         let timer: ReturnType<typeof setTimeout> | undefined
+        let lock: ReturnType<typeof setInterval> | undefined
         let closed = false
         const close = () => {
           closed = true
           clearTimeout(timer)
+          clearInterval(lock)
           if (client.readyState === WebSocket.OPEN) client.close()
           if (upstream.readyState === WebSocket.OPEN) upstream.close()
         }
@@ -130,6 +139,13 @@ export function createTerminalRelay(
           }, left)
         }
         schedule(target.deadlineAt)
+        if (!target.watch)
+          lock = setInterval(async () => {
+            const held = await coding
+              .holdsBrowser(target.sessionId, target.browserKey ?? null)
+              .catch(() => true)
+            if (!held && !closed) close()
+          }, lockCheckMs)
         client.on('message', (data, binary) => {
           if (upstream.readyState !== WebSocket.OPEN) return
           if (!target.watch || (target.views && VIEWS.includes(String(data)))) upstream.send(data, { binary })
