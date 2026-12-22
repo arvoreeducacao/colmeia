@@ -61,6 +61,7 @@ export const pastImportSchema = z.object({
         receiver: personRef,
         kind: z.enum(['positive', 'constructive', 'other']),
         anonymous: z.boolean(),
+        hiddenFromReceiver: z.boolean(),
         givenOn: day,
         text: optionalText,
       }),

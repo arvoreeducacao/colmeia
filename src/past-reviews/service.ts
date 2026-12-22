@@ -121,11 +121,16 @@ export class PastReviewService {
         return [{ id: row.id, cycle, person, own: row.personId === viewer.personId, released: row.released }]
       }),
       feedbacks: feedbacks.flatMap((row) => {
-        const access = pastFeedbackAccess(viewer, row)
+        const access = this.feedbackAccess(viewer, people, row)
         return access.read ? [this.feedbackItem(people, row, access.giver, row.hasText)] : []
       }),
       surveys,
     }
+  }
+
+  private feedbackAccess(viewer: Viewer, people: ReadonlyMap<string, Person>, row: FeedbackRow) {
+    const { left } = this.ref(people, row.receiverId, row.receiverName)
+    return pastFeedbackAccess(viewer, { ...row, receiverLeft: left })
   }
 
   private feedbackItem(
@@ -169,13 +174,14 @@ export class PastReviewService {
   async feedback(viewer: Viewer, id: number): Promise<(FeedbackItem & { text: string | null }) | null> {
     const row = await this.deps.store.feedback(id)
     if (!row) return null
-    const access = pastFeedbackAccess(viewer, row)
+    const people = await this.people()
+    const access = this.feedbackAccess(viewer, people, row)
     if (!access.read) return null
     const [text] = await this.deps.vault.read({ personId: viewer.personId, purpose: PAST_PURPOSE }, [
       { ...feedbackRef(row), sealed: row.content },
     ])
     return {
-      ...this.feedbackItem(await this.people(), row, access.giver, row.content !== null),
+      ...this.feedbackItem(people, row, access.giver, row.content !== null),
       text: text ?? null,
     }
   }
@@ -267,6 +273,7 @@ export class PastReviewService {
       receiverName: feedback.receiver.name,
       kind: feedback.kind,
       anonymous: feedback.anonymous,
+      hiddenFromReceiver: feedback.hiddenFromReceiver,
       givenOn: feedback.givenOn,
       text: feedback.text,
     }))
