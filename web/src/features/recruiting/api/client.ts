@@ -23,10 +23,12 @@ import {
   type ChallengeImportErrorCode,
   type ChallengeInput,
   type ChallengeSettings,
+  type CodingActivityEntry,
   type CodingBoard,
   type CodingDecision,
   type CodingDecisionResult,
   type CodingDefense,
+  type CodingEnvironment,
   type CodingInvitable,
   type CodingInviteResult,
   type CodingNotice,
@@ -44,10 +46,12 @@ import {
   challengeImportSchema,
   challengeResultSchema,
   challengesListSchema,
+  codingActivitySchema,
   codingAttemptsSchema,
   codingBoardSchema,
   codingDecisionResultSchema,
   codingDefenseResultSchema,
+  codingEnvironmentSchema,
   codingInvitablesSchema,
   codingInviteResultsSchema,
   codingNoticeSchema,
@@ -284,7 +288,9 @@ export type RecruitingClient = {
   saveChallenge(challengeId: string, settings: ChallengeSettings): Promise<FullChallenge>
   addChallenge(input: ChallengeInput): Promise<Challenge>
   archiveChallenge(challengeId: string): Promise<void>
-  getPrepKit(): Promise<PrepKit>
+  getPrepKit(): Promise<{ kit: PrepKit; standard: PrepKit }>
+  getCodingEnvironment(): Promise<CodingEnvironment>
+  listCodingActivity(): Promise<CodingActivityEntry[]>
   getCodingSpend(): Promise<number>
   savePrepKit(kit: PrepKit): Promise<PrepKit>
   getCodingTrial(trialId: string): Promise<CodingTrialReport>
@@ -615,7 +621,9 @@ export function createHttpRecruitingClient(
       (await write('/coding/challenges', challengeCreatedSchema, input)).challenge,
     archiveChallenge: (challengeId) => send(`/coding/challenges/${id(challengeId)}`, undefined, 'DELETE'),
     getCodingSpend: async () => (await read('/coding/spend', codingSpendSchema)).spentUsd,
-    getPrepKit: async () => (await read('/coding/prep', prepKitResultSchema)).kit,
+    getPrepKit: () => read('/coding/prep', prepKitResultSchema),
+    getCodingEnvironment: () => read('/coding/environment', codingEnvironmentSchema),
+    listCodingActivity: async () => (await read('/coding/activity', codingActivitySchema)).entries,
     savePrepKit: async (kit) => (await write('/coding/prep', prepKitResultSchema, kit, 'PUT')).kit,
     getCodingTrial: (trialId) => read(`/coding/trials/${id(trialId)}`, codingAttemptsSchema),
     getCodingRecording: async (sessionId, agent = 'main') => {

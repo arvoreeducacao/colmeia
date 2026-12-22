@@ -1518,6 +1518,7 @@ export const prepLimits = {
   minutes: { min: 5, max: 120 },
   budget: { min: 0.1, max: 20 },
   monthlyAi: { min: 10, max: 5_000 },
+  opensDays: { min: 1, max: 60 },
 } as const
 
 export const isHttpUrl = (value: string) => /^https?:\/\/\S+$/i.test(value.trim())
@@ -1555,12 +1556,51 @@ export const prepKitSchema = z.object({
   }),
   bring: prepBringSchema.default({ skills: true, claudeMd: true }),
   monthlyAiUsd: z.number().default(200),
+  opensDaysBefore: z.number().nullable().default(null),
 })
 export const codingSpendSchema = z.object({ spentUsd: z.number() })
 export type PrepKit = z.infer<typeof prepKitSchema>
 export type PrepSection = z.infer<typeof prepSectionSchema>
 export type PrepLink = z.infer<typeof prepLinkSchema>
-export const prepKitResultSchema = z.object({ kit: prepKitSchema })
+export const prepKitResultSchema = z.object({ kit: prepKitSchema, standard: prepKitSchema })
+export const codingEnvironmentSchema = z.object({
+  ready: z.boolean(),
+  open: z.number().int().nonnegative(),
+  ai: z.object({
+    last: z.object({ at: z.iso.datetime({ offset: true }), ok: z.boolean() }).nullable(),
+    spentUsd: z.number().nonnegative(),
+    limitUsd: z.number().positive(),
+  }),
+})
+export type CodingEnvironment = z.infer<typeof codingEnvironmentSchema>
+export const codingActions = [
+  'challenge_added',
+  'challenge_imported',
+  'challenge_changed',
+  'challenge_published',
+  'challenge_unpublished',
+  'challenge_archived',
+  'kit_saved',
+  'extend',
+  'cut_ai',
+  'end',
+  'browser_release',
+  'decision',
+] as const
+export type CodingAction = (typeof codingActions)[number]
+export const codingActivitySchema = z.object({
+  entries: z.array(
+    z.object({
+      id: z.string().min(1),
+      at: z.iso.datetime({ offset: true }),
+      actorName: z.string().nullable(),
+      action: z.enum(codingActions),
+      target: z.string().nullable(),
+      sessionId: z.string().nullable(),
+    }),
+  ),
+})
+export type CodingActivityEntry = z.infer<typeof codingActivitySchema>['entries'][number]
 
 export const prospectStatuses = [
   'found',

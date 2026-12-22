@@ -1298,6 +1298,46 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
       expect((await candidateCall(path, method)).status).toBe(404)
   })
 
+  it('shows the state of the environment and who changed what, only to the people team', async () => {
+    for (const path of ['/coding/environment', '/coding/activity'])
+      expect((await h.call(people.manager, 'GET', path)).status).toBe(403)
+    const { body } = await h.call(people.peopleTeam, 'GET', '/coding/environment')
+    expect(body).toMatchObject({ ready: true, ai: { last: { ok: true }, limitUsd: 200 } })
+    const { entries } = (await h.call(people.peopleTeam, 'GET', '/coding/activity')).body as {
+      entries: {
+        at: string
+        actorName: string | null
+        action: string
+        target: string
+        sessionId: string | null
+      }[]
+    }
+    const actions = new Set(entries.map((entry) => entry.action))
+    for (const action of [
+      'challenge_added',
+      'challenge_imported',
+      'challenge_changed',
+      'challenge_published',
+      'challenge_unpublished',
+      'extend',
+      'cut_ai',
+      'browser_release',
+      'decision',
+    ])
+      expect(actions).toContain(action)
+    expect(entries.find((entry) => entry.action === 'extend')).toMatchObject({
+      actorName: expect.stringMatching(/.+/),
+      target: expect.stringContaining('Rafael'),
+      sessionId: expect.stringMatching(/^[0-9a-f-]{36}$/),
+    })
+    expect(entries.map((entry) => entry.at)).toEqual(
+      entries
+        .map((entry) => entry.at)
+        .sort()
+        .reverse(),
+    )
+  })
+
   it('schedules the interview, reuses a setup and tells the candidate in the language of the plan', async () => {
     const opening = await h.openOpening()
     await h.call(people.manager, 'POST', `/openings/${opening.id}/trials`, { kind: 'coding', minScore: null })
@@ -1329,6 +1369,35 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
     const overview = await (await h.app.request(`/public/recruiting/coding/${token}`)).json()
     expect(overview).toMatchObject({ locale: 'en', scheduledAt: when })
     expect(Date.parse(overview.expiresAt)).toBeGreaterThanOrEqual(Date.parse(when) + 86_400_000)
+
+    const { kit } = (await h.call(people.peopleTeam, 'GET', '/coding/prep')).body
+    const opens = (opensDaysBefore: number | null) =>
+      h.call(people.peopleTeam, 'PUT', '/coding/prep', { ...kit, opensDaysBefore })
+    expect((await opens(0)).status).toBe(400)
+    expect((await opens(7)).status).toBe(200)
+    const candidateAt = `/public/recruiting/coding/${token}`
+    const waiting = await (await h.app.request(candidateAt)).json()
+    expect(waiting.prep).toMatchObject({
+      opensAt: new Date(Date.parse(when) - 7 * 86_400_000).toISOString(),
+      howWeWork: '',
+      sections: [],
+    })
+    expect(waiting.canPractice).toBe(false)
+    const early = (path: string, method: string, body?: unknown) =>
+      h.app.request(`${candidateAt}${path}`, {
+        method,
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body ?? {}),
+      })
+    expect((await early('/prep/steps', 'PUT', { mark: 'welcome' })).status).toBe(409)
+    expect((await early('/setup/claude-md', 'PUT', { content: 'Seja breve.' })).status).toBe(409)
+    expect((await early('/practice', 'POST')).status).toBe(409)
+    await opens(30)
+    expect((await (await h.app.request(candidateAt)).json()).prep).toMatchObject({
+      opensAt: null,
+      howWeWork: expect.stringMatching(/.+/),
+    })
+    await opens(null)
 
     expect((await notice('GET', people.manager)).status).toBe(403)
     const preview = await notice('GET')
@@ -1485,6 +1554,7 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
       practiceTab(`/public/recruiting/coding/${practiceToken}${path}`, { method })
     const before = await (await call('')).json()
     expect(before.prep).toEqual({
+      opensAt: null,
       howWeWork: 'Como trabalhamos.',
       sections: [
         {

@@ -1,4 +1,12 @@
-import type { Challenge, CodingAttempt, CodingPrepReport, CodingTrap, PrepKit } from './schemas.js'
+import { exampleLiveIds } from './example-live.js'
+import type {
+  Challenge,
+  CodingActivityEntry,
+  CodingAttempt,
+  CodingPrepReport,
+  CodingTrap,
+  PrepKit,
+} from './schemas.js'
 
 const recordingLines: [minute: number, text: string][] = [
   [0.2, '$ ls\r\ndata  package.json  src\r\n'],
@@ -579,6 +587,29 @@ export function buildExampleCodingAttempts(
   }
 }
 
+export function buildExampleActivity(now: Date, actorName: string): CodingActivityEntry[] {
+  const entry = (
+    id: string,
+    hoursAgo: number,
+    action: CodingActivityEntry['action'],
+    target: string | null,
+    sessionId: string | null = null,
+  ): CodingActivityEntry => ({
+    id,
+    at: new Date(now.getTime() - hoursAgo * 3_600_000).toISOString(),
+    actorName,
+    action,
+    target,
+    sessionId,
+  })
+  return [
+    entry('activity-1', 1, 'extend', 'Rafael Nunes', exampleLiveIds.rafaelAttempt),
+    entry('activity-2', 5, 'challenge_published', 'Fila de pedidos'),
+    entry('activity-3', 6, 'challenge_imported', 'Fila de pedidos'),
+    entry('activity-4', 50, 'kit_saved', null),
+  ]
+}
+
 export function buildExamplePrepKit(): PrepKit {
   return {
     howWeWork:
@@ -610,6 +641,7 @@ export function buildExamplePrepKit(): PrepKit {
     },
     bring: { skills: true, claudeMd: true },
     monthlyAiUsd: 200,
+    opensDaysBefore: null,
   }
 }
 

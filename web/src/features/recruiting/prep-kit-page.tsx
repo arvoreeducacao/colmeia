@@ -7,9 +7,11 @@ import { Button } from '../../ui/button.js'
 import { Checkbox } from '../../ui/checkbox.js'
 import { ChoiceGroup } from '../../ui/choice-group.js'
 import { EmptyState } from '../../ui/empty-state.js'
+import { FileDrop } from '../../ui/file-drop.js'
 import { HelpTip } from '../../ui/help-tip.js'
 import { ModelHead } from '../../ui/model-head.js'
 import { Select } from '../../ui/select.js'
+import { downloadText } from '../learning/training-csv.js'
 import { type Challenge, type PrepKit, prepLimits } from './api/schemas.js'
 import { Field } from './challenges-page.js'
 import { formatDollars } from './coding.js'
@@ -19,8 +21,10 @@ import { messages } from './messages.js'
 import {
   emptyLink,
   emptySection,
+  exportedKit,
   firstErrorKey,
   formOf,
+  importedKit,
   type LinkRow,
   linkKey,
   moveItem,
@@ -36,6 +40,8 @@ import { useLoader } from './use-loader.js'
 const text = messages.prep
 
 type SaveState = 'idle' | 'saving' | 'saved' | 'invalid' | 'failed'
+
+const MAX_KIT_BYTES = 256 * 1024
 
 type Removed =
   | { kind: 'section'; index: number; row: SectionRow }
@@ -231,6 +237,8 @@ const practiceChoices = (['off', 'free', 'challenge'] as const).map((id) => ({
   label: text.practiceChoices[id],
 }))
 
+const opensChoices = (['invite', 'days'] as const).map((id) => ({ id, label: text.opensChoices[id] }))
+
 function PracticeEditor({
   form,
   challenges,
@@ -393,6 +401,93 @@ function SpendEditor({
   )
 }
 
+function OpensEditor({
+  form,
+  errors,
+  onChange,
+}: {
+  form: PrepForm
+  errors: PrepErrors
+  onChange: (patch: Partial<PrepForm>) => void
+}) {
+  const titleId = useId()
+  return (
+    <section className="rc-box rc-prep-practice" aria-labelledby={titleId}>
+      <h2 id={titleId} className="rc-prep-h">
+        {text.opens}
+        <HelpTip label={text.opens} text={text.opensHelp} />
+      </h2>
+      <ChoiceGroup
+        label={text.opens}
+        choices={opensChoices}
+        value={form.opensEarly ? 'invite' : 'days'}
+        onChange={(choice) => onChange({ opensEarly: choice === 'invite' })}
+      />
+      {form.opensEarly ? null : (
+        <div className="rc-prep-practice-grid">
+          <Field
+            label={text.opensDays}
+            name="opensDays"
+            value={form.opensDays}
+            inputMode="numeric"
+            hint={range(prepLimits.opensDays.min, prepLimits.opensDays.max)}
+            error={errorText(errors, 'opensDays')}
+            onChange={(opensDays) => onChange({ opensDays })}
+          />
+        </div>
+      )}
+    </section>
+  )
+}
+
+function ShareKit({
+  saved,
+  standard,
+  onLoad,
+}: {
+  saved: PrepKit
+  standard: PrepKit
+  onLoad: (kit: PrepKit, notice: string) => void
+}) {
+  const titleId = useId()
+  const [error, setError] = useState<string>()
+  const take = async (file: File) => {
+    const kit = file.size > MAX_KIT_BYTES ? null : importedKit(await file.text().catch(() => ''))
+    setError(kit ? undefined : text.share.unreadable)
+    if (kit) onLoad(kit, interpolate(text.share.loaded, { name: file.name }))
+  }
+  return (
+    <section className="rc-box rc-prep-practice" aria-labelledby={titleId}>
+      <h2 id={titleId} className="rc-prep-h">
+        {text.share.title}
+        <HelpTip label={text.share.title} text={text.share.help} />
+      </h2>
+      <FileDrop
+        label={text.share.file}
+        hint={text.share.hint}
+        error={error}
+        accept=".json,application/json"
+        onFile={(file) => void take(file)}
+      />
+      <div className="rc-prep-share">
+        <Button
+          size="sm"
+          onClick={() => downloadText(text.share.fileName, exportedKit(saved), 'application/json')}
+        >
+          {text.share.download}
+        </Button>
+        <Button
+          size="sm"
+          variant="quiet"
+          onClick={() => onLoad({ ...standard, monthlyAiUsd: saved.monthlyAiUsd }, text.share.reset)}
+        >
+          {text.share.standard}
+        </Button>
+      </div>
+    </section>
+  )
+}
+
 function PrepHead() {
   return (
     <>
@@ -408,18 +503,22 @@ function PrepHead() {
 
 export function PrepKitView({
   kit,
+  standard,
   challenges,
   spentUsd,
   onSave,
 }: {
   kit: PrepKit
+  standard: PrepKit
   spentUsd: number
   challenges: readonly Challenge[]
   onSave: (kit: PrepKit) => Promise<PrepKit>
 }) {
   const sectionsId = useId()
   const [form, setForm] = useState<PrepForm>(() => formOf(kit))
-  const [savedJson, setSavedJson] = useState(() => JSON.stringify(kit))
+  const [saved, setSaved] = useState(kit)
+  const [loaded, setLoaded] = useState('')
+  const savedJson = JSON.stringify(saved)
   const [savedCapUsd, setSavedCapUsd] = useState(kit.monthlyAiUsd)
   const [errors, setErrors] = useState<PrepErrors>({})
   const [state, setState] = useState<SaveState>('idle')
@@ -514,11 +613,12 @@ export function PrepKitView({
     }
     setErrors({})
     setRemoved(null)
+    setLoaded('')
     setState('saving')
     onSave(result.kit).then(
       (saved) => {
         setForm(formOf(saved))
-        setSavedJson(JSON.stringify(saved))
+        setSaved(saved)
         setSavedCapUsd(saved.monthlyAiUsd)
         setState('saved')
       },
@@ -545,9 +645,7 @@ export function PrepKitView({
           ? text.invalid
           : state === 'failed'
             ? text.failed
-            : dirty
-              ? text.unsaved
-              : ''
+            : loaded || (dirty ? text.unsaved : '')
 
   return (
     <form ref={formRef} className="e-body rc-prep" onSubmit={submit} noValidate>
@@ -618,6 +716,7 @@ export function PrepKitView({
           </span>
         ) : null}
       </section>
+      <OpensEditor form={form} errors={errors} onChange={patch} />
       <PracticeEditor form={form} challenges={offered} errors={errors} onChange={patch} />
       <BringEditor form={form} onChange={patch} />
       <SpendEditor
@@ -626,6 +725,17 @@ export function PrepKitView({
         savedCapUsd={savedCapUsd}
         errors={errors}
         onChange={patch}
+      />
+      <ShareKit
+        saved={saved}
+        standard={standard}
+        onLoad={(next, notice) => {
+          setForm(formOf(next))
+          setErrors({})
+          setRemoved(null)
+          setState('idle')
+          setLoaded(notice)
+        }}
       />
       <div className="rc-prep-actions">
         <Button type="submit" variant="primary" disabled={state === 'saving'}>
@@ -690,12 +800,12 @@ export function PrepKitLoading() {
 export function PrepKitPage() {
   const { client } = useRecruiting()
   const load = useCallback(async () => {
-    const [kit, challenges, spentUsd] = await Promise.all([
+    const [{ kit, standard }, challenges, spentUsd] = await Promise.all([
       client.getPrepKit(),
       client.listChallenges('active'),
       client.getCodingSpend(),
     ])
-    return { kit, challenges, spentUsd }
+    return { kit, standard, challenges, spentUsd }
   }, [client])
   const { state, reload } = useLoader(load)
 
@@ -717,6 +827,7 @@ export function PrepKitPage() {
     return (
       <PrepKitView
         kit={state.data.kit}
+        standard={state.data.standard}
         challenges={state.data.challenges}
         spentUsd={state.data.spentUsd}
         onSave={(kit) => client.savePrepKit(kit)}

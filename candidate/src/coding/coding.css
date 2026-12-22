@@ -239,6 +239,11 @@
   cursor: pointer;
 }
 
+.k-callout.is-closed {
+  margin: 0;
+  cursor: default;
+}
+
 .k-callout strong {
   display: block;
   font-size: 16px;

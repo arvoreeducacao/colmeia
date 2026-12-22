@@ -41,6 +41,7 @@ export const prepKitSchema = z.object({
     .default({ enabled: false, mode: 'free', challengeId: null, minutes: 20, budgetUsd: 1 }),
   bring: bringSchema.default({ skills: true, claudeMd: true }),
   monthlyAiUsd: z.number().min(10).max(5_000).default(200),
+  opensDaysBefore: z.number().int().min(1).max(60).nullable().default(null),
 })
 
 export const prepMarks = ['welcome', 'setup', 'setup_skipped', 'practice', 'practice_skipped'] as const
@@ -81,6 +82,17 @@ export const DEFAULT_PREP_KIT: PrepKit = {
   practice: { enabled: false, mode: 'free', challengeId: null, minutes: 20, budgetUsd: 1 },
   bring: { skills: true, claudeMd: true },
   monthlyAiUsd: 200,
+  opensDaysBefore: null,
+}
+
+export function prepOpensAt(
+  kit: Pick<PrepKit, 'opensDaysBefore'>,
+  scheduledAt: string | null | undefined,
+  now: Date,
+): string | null {
+  if (!scheduledAt || kit.opensDaysBefore === null) return null
+  const at = Date.parse(scheduledAt) - kit.opensDaysBefore * 86_400_000
+  return at > now.getTime() ? new Date(at).toISOString() : null
 }
 
 const DEFAULT_PREP_TEXT_EN: Pick<PrepKit, 'howWeWork' | 'sections'> = {

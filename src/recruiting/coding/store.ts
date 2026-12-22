@@ -5,6 +5,7 @@ import type { Reader } from '../../security/audit.js'
 import { RecentReads } from '../../security/recent-reads.js'
 import type { FieldVault, SealedRef } from '../../security/vault.js'
 import type { TrialSession } from '../trials/store.js'
+import { CodingActivity } from './activity.js'
 import { type BoardSource, readBoardSources } from './board.js'
 import type {
   Challenge,
@@ -387,12 +388,15 @@ export type InviteSource = {
 }
 
 export class CodingStore {
+  readonly activity: CodingActivity
   private readonly remarkReads = new RecentReads()
 
   constructor(
     private readonly pool: Pool,
     private readonly vault: FieldVault,
-  ) {}
+  ) {
+    this.activity = new CodingActivity(pool)
+  }
 
   async addChallenge(
     input: ChallengeInput,
@@ -699,6 +703,13 @@ export class CodingStore {
       [now],
     )
     return Number(rows[0]?.spent ?? 0)
+  }
+
+  async lastAiCall(): Promise<{ at: string; ok: boolean } | null> {
+    const { rows } = await this.pool.query<{ created_at: Date; status: number }>(
+      'SELECT created_at, status FROM recruiting_coding_ai_calls ORDER BY created_at DESC LIMIT 1',
+    )
+    return rows[0] ? { at: rows[0].created_at.toISOString(), ok: rows[0].status < 400 } : null
   }
 
   async prepKit(): Promise<PrepKit> {

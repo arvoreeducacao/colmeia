@@ -29,7 +29,7 @@ import {
   toEvaluation,
 } from './grading.js'
 import { type CodingLocale, codingLocaleOf } from './locale.js'
-import { localizedKit, oppositeMark, type PrepKit, type PrepMark } from './prep.js'
+import { localizedKit, oppositeMark, type PrepKit, type PrepMark, prepOpensAt } from './prep.js'
 import { agentToken, type SandboxDriver, SandboxUnavailableError, type TaskRole } from './sandbox.js'
 import {
   allowedSetup,
@@ -197,6 +197,12 @@ export type CodingTrialView = {
 type Readiness = { host: string } | { waiting: true } | { failed: string; error: Error }
 
 export type RemarkView = CodingRemark & { authorName: string | null }
+
+export type CodingEnvironment = {
+  ready: boolean
+  open: number
+  ai: { last: { at: string; ok: boolean } | null; spentUsd: number; limitUsd: number }
+}
 
 export class CodingService {
   private readonly busy = new Set<string>()
@@ -460,7 +466,8 @@ export class CodingService {
     const practice = (await this.deps.store.practiceOf(trial.id)) ?? null
     const practised = practice ? await this.deps.store.challengeOf(practice) : prep.challenge
     const working = [current, practice].find((attempt) => attempt?.status === 'running')
-    if (!current && !closed) await this.deps.store.seePrep(trial.id, this.deps.now())
+    const opensAt = current ? null : prepOpensAt(prep.kit, trial.plan.scheduledAt, this.deps.now())
+    if (!current && !closed && !opensAt) await this.deps.store.seePrep(trial.id, this.deps.now())
     const progress = await this.deps.store.prepProgress(trial.id)
     return {
       kind: 'coding' as const,
@@ -487,8 +494,9 @@ export class CodingService {
         ? null
         : (current?.aiCutAt ?? current?.submittedAt ?? current?.finishedAt ?? null),
       prep: {
-        howWeWork: prep.kit.howWeWork,
-        sections: prep.kit.sections,
+        opensAt,
+        howWeWork: opensAt ? '' : prep.kit.howWeWork,
+        sections: opensAt ? [] : prep.kit.sections,
         read: progress?.sectionsRead ?? [],
         steps: progress?.stepsDone ?? [],
         practice: practised
@@ -509,6 +517,7 @@ export class CodingService {
       canPractice:
         this.enabled &&
         !closed &&
+        !opensAt &&
         prep.challenge !== null &&
         !current &&
         !practice &&
@@ -528,6 +537,7 @@ export class CodingService {
 
   async markPrepSection(token: string, title: string, read: boolean): Promise<string[]> {
     const trial = await this.open(token)
+    await this.assertPrepOpen(trial)
     const { kit } = await this.practiceChallenge(codingLocaleOf(trial.plan.locale))
     if (!kit.sections.some((section) => section.title === title))
       throw new RecruitingError('not_found', 'section not found')
@@ -536,6 +546,7 @@ export class CodingService {
 
   async markPrepStep(token: string, mark: PrepMark): Promise<string[]> {
     const trial = await this.open(token)
+    await this.assertPrepOpen(trial)
     return this.deps.store.markPrepStep(trial.id, mark, oppositeMark(mark), this.deps.now())
   }
 
@@ -560,8 +571,14 @@ export class CodingService {
     return { ...setupView(setup), bring: kit.bring, locked }
   }
 
+  private async assertPrepOpen(trial: TrialSession): Promise<void> {
+    if (prepOpensAt(await this.deps.store.prepKit(), trial.plan.scheduledAt, this.deps.now()))
+      throw new RecruitingError('invalid_state', 'the preparation is not open yet')
+  }
+
   async assertSetupOpen(token: string): Promise<TrialSession> {
     const trial = await this.open(token)
+    await this.assertPrepOpen(trial)
     if (await this.setupLocked(trial.id)) throw new RecruitingError('invalid_state', 'the setup is locked')
     return trial
   }
@@ -685,6 +702,7 @@ export class CodingService {
   async startPractice(token: string, browserKey: string | null = null): Promise<AttemptView> {
     if (!this.enabled) throw new SandboxUnavailableError()
     const trial = await this.open(token)
+    await this.assertPrepOpen(trial)
     if (!trial.consentAt) throw new RecruitingError('invalid_state', 'consent first')
     const { kit, challenge } = await this.practiceChallenge(codingLocaleOf(trial.plan.locale))
     if (!challenge) throw new RecruitingError('invalid_state', 'no practice offered')
@@ -1118,6 +1136,21 @@ export class CodingService {
 
   spentThisMonth(): Promise<number> {
     return this.deps.store.spentThisMonth(this.deps.now())
+  }
+
+  async environment(): Promise<CodingEnvironment> {
+    const { store } = this.deps
+    const [kit, spentUsd, sessions, lastAi] = await Promise.all([
+      store.prepKit(),
+      this.spentThisMonth(),
+      store.activeSessions(),
+      store.lastAiCall(),
+    ])
+    return {
+      ready: this.enabled,
+      open: sessions.length,
+      ai: { last: lastAi, spentUsd, limitUsd: kit.monthlyAiUsd },
+    }
   }
 
   async liveAttempts(): Promise<LiveAttempt[]> {

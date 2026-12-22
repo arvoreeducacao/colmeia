@@ -6,6 +6,7 @@ import { ApplicationPage } from './application-page.js'
 import { AssessmentsPage } from './assessments-page.js'
 import { ChallengePage } from './challenge-page.js'
 import { ChallengesPage } from './challenges-page.js'
+import { CodingEnvironmentPage } from './coding-environment-page.js'
 import { CodingInvitePage } from './coding-invite-page.js'
 import { CodingOverviewPage } from './coding-overview-page.js'
 import { CodingPage } from './coding-page.js'
@@ -90,6 +91,7 @@ export const feature: Feature = {
     { path: 'assessments/coding/challenges/:challengeId', element: <ChallengePage /> },
     { path: 'assessments/coding/live/:sessionId', element: <LiveRoomPage /> },
     { path: 'assessments/coding/prep', element: <PrepKitPage /> },
+    { path: 'assessments/coding/environment', element: <CodingEnvironmentPage /> },
   ],
   nav: [
     {

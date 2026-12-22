@@ -250,7 +250,24 @@ export function Landing({
         <StartCard overview={overview} token={token} brought={brought} onSetup={onSetup} onStart={onStart} />
       </div>
 
-      {overview.attempt ? null : (
+      {overview.attempt ? null : overview.prep.opensAt ? (
+        <p className="k-callout is-closed">
+          <span className="k-callout-text">
+            <strong>
+              {say(
+                `A sua preparação abre em ${deadline(overview.prep.opensAt)}`,
+                `Your preparation opens on ${deadline(overview.prep.opensAt)}`,
+              )}
+            </strong>
+            <span>
+              {say(
+                'Volte a este mesmo link para ler o que preparar.',
+                'Come back to this same link to read what to prepare.',
+              )}
+            </span>
+          </span>
+        </p>
+      ) : (
         <button type="button" className="k-callout" onClick={onPrep}>
           <span className="k-callout-text">
             <strong>

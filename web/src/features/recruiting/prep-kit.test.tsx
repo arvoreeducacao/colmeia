@@ -7,7 +7,17 @@ import { buildExamplePrepKit, exampleCodingIds } from './api/example-coding.js'
 import { buildExampleData } from './api/example-data.js'
 import { createMockRecruitingClient } from './api/mock.js'
 import { prepKitSchema } from './api/schemas.js'
-import { emptyLink, emptySection, formOf, linkKey, moveItem, sectionKey, validatePrep } from './prep-kit.js'
+import {
+  emptyLink,
+  emptySection,
+  exportedKit,
+  formOf,
+  importedKit,
+  linkKey,
+  moveItem,
+  sectionKey,
+  validatePrep,
+} from './prep-kit.js'
 import { PrepKitLoading, PrepKitView } from './prep-kit-page.js'
 
 const now = new Date(2026, 11, 15, 15, 0)
@@ -53,6 +63,21 @@ describe('prep kit form rules', () => {
     expect(validatePrep({ ...form, monthlyAiUsd: '350,5' }, activeIds).kit?.monthlyAiUsd).toBe(350.5)
   })
 
+  it('opens with the invitation or some days before the interview', () => {
+    const form = formOf(kit)
+    expect(validatePrep(form, activeIds).kit?.opensDaysBefore).toBeNull()
+    const late = { ...form, opensEarly: false }
+    expect(validatePrep(late, activeIds).kit?.opensDaysBefore).toBe(7)
+    expect(validatePrep({ ...late, opensDays: '0' }, activeIds).errors?.opensDays).toBe('opensDays')
+    expect(validatePrep({ ...late, opensDays: '1,5' }, activeIds).errors?.opensDays).toBe('opensDays')
+  })
+
+  it('reads back the file it writes, and refuses anything else', () => {
+    expect(importedKit(exportedKit(kit))).toEqual(kit)
+    for (const wrong of ['', '{', '[]', '{}', '{"sections":[{"body":"x"}]}'])
+      expect(importedKit(wrong)).toBeNull()
+  })
+
   it('requires titles and http links', () => {
     const form = formOf(kit)
     const section = { ...emptySection(), links: [{ ...emptyLink(), title: 'Guia', url: 'ftp://x' }] }
@@ -73,7 +98,13 @@ describe('prep kit screen', () => {
   const render = (challenges = active, shown = kit, spentUsd = 38.2) =>
     renderToStaticMarkup(
       <MemoryRouter>
-        <PrepKitView kit={shown} challenges={challenges} spentUsd={spentUsd} onSave={async (next) => next} />
+        <PrepKitView
+          standard={kit}
+          kit={shown}
+          challenges={challenges}
+          spentUsd={spentUsd}
+          onSave={async (next) => next}
+        />
       </MemoryRouter>,
     )
 
@@ -134,9 +165,9 @@ describe('prep kit screen', () => {
 
 describe('prep kit client', () => {
   it('reads and saves through /coding/prep', async () => {
-    const fetcher = vi.fn(async () => new Response(JSON.stringify({ kit }), { status: 200 }))
+    const fetcher = vi.fn(async () => new Response(JSON.stringify({ kit, standard: kit }), { status: 200 }))
     const client = createHttpRecruitingClient(fetcher as unknown as typeof fetch)
-    expect(await client.getPrepKit()).toEqual(kit)
+    expect(await client.getPrepKit()).toEqual({ kit, standard: kit })
     await client.savePrepKit(kit)
     const calls = fetcher.mock.calls as unknown as [string, RequestInit][]
     expect(calls[0]?.[0]).toBe('/api/recruiting/coding/prep')
@@ -150,13 +181,14 @@ describe('prep kit client', () => {
       practice: { enabled: false, mode: 'free', challengeId: null, minutes: 20, budgetUsd: 1 },
       bring: { skills: true, claudeMd: true },
       monthlyAiUsd: 200,
+      opensDaysBefore: null,
     })
   })
 
   it('refuses a practice challenge that is not active in the mock', async () => {
     const client = createMockRecruitingClient({ now: () => now })
     await client.archiveChallenge(exampleCodingIds.queueChallenge)
-    const saved = await client.getPrepKit()
+    const { kit: saved } = await client.getPrepKit()
     await expect(client.savePrepKit(saved)).rejects.toMatchObject({ status: 422 })
     await expect(client.savePrepKit(saved)).rejects.toBeInstanceOf(ApiError)
     const off = { ...saved, practice: { ...saved.practice, enabled: false } }

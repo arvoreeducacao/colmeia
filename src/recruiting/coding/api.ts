@@ -8,6 +8,7 @@ import type { AuthEnv } from '../../auth/middleware.js'
 import { FileReaderBusy, FileUnreadable, readIsolated } from '../../files/isolated.js'
 import { isPeopleTeam } from '../../flows/policy.js'
 import { RecruitingError, viewerReader } from '../context.js'
+import type { CodingAction } from './activity.js'
 import { type AgentClient, AgentError } from './agent.js'
 import { isAgentKey, MAIN_AGENT, MAX_AGENTS } from './agents.js'
 import {
@@ -28,7 +29,7 @@ import {
 import { CHALLENGE_ZIP_BYTES, ChallengeZipError, challengeZipErrorCodes } from './challenge-zip.js'
 import { type CodingInvites, MAX_INVITES } from './invites.js'
 import { codingLocaleSchema } from './locale.js'
-import { prepKitSchema, prepMarks } from './prep.js'
+import { DEFAULT_PREP_KIT, prepKitSchema, prepMarks } from './prep.js'
 import { SandboxUnavailableError } from './sandbox.js'
 import { type CodingService, LONG_PASTE_CHARS } from './service.js'
 import {
@@ -379,6 +380,8 @@ export function createCodingPeopleRoutes(
     if (!(await coding.canWatch(viewer, watched))) return c.json({ error: 'not_found' }, 404)
     return next()
   })
+  const did = (c: Context<AuthEnv>, action: CodingAction, target: string | null = null) =>
+    store.activity.record(c.get('viewer').personId, action, target)
   api.get('/challenges', async (c) => {
     const statuses = challengeStatusSchema.parse(c.req.query('status') ?? 'active')
     return c.json({ challenges: await store.listChallenges(statuses) })
@@ -396,6 +399,7 @@ export function createCodingPeopleRoutes(
       referenceFiles: imported.referenceFiles,
     })
     const checked = coding.checker.enabled ? await coding.checker.start(challenge.id) : challenge
+    await did(c, 'challenge_imported', challenge.title)
     return c.json({ challenge: checked, ignored: imported.ignored.slice(0, 200) }, 201)
   })
   api.post('/challenges/:id/check', async (c) => {
@@ -410,11 +414,14 @@ export function createCodingPeopleRoutes(
     if (challenge.status !== 'draft' || !checked) return c.json({ error: 'not_checked' }, 409)
     if (!(await store.setChallengeStatus(id, 'active', ['draft'])))
       return c.json({ error: 'not_checked' }, 409)
+    await did(c, 'challenge_published', challenge.title)
     return c.json({ challenge: await store.challenge(id) })
   })
   api.post('/challenges', async (c) => {
     const input = challengeInputSchema.parse(await c.req.json())
-    return c.json({ challenge: await store.addChallenge(input) }, 201)
+    const challenge = await store.addChallenge(input)
+    await did(c, 'challenge_added', challenge.title)
+    return c.json({ challenge }, 201)
   })
   api.get('/challenges/:id', async (c) => {
     const challenge = await store.challenge(z.uuid().parse(c.req.param('id')))
@@ -428,27 +435,35 @@ export function createCodingPeopleRoutes(
     if (!challenge) return c.json({ error: 'not_found' }, 404)
     const recheck = JSON.stringify(settings.checks) !== JSON.stringify(challenge.checks)
     if (!(await store.updateChallenge(id, settings, recheck))) return c.json({ error: 'published' }, 409)
+    await did(c, 'challenge_changed', settings.title)
     return c.json({ challenge: await store.challenge(id) })
   })
   api.post('/challenges/:id/unpublish', async (c) => {
     const id = z.uuid().parse(c.req.param('id'))
     if (!(await store.setChallengeStatus(id, 'draft', ['active'])))
       return c.json({ error: 'not_published' }, 409)
-    return c.json({ challenge: await store.challenge(id) })
+    const challenge = await store.challenge(id)
+    await did(c, 'challenge_unpublished', challenge?.title ?? null)
+    return c.json({ challenge })
   })
   api.delete('/challenges/:id', async (c) => {
     const id = z.uuid().parse(c.req.param('id'))
     if (!(await store.setChallengeStatus(id, 'archived'))) return c.json({ error: 'not_found' }, 404)
+    await did(c, 'challenge_archived', (await store.challenge(id))?.title ?? null)
     return c.json({ archived: true })
   })
-  api.get('/prep', async (c) => c.json({ kit: await store.prepKit() }))
+  api.get('/prep', async (c) => c.json({ kit: await store.prepKit(), standard: DEFAULT_PREP_KIT }))
+  api.get('/environment', async (c) => c.json(await coding.environment()))
+  api.get('/activity', async (c) => c.json({ entries: await store.activity.list() }))
   api.put('/prep', async (c) => {
     const kit = prepKitSchema.parse(await c.req.json())
     if (kit.practice.enabled && kit.practice.mode === 'challenge') {
       const challenge = kit.practice.challengeId ? await store.challenge(kit.practice.challengeId) : undefined
       if (challenge?.status !== 'active') return c.json({ error: 'practice_challenge' }, 422)
     }
-    return c.json({ kit: await store.savePrepKit(kit, c.get('viewer').personId) })
+    const saved = await store.savePrepKit(kit, c.get('viewer').personId)
+    await did(c, 'kit_saved')
+    return c.json({ kit: saved, standard: DEFAULT_PREP_KIT })
   })
   api.get('/spend', async (c) => c.json({ spentUsd: await coding.spentThisMonth() }))
   api.get('/sessions/:id/setup', async (c) => {
