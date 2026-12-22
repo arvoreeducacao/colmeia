@@ -1136,6 +1136,12 @@
   color: var(--ink);
 }
 
+.jo-only {
+  display: grid;
+  gap: var(--cera-space-10);
+  max-width: 770px;
+}
+
 .jo-columns {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(220px, 288px);
