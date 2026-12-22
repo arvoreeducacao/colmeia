@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router'
 import { useResource } from '../../api/use-resource.js'
 import { interpolate, normalize, plural } from '../../i18n/format.js'
+import { useSession } from '../../session/session-context.js'
 import { PageHeader } from '../../shell/page-header.js'
 import { Button, ButtonLink } from '../../ui/button.js'
 import { Dialog } from '../../ui/dialog.js'
@@ -23,6 +24,8 @@ import { emailMessages } from './email-messages.js'
 import { type EmailBoard, loadEmailBoard } from './emails-api.js'
 import { KindIcon, UnitIcon } from './icons.js'
 import { messages } from './messages.js'
+import { surveyRoute } from './survey-api.js'
+import { surveyMessages } from './survey-messages.js'
 import { EmailsPanel, emailStepTitle, emailTiming } from './track-emails.js'
 import { TrackForm } from './track-form.js'
 import { audienceLabel, audienceName, groupByType } from './track-view.js'
@@ -348,20 +351,36 @@ export function TracksPage() {
 const contentsIn = (track: TrackOverview) =>
   track.units.flatMap((unit) => unit.steps).flatMap((step) => (step.kind === 'email' ? [] : [step]))
 
-const contentDay = (track: TrackOverview) => (item: { day: number | null }) =>
-  track.type === onboardingType ? (
-    <span className="mo-muted">{interpolate(buildMessages.day, { day: item.day ?? 1 })}</span>
-  ) : null
+const contentAside =
+  (track: TrackOverview, readsSurveys: boolean) =>
+  (item: { id: string; title: string; kind: string; day: number | null }) => (
+    <span className="lr-build-aside">
+      {track.type === onboardingType ? (
+        <span className="mo-muted">{interpolate(buildMessages.day, { day: item.day ?? 1 })}</span>
+      ) : null}
+      {readsSurveys && item.kind === 'survey' ? (
+        <ButtonLink
+          size="sm"
+          to={surveyRoute(track.id, item.id)}
+          aria-label={interpolate(surveyMessages.report.openLabel, { title: item.title })}
+        >
+          {surveyMessages.report.open}
+        </ButtonLink>
+      ) : null}
+    </span>
+  )
 
 export function TrackView({
   track,
   typeName,
   board = null,
+  readsSurveys = false,
   onChanged = () => {},
 }: {
   track: TrackOverview
   typeName?: string
   board?: EmailBoard | null
+  readsSurveys?: boolean
   onChanged?: () => void
 }) {
   return (
@@ -398,7 +417,11 @@ export function TrackView({
           />
         ) : null}
         {track.order === 'free' ? (
-          <ContentList type={track.type} items={contentsIn(track)} aside={contentDay(track)} />
+          <ContentList
+            type={track.type}
+            items={contentsIn(track)}
+            aside={contentAside(track, readsSurveys)}
+          />
         ) : (
           <Units track={track} board={board} />
         )}
@@ -412,6 +435,7 @@ export function TrackPage() {
   const { resource, reload } = useReloadable(() => loadTracks)
   const board = useResource(loadEmailBoard)
   const search = useListSearch()
+  const readsSurveys = useSession().roles.includes('people_team')
   return (
     <>
       <PageHeader
@@ -434,6 +458,7 @@ export function TrackPage() {
                 track={track}
                 typeName={types.find((type) => type.id === track.type)?.name}
                 board={board.status === 'ready' ? board.data : null}
+                readsSurveys={readsSurveys}
                 onChanged={reload}
               />
             ) : (

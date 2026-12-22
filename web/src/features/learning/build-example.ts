@@ -1,5 +1,6 @@
 import type { LessonView, TrackPath } from './api.js'
 import type { BuildItem, TrackBuild } from './build-api.js'
+import { surveyQuestionsExample } from './survey-example.js'
 
 const item = (
   id: string,
@@ -13,7 +14,8 @@ const item = (
   title,
   day,
   detail: null,
-  url: kind === 'track' ? null : `https://drive.google.com/file/d/exemplo-${id}/view`,
+  questions: [],
+  url: kind === 'track' || kind === 'survey' ? null : `https://drive.google.com/file/d/exemplo-${id}/view`,
   minutes: null,
   required: true,
   linkedTrackId: null,
@@ -31,6 +33,7 @@ const items: BuildItem[] = [
   item('how-to', 'material', 'Como pedir férias, equipamento e acesso', 3, { required: false }),
   item('areas', 'video', 'Conhecendo as áreas', 5, { minutes: 22, required: false }),
   item('month', 'video', 'Como a sua evolução é acompanhada', 20, { minutes: 11 }),
+  item('week-survey', 'survey', 'Pesquisa da integração', 5, { questions: surveyQuestionsExample }),
 ]
 
 export const buildExample: TrackBuild = {
@@ -76,9 +79,9 @@ const pathOf = (states: TrackPath['units'][number]['lessons'][number]['state'][]
   ],
 })
 
-export const freeTrackExample = pathOf(['done', 'now', 'open', 'done', 'open', 'locked', 'locked'])
+export const freeTrackExample = pathOf(['done', 'now', 'open', 'done', 'open', 'locked', 'locked', 'locked'])
 
-export const previewExample = pathOf(['now', 'open', 'open', 'open', 'open', 'open', 'open'])
+export const previewExample = pathOf(['now', 'open', 'open', 'open', 'open', 'open', 'open', 'open'])
 
 export function previewLessonExample(lessonId: string): LessonView {
   const found = items.find((entry) => entry.id === lessonId) ?? (items[0] as BuildItem)
@@ -103,7 +106,9 @@ export function previewLessonExample(lessonId: string): LessonView {
           : null,
       material: found.kind === 'material' ? { url: found.url ?? '' } : null,
       linkedTrackId: found.linkedTrackId,
+      survey: found.kind === 'survey' ? { questions: found.questions } : null,
     },
+    done: false,
     contacts: { report: null, privacy: null },
   }
 }

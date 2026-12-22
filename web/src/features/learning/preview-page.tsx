@@ -10,6 +10,7 @@ import { buildRoute, previewRoute, TrackCrumb } from './build-page.js'
 import { FreeTrack } from './free-track.js'
 import { messages } from './messages.js'
 import { ReadingLesson } from './reading-lesson.js'
+import { SurveyLesson } from './survey-lesson.js'
 import { VideoLesson } from './video-lesson.js'
 
 const t = buildMessages.preview
@@ -81,6 +82,8 @@ export function PreviewLessonPage() {
               />
             ) : view.lesson.material ? (
               <ReadingLesson view={view} url={view.lesson.material.url} backTo={back} />
+            ) : view.lesson.survey ? (
+              <SurveyLesson view={view} questions={view.lesson.survey.questions} backTo={back} />
             ) : null}
           </>
         )}

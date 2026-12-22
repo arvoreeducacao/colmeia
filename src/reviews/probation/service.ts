@@ -19,6 +19,9 @@ import {
   dayOf,
   decisionInputSchema,
   dueOn,
+  type ExtraQuestions,
+  extraQuestionsSchema,
+  lastCheckpointDay,
   MAX_ANSWER_LENGTH,
   MAX_READ_ATTEMPTS,
   type Reading,
@@ -257,6 +260,10 @@ export class ProbationService {
     if (!slack) return
     const person = await core.getPerson(period.personId)
     if (!person) return
+    const extra =
+      checkpoint.day === lastCheckpointDay && checkins.some((checkin) => !checkin.askedAt)
+        ? await this.deps.store.extraQuestions()
+        : { person: [], leader: [] }
     for (const checkin of checkins) {
       if (checkin.askedAt) continue
       try {
@@ -275,7 +282,9 @@ export class ProbationService {
                 checkpoint.day,
                 checkpoint.dueOn,
               )
-        const posted = await slack.direct.direct(userId, { text })
+        const posted = await slack.direct.direct(userId, {
+          text: text + probationText.extra(extra[checkin.respondent]),
+        })
         await slack.threads.link({
           subjectRef: `${PROBATION_PREFIX}${checkin.id}`,
           channel: posted.channel,
@@ -462,6 +471,17 @@ export class ProbationService {
         },
       ],
     }
+  }
+
+  async extraQuestions(viewer: Viewer): Promise<ExtraQuestions> {
+    this.requirePeopleTeam(viewer)
+    return this.deps.store.extraQuestions()
+  }
+
+  async saveExtraQuestions(viewer: Viewer, body: unknown): Promise<ExtraQuestions> {
+    this.requirePeopleTeam(viewer)
+    await this.deps.store.saveExtraQuestions(extraQuestionsSchema.parse(body), viewer.personId)
+    return this.deps.store.extraQuestions()
   }
 
   private requirePeopleTeam(viewer: Viewer): void {

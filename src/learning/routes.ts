@@ -11,12 +11,15 @@ import {
   trackSchema,
 } from './content.js'
 import { LearningError, type LearningErrorCode, type LearningService } from './service.js'
+import { surveyValuesSchema } from './survey/model.js'
+import type { SurveyService } from './survey/service.js'
 
 const key = z.string().min(1).max(80)
 const checkBody = z.object({ questionId: key, answer: answerSchema })
 const completeBody = z.object({
   answers: z.record(key, answerSchema),
   confirmed: z.array(key).max(5).default([]),
+  survey: surveyValuesSchema.default({}),
 })
 const trackBody = z.looseObject({})
 const name = z.string().trim().min(1).max(120)
@@ -68,6 +71,8 @@ const statusByCode: Record<LearningErrorCode, 403 | 404 | 409 | 422> = {
   emails_running: 409,
   empty_track: 422,
   linked_track: 422,
+  invalid_survey: 422,
+  already_answered: 409,
 }
 
 async function body<T extends z.ZodType>(c: Context<AuthEnv>, schema: T): Promise<z.infer<T> | undefined> {
@@ -76,7 +81,7 @@ async function body<T extends z.ZodType>(c: Context<AuthEnv>, schema: T): Promis
   return parsed.success ? parsed.data : undefined
 }
 
-export function createLearningRoutes(service: LearningService): Hono<AuthEnv> {
+export function createLearningRoutes(service: LearningService, surveys?: SurveyService): Hono<AuthEnv> {
   const app = new Hono<AuthEnv>()
 
   app.onError((error, c) => {
@@ -170,6 +175,22 @@ export function createLearningRoutes(service: LearningService): Hono<AuthEnv> {
     c.json(await service.previewLesson(c.get('viewer'), c.req.param('trackId'), c.req.param('lessonId'))),
   )
 
+  if (surveys) {
+    const survey = '/tracks/:trackId/surveys/:lessonId'
+
+    app.get(survey, async (c) =>
+      c.json(await surveys.report(c.get('viewer'), c.req.param('trackId'), c.req.param('lessonId'))),
+    )
+
+    app.get(`${survey}/themes`, async (c) =>
+      c.json(await surveys.themes(c.get('viewer'), c.req.param('trackId'), c.req.param('lessonId'))),
+    )
+
+    app.post(`${survey}/remind`, async (c) =>
+      c.json(await surveys.remind(c.get('viewer'), c.req.param('trackId'), c.req.param('lessonId'))),
+    )
+  }
+
   app.get('/tracks/:trackId/settings', async (c) =>
     c.json(await service.settings(c.get('viewer'), c.req.param('trackId'))),
   )
@@ -229,6 +250,7 @@ export function createLearningRoutes(service: LearningService): Hono<AuthEnv> {
         c.req.param('lessonId'),
         input.answers,
         input.confirmed,
+        input.survey,
       ),
     )
   })

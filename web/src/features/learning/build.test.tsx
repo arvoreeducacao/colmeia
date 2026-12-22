@@ -74,7 +74,7 @@ describe('building a track', () => {
       byStage('onboarding', buildExample.items).map((group) => [group.stage, group.items.length]),
     ).toEqual([
       ['first_day', 3],
-      ['first_week', 3],
+      ['first_week', 4],
       ['first_month', 1],
     ])
     expect(byStage('development', buildExample.items).map((group) => group.stage)).toEqual(['any'])
@@ -84,7 +84,7 @@ describe('building a track', () => {
   it('shows the draft with what can be added and who takes it', () => {
     expect(trackBuildSchema.parse(buildExample)).toEqual(buildExample)
     const html = page()
-    expect(html).toContain('7 conteúdos em rascunho. Só o time de Gente vê esta versão.')
+    expect(html).toContain('8 conteúdos em rascunho. Só o time de Gente vê esta versão.')
     expect(html).toContain('Primeira semana')
     expect(html).toContain('Vídeo · 14 min · obrigatório')
     expect(html).toContain('Trilha que já existe · obrigatória')
@@ -97,7 +97,7 @@ describe('building a track', () => {
 
   it('has no publish nor discard once it is live, and waits for the first content', () => {
     const live = page({ ...buildExample, draft: false })
-    expect(live).toContain('7 conteúdos para 2 pessoas. O que você muda aqui já vale para todos.')
+    expect(live).toContain('8 conteúdos para 2 pessoas. O que você muda aqui já vale para todos.')
     expect(live).not.toContain('>Publicar</button>')
     expect(live).not.toContain('Excluir rascunho')
     const empty = page({ ...buildExample, items: [], linkable: [] })
@@ -114,7 +114,7 @@ describe('building a track', () => {
 
   it('lists the draft apart from the published ones', () => {
     const html = inRouter(<TracksOverview tracks={overviewExample} types={trackTypesExample} />)
-    expect(html).toContain('Rascunho · 7 conteúdos')
+    expect(html).toContain('Rascunho · 8 conteúdos')
     expect(html).toContain('Ainda não publicada')
     expect(html).toContain('href="/tracks/onboarding-da-empresa/build"')
   })
@@ -217,7 +217,7 @@ describe('the forms', () => {
 describe('the track as the person sees it', () => {
   it('lists what is open, what is done and when the rest opens', () => {
     const html = inRouter(<MyTracksView mine={mineExample} requestedId={freeTrackExample.id} />)
-    expect(html).toContain('2 de 4 obrigatórios concluídos')
+    expect(html).toContain('2 de 5 obrigatórios concluídos')
     expect(html).toContain('href="/me/tracks/onboarding-da-empresa/lessons/who"')
     expect(html).toContain('href="/me/tracks?track=security"')
     expect(html).toContain('Abre em 15 de janeiro de 2027')
