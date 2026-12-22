@@ -56,6 +56,7 @@ export function QuestionRows({
   max,
   withKind = false,
   help,
+  helpLabel = t.keepHelpLabel,
   error,
   onChange,
 }: {
@@ -64,6 +65,7 @@ export function QuestionRows({
   max: number
   withKind?: boolean
   help?: string
+  helpLabel?: string
   error?: string
   onChange: (rows: QuestionRow[]) => void
 }) {
@@ -75,7 +77,7 @@ export function QuestionRows({
     <fieldset className="qr" aria-labelledby={legendId} aria-describedby={ids.describedBy}>
       <p className="qr-legend" id={legendId}>
         {legend}
-        {help ? <HelpTip label={t.keepHelpLabel} text={help} /> : null}
+        {help ? <HelpTip label={helpLabel} text={help} /> : null}
       </p>
       {rows.length > 0 ? (
         <ol className="qr-list">

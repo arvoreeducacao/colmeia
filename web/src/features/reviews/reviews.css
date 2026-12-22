@@ -559,6 +559,12 @@ a.pb-row-title:focus-visible {
   color: var(--muted);
 }
 
+.pb-extra-readers {
+  margin: 0 0 var(--cera-space-2);
+  font-size: var(--cera-text-13);
+  color: var(--muted);
+}
+
 .pb-extra-list {
   display: grid;
   gap: var(--cera-space-1);

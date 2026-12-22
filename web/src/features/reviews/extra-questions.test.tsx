@@ -17,7 +17,9 @@ describe('the extra questions of the 90 days', () => {
     const html = view(['O que falta aprender?'], [])
     expect(html).toContain('1 pergunta')
     expect(html).toContain('O que falta aprender?')
-    expect(html).toContain('Para a liderança')
+    expect(html).toContain('Para a liderança (opcional)')
+    expect(html).toContain('A liderança e o time de Gente leem as respostas.')
+    expect(html).toContain('A pessoa não lê.')
   })
 
   it('shows the draft, says it is not sent and asks for the approval', () => {

@@ -59,6 +59,8 @@ export function ExtraQuestionsForm({
         <QuestionRows
           key={group}
           legend={t.groups[group]}
+          help={t.readers[group]}
+          helpLabel={t.whoReads}
           rows={rows[group]}
           max={maxQuestions}
           error={checked && tooShort(rows[group]) ? t.problem : undefined}
@@ -134,6 +136,7 @@ export function ExtraQuestionsView({
           groups.map((group) => (
             <div key={group}>
               <h3 className="pb-extra-group">{t.groups[group]}</h3>
+              <p className="pb-extra-readers">{t.readers[group]}</p>
               {questions[group].length === 0 ? (
                 <p className="pb-extra-none">{t.none}</p>
               ) : (
