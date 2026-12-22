@@ -125,7 +125,7 @@ describe.skipIf(!testDatabaseUrl)('the exit register', () => {
     await core.upsertPerson(person(people.director, 'Diana', people.ceo))
     await core.upsertPerson(person(people.manager, 'Marcos', people.director))
     await core.upsertPerson(person(people.analyst, 'Lara', people.manager))
-    await core.upsertPerson(person(people.peopleTeam, 'Luana', people.ceo))
+    await core.upsertPerson(person(people.peopleTeam, 'Helena', people.ceo))
     await core.upsertPerson(person(people.payroll, 'Paula', people.ceo))
     await sessions.grantRole(people.peopleTeam, 'people_team')
     await sessions.grantRole(people.payroll, 'payroll')
@@ -285,7 +285,7 @@ describe.skipIf(!testDatabaseUrl)('the exit register', () => {
     expect((await ask({ reasonId: about?.id })).status).toBe(201)
     const id = (await openRequest())?.id as string
     const first = await messages()
-    expect(first.map((item) => item.to)).toEqual(['luana@example.com'])
+    expect(first.map((item) => item.to)).toEqual(['helena@example.com'])
     expect(first[0]?.text).toContain('Só o time de Gente e o DP sabem')
     await flows.engine.approvePlan(luana, id)
     const draft = (await flows.engine.stepsOf(id)).find((step) => step.definition.action === 'draft_exit')
@@ -517,7 +517,7 @@ describe.skipIf(!testDatabaseUrl)('the exit register', () => {
     expect(confirmed.body.contact).toMatchObject({
       email: 'lara.old@home.example.org',
       source: 'people_team',
-      confirmedByName: 'Luana',
+      confirmedByName: 'Helena',
     })
   })
 
