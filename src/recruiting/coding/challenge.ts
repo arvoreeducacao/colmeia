@@ -127,6 +127,19 @@ export type Challenge = ChallengeInput & {
   createdAt: string
 }
 
+const BRIEF_FILE = 'CHALLENGE.md'
+
+export function candidateFiles({
+  brief,
+  starterFiles,
+}: Pick<Challenge, 'brief' | 'starterFiles'>): Challenge['starterFiles'] {
+  const text = brief.trim()
+  const there = starterFiles.some(
+    (file) => file.path.toLowerCase() === BRIEF_FILE.toLowerCase() || file.content.trim() === text,
+  )
+  return text && !there ? [...starterFiles, { path: BRIEF_FILE, content: `${text}\n` }] : starterFiles
+}
+
 export type ListedChallenge = Omit<Challenge, 'starterFiles' | 'hiddenFiles' | 'referenceFiles'> & {
   starterFiles: { path: string }[]
   hiddenFiles: { path: string }[]

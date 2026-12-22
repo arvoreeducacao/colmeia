@@ -1330,6 +1330,7 @@ export const codingCheckResultSchema = z.object({
   passed: z.boolean(),
   exitCode: z.number().int(),
   output: z.string(),
+  tests: z.object({ passed: z.number().int(), total: z.number().int() }).optional(),
 })
 export type CodingCheckResult = z.infer<typeof codingCheckResultSchema>
 export const codingAiCallSchema = z.object({

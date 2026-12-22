@@ -27,10 +27,17 @@ import {
   setupInstallSchema,
   setupSchema,
 } from './setup.js'
+import type { TestCounts } from './visible-tests.js'
 
 export type SessionStatus = 'starting' | 'running' | 'grading' | 'done' | 'failed'
 
-export type CheckResult = { name: string; passed: boolean; exitCode: number; output: string }
+export type CheckResult = {
+  name: string
+  passed: boolean
+  exitCode: number
+  output: string
+  tests?: TestCounts
+}
 
 export type Evaluation = {
   summary: string
@@ -444,7 +451,8 @@ export class CodingStore {
          SELECT count(*)::int AS attempts, avg(done.passed)::float8 AS average_passed
          FROM recruiting_coding_sessions s
          LEFT JOIN LATERAL (
-           SELECT avg((result->>'passed')::boolean::int) AS passed
+           SELECT sum(coalesce((result->'tests'->>'passed')::float8, (result->>'passed')::boolean::int))
+                  / nullif(sum(coalesce((result->'tests'->>'total')::int, 1)), 0) AS passed
            FROM jsonb_array_elements(coalesce(s.checks_result, '[]')) result
            WHERE s.status = 'done'
          ) done ON true

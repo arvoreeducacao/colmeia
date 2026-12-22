@@ -190,9 +190,10 @@ export async function readBoardSources(pool: Pool): Promise<BoardSource[]> {
          'id', s.id, 'position', s.position, 'status', s.status, 'challengeId', s.challenge_id,
          'spentUsd', s.spent_usd, 'budgetUsd', s.budget_usd,
          'startedAt', s.started_at, 'finishedAt', s.finished_at, 'decision', s.decision,
-         'passed', (SELECT count(*) FROM jsonb_array_elements(coalesce(s.checks_result, '[]')) r
-                    WHERE (r->>'passed')::boolean),
-         'checks', jsonb_array_length(coalesce(s.checks_result, '[]')),
+         'passed', (SELECT coalesce(sum(coalesce((r->'tests'->>'passed')::int, (r->>'passed')::boolean::int)), 0)
+                    FROM jsonb_array_elements(coalesce(s.checks_result, '[]')) r),
+         'checks', (SELECT coalesce(sum(coalesce((r->'tests'->>'total')::int, 1)), 0)
+                    FROM jsonb_array_elements(coalesce(s.checks_result, '[]')) r),
          'reviewers', (SELECT coalesce(jsonb_agg(r.reviewer_id), '[]') FROM recruiting_coding_reviews r
                        WHERE r.session_id = s.id)
        ) ORDER BY s.started_at, s.position, s.id) AS attempts

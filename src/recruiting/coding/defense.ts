@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import type { Challenge } from './challenge.js'
-import { candidateText, clip } from './grading.js'
+import { candidateText, clip, hiddenChecksTag } from './grading.js'
 import type { AiCall, CheckResult, CodingEvent, Evaluation } from './store.js'
 
 const MAX_PROMPTS = 40
@@ -58,7 +58,7 @@ export function defensePrompt(input: {
       .map((trap) => `- ${trap.label}${trap.description ? `: ${trap.description}` : ''}`)
       .join('\n') || '(none listed)',
     '</traps>',
-    `<hidden_checks passed="${input.checks.filter((c) => c.passed).length}" total="${input.checks.length}">`,
+    hiddenChecksTag(input.checks),
     ...input.checks.map((check) => `- ${check.name}: ${check.passed ? 'passed' : 'failed'}`),
     '</hidden_checks>',
     '<grade>',

@@ -76,7 +76,8 @@ function Stat({ label, value, of }: { label: string; value: string; of?: string 
 function Stats({ attempt, asked, now }: { attempt: CodingAttempt; asked: number; now: Date }) {
   const found = trapsFound(attempt)
   const checks = attempt.checks ?? []
-  const passed = checks.filter((check) => check.passed).length
+  const passed = checks.reduce((sum, check) => sum + (check.tests?.passed ?? Number(check.passed)), 0)
+  const total = checks.reduce((sum, check) => sum + (check.tests?.total ?? 1), 0)
   return (
     <dl className="rc-coding-stats">
       <Stat
@@ -92,7 +93,7 @@ function Stats({ attempt, asked, now }: { attempt: CodingAttempt; asked: number;
       <Stat
         label={text.stats.checks}
         value={checks.length > 0 ? String(passed) : '—'}
-        of={checks.length > 0 ? interpolate(text.stats.checksOf, { total: checks.length }) : undefined}
+        of={checks.length > 0 ? interpolate(text.stats.checksOf, { total }) : undefined}
       />
       <Stat label={plural(asked, text.stats.requests)} value={String(asked)} />
       {found === null ? null : (

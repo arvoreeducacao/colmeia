@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { withoutTags } from '../../agents/outside-text.js'
 import type { Challenge } from './challenge.js'
 import type { AiCall, CheckResult, Evaluation } from './store.js'
+import { sumCounts } from './visible-tests.js'
 
 export const MAX_DIFF_CHARS = 120_000
 const MAX_PROMPT_DIFF = 60_000
@@ -38,8 +39,13 @@ Rules:
 - Write summary, comments, strengths and concerns in Brazilian Portuguese, short and concrete, for a people team that may not read code. Never quote secrets or personal data.`
 
 export function checksScore(results: CheckResult[]): number {
-  if (results.length === 0) return 0
-  return Math.round((results.filter((r) => r.passed).length / results.length) * 100) / 10
+  const { passed, total } = sumCounts(results)
+  return total === 0 ? 0 : Math.round((passed / total) * 100) / 10
+}
+
+export function hiddenChecksTag(checks: CheckResult[]): string {
+  const { passed, total } = sumCounts(checks)
+  return `<hidden_checks passed="${passed}" total="${total}">`
 }
 
 export function finalScore(aiScore: number, checks: CheckResult[]): number {
@@ -96,7 +102,7 @@ export function evaluationPrompt(input: {
     '<rubric>',
     input.challenge.rubric,
     '</rubric>',
-    `<hidden_checks passed="${input.checks.filter((c) => c.passed).length}" total="${input.checks.length}">`,
+    hiddenChecksTag(input.checks),
     ...input.checks.map(
       (check) =>
         `<check name="${check.name.replaceAll('"', "'")}" passed="${check.passed}">\n${candidateText(clip(check.output, MAX_CHECK_OUTPUT))}\n</check>`,

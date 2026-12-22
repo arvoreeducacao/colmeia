@@ -4,6 +4,7 @@ import type { Challenge, ChallengeCheckItem, ChallengeCheckReport } from './chal
 import { clip } from './grading.js'
 import { agentToken, type SandboxDriver, SandboxUnavailableError } from './sandbox.js'
 import type { CodingStore } from './store.js'
+import { hiddenCounts, type TestCounts } from './visible-tests.js'
 
 const CHECK_START_TIMEOUT_MS = 10 * 60_000
 const SETUP_TIMEOUT_MS = 8 * 60_000
@@ -232,14 +233,16 @@ export class ChallengeChecker {
   private async runChecks(agent: AgentClient, challenge: Challenge, files: File[]) {
     await agent.writeFiles([...files, ...challenge.hiddenFiles], true)
     if (challenge.setupCommand) await agent.exec(challenge.setupCommand, SETUP_TIMEOUT_MS)
-    let passed = 0
+    const counts: TestCounts = { passed: 0, total: 0 }
     const failures: string[] = []
     for (const check of challenge.checks) {
       const run = await agent.exec(check.command, CHECK_TIMEOUT_MS)
-      if (run.exitCode === 0) passed += 1
-      else failures.push(`${check.name}: ${clip(run.output, 1_500)}`)
+      const tests = hiddenCounts(run.output, run.exitCode)
+      counts.passed += tests.passed
+      counts.total += tests.total
+      if (run.exitCode !== 0) failures.push(`${check.name}: ${clip(run.output, 1_500)}`)
     }
-    return { passed, total: challenge.checks.length, output: clip(failures.join('\n'), 4_000) }
+    return { ...counts, output: clip(failures.join('\n'), 4_000) }
   }
 
   private async stop(challenge: Challenge): Promise<void> {
