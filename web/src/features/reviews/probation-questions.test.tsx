@@ -53,7 +53,9 @@ describe('the questions of the 90 days', () => {
     expect(html).toContain('Sugestão, falta aprovar')
     expect(html).toContain('A liderança e o time de Gente leem.')
     expect(html).toContain('10 dias antes dos 90 dias')
-    expect(html).toContain('As conversas dos 45 e dos 90 dias ficam paradas até lá.')
+    expect(html).toContain(
+      'A Colmeia só manda a mensagem depois da aprovação. Vale para a dos 45 e a dos 90 dias.',
+    )
     expect(count(html, '>Aprovar</button>')).toBe(1)
     expect(html).not.toContain('Salvar rascunho')
   })
@@ -61,9 +63,9 @@ describe('the questions of the 90 days', () => {
   it('starts with the leader off, and stays off when the questions of the person are approved', () => {
     for (const state of [first, again, approved]) {
       const html = editor(state)
-      expect(html).toContain('Desligada')
-      expect(html).toContain('Incluir a liderança')
-      expect(html).toContain('A liderança não recebe perguntas aos 45 nem aos 90 dias.')
+      expect(html).toContain('Perguntar também à liderança')
+      expect(html).toContain('>Ligar</button>')
+      expect(html).toContain('A liderança não recebe mensagem aos 45 nem aos 90 dias.')
       expect(html).not.toContain('Como foi a chegada?')
     }
   })
@@ -72,8 +74,8 @@ describe('the questions of the 90 days', () => {
     const drafted = editor({ ...first, leader: saved(leader, 'Como foi a chegada?') })
     expect(drafted).toContain('Como foi a chegada?</textarea>')
     expect(drafted).toContain('a pessoa não lê.')
-    expect(drafted).toContain('A liderança não recebe nada até lá.')
-    expect(drafted).toContain('Tirar a liderança')
+    expect(count(drafted, 'A Colmeia só manda a mensagem depois da aprovação.')).toBe(2)
+    expect(drafted).toContain('>Desligar</button>')
     expect(count(drafted, '>Aprovar</button>')).toBe(2)
     expect(count(drafted, 'e-btn-primary')).toBe(1)
     expect(count(editor({ ...approved, leader: inUse('Fica?') }), '>Aprovar</button>')).toBe(0)
@@ -105,7 +107,9 @@ describe('the questions of the 90 days', () => {
     expect(both).toContain('Conte também:\n• O que falta aprender?')
     expect(both).toContain('Clara chega aos 90 dias de experiência em 5/1.')
     expect(count(both, 'Conte também')).toBe(1)
-    expect(preview(['person'])).not.toContain('Para a liderança')
+    expect(preview(['person'])).not.toContain('Clara chega aos 90 dias')
+    expect(preview(['person'])).toContain('a parte dela está desligada')
+    expect(both).not.toContain('a parte dela está desligada')
   })
 
   it('moves a question up and down', () => {

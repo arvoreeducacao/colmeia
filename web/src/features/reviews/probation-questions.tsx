@@ -131,6 +131,7 @@ export function SlackPreview({
           </div>
         </figure>
       ))}
+      {groups.includes('leader') ? null : <p className="pq-group-text">{t.preview.leaderOff}</p>}
     </div>
   )
 }
@@ -348,10 +349,9 @@ export function QuestionsEditor({
         <section className="pq-group-head pq-off" aria-labelledby="pq-leader-off">
           <div>
             <h3 className="pq-group-title" id="pq-leader-off">
-              {t.groups.leader.title}
+              {t.leaderOff.title}
             </h3>
-            <span className="pq-state">{t.state.off}</span>
-            <p className="pq-group-text">{t.leaderOff}</p>
+            <p className="pq-group-text">{t.leaderOff.text}</p>
           </div>
           <div className="pq-group-actions">
             <Button
@@ -360,7 +360,7 @@ export function QuestionsEditor({
                 setIncluded(true)
               }}
             >
-              {t.include}
+              {t.leaderOff.include}
             </Button>
           </div>
         </section>
