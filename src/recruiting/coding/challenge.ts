@@ -9,12 +9,15 @@ const filePath = z
     message: 'the path must stay inside the workspace',
   })
 
-const fileSchema = z.object({ path: filePath, content: z.string().max(500_000) })
+export const MAX_FILE_SIZE = 3_000_000
+export const MAX_FILES_SIZE = 5_000_000
+
+const fileSchema = z.object({ path: filePath, content: z.string().max(MAX_FILE_SIZE) })
 
 export const filesSchema = z
   .array(fileSchema)
   .max(300)
-  .refine((files) => files.reduce((total, file) => total + file.content.length, 0) <= 3_000_000, {
+  .refine((files) => files.reduce((total, file) => total + file.content.length, 0) <= MAX_FILES_SIZE, {
     message: 'the files are too large',
   })
   .refine((files) => new Set(files.map((file) => file.path)).size === files.length, {
@@ -27,7 +30,7 @@ export const checkSchema = z.object({
 })
 
 export const trapSchema = z.object({
-  label: z.string().trim().min(1).max(200),
+  label: z.string().trim().min(1).max(400),
   description: z.string().trim().max(2_000).default(''),
 })
 
@@ -72,6 +75,11 @@ export type Challenge = ChallengeInput & {
   checkReport: ChallengeCheckReport | null
   checkTaskArn: string | null
   createdAt: string
+}
+
+export type ListedChallenge = Omit<Challenge, 'starterFiles' | 'hiddenFiles' | 'referenceFiles'> & {
+  starterFiles: { path: string }[]
+  hiddenFiles: { path: string }[]
 }
 
 export const HIDDEN_DIR = '.colmeia-checks'

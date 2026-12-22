@@ -48,9 +48,9 @@ function imported(title: string, id: string, createdAt: string) {
     id,
     title,
     brief: `${title}: corrija o defeito descrito no README e entregue com um teste.`,
-    starterFiles: [{ path: 'src/index.ts', content: 'export {}\n' }],
+    starterFiles: [{ path: 'src/index.ts' }],
     setupCommand: 'npm install',
-    hiddenFiles: [{ path: '.colmeia-checks/index.test.ts', content: '' }],
+    hiddenFiles: [{ path: '.colmeia-checks/index.test.ts' }],
     checks: [{ name: 'Testes escondidos', command: 'npx vitest run .colmeia-checks' }],
     rubric: 'Investigou a causa antes de corrigir.',
     model: 'anthropic/claude-sonnet-5.5',
@@ -68,33 +68,13 @@ export function buildExampleChallenges(now: Date): Challenge[] {
       brief:
         'O painel das escolas mostra estoque negativo para alguns livros. Descubra por que e corrija o cálculo sem mudar o arquivo de dados.\n\nEntregue com um teste que prove a correção.',
       starterFiles: [
-        {
-          path: 'src/stock.ts',
-          content:
-            "import type { Movement } from './types'\n\nexport function stockOf(movements: Movement[]): number {\n  return movements.reduce((total, item) => total + item.quantity, 0)\n}\n",
-        },
-        {
-          path: 'src/types.ts',
-          content:
-            "export type Movement = { at: string; kind: 'purchase' | 'return' | 'reserve'; quantity: number }\n",
-        },
-        {
-          path: 'data/inventory.csv',
-          content: 'at,kind,quantity\n2026-03-02,purchase,40\n2026-03-01,return,-3\n',
-        },
-        {
-          path: 'package.json',
-          content: '{\n  "name": "stock",\n  "type": "module",\n  "scripts": { "test": "vitest run" }\n}\n',
-        },
+        { path: 'src/stock.ts' },
+        { path: 'src/types.ts' },
+        { path: 'data/inventory.csv' },
+        { path: 'package.json' },
       ],
       setupCommand: 'pnpm install',
-      hiddenFiles: [
-        {
-          path: 'stock.hidden.test.ts',
-          content:
-            "import { expect, test } from 'vitest'\nimport { stockOf } from '../src/stock'\n\ntest('a return before the purchase never goes negative', () => {\n  expect(stockOf([])).toBe(0)\n})\n",
-        },
-      ],
+      hiddenFiles: [{ path: 'stock.hidden.test.ts' }],
       checks: [
         { name: 'Devolução antes da compra', command: 'pnpm vitest run .colmeia-checks -t "return"' },
         { name: 'Reserva sem data', command: 'pnpm vitest run .colmeia-checks -t "reserve"' },
@@ -114,13 +94,7 @@ export function buildExampleChallenges(now: Date): Challenge[] {
       title: 'Fila de notas',
       brief:
         'As notas das provas chegam por uma fila e às vezes aparecem repetidas no boletim. Faça cada nota entrar uma vez só, mesmo quando a fila reenvia.',
-      starterFiles: [
-        {
-          path: 'src/queue.ts',
-          content:
-            'export function consume(messages: { id: string; grade: number }[]) {\n  return messages\n}\n',
-        },
-      ],
+      starterFiles: [{ path: 'src/queue.ts' }],
       setupCommand: null,
       hiddenFiles: [],
       checks: [

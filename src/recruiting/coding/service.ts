@@ -198,7 +198,7 @@ export class CodingService {
       ? await this.deps.store.challenge(trial.plan.challengeId)
       : undefined
     if (planned) return planned
-    const [chosen] = await this.deps.store.listChallenges()
+    const chosen = await this.deps.store.firstActiveChallenge()
     if (!chosen) throw new RecruitingError('invalid_state', 'no coding challenge')
     trial.plan = { ...trial.plan, challengeId: chosen.id }
     await this.deps.trials.setPlan(trial.id, trial.plan)

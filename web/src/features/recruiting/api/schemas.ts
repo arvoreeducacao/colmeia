@@ -994,8 +994,8 @@ export const mailboxDisconnectSchema = z.object({ disconnected: z.boolean() })
 
 export const codingLimits = {
   files: 300,
-  fileChars: 500_000,
-  totalChars: 3_000_000,
+  fileChars: 3_000_000,
+  totalChars: 5_000_000,
   checks: 30,
   minutes: { min: 15, max: 110 },
   budget: { min: 0.5, max: 50 },
@@ -1030,7 +1030,7 @@ export const challengeInputSchema = z.object({
 })
 export type ChallengeInput = z.infer<typeof challengeInputSchema>
 
-const codingFile = z.object({ path: z.string().min(1), content: z.string() })
+const codingFile = z.object({ path: z.string().min(1) })
 export const challengeStatuses = ['draft', 'checking', 'error', 'active', 'archived'] as const
 export const challengeCheckKeys = ['reference_passes', 'starter_fails', 'no_secrets'] as const
 export const challengeCheckReportSchema = z.object({

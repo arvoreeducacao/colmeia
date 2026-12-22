@@ -5,12 +5,12 @@ import {
   challengeInputSchema,
   filesSchema,
   HIDDEN_DIR,
+  MAX_FILE_SIZE,
   trapSchema,
 } from './challenge.js'
 
 export const CHALLENGE_ZIP_BYTES = 20 * 1024 * 1024
 const MAX_ENTRIES = 2_000
-const MAX_FILE_BYTES = 500_000
 
 const IGNORED_SEGMENTS = new Set([
   '__MACOSX',
@@ -128,7 +128,7 @@ function wrapperOf(names: string[]): string {
 }
 
 async function textOf(entry: ZipEntry): Promise<string | null> {
-  if (entry.size > MAX_FILE_BYTES) throw new ChallengeZipError('file_too_large', [entry.name])
+  if (entry.size > MAX_FILE_SIZE) throw new ChallengeZipError('file_too_large', [entry.name])
   const data = await entry.read()
   try {
     return new TextDecoder('utf-8', { fatal: true }).decode(data).replace(/^﻿/, '')
