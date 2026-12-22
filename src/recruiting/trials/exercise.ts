@@ -93,6 +93,7 @@ export class ExerciseRunner {
                 outcome: item.outcome,
                 outcomeLabel: outcomeLabels[item.outcome as CaseOutcome] ?? item.outcome,
                 reasons: item.reasons,
+                reply: item.replies[0] ?? null,
               })),
             }
           : null,

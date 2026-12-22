@@ -1,5 +1,6 @@
-import { type CallStep, type StepStatus, TrialRequestError } from './api.js'
+import { type CallStep, type Overview, TrialRequestError } from './api.js'
 import { formatLocale, getLocale, say } from './i18n.js'
+import type { MicrophoneState } from './use-microphone.js'
 
 export const clock = (seconds: number) => {
   const total = Math.max(0, Math.floor(seconds))
@@ -29,17 +30,53 @@ export const dollars = (amount: number) =>
     minimumFractionDigits: Number.isInteger(amount) ? 0 : 2,
   }).format(amount)
 
-export const stepLabels: Record<StepStatus, string> = {
-  pending: 'Não feita',
-  in_call: 'Em andamento',
-  processing: 'Avaliando',
-  retry_available: 'Pode tentar de novo',
-  done: 'Feita',
-  failed: 'Sem nova tentativa',
+const numbers = ['', 'uma', 'duas', 'três']
+
+export function startTitle({ firstName, steps, exercise }: Overview): string {
+  const count = steps.length
+  const calls = count === 1 ? 'é uma ligação curta' : `são ${numbers[count] ?? count} ligações curtas`
+  return `Oi, ${firstName}. Sua entrevista ${calls}${exercise ? ' e um exercício com a IA' : ''}.`
 }
 
-export const callCount = (count: number) =>
-  count === 0 ? 'nenhuma ligação' : count === 1 ? 'uma ligação' : `${count} ligações`
+export function doneTitle({ firstName, steps, exercise }: Overview): string {
+  if (steps.some((step) => step.status === 'failed')) return `Pronto, ${firstName}. Você terminou esta etapa.`
+  const count = steps.length + (exercise ? 1 : 0)
+  return count === 1
+    ? `Pronto, ${firstName}. A sua ligação chegou para o time.`
+    : `Pronto, ${firstName}. As ${numbers[count] ?? count} etapas chegaram para o time.`
+}
+
+export const duration = (seconds: number) =>
+  [seconds >= 60 ? `${Math.floor(seconds / 60)} min` : '', seconds % 60 ? `${seconds % 60} s` : '']
+    .filter(Boolean)
+    .join(' ')
+
+export const microphoneText: Record<MicrophoneState, string> = {
+  asking: 'Aguardando o acesso ao microfone',
+  ready: 'Estamos ouvindo você',
+  denied: 'O navegador bloqueou o microfone. Libere o acesso para este site.',
+  missing: 'Não achamos um microfone',
+  unsupported: 'Este navegador não grava áudio. Use o Chrome, o Safari ou o Edge.',
+  failed: 'Não conseguimos testar o microfone',
+}
+
+export type Stage =
+  | { kind: 'entry' }
+  | { kind: 'blocked'; step: CallStep }
+  | { kind: 'call'; step: CallStep }
+  | { kind: 'exercise' }
+  | { kind: 'end' }
+
+export function stageOf(overview: Overview): Stage {
+  if (overview.finished) return { kind: 'end' }
+  if (!overview.consented) return { kind: 'entry' }
+  const open = overview.steps.find((step) => step.status === 'in_call')
+  if (open) return { kind: 'blocked', step: open }
+  const next = nextStep(overview.steps)
+  if (next) return { kind: 'call', step: next }
+  if (overview.exercise && overview.exercise.delivered === null) return { kind: 'exercise' }
+  return { kind: 'end' }
+}
 
 export function nextStep(steps: CallStep[]): CallStep | undefined {
   return steps.find((step) => step.status === 'pending' || step.status === 'retry_available')

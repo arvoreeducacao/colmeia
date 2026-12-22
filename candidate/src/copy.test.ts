@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import { isCodingToken, tokenFromPath } from './api.js'
 import {
   budgetUsed,
-  callCount,
   challengeCount,
   clock,
   fileSize,
@@ -27,12 +26,9 @@ describe('candidate trial page helpers', () => {
     expect(watchingText(['Ana', 'Bia', 'Caio'])).toBe('3 pessoas estão acompanhando')
   })
 
-  it('formats the call clock and the number of calls', () => {
+  it('formats the call clock', () => {
     expect(clock(0)).toBe('00:00')
     expect(clock(605)).toBe('10:05')
-    expect(callCount(0)).toBe('nenhuma ligação')
-    expect(callCount(1)).toBe('uma ligação')
-    expect(callCount(3)).toBe('3 ligações')
   })
 
   it('points to the first call still to make', () => {
