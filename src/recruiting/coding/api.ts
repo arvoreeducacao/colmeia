@@ -11,6 +11,7 @@ import { AgentError } from './agent.js'
 import { isAgentKey, MAIN_AGENT, MAX_AGENTS } from './agents.js'
 import { type ChallengeStatus, challengeInputSchema } from './challenge.js'
 import { CHALLENGE_ZIP_BYTES, ChallengeZipError, challengeZipErrorCodes } from './challenge-zip.js'
+import { codingLocaleSchema } from './locale.js'
 import { prepKitSchema } from './prep.js'
 import { SandboxUnavailableError } from './sandbox.js'
 import { type CodingService, LONG_PASTE_CHARS } from './service.js'
@@ -82,6 +83,7 @@ const planSchema = z.object({
     .max(10)
     .refine((ids) => new Set(ids).size === ids.length, { message: 'a challenge appears twice' }),
   minutes: z.number().int().min(10).max(600),
+  locale: codingLocaleSchema.default('pt'),
 })
 const extendSchema = z.object({ minutes: z.number().int().min(5).max(60) })
 const messageSchema = z.object({ text: z.string().trim().min(1).max(2_000) })

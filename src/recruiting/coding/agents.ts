@@ -143,7 +143,11 @@ export class CandidateAgents {
       await this.settled(agent)
       await this.git(agent, commitAll(ROOT, `Workspace before ${key}`))
       await this.git(agent, `cd ${ROOT} && git worktree add -q -b agent/${key} ${worktreeOf(key)} HEAD`)
-      const row = await this.store.addAgent(session.id, key, name ?? `Agente ${number}`)
+      const row = await this.store.addAgent(
+        session.id,
+        key,
+        name ?? `${session.locale === 'en' ? 'Agent' : 'Agente'} ${number}`,
+      )
       await this.store.addEvent(session.id, 'agent_open', null, { agent: key, name: row.name })
       return row
     })

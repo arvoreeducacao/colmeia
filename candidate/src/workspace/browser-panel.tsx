@@ -11,6 +11,7 @@ import {
 } from '@phosphor-icons/react'
 import { type FormEvent, type PointerEvent, useCallback, useEffect, useRef, useState } from 'react'
 import { codingApi } from '../api.js'
+import { say } from '../i18n.js'
 import { type Address, displayUrl, formatAddress, parseAddress } from './address.js'
 import { buttonOf, keyMessage, modifiersOf, pointIn } from './browser-input.js'
 import { Empty } from './panels.js'
@@ -41,7 +42,11 @@ export type BrowserRequest = { address: Address; nonce: number }
 
 const blank: Page = { address: null, url: null, title: '', canBack: false, canForward: false }
 const MOVE_MS = 40
-const badAddress = 'Digite uma porta ou um caminho do projeto, como 3000 ou index.html.'
+const badAddress = () =>
+  say(
+    'Digite uma porta ou um caminho do projeto, como 3000 ou index.html.',
+    'Type a port or a project path, like 3000 or index.html.',
+  )
 
 export function BrowserPanel({
   token,
@@ -128,12 +133,21 @@ export function BrowserPanel({
         else if (message.type === 'dialog') {
           setAnswer('')
           setDialog(message)
-        } else if (message.type === 'refused') setNotice(badAddress)
+        } else if (message.type === 'refused') setNotice(badAddress())
         else if (message.type === 'unreachable')
           setNotice(
-            `Nada respondeu em ${formatAddress(message.address)}. Confira se o servidor está rodando.`,
+            say(
+              `Nada respondeu em ${formatAddress(message.address)}. Confira se o servidor está rodando.`,
+              `Nothing answered at ${formatAddress(message.address)}. Check that the server is running.`,
+            ),
           )
-        else setNotice('O navegador não abriu. Tente de novo em alguns segundos.')
+        else
+          setNotice(
+            say(
+              'O navegador não abriu. Tente de novo em alguns segundos.',
+              'The browser did not open. Try again in a few seconds.',
+            ),
+          )
       }
       current.onclose = () => {
         setLinked(false)
@@ -239,7 +253,7 @@ export function BrowserPanel({
     event.preventDefault()
     const address = parseAddress(typed ?? '', page.address?.port ?? null)
     if (address) open(address)
-    else setNotice(badAddress)
+    else setNotice(badAddress())
   }
   const reply = (accept: boolean) => {
     send({ type: 'dialog', accept, text: answer })
@@ -270,8 +284,8 @@ export function BrowserPanel({
           className="w-icon"
           onClick={() => send({ type: 'back' })}
           disabled={!own || !page.canBack}
-          aria-label="Voltar"
-          title="Voltar"
+          aria-label={say('Voltar', 'Back')}
+          title={say('Voltar', 'Back')}
         >
           <ArrowLeft size={16} weight="bold" />
         </button>
@@ -280,8 +294,8 @@ export function BrowserPanel({
           className="w-icon"
           onClick={() => send({ type: 'forward' })}
           disabled={!own || !page.canForward}
-          aria-label="Avançar"
-          title="Avançar"
+          aria-label={say('Avançar', 'Forward')}
+          title={say('Avançar', 'Forward')}
         >
           <ArrowRight size={16} weight="bold" />
         </button>
@@ -290,8 +304,8 @@ export function BrowserPanel({
           className="w-icon"
           onClick={() => send({ type: 'reload' })}
           disabled={!own || !page.url}
-          aria-label="Recarregar"
-          title="Recarregar"
+          aria-label={say('Recarregar', 'Reload')}
+          title={say('Recarregar', 'Reload')}
         >
           <ArrowClockwise size={16} weight="bold" />
         </button>
@@ -304,7 +318,7 @@ export function BrowserPanel({
             onFocus={(event) => event.currentTarget.select()}
             onBlur={() => setTyped(null)}
             placeholder="localhost:3000"
-            aria-label="Endereço"
+            aria-label={say('Endereço', 'Address')}
             spellCheck={false}
             autoComplete="off"
           />
@@ -314,8 +328,11 @@ export function BrowserPanel({
           className="e-btn e-btn-quiet"
           onClick={() => setMenu(!menu)}
           aria-expanded={menu}
-          aria-label={`Endereços abertos: ${status.ports.length}`}
-          title="Endereços abertos"
+          aria-label={say(
+            `Endereços abertos: ${status.ports.length}`,
+            `Open addresses: ${status.ports.length}`,
+          )}
+          title={say('Endereços abertos', 'Open addresses')}
         >
           <Plug size={14} weight="bold" />
           {status.ports.length}
@@ -323,18 +340,20 @@ export function BrowserPanel({
         </button>
       </form>
       {menu ? (
-        <div className="w-band w-options">{options.length ? options : <p>Nenhum servidor rodando.</p>}</div>
+        <div className="w-band w-options">
+          {options.length ? options : <p>{say('Nenhum servidor rodando.', 'No server running.')}</p>}
+        </div>
       ) : null}
       {agent ? (
         <div className="w-band">
           <i className={agent.active ? 'e-dot agent' : 'e-dot'} />
           <p>
-            {agent.active ? 'O Claude está em' : 'O Claude abriu'}{' '}
+            {agent.active ? say('O Claude está em', 'Claude is on') : say('O Claude abriu', 'Claude opened')}{' '}
             <code className="w-model">{displayUrl(agent.url)}</code>
           </p>
           {own ? (
             <button type="button" className="e-btn" onClick={() => watch('agent')}>
-              <Eye size={14} weight="bold" /> Assistir
+              <Eye size={14} weight="bold" /> {say('Assistir', 'Watch')}
             </button>
           ) : (
             <button
@@ -342,7 +361,7 @@ export function BrowserPanel({
               className="e-btn"
               onClick={() => (agent.address && !page.url ? open(agent.address) : watch('own'))}
             >
-              Voltar à minha página
+              {say('Voltar à minha página', 'Back to my page')}
             </button>
           )}
         </div>
@@ -356,7 +375,7 @@ export function BrowserPanel({
       <div
         ref={stage}
         role="application"
-        aria-label="Navegador do ambiente"
+        aria-label={say('Navegador do ambiente', 'Environment browser')}
         className="w-stage"
         onPointerDown={(event) => {
           if (dialog) return
@@ -374,22 +393,31 @@ export function BrowserPanel({
             src={`data:image/jpeg;base64,${frame.image}`}
             alt={
               own
-                ? page.title || 'Página aberta'
-                : `Tela do Claude: ${agent?.title || displayUrl(agent?.url ?? '')}`
+                ? page.title || say('Página aberta', 'Open page')
+                : say('Tela do Claude: ', 'Claude’s screen: ') +
+                  (agent?.title || displayUrl(agent?.url ?? ''))
             }
             draggable={false}
           />
         ) : null}
         {started ? null : (
-          <Empty icon={Browser} title="Nenhuma página aberta">
-            <p>Suba o servidor do projeto ou abra um arquivo HTML.</p>
+          <Empty icon={Browser} title={say('Nenhuma página aberta', 'No page open')}>
+            <p>
+              {say(
+                'Suba o servidor do projeto ou abra um arquivo HTML.',
+                'Start the project server or open an HTML file.',
+              )}
+            </p>
             <div className="w-options">{options}</div>
           </Empty>
         )}
         {own && started ? (
           <textarea
             ref={keys}
-            aria-label="Teclado da página. F6 volta para o endereço."
+            aria-label={say(
+              'Teclado da página. F6 volta para o endereço.',
+              'Page keyboard. F6 goes back to the address.',
+            )}
             autoComplete="off"
             spellCheck={false}
             onKeyDown={(event) => {
@@ -418,20 +446,28 @@ export function BrowserPanel({
           />
         ) : null}
         {dialog ? (
-          <div className="w-ask" role="alertdialog" aria-label="Mensagem da página">
-            <p>{dialog.kind === 'beforeunload' ? 'Sair desta página?' : dialog.message}</p>
+          <div
+            className="w-ask"
+            role="alertdialog"
+            aria-label={say('Mensagem da página', 'Message from the page')}
+          >
+            <p>
+              {dialog.kind === 'beforeunload'
+                ? say('Sair desta página?', 'Leave this page?')
+                : dialog.message}
+            </p>
             {dialog.kind === 'prompt' ? (
               <input
                 className="e-input"
                 value={answer}
                 onChange={(event) => setAnswer(event.target.value)}
-                aria-label="Resposta"
+                aria-label={say('Resposta', 'Answer')}
               />
             ) : null}
             <div className="w-options">
               {dialog.kind === 'alert' ? null : (
                 <button type="button" className="e-btn" onClick={() => reply(false)}>
-                  Cancelar
+                  {say('Cancelar', 'Cancel')}
                 </button>
               )}
               <button type="button" className="e-btn e-btn-primary" onClick={() => reply(true)}>

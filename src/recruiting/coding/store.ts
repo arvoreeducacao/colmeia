@@ -3,6 +3,7 @@ import type { Pool } from '../../db/pool.js'
 import type { Reader } from '../../security/audit.js'
 import { RecentReads } from '../../security/recent-reads.js'
 import type { FieldVault, SealedRef } from '../../security/vault.js'
+import type { TrialSession } from '../trials/store.js'
 import type {
   Challenge,
   ChallengeCheckReport,
@@ -11,7 +12,8 @@ import type {
   ListedChallenge,
 } from './challenge.js'
 import type { Defense } from './defense.js'
-import { FREE_PRACTICE } from './free-practice.js'
+import { freePractice } from './free-practice.js'
+import { type CodingLocale, codingLocaleOf } from './locale.js'
 import { DEFAULT_PREP_KIT, type PrepKit, prepKitSchema } from './prep.js'
 import {
   type CandidateSetup,
@@ -39,6 +41,7 @@ export type CodingSession = {
   trialId: string
   candidateId: string
   challengeId: string | null
+  locale: CodingLocale
   status: SessionStatus
   taskArn: string | null
   sealedTaskArn: string | null
@@ -162,6 +165,7 @@ type SessionRow = {
   trial_id: string
   candidate_id: string
   challenge_id: string | null
+  locale: string | null
   status: SessionStatus
   task_arn: string | null
   sealed_task_arn: string | null
@@ -216,6 +220,7 @@ function sessionFromRow(row: SessionRow): CodingSession {
     trialId: row.trial_id,
     candidateId: row.candidate_id,
     challengeId: row.challenge_id,
+    locale: codingLocaleOf(row.locale),
     status: row.status,
     taskArn: row.task_arn,
     sealedTaskArn: row.sealed_task_arn,
@@ -293,7 +298,7 @@ const remarkRef = (candidateId: string, remarkId: string): SealedRef => ({
   scope: remarkId,
 })
 
-const SESSION_SELECT = `SELECT s.*, a.candidate_id
+const SESSION_SELECT = `SELECT s.*, a.candidate_id, t.plan->>'locale' AS locale
   FROM recruiting_coding_sessions s
   JOIN recruiting_trials t ON t.id = s.trial_id
   JOIN recruiting_applications a ON a.id = t.application_id`
@@ -493,8 +498,23 @@ export class CodingStore {
     return rows[0] ? sessionFromRow(rows[0]) : undefined
   }
 
-  async challengeOf(session: Pick<CodingSession, 'challengeId'>): Promise<Challenge | undefined> {
-    return session.challengeId ? this.challenge(session.challengeId) : FREE_PRACTICE
+  async challengeOf(session: Pick<CodingSession, 'challengeId' | 'locale'>): Promise<Challenge | undefined> {
+    return session.challengeId ? this.challenge(session.challengeId) : freePractice(session.locale)
+  }
+
+  async trialOf(
+    applicationId: string,
+  ): Promise<(Pick<TrialSession, 'id' | 'status' | 'plan'> & { started: boolean }) | undefined> {
+    const { rows } = await this.pool.query<
+      Pick<TrialSession, 'id' | 'status' | 'plan'> & { started: boolean }
+    >(
+      `SELECT t.id, t.status, t.plan,
+        EXISTS (SELECT 1 FROM recruiting_coding_sessions s WHERE s.trial_id = t.id AND NOT s.practice) AS started
+       FROM recruiting_trials t WHERE t.application_id = $1 AND t.kind = 'coding' AND t.external_id LIKE 'coding:%'
+       ORDER BY t.invited_at DESC, t.id LIMIT 1`,
+      [applicationId],
+    )
+    return rows[0]
   }
 
   async spentThisMonth(now: Date): Promise<number> {

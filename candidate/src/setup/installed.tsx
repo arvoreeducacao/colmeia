@@ -10,12 +10,12 @@ export function InstalledButton({ installed }: { installed: InstalledSetup }) {
     <>
       <button type="button" className="e-btn e-btn-quiet" popoverTarget={id}>
         {installed.failed ? <i className="e-dot warn" /> : <Toolbox size={16} weight="bold" />}
-        {text.installed}
+        {text().installed}
       </button>
       <div id={id} popover="auto" className="s-popover">
-        <h2>{text.installedTitle}</h2>
+        <h2>{text().installedTitle}</h2>
         {installed.failed ? (
-          <p>{text.installFailed}</p>
+          <p>{text().installFailed}</p>
         ) : (
           <>
             <ul>
@@ -30,7 +30,7 @@ export function InstalledButton({ installed }: { installed: InstalledSetup }) {
                 </li>
               ) : null}
             </ul>
-            <p>{text.everyAgent}</p>
+            <p>{text().everyAgent}</p>
           </>
         )}
       </div>

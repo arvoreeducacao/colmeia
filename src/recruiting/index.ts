@@ -343,6 +343,7 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
       assessments,
       inclusion: new InclusionService(context),
       admissionOf: deps.admissionOf,
+      codingTrialOf: (applicationId) => coding.trialOf(applicationId),
     })
       .route('/', sourcing ? createSourcingRoutes({ ctx: context, sourcing, prospects }) : new Hono())
       .route('/', createInternalRoutes(internal, insiders))

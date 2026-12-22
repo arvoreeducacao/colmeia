@@ -49,7 +49,7 @@ function PasteSkill({
     >
       <div className="e-field">
         <label className="e-label" htmlFor={nameId}>
-          {text.pasteName}
+          {text().pasteName}
         </label>
         <input
           ref={first}
@@ -62,12 +62,12 @@ function PasteSkill({
           onChange={(event) => setName(event.target.value)}
         />
         <span id={hintId} className="e-field-hint">
-          {text.pasteNameHint}
+          {text().pasteNameHint}
         </span>
       </div>
       <div className="e-field">
         <label className="e-label" htmlFor={bodyId}>
-          {text.pasteBody}
+          {text().pasteBody}
         </label>
         <textarea
           id={bodyId}
@@ -80,10 +80,10 @@ function PasteSkill({
       </div>
       <div className="c-actions">
         <button type="submit" className="e-btn e-btn-primary" disabled={sending || !body.trim()}>
-          {sending ? text.adding : text.add}
+          {sending ? text().adding : text().add}
         </button>
         <button type="button" className="e-btn e-btn-quiet" onClick={onClose} disabled={sending}>
-          {text.cancel}
+          {text().cancel}
         </button>
       </div>
     </form>
@@ -94,11 +94,11 @@ function Skipped({ files }: { files: SkippedFile[] }) {
   if (!files.length) return null
   return (
     <div className="s-skipped" role="status">
-      <p>{text.skipped}</p>
+      <p>{text().skipped}</p>
       <ul>
         {files.map((file) => (
           <li key={file.path}>
-            <code>{file.path}</code> · {skipReasons[file.reason]}
+            <code>{file.path}</code> · {skipReasons()[file.reason]}
           </li>
         ))}
       </ul>
@@ -164,7 +164,7 @@ function Skills({
       {...(open ? drop : {})}
     >
       <div className="s-head">
-        <h3 id={titleId}>{text.skills}</h3>
+        <h3 id={titleId}>{text().skills}</h3>
         {open ? (
           <div className="s-tools">
             <button
@@ -174,7 +174,7 @@ function Skills({
               onClick={() => input.current?.click()}
             >
               <UploadSimple aria-hidden="true" />
-              {busy === 'zip' ? text.sending : text.sendZip}
+              {busy === 'zip' ? text().sending : text().sendZip}
             </button>
             <button
               type="button"
@@ -182,7 +182,7 @@ function Skills({
               aria-expanded={pasting}
               onClick={() => setPasting((before) => !before)}
             >
-              {text.paste}
+              {text().paste}
             </button>
             <input
               ref={input}
@@ -198,7 +198,7 @@ function Skills({
           </div>
         ) : null}
       </div>
-      {open && !setup.skills.length ? <p className="c-muted">{text.skillsHint}</p> : null}
+      {open && !setup.skills.length ? <p className="c-muted">{text().skillsHint}</p> : null}
       {open && pasting ? (
         <PasteSkill
           onAdd={(name, content) => run(() => codingApi.pasteSkill(token, name, content))}
@@ -215,15 +215,15 @@ function Skills({
                 <b>{skill.name}</b>
                 <span>
                   {skill.description ? `${skill.description} · ` : ''}
-                  {text.files(skill.files.length)}
+                  {text().files(skill.files.length)}
                 </span>
               </div>
               {setup.locked ? null : (
                 <button
                   type="button"
                   className="e-btn e-btn-quiet s-remove"
-                  aria-label={text.remove(skill.name)}
-                  title={text.remove(skill.name)}
+                  aria-label={text().remove(skill.name)}
+                  title={text().remove(skill.name)}
                   disabled={busy !== null}
                   onClick={async () => {
                     setBusy('remove')
@@ -304,11 +304,11 @@ function ClaudeMd({
 
   const status =
     state === 'saving'
-      ? text.saving
+      ? text().saving
       : state === 'saved' && !setup.locked
-        ? text.saved
+        ? text().saved
         : state === 'failed'
-          ? text.notSaved
+          ? text().notSaved
           : ''
 
   return (
@@ -326,7 +326,7 @@ function ClaudeMd({
           ) : null}
         </span>
       </div>
-      <p className="c-muted">{text.claudeMdHint}</p>
+      <p className="c-muted">{text().claudeMdHint}</p>
       <textarea
         id={fieldId}
         className="e-control e-textarea s-code"
@@ -334,7 +334,7 @@ function ClaudeMd({
         value={value}
         readOnly={locked}
         spellCheck={false}
-        placeholder={locked ? undefined : text.claudeMdPlaceholder}
+        placeholder={locked ? undefined : text().claudeMdPlaceholder}
         onChange={(event) => {
           latest.current = event.target.value
           setValue(event.target.value)
@@ -373,10 +373,12 @@ export function BringSetup({
   if (setup && !setupShown(setup)) return null
   return (
     <section className="c-card" aria-labelledby={titleId} aria-busy={!setup && !failed}>
-      <h2 id={titleId}>{text.title}</h2>
-      <p className="c-muted">{setup?.locked ? text.locked : practice ? text.leadWithPractice : text.lead}</p>
-      {failed ? <p className="c-muted">{text.loadFailed}</p> : null}
-      {!setup && !failed ? <p className="c-muted">{text.loading}</p> : null}
+      <h2 id={titleId}>{text().title}</h2>
+      <p className="c-muted">
+        {setup?.locked ? text().locked : practice ? text().leadWithPractice : text().lead}
+      </p>
+      {failed ? <p className="c-muted">{text().loadFailed}</p> : null}
+      {!setup && !failed ? <p className="c-muted">{text().loading}</p> : null}
       {setup && (setup.skills.length || (!setup.locked && setup.bring.skills)) ? (
         <Skills token={token} setup={setup} onChange={setSetup} />
       ) : null}

@@ -859,6 +859,7 @@ export function buildExampleData(now: Date): ExampleData {
       plan: {
         challengeIds: [exampleCodingIds.stockChallenge, exampleCodingIds.queueChallenge],
         minutes: 100,
+        locale: 'pt',
       },
     },
     closure: null,

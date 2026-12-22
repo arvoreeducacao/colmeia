@@ -5755,6 +5755,10 @@
   gap: 4px;
 }
 
+.rc-plan-minutes .e-seg {
+  align-self: flex-start;
+}
+
 .rc-plan-label {
   font-size: 12.5px;
   font-weight: 550;

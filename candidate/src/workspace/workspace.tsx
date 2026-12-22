@@ -35,15 +35,16 @@ import { ChangesPanel, passedText, TestsPanel, useChanges, useVisibleTests } fro
 import { shortcut, useDark } from './theme.js'
 import { useFileTabs, workspaceStore } from './use-file-tabs.js'
 import './workspace.css'
+import { say } from '../i18n.js'
 
 type Tab = 'brief' | 'files' | 'changes' | 'tests' | 'browser'
 
-const tabs: { id: Tab; label: string; icon: Icon }[] = [
-  { id: 'brief', label: 'Enunciado', icon: FileText },
-  { id: 'files', label: 'Arquivos', icon: FolderSimple },
-  { id: 'changes', label: 'Mudanças', icon: GitDiff },
-  { id: 'tests', label: 'Testes', icon: Flask },
-  { id: 'browser', label: 'Navegador', icon: Browser },
+const tabs = (): { id: Tab; label: string; icon: Icon }[] => [
+  { id: 'brief', label: say('Enunciado', 'Brief'), icon: FileText },
+  { id: 'files', label: say('Arquivos', 'Files'), icon: FolderSimple },
+  { id: 'changes', label: say('Mudanças', 'Changes'), icon: GitDiff },
+  { id: 'tests', label: say('Testes', 'Tests'), icon: Flask },
+  { id: 'browser', label: say('Navegador', 'Browser'), icon: Browser },
 ]
 
 const PANEL_KEY = 'colmeia:coding-panel'
@@ -85,7 +86,11 @@ function Clock({ deadlineAt }: { deadlineAt: string }) {
   const late = Date.parse(deadlineAt) - now < LOW_TIME_MS
   const text = remaining(deadlineAt, now)
   return (
-    <span className={late ? 'w-clock late' : 'w-clock'} role="timer" aria-label={`Tempo que falta: ${text}`}>
+    <span
+      className={late ? 'w-clock late' : 'w-clock'}
+      role="timer"
+      aria-label={say(`Tempo que falta: ${text}`, `Time left: ${text}`)}
+    >
       {text}
     </span>
   )
@@ -109,30 +114,39 @@ function SubmitDialog({
   const { position, total } = overview.set
   const last = position + 1 >= total
   const title = practice
-    ? 'Encerrar o treino?'
+    ? say('Encerrar o treino?', 'End the practice?')
     : total > 1
-      ? `Entregar o desafio ${position + 1}?`
-      : 'Entregar a prova?'
+      ? say(`Entregar o desafio ${position + 1}?`, `Submit challenge ${position + 1}?`)
+      : say('Entregar a prova?', 'Submit the interview?')
   return (
     <ConfirmDialog
       title={title}
-      stay="Continuar aqui"
-      confirm={practice ? 'Encerrar' : 'Entregar'}
-      busy={practice ? 'Encerrando…' : 'Entregando…'}
+      stay={say('Continuar aqui', 'Keep working')}
+      confirm={practice ? say('Encerrar', 'End') : say('Entregar', 'Submit')}
+      busy={practice ? say('Encerrando…', 'Ending…') : say('Entregando…', 'Submitting…')}
       failureOf={failureOf}
       onConfirm={onSubmit}
       onClose={onClose}
     >
       <p>
         {practice
-          ? 'O ambiente fecha. A prova começa quando você quiser.'
+          ? say(
+              'O ambiente fecha. A prova começa quando você quiser.',
+              'The environment closes. The interview starts when you want.',
+            )
           : last
-            ? 'O ambiente fecha e não dá para mudar mais nada.'
-            : 'Você não volta a este desafio. O próximo abre em seguida.'}
+            ? say(
+                'O ambiente fecha e não dá para mudar mais nada.',
+                'The environment closes and nothing can change after that.',
+              )
+            : say(
+                'Você não volta a este desafio. O próximo abre em seguida.',
+                'You cannot come back to this challenge. The next one opens right after.',
+              )}
       </p>
       {tests ? (
         <p>
-          <b>{tests}</b> testes passaram na última vez.
+          <b>{tests}</b> {say('testes passaram na última vez.', 'tests passed in the last run.')}
         </p>
       ) : null}
       {pending && !practice ? (
@@ -155,7 +169,7 @@ function AgentScope({
   onScope: (key: string) => void
 }) {
   return (
-    <fieldset className="w-scope" aria-label="De quem são as mudanças">
+    <fieldset className="w-scope" aria-label={say('De quem são as mudanças', 'Whose changes')}>
       <div className="w-modes">
         {agents.map((agent) => (
           <button
@@ -164,7 +178,7 @@ function AgentScope({
             aria-pressed={agent.key === scope}
             onClick={() => onScope(agent.key)}
           >
-            {agent.name ?? 'Projeto'}
+            {agent.name ?? say('Projeto', 'Project')}
           </button>
         ))}
       </div>
@@ -208,14 +222,15 @@ function MergeBar({
   return (
     <>
       <div className="w-merge">
-        <p>O que este agente mudou na cópia dele.</p>
+        <p>{say('O que este agente mudou na cópia dele.', 'What this agent changed in its copy.')}</p>
         <button
           type="button"
           className="e-btn e-btn-primary"
           onClick={() => void merge()}
           disabled={merging || empty}
         >
-          <GitMerge size={14} weight="bold" /> {merging ? 'Juntando…' : 'Juntar no projeto'}
+          <GitMerge size={14} weight="bold" />{' '}
+          {merging ? say('Juntando…', 'Merging…') : say('Juntar no projeto', 'Merge into the project')}
         </button>
       </div>
       {note ? (
@@ -224,14 +239,21 @@ function MergeBar({
           <p>
             {note.conflicts ? (
               <>
-                Os dois lados mudaram <code className="w-model">{note.conflicts.join(', ')}</code>. Nada foi
-                juntado. Peça ao Principal: <code className="w-model">git merge agent/{note.agent}</code>
+                {say('Os dois lados mudaram', 'Both sides changed')}{' '}
+                <code className="w-model">{note.conflicts.join(', ')}</code>.{' '}
+                {say('Nada foi juntado. Peça ao Principal:', 'Nothing was merged. Ask Main:')}{' '}
+                <code className="w-model">git merge agent/{note.agent}</code>
               </>
             ) : (
               note.text
             )}
           </p>
-          <button type="button" className="w-icon" onClick={() => setNote(null)} aria-label="Fechar o aviso">
+          <button
+            type="button"
+            className="w-icon"
+            onClick={() => setNote(null)}
+            aria-label={say('Fechar o aviso', 'Close the notice')}
+          >
             <X size={12} weight="bold" />
           </button>
         </div>
@@ -272,7 +294,9 @@ export function Workspace({
   practice?: boolean
 }) {
   const attempt = practice ? overview.practice : overview.attempt
-  const title = practice ? (overview.prep.practice?.title ?? 'Treino') : overview.challenge.title
+  const title = practice
+    ? (overview.prep.practice?.title ?? say('Treino', 'Practice'))
+    : overview.challenge.title
   const brief = practice ? (overview.prep.practice?.brief ?? '') : overview.challenge.brief
   const [shape, setShape] = useState(() => readShape(stored()))
   const [tab, setTab] = useState<Tab>('brief')
@@ -388,17 +412,21 @@ export function Workspace({
     handle.addEventListener('lostpointercapture', stop, { once: true })
   }
   const failed = tests.run ? tests.run.passed < tests.run.total : false
-  const label = tabs.find((item) => item.id === tab)?.label ?? ''
+  const label = tabs().find((item) => item.id === tab)?.label ?? ''
   const newest = overview.messages.at(-1)
   const unread = newest !== undefined && newest.id !== read
   const messagesShown = messagesOpen || unread
   const counts: Partial<Record<Tab, string>> = {
     files: files.length ? String(files.length) : '',
     changes:
-      !scoped && changes?.length ? (changes.length === 1 ? '1 arquivo' : `${changes.length} arquivos`) : '',
+      !scoped && changes?.length
+        ? changes.length === 1
+          ? say('1 arquivo', '1 file')
+          : say(`${changes.length} arquivos`, `${changes.length} files`)
+        : '',
   }
   const place = practice
-    ? 'Treino, não conta para a avaliação'
+    ? say('Treino, não conta para a avaliação', 'Practice, not graded')
     : overview.set.total > 1
       ? `${overview.openingTitle} · ${setPlace(overview.set.position, overview.set.total)}`
       : overview.openingTitle
@@ -417,22 +445,25 @@ export function Workspace({
         <div className="w-facts">
           {overview.messages.length > 0 && !messagesShown ? (
             <button type="button" className="e-btn e-btn-quiet" onClick={() => setMessagesOpen(true)}>
-              <ChatCircleText size={16} weight="bold" /> Mensagens
+              <ChatCircleText size={16} weight="bold" /> {say('Mensagens', 'Messages')}
             </button>
           ) : null}
           {overview.installed ? <InstalledButton installed={overview.installed} /> : null}
           {practice ? null : (
             <span className="w-fact">
               <i className="e-dot risk" />
-              Gravando
+              {say('Gravando', 'Recording')}
             </span>
           )}
-          <span className="w-fact" title="Quanto da cota de IA você já usou">
+          <span
+            className="w-fact"
+            title={say('Quanto da cota de IA você já usou', 'How much of your AI budget you used')}
+          >
             {attempt.aiCut ? (
-              'IA desligada'
+              say('IA desligada', 'AI is off')
             ) : (
               <>
-                IA {used}%
+                {say('IA', 'AI')} {used}%
                 <span className={used > 85 ? 'w-meter high' : 'w-meter'}>
                   <i style={{ width: `${used}%` }} />
                 </span>
@@ -441,7 +472,8 @@ export function Workspace({
           </span>
           <Clock deadlineAt={attempt.deadlineAt} />
           <button type="button" className="e-btn e-btn-primary" onClick={() => setConfirming(true)}>
-            <PaperPlaneTilt size={15} weight="bold" /> {practice ? 'Encerrar o treino' : 'Entregar'}
+            <PaperPlaneTilt size={15} weight="bold" />{' '}
+            {practice ? say('Encerrar o treino', 'End practice') : say('Entregar', 'Submit')}
           </button>
         </div>
       </header>
@@ -458,7 +490,7 @@ export function Workspace({
           <hr
             className="w-resizer"
             aria-orientation="vertical"
-            aria-label="Largura do painel"
+            aria-label={say('Largura do painel', 'Panel width')}
             aria-valuenow={width}
             aria-valuemin={MIN_PANEL}
             aria-valuemax={MAX_PANEL}
@@ -479,8 +511,16 @@ export function Workspace({
                 type="button"
                 className="w-icon"
                 onClick={() => setWidth(wide ? defaultShape.width : window.innerWidth * 0.55)}
-                aria-label={wide ? 'Estreitar o painel' : 'Alargar o painel'}
-                title={wide ? 'Estreitar o painel' : 'Alargar o painel'}
+                aria-label={
+                  wide
+                    ? say('Estreitar o painel', 'Narrow the panel')
+                    : say('Alargar o painel', 'Widen the panel')
+                }
+                title={
+                  wide
+                    ? say('Estreitar o painel', 'Narrow the panel')
+                    : say('Alargar o painel', 'Widen the panel')
+                }
               >
                 {wide ? (
                   <ArrowsInLineHorizontal size={16} weight="bold" />
@@ -492,8 +532,8 @@ export function Workspace({
                 type="button"
                 className="w-icon"
                 onClick={() => setShape({ ...shape, open: false })}
-                aria-label="Fechar o painel"
-                title={`Fechar o painel (${shortcut('B')})`}
+                aria-label={say('Fechar o painel', 'Close the panel')}
+                title={`${say('Fechar o painel', 'Close the panel')} (${shortcut('B')})`}
               >
                 <X size={16} weight="bold" />
               </button>
@@ -559,8 +599,8 @@ export function Workspace({
             </div>
           ) : null}
         </aside>
-        <nav className="w-rail" aria-label="Painéis">
-          {tabs.map(({ id, label: name, icon: Mark }) => {
+        <nav className="w-rail" aria-label={say('Painéis', 'Panels')}>
+          {tabs().map(({ id, label: name, icon: Mark }) => {
             const on = shape.open && tab === id
             return (
               <button
@@ -569,7 +609,14 @@ export function Workspace({
                 className={on ? 'w-icon on' : 'w-icon'}
                 onClick={() => (on ? setShape({ ...shape, open: false }) : show(id))}
                 aria-pressed={on}
-                aria-label={id === 'tests' && tests.run ? `${name}, ${passedText(tests.run)} passando` : name}
+                aria-label={
+                  id === 'tests' && tests.run
+                    ? say(
+                        `${name}, ${passedText(tests.run)} passando`,
+                        `${name}, ${passedText(tests.run)} passing`,
+                      )
+                    : name
+                }
                 title={name}
               >
                 <Mark size={18} weight="bold" />
@@ -584,8 +631,10 @@ export function Workspace({
             type="button"
             className="w-icon"
             onClick={() => setShape({ ...shape, open: !shape.open })}
-            aria-label={shape.open ? 'Fechar o painel' : 'Abrir o painel'}
-            title={`${shape.open ? 'Fechar' : 'Abrir'} o painel (${shortcut('B')})`}
+            aria-label={
+              shape.open ? say('Fechar o painel', 'Close the panel') : say('Abrir o painel', 'Open the panel')
+            }
+            title={`${shape.open ? say('Fechar o painel', 'Close the panel') : say('Abrir o painel', 'Open the panel')} (${shortcut('B')})`}
           >
             <SidebarSimple size={18} weight="bold" style={{ transform: 'scaleX(-1)' }} />
           </button>
@@ -601,22 +650,24 @@ export function Workspace({
                 setMessagesOpen(false)
               }}
             >
-              Fechar
+              {say('Fechar', 'Close')}
             </button>
           </div>
         ) : null}
       </main>
       <footer className="w-foot">
-        <span>Os arquivos se salvam sozinhos</span>
+        <span>{say('Os arquivos se salvam sozinhos', 'Files save by themselves')}</span>
         <span className="w-push">
-          <kbd className="w-kbd">{shortcut('↵')}</kbd>rodar os testes
+          <kbd className="w-kbd">{shortcut('↵')}</kbd>
+          {say('rodar os testes', 'run the tests')}
         </span>
         <span>
-          <kbd className="w-kbd">{shortcut('P')}</kbd>achar arquivo
+          <kbd className="w-kbd">{shortcut('P')}</kbd>
+          {say('achar arquivo', 'find a file')}
         </span>
         <span>
           <kbd className="w-kbd">{shortcut('B')}</kbd>
-          {shape.open ? 'fechar o painel' : 'abrir o painel'}
+          {shape.open ? say('fechar o painel', 'close the panel') : say('abrir o painel', 'open the panel')}
         </span>
       </footer>
       {confirming ? (

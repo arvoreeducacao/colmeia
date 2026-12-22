@@ -1,6 +1,7 @@
 import { Plus, X } from '@phosphor-icons/react'
 import { useEffect, useState } from 'react'
 import { type CandidateAgent, codingApi } from '../api.js'
+import { say } from '../i18n.js'
 import { AgentPane } from './agent-pane.js'
 import { type Agents, agentFailure, agentName, closeText, MAIN_AGENT } from './agents.js'
 import { ConfirmDialog } from './dialog.js'
@@ -11,11 +12,11 @@ const dots: Record<CandidateAgent['status'], string> = {
   waiting: 'e-dot',
   idle: 'e-dot',
 }
-const statusText: Record<CandidateAgent['status'], string> = {
-  working: 'trabalhando',
-  waiting: 'esperando você',
-  idle: 'pronto',
-}
+const statusText = (): Record<CandidateAgent['status'], string> => ({
+  working: say('trabalhando', 'working'),
+  waiting: say('esperando você', 'waiting for you'),
+  idle: say('pronto', 'ready'),
+})
 const tabShortcut = (index: number) =>
   `${/Mac|iPhone|iPad/.test(navigator.platform) ? '⌥⌘' : 'Ctrl+Alt+'}${index + 1}`
 
@@ -26,7 +27,7 @@ function NameField({ name, onDone }: { name: string; onDone: (name: string | nul
       defaultValue={name}
       ref={(field) => field?.select()}
       maxLength={40}
-      aria-label="Nome do agente"
+      aria-label={say('Nome do agente', 'Agent name')}
       onBlur={(event) => onDone(event.currentTarget.value)}
       onKeyDown={(event) => {
         if (event.key === 'Enter') event.currentTarget.blur()
@@ -104,9 +105,14 @@ export function AgentDeck({
 
   return (
     <>
-      <section className="w-agent" data-theme="dark" data-cera-palette="indigo" aria-label="Agentes">
+      <section
+        className="w-agent"
+        data-theme="dark"
+        data-cera-palette="indigo"
+        aria-label={say('Agentes', 'Agents')}
+      >
         <div className="w-agents">
-          <div className="w-agent-tabs" role="tablist" aria-label="Agentes">
+          <div className="w-agent-tabs" role="tablist" aria-label={say('Agentes', 'Agents')}>
             {list.map((agent, index) => {
               const selected = agent.key === active
               const name = agentName(agent)
@@ -126,8 +132,8 @@ export function AgentDeck({
                       ref={(tab) => {
                         if (selected) tab?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
                       }}
-                      aria-label={`${name}, ${statusText[agent.status]}`}
-                      title={`${name} (${tabShortcut(index)})${agent.key === MAIN_AGENT ? '' : ', clique duas vezes ou aperte F2 para mudar o nome'}`}
+                      aria-label={`${name}, ${statusText()[agent.status]}`}
+                      title={`${name} (${tabShortcut(index)})${agent.key === MAIN_AGENT ? '' : say(', clique duas vezes ou aperte F2 para mudar o nome', ', double-click or press F2 to rename')}`}
                       onClick={() => onSelect(agent.key)}
                       onDoubleClick={() => agent.key !== MAIN_AGENT && setRenaming(agent.key)}
                       onKeyDown={(event) => {
@@ -137,7 +143,7 @@ export function AgentDeck({
                       <i className={dots[agent.status]} />
                       <span>{name}</span>
                       {list.length > 1 && !selected && agent.status === 'waiting' ? (
-                        <small>{statusText.waiting}</small>
+                        <small>{statusText().waiting}</small>
                       ) : null}
                     </button>
                   )}
@@ -146,8 +152,8 @@ export function AgentDeck({
                       type="button"
                       className="w-icon"
                       onClick={() => setClosing(agent)}
-                      aria-label={`Fechar ${name}`}
-                      title={`Fechar ${name}`}
+                      aria-label={say(`Fechar ${name}`, `Close ${name}`)}
+                      title={say(`Fechar ${name}`, `Close ${name}`)}
                     >
                       <X size={12} weight="bold" />
                     </button>
@@ -161,18 +167,25 @@ export function AgentDeck({
             className="e-btn e-btn-quiet"
             onClick={() => void create()}
             disabled={creating || full || aiCut}
-            aria-label="Novo agente"
+            aria-label={say('Novo agente', 'New agent')}
             title={
               full
-                ? `Até ${max} agentes por vez. Feche um para abrir outro.`
-                : 'Abre outro Claude Code numa cópia própria do projeto'
+                ? say(
+                    `Até ${max} agentes por vez. Feche um para abrir outro.`,
+                    `Up to ${max} agents at a time. Close one to open another.`,
+                  )
+                : say(
+                    'Abre outro Claude Code numa cópia própria do projeto',
+                    'Opens another Claude Code in its own copy of the project',
+                  )
             }
           >
-            <Plus size={14} weight="bold" /> <span>{creating ? 'Abrindo…' : 'Novo agente'}</span>
+            <Plus size={14} weight="bold" />{' '}
+            <span>{creating ? say('Abrindo…', 'Opening…') : say('Novo agente', 'New agent')}</span>
           </button>
           {list.length > 1 ? (
             <span className="w-count w-push">
-              {list.length} de {max}
+              {say(`${list.length} de ${max}`, `${list.length} of ${max}`)}
             </span>
           ) : null}
         </div>
@@ -195,10 +208,10 @@ export function AgentDeck({
       </section>
       {closing ? (
         <ConfirmDialog
-          title={`Fechar “${agentName(closing)}”?`}
-          stay="Manter aberto"
-          confirm="Fechar agente"
-          busy="Fechando…"
+          title={say(`Fechar “${agentName(closing)}”?`, `Close “${agentName(closing)}”?`)}
+          stay={say('Manter aberto', 'Keep it open')}
+          confirm={say('Fechar agente', 'Close agent')}
+          busy={say('Fechando…', 'Closing…')}
           failureOf={agentFailure}
           onClose={() => setClosing(null)}
           onConfirm={async () => {

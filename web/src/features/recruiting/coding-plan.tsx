@@ -14,6 +14,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react'
 import { ApiError } from '../../api/fetch-json.js'
 import { interpolate } from '../../i18n/format.js'
 import { Button } from '../../ui/button.js'
+import { ChoiceGroup } from '../../ui/choice-group.js'
 import { Input } from '../../ui/input.js'
 import { Select } from '../../ui/select.js'
 import type { RecruitingClient } from './api/client.js'
@@ -80,6 +81,8 @@ export function parseMinutes(value: string): number | null {
 export function planLocked(trial: Pick<CodingTrial, 'status' | 'started'>): boolean {
   return trial.status !== 'invited' || trial.started
 }
+
+const localeChoices = (['pt', 'en'] as const).map((id) => ({ id, label: text.locales[id] }))
 
 type SaveState = 'idle' | 'saving' | 'saved' | 'failed' | 'started' | 'unpublished'
 
@@ -201,6 +204,7 @@ function LockedPlan({
         ))}
       </ol>
       <p className="rc-plan-total e-num">{interpolate(text.totalLocked, { minutes: plan.minutes })}</p>
+      <p className="rc-plan-hint">{interpolate(text.localeLocked, { locale: text.locales[plan.locale] })}</p>
     </>
   )
 }
@@ -222,6 +226,7 @@ export function CodingPlanSection({
   const [ids, setIds] = useState<string[]>(trial.plan?.challengeIds ?? [])
   const [minutes, setMinutes] = useState(trial.plan ? String(trial.plan.minutes) : '')
   const [minutesTouched, setMinutesTouched] = useState(trial.plan !== null)
+  const [locale, setLocale] = useState(trial.plan?.locale ?? 'pt')
   const [save, setSave] = useState<SaveState>('idle')
   const [startedMeanwhile, setStartedMeanwhile] = useState(false)
   const [notice, setNotice] = useState('')
@@ -297,6 +302,7 @@ export function CodingPlanSection({
   const unchanged =
     saved !== null &&
     saved.minutes === parsedMinutes &&
+    saved.locale === locale &&
     saved.challengeIds.length === ids.length &&
     saved.challengeIds.every((id, index) => ids[index] === id)
   const canSave = !locked && ids.length > 0 && parsedMinutes !== null && !unchanged && save !== 'saving'
@@ -309,7 +315,7 @@ export function CodingPlanSection({
   const submit = () => {
     if (!canSave || parsedMinutes === null) return
     setSave('saving')
-    client.setCodingPlan(trial.id, { challengeIds: ids, minutes: parsedMinutes }).then(
+    client.setCodingPlan(trial.id, { challengeIds: ids, minutes: parsedMinutes, locale }).then(
       (plan) => {
         setSaved(plan)
         setSave('saved')
@@ -452,6 +458,21 @@ export function CodingPlanSection({
                   ? interpolate(text.minutesHint, { ...planMinutes, sum })
                   : interpolate(text.minutesRange, planMinutes)}
             </p>
+          </div>
+          <div className="rc-plan-minutes">
+            <span className="rc-plan-label" aria-hidden="true">
+              {text.locale}
+            </span>
+            <ChoiceGroup
+              label={text.locale}
+              choices={localeChoices}
+              value={locale}
+              onChange={(next) => {
+                setLocale(next)
+                setSave('idle')
+              }}
+            />
+            <p className="rc-plan-hint">{text.localeHint}</p>
           </div>
           <div className="rc-plan-foot">
             <Button type="submit" variant="primary" disabled={!canSave}>

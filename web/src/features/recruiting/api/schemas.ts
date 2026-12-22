@@ -473,6 +473,7 @@ export const planMinutes = { min: 10, max: 600 } as const
 export const codingPlanSchema = z.object({
   challengeIds: z.array(z.uuid()).min(1).max(maxPlannedChallenges),
   minutes: z.number().int().min(planMinutes.min).max(planMinutes.max),
+  locale: z.enum(['pt', 'en']).default('pt'),
 })
 export type CodingPlan = z.infer<typeof codingPlanSchema>
 export const codingPlanResultSchema = z.object({ plan: codingPlanSchema })

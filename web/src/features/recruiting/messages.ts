@@ -1184,6 +1184,11 @@ export const messages = {
       minutesHint: 'De {min} a {max} minutos. A soma do tempo de cada desafio é {sum} minutos.',
       totalLocked: 'Tempo total: {minutes} minutos',
       minutesInvalid: 'Use um número inteiro de {min} a {max}.',
+      locale: 'Idioma da página',
+      locales: { pt: 'Português', en: 'Inglês' },
+      localeHint:
+        'Vale para a página, os avisos e o treino. O enunciado e os textos do kit ficam no idioma em que foram escritos.',
+      localeLocked: 'Idioma da página: {locale}',
       empty: 'Adicione ao menos um desafio para salvar.',
       emptySaved: 'Adicione ao menos um desafio para salvar. Até lá, vale o plano salvo.',
       moved: '{title} agora é o {number}º de {total}.',
