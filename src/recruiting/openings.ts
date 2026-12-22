@@ -5,6 +5,7 @@ import { isPeopleTeam } from '../flows/policy.js'
 import { recruitingTemplate } from '../flows/recruiting.js'
 import type { TrialKind } from '../flows/types.js'
 import { AGENT, FLOW, logFailure, type RecruitingContext, RecruitingError } from './context.js'
+import { similarHistory } from './history.js'
 import { draftPrompt, draftSystem, intakePrompt, intakeSystem, type LeaderChoice } from './prompts.js'
 import { trialNames } from './trials/invites.js'
 import {
@@ -229,14 +230,17 @@ export class OpeningsService {
     changeRequest: string | null,
     listen?: DraftListener,
   ): Promise<Opening> {
-    const { core, store, gateway, actions } = this.ctx.deps
+    const { core, store, gateway, actions, openingHistory } = this.ctx.deps
     const previous = opening.previousOpeningId ? await store.getOpening(opening.previousOpeningId) : undefined
-    const pastDescriptions = (await store.listPastDescriptions())
+    const known = (await store.listPastDescriptions())
       .map((description) => ({ description, score: titleSimilarity(description.title, opening.title) }))
       .filter((entry) => entry.score > 0)
       .sort((a, b) => b.score - a.score)
-      .slice(0, 3)
-      .map((entry) => entry.description)
+    const { descriptions: pastDescriptions, rejections: pastRejections } = await similarHistory(
+      openingHistory,
+      opening.title,
+      known,
+    )
     const teamSize = opening.teamId
       ? (await core.listPeople({ teamId: opening.teamId, status: 'active' })).length
       : null
@@ -248,6 +252,7 @@ export class OpeningsService {
       recordedInput: {
         openingId: opening.id,
         pastDescriptionIds: pastDescriptions.map((d) => d.id),
+        pastRejections,
         previousOpeningId: previous?.id ?? null,
         changeRequest,
       },
@@ -262,6 +267,7 @@ export class OpeningsService {
           })),
           previousDraft: previous?.draft ?? null,
           pastDescriptions,
+          pastRejections,
           teamSize,
           lessons: await this.ctx.lessons(opening, 'opening_draft'),
           changeRequest,

@@ -27,6 +27,7 @@ import { ConversationService } from './conversation.js'
 import { createRecruitingEvidence } from './evidence.js'
 import { FunnelService } from './funnel.js'
 import { createRecruitingHires } from './hires.js'
+import type { OpeningHistory } from './history.js'
 import { InclusionService } from './inclusion.js'
 import { createInternalRoutes } from './internal/api.js'
 import { InsiderService, InsiderStore } from './internal/applicant.js'
@@ -86,6 +87,7 @@ export type RecruitingModuleDeps = {
   linkedIn?: LinkedInConfig | null
   fetch?: typeof fetch
   policies?: PolicyLookup | null
+  openingHistory?: OpeningHistory | null
   admissionOf?: AdmissionLookup
   baseUrl?: string
 }
@@ -133,6 +135,7 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
     now: deps.now,
     recording: deps.recorder ? { guestEmail: deps.recorder.guestEmail } : null,
     policies: deps.policies ?? null,
+    openingHistory: deps.openingHistory ?? null,
   })
   const referrals = new ReferralService({
     referrals: new ReferralStore(deps.pool, deps.vault),

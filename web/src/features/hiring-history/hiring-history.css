@@ -1,0 +1,400 @@
+.hh-list,
+.hh-main,
+.hh-panel {
+  display: grid;
+  gap: var(--cera-space-4);
+  align-content: start;
+  min-width: 0;
+}
+
+.hh-job a {
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.hh-job a:hover {
+  text-decoration: underline;
+}
+
+.hh-job p,
+.hh-who p {
+  margin: 2px 0 0;
+  font-size: 13px;
+}
+
+.hh-when {
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.hh-jobs-table th.e-num,
+.hh-jobs-table td.e-num {
+  text-align: right;
+}
+
+.hh-jobs-table td,
+.hh-people td {
+  height: 56px;
+}
+
+.hh-jobs-table th:first-child,
+.hh-jobs-table td:first-child,
+.hh-people th:first-child,
+.hh-people td:first-child {
+  padding-left: 0;
+}
+
+.hh-who b {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.hh-who p {
+  overflow-wrap: anywhere;
+}
+
+.hh-people .hh-action {
+  width: 1%;
+  padding-right: 0;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.hh-people th:first-child {
+  width: 30%;
+}
+
+.hh-action .e-btn {
+  margin-right: -10px;
+}
+
+.hh-hired {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.hh-search {
+  width: min(360px, 100%);
+}
+
+.hh-found {
+  margin: 0;
+}
+
+.hh-detail {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 288px;
+  gap: 56px;
+  align-items: start;
+}
+
+.hh-detail .e-tabs button:last-child {
+  display: none;
+}
+
+.hh-rail {
+  display: grid;
+  gap: var(--cera-space-10);
+  padding-top: 8px;
+}
+
+.hh-rail h3 {
+  margin: 0 0 12px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.hh-rail p {
+  margin: 0;
+}
+
+.hh-bars {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hh-bars p {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 0 0 6px;
+}
+
+.hh-bars .e-bar {
+  display: block;
+  height: 4px;
+}
+
+.hh-rail .hh-more {
+  margin-top: 12px;
+}
+
+.hh-doc {
+  max-width: 72ch;
+  margin: 0;
+  padding: 8px 0 24px;
+  font-size: 15px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.hh-doc h3 {
+  margin: 28px 0 8px;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.hh-doc p {
+  margin: 0 0 12px;
+}
+
+.hh-doc ul {
+  margin: 0 0 12px;
+  padding-left: 20px;
+}
+
+.hh-doc li {
+  padding: 3px 0;
+}
+
+.hh-sheet.e-dialog-right {
+  width: min(560px, calc(100vw - 16px));
+}
+
+.hh-sheet .e-h2 {
+  margin: 0;
+  font-size: 20px;
+}
+
+.hh-file {
+  display: grid;
+  gap: var(--cera-space-6);
+}
+
+.hh-file h3 {
+  margin: 0 0 10px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.hh-file p {
+  margin: 2px 0 0;
+}
+
+.hh-file .e-muted {
+  font-size: 13px;
+}
+
+.hh-linkedin {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  gap: 8px;
+  color: var(--ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.hh-job a:focus-visible,
+.hh-linkedin:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: var(--r-tag);
+}
+
+.hh-linkedin:hover {
+  text-decoration: underline;
+}
+
+.hh-jobs {
+  display: grid;
+  gap: 18px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hh-jobs li {
+  position: relative;
+  padding-left: 20px;
+}
+
+.hh-jobs li::before {
+  content: "";
+  position: absolute;
+  top: 7px;
+  left: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--line-hover);
+}
+
+.hh-jobs li.is-current::before {
+  background: var(--ink-2);
+}
+
+.hh-jobs li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 20px;
+  bottom: -19px;
+  left: 3px;
+  width: 1px;
+  background: var(--line);
+}
+
+.hh-jobs b {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.hh-file .hh-activities,
+.hh-file .hh-notes {
+  margin-top: 6px;
+  max-width: 72ch;
+  color: var(--ink-2);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.hh-facts {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hh-facts li {
+  padding: 10px 0;
+  border-top: 1px solid var(--line-2);
+}
+
+.hh-facts li:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.hh-facts.is-pairs li {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.hh-missing {
+  color: var(--ink-2);
+}
+
+@media (max-width: 1280px) {
+  .hh-detail {
+    grid-template-columns: minmax(0, 1fr) 256px;
+    gap: 40px;
+  }
+}
+
+@media (min-width: 901px) {
+  .hh-detail.is-summary .e-tabs button:first-child {
+    border-color: var(--ink);
+    color: var(--ink);
+    font-weight: 540;
+  }
+}
+
+@media (max-width: 900px) {
+  .hh-detail {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--cera-space-4);
+  }
+
+  .hh-detail .e-tabs button:last-child {
+    display: inline-flex;
+  }
+
+  .hh-detail:not(.is-summary) .hh-rail,
+  .hh-detail.is-summary .hh-panel {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .hh-list .e-search,
+  .hh-panel .e-search {
+    height: 44px;
+  }
+
+  .hh-search,
+  .hh-list .e-search,
+  .hh-panel .e-search {
+    width: 100%;
+  }
+
+  .hh-jobs-table thead,
+  .hh-people thead {
+    display: none;
+  }
+
+  .hh-jobs-table,
+  .hh-jobs-table tbody,
+  .hh-jobs-table tr,
+  .hh-people,
+  .hh-people tbody,
+  .hh-people tr {
+    display: block;
+  }
+
+  .hh-jobs-table tr,
+  .hh-people tr {
+    padding: 14px 0;
+    border-bottom: 1px solid var(--line-2);
+  }
+
+  .hh-jobs-table tr {
+    position: relative;
+  }
+
+  .hh-job a::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+
+  .hh-jobs-table td,
+  .hh-people td {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    height: auto;
+    padding: 3px 0;
+    border: 0;
+    text-align: right;
+  }
+
+  .hh-jobs-table td:not(:first-child)::before,
+  .hh-people td[data-label]::before {
+    content: attr(data-label);
+    flex: none;
+    color: var(--muted);
+    font-size: 13px;
+    text-align: left;
+  }
+
+  .hh-jobs-table td:first-child,
+  .hh-people td:first-child {
+    display: block;
+    text-align: left;
+  }
+
+  .hh-people .hh-action {
+    width: auto;
+    justify-content: flex-start;
+    margin-left: -10px;
+  }
+}
