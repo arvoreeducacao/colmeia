@@ -77,7 +77,7 @@ export function StandoutCard({
   onAnswer: (answer: AnswerValue | null) => void
 }) {
   const { signal, answer } = standout
-  if (!signal) return null
+  if (!signal) return standout.tooFewRecords ? <p className="pp-note">{text.tooFewRecords}</p> : null
   const date = day(signal.readAt)
   const problem = failed ? (
     <p className="so-problem" role="alert">

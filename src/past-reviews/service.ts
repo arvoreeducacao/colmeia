@@ -221,7 +221,7 @@ export class PastReviewService {
       }),
       feedbacks: feedbacks.flatMap((row, index) => {
         const text = texts[index]
-        return text ? [{ id: row.id, givenOn: row.givenOn, text }] : []
+        return text ? [{ id: row.id, giver: row.giverId ?? row.giverName, givenOn: row.givenOn, text }] : []
       }),
     }
   }

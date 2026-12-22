@@ -4,6 +4,7 @@ export const standoutMessages = {
     help: 'A IA lê avaliações, feedbacks do histórico, experiência, mudanças de cargo e entregas, e compara com os critérios do time de Gente. Só o time de Gente vê. O sinal não decide nada e pode errar.',
     helpLabel: 'Como o sinal é feito',
     fallback: 'Mostra {met} dos {total} critérios de destaque',
+    tooFewRecords: 'Ainda não há registros suficientes para ler o sinal de destaque.',
     unnoticed: 'O que pode passar despercebido',
     withoutConversation: {
       zero: 'Sem conversa com a liderança',
