@@ -13,6 +13,7 @@ import {
   educationLine,
   experiencePeriod,
   formatPeriod,
+  hiresUnknown,
   jobSummary,
   jobsSummary,
   resultLabel,
@@ -46,9 +47,20 @@ describe('hiring history copy', () => {
   it('sums the list and one opening in a sentence', () => {
     expect(jobsSummary(exampleJobs)).toBe('6 vagas e 8.329 candidaturas, de 2023 a 2026.')
     expect(jobSummary(first)).toBe('312 candidaturas e 2 contratações, de março a maio de 2026.')
-    expect(jobSummary({ ...first, applications: 0, hired: 0, closedAt: null })).toBe(
+    expect(jobSummary({ ...first, applications: 0, hired: 0, status: 'canceled', closedAt: null })).toBe(
       'Nenhuma candidatura e nenhuma contratação, em março de 2026.',
     )
+  })
+
+  it('says the hire is unknown, not zero, when a closed opening has no hire on record', () => {
+    expect(hiresUnknown({ ...first, hired: 0 })).toBe(true)
+    expect(jobSummary({ ...first, hired: 0 })).toBe(
+      '312 candidaturas e nenhum registro de contratação, de março a maio de 2026.',
+    )
+    for (const status of ['published', 'frozen', 'canceled'])
+      expect(hiresUnknown({ ...first, hired: 0, status })).toBe(false)
+    expect(hiresUnknown({ ...first, hired: 0, type: 'vacancy_type_talent_pool' })).toBe(false)
+    expect(as(['people_team'], <JobsTab jobs={exampleJobs} />).match(/Sem registro/g)).toHaveLength(1)
   })
 
   it('names the result and never shows a raw code', () => {

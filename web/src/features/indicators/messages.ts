@@ -110,7 +110,7 @@ export const indicatorsMessages = {
   },
   pace: {
     title: 'Tempo de fechamento das vagas',
-    help: 'Dias entre a publicação e o fechamento, nas vagas do histórico da Gupy que fecharam com alguém contratado. Banco de talentos e vaga cancelada ficam fora. O tempo em que a vaga ficou pausada entra na conta. O número é a mediana: metade fechou antes, metade depois. Um grupo com menos de {minimum} vagas não tem mediana.',
+    help: 'Dias entre a publicação e o fechamento, nas vagas do histórico da Gupy que fecharam com alguém contratado ou com recusa por vaga preenchida. Banco de talentos, vaga cancelada e vaga fechada sem registro de contratação ficam fora. O tempo em que a vaga ficou pausada entra na conta. O número é a mediana: metade fechou antes, metade depois. Um grupo com menos de {minimum} vagas não tem mediana.',
     days: { zero: 'menos de 1 dia', one: '1 dia', other: '{count} dias' },
     openings: { zero: 'nenhuma vaga', one: '1 vaga', other: '{count} vagas' },
     closing: 'Até fechar a vaga',

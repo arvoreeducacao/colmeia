@@ -15,7 +15,7 @@ import { SearchField } from '../../ui/search-field.js'
 import { Select } from '../../ui/select.js'
 import { Skeleton } from '../../ui/skeleton.js'
 import { type HistoryJob, loadJobs, loadPeople } from './api.js'
-import { formatPeriod, jobsSummary, reasonLabel, yearOf } from './format.js'
+import { formatPeriod, hiresUnknown, jobsSummary, reasonLabel, yearOf } from './format.js'
 import { messages } from './messages.js'
 import { HistoryFailure, HistoryHeader, historyPath, useSettled } from './parts.js'
 import { PeopleTable } from './people-table.js'
@@ -74,7 +74,9 @@ function jobColumns() {
       sortFn: byNumber,
       meta: { label: c.hired, numeric: true },
       cell: ({ row }) => (
-        <span className={row.original.hired ? undefined : 'e-muted'}>{row.original.hired}</span>
+        <span className={row.original.hired ? undefined : 'e-muted'}>
+          {hiresUnknown(row.original) ? c.hiresUnknown : row.original.hired}
+        </span>
       ),
     }),
     column.accessor((row) => (row.topReason ? reasonLabel(row.topReason) : ''), {

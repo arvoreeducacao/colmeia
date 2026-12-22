@@ -77,12 +77,15 @@ export function jobsSummary(jobs: readonly HistoryJob[]): string {
   return interpolate(from === to ? summary.year : summary.years, { text, from, to })
 }
 
+export const hiresUnknown = (job: Pick<HistoryJob, 'status' | 'type' | 'hired'>) =>
+  job.hired === 0 && job.status === 'closed' && job.type !== 'vacancy_type_talent_pool'
+
 export function jobSummary(job: HistoryJob): string {
   const { summary } = messages
   const text = sentence(
     interpolate(summary.both, {
       first: plural(job.applications, summary.applications),
-      second: plural(job.hired, summary.hired),
+      second: hiresUnknown(job) ? summary.hiresUnknown : plural(job.hired, summary.hired),
     }),
   )
   const period = periodSentence(job)

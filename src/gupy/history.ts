@@ -416,7 +416,9 @@ export function createGupyHiringPace(pool: Pool) {
          WHERE j.status = 'closed' AND j.type IS DISTINCT FROM 'vacancy_type_talent_pool'
            AND j.closed_at >= j.published_at
            AND EXISTS (
-             SELECT 1 FROM gupy_applications a WHERE a.gupy_job_id = j.id AND a.status = 'hired'
+             SELECT 1 FROM gupy_applications a
+             WHERE a.gupy_job_id = j.id
+               AND (a.status = 'hired' OR (a.status = 'reproved' AND a.rejection_reason = 'fulfilled_vacancy'))
            )
          ORDER BY j.closed_at DESC, j.id DESC`,
       ),
