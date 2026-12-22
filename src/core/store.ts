@@ -12,6 +12,7 @@ import {
   type Position,
   personSchema,
   positionSchema,
+  type Seniority,
   type Team,
   type TimelineEvent,
   teamSchema,
@@ -30,6 +31,8 @@ type PersonRow = {
   status: PersonStatus
   start_date: string | null
   end_date: string | null
+  seniority_id: string | null
+  seniority_name: string | null
 }
 
 type EventRow = {
@@ -54,7 +57,12 @@ const personFromRow = (row: PersonRow): Person => ({
   status: row.status,
   startDate: row.start_date,
   endDate: row.end_date,
+  seniorityId: row.seniority_id,
+  seniorityName: row.seniority_name,
 })
+
+const personSelect =
+  'SELECT p.*, s.name AS seniority_name FROM people p LEFT JOIN seniorities s ON s.id = p.seniority_id'
 
 const eventFromRow = (row: EventRow): TimelineEvent => ({
   id: row.id,
@@ -99,26 +107,31 @@ export class CoreStore {
   }
 
   async upsertPerson(input: Person): Promise<Person> {
-    const person = personSchema.parse(input)
-    const previous = await this.getPerson(person.id)
+    const change = personSchema.parse(input)
+    const previous = await this.getPerson(change.id)
     await this.pool.query(
-      `INSERT INTO people (id, name, preferred_name, work_email, position_id, team_id, leader_id, status, start_date, end_date)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+      `INSERT INTO people (id, name, preferred_name, work_email, position_id, team_id, leader_id, status, start_date,
+         end_date, seniority_id)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
        ON CONFLICT (id) DO UPDATE SET name = $2, preferred_name = $3, work_email = $4, position_id = $5,
-         team_id = $6, leader_id = $7, status = $8, start_date = $9, end_date = $10, updated_at = now()`,
+         team_id = $6, leader_id = $7, status = $8, start_date = $9, end_date = $10,
+         seniority_id = CASE WHEN $12 THEN $11 ELSE people.seniority_id END, updated_at = now()`,
       [
-        person.id,
-        person.name,
-        person.preferredName,
-        person.workEmail,
-        person.positionId,
-        person.teamId,
-        person.leaderId,
-        person.status,
-        person.startDate,
-        person.endDate,
+        change.id,
+        change.name,
+        change.preferredName,
+        change.workEmail,
+        change.positionId,
+        change.teamId,
+        change.leaderId,
+        change.status,
+        change.startDate,
+        change.endDate,
+        change.seniorityId ?? null,
+        change.seniorityId !== undefined,
       ],
     )
+    const person = (await this.getPerson(input.id)) as Person
     if (!previous) this.events.emit('person.created', person)
     else this.events.emit('person.updated', person)
     if (person.status === 'offboarded' && previous?.status !== 'offboarded') {
@@ -128,15 +141,15 @@ export class CoreStore {
   }
 
   async getPerson(id: string): Promise<Person | undefined> {
-    const { rows } = await this.pool.query<PersonRow>('SELECT * FROM people WHERE id = $1', [id])
+    const { rows } = await this.pool.query<PersonRow>(`${personSelect} WHERE p.id = $1`, [id])
     return rows[0] ? personFromRow(rows[0]) : undefined
   }
 
   async listPeople(filter: PeopleFilter = {}): Promise<Person[]> {
     const { rows } = await this.pool.query<PersonRow>(
-      `SELECT * FROM people
-       WHERE ($1::uuid IS NULL OR team_id = $1) AND ($2::text IS NULL OR status = $2)
-       ORDER BY name`,
+      `${personSelect}
+       WHERE ($1::uuid IS NULL OR p.team_id = $1) AND ($2::text IS NULL OR p.status = $2)
+       ORDER BY p.name`,
       [filter.teamId ?? null, filter.status ?? null],
     )
     return rows.map(personFromRow)
@@ -158,8 +171,20 @@ export class CoreStore {
       title: string
       level: string | null
       track: Position['track']
-    }>('SELECT id, title, level, track FROM positions ORDER BY title, id')
-    return rows.map((row) => ({ id: row.id, title: row.title, level: row.level, track: row.track }))
+      archived: boolean
+      former_names: NonNullable<Position['formerNames']>
+    }>(
+      `SELECT id, title, level, track, archived_at IS NOT NULL AS archived, former_names
+       FROM positions ORDER BY title, id`,
+    )
+    return rows.map(({ former_names, ...row }) => ({ ...row, formerNames: former_names }))
+  }
+
+  async listSeniorities(): Promise<Seniority[]> {
+    const { rows } = await this.pool.query<Seniority>(
+      'SELECT id, name, rank, archived_at IS NOT NULL AS archived FROM seniorities ORDER BY rank, name',
+    )
+    return rows
   }
 
   async reportingLines(): Promise<ReportingLines> {

@@ -341,6 +341,7 @@ export type DirectHireInput = {
   title: string
   contract: ContractType
   positionId: string | null
+  seniorityId?: string | null
   startDate: string | null
   teamId: string | null
   teamName: string | null
@@ -351,6 +352,7 @@ export type DirectHireInput = {
 export type DirectHireFacts = {
   contract: ContractType | null
   positionId: string | null
+  seniorityId?: string | null
   startDate: string | null
 }
 
@@ -521,8 +523,8 @@ export class RecruitingStore {
       `INSERT INTO recruiting_openings
         (id, status, title, team_id, team_name, hiring_manager_id, requested_by, previous_opening_id,
          request_text, stages, flow_template, flow_version, intake, hire_contract, hire_position_id,
-         hire_start_date, listed, closed_at)
-       VALUES ($1, 'closed', $2, $3, $4, $5, $6, NULL, '', '[]', $7, 0, $8, $9, $10, $11, false, now()) RETURNING id`,
+         hire_start_date, hire_seniority_id, listed, closed_at)
+       VALUES ($1, 'closed', $2, $3, $4, $5, $6, NULL, '', '[]', $7, 0, $8, $9, $10, $11, $12, false, now()) RETURNING id`,
       [
         randomUUID(),
         input.title,
@@ -535,6 +537,7 @@ export class RecruitingStore {
         input.contract,
         input.positionId,
         input.startDate,
+        input.seniorityId ?? null,
       ],
     )
     const openingId = (rows[0] as { id: string }).id
@@ -556,9 +559,11 @@ export class RecruitingStore {
     const { rows } = await this.pool.query<{
       hire_contract: ContractType | null
       hire_position_id: string | null
+      hire_seniority_id: string | null
       hire_start_date: string | null
     }>(
-      `SELECT hire_contract, hire_position_id, to_char(hire_start_date, 'YYYY-MM-DD') AS hire_start_date
+      `SELECT hire_contract, hire_position_id, hire_seniority_id,
+         to_char(hire_start_date, 'YYYY-MM-DD') AS hire_start_date
        FROM recruiting_openings WHERE id = $1`,
       [openingId],
     )
@@ -566,6 +571,7 @@ export class RecruitingStore {
     return {
       contract: row?.hire_contract ?? null,
       positionId: row?.hire_position_id ?? null,
+      seniorityId: row?.hire_seniority_id ?? null,
       startDate: row?.hire_start_date ?? null,
     }
   }

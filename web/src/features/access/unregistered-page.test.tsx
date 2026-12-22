@@ -42,12 +42,20 @@ describe('people without a record', () => {
   })
 
   it('needs full name, position, area and start date, and takes the leader as optional', () => {
-    const empty = { name: 'Caio', positionId: null, teamId: null, leaderId: null, startDate: null }
+    const empty = {
+      name: 'Caio',
+      positionId: null,
+      seniorityId: null,
+      teamId: null,
+      leaderId: null,
+      startDate: null,
+    }
     expect(registrationProblems(empty)).toEqual(['name', 'positionId', 'teamId', 'startDate'])
     expect(
       registrationProblems({
         name: 'Caio Mendes',
         positionId: 'p',
+        seniorityId: null,
         teamId: 't',
         leaderId: null,
         startDate: '2026-12-08',

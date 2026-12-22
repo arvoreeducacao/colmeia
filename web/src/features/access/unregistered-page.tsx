@@ -16,6 +16,7 @@ import { ModelHead } from '../../ui/model-head.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { Select } from '../../ui/select.js'
 import { type Directory, loadDirectory } from '../admission/directory.js'
+import { PositionField, pickProblem, SeniorityField, settlePick } from '../positions/pick-fields.js'
 import {
   type AccessBoard,
   type RegistrationInput,
@@ -41,6 +42,7 @@ export function sinceLabel(value: string | null): string {
 export type RegistrationDraft = {
   name: string
   positionId: string | null
+  seniorityId: string | null
   teamId: string | null
   leaderId: string | null
   startDate: string | null
@@ -74,13 +76,14 @@ export function RegistrationForm({
   const [draft, setDraft] = useState<RegistrationDraft>({
     name: account.name ?? '',
     positionId: null,
+    seniorityId: null,
     teamId: null,
     leaderId: null,
     startDate: null,
   })
   const [checked, setChecked] = useState(false)
   const [busy, setBusy] = useState(false)
-  const [failed, setFailed] = useState(false)
+  const [failed, setFailed] = useState<string | null>(null)
   const problems = checked ? registrationProblems(draft) : []
   const errorOf = (field: RegistrationProblem) => (problems.includes(field) ? f.errors[field] : undefined)
   const set = (patch: Partial<RegistrationDraft>) => setDraft((current) => ({ ...current, ...patch }))
@@ -90,11 +93,19 @@ export function RegistrationForm({
     const { positionId, teamId, leaderId, startDate } = draft
     if (registrationProblems(draft).length > 0 || !positionId || !teamId || !startDate) return
     setBusy(true)
-    setFailed(false)
+    setFailed(null)
     try {
-      await onSave({ email: account.email, name: draft.name.trim(), positionId, teamId, leaderId, startDate })
-    } catch {
-      setFailed(true)
+      await onSave({
+        email: account.email,
+        name: draft.name.trim(),
+        positionId: (await settlePick('position', positionId)) ?? positionId,
+        seniorityId: await settlePick('seniority', draft.seniorityId),
+        teamId,
+        leaderId,
+        startDate,
+      })
+    } catch (error) {
+      setFailed(pickProblem(error, t.failed))
       setBusy(false)
     }
   }
@@ -123,15 +134,21 @@ export function RegistrationForm({
         />
         <FieldNotes ids={name} error={errorOf('name')} />
       </div>
-      <Select
-        label={f.position}
-        placeholder={f.positionPlaceholder}
-        searchable
-        value={draft.positionId}
-        error={errorOf('positionId')}
-        options={directory.positions.map((item) => ({ value: item.id, label: item.title })).sort(byName)}
-        onChange={(positionId) => set({ positionId })}
-      />
+      <div className="ac-register-pair">
+        <PositionField
+          label={f.position}
+          placeholder={f.positionPlaceholder}
+          positions={directory.positions}
+          value={draft.positionId}
+          error={errorOf('positionId')}
+          onChange={(positionId) => set({ positionId })}
+        />
+        <SeniorityField
+          seniorities={directory.seniorities}
+          value={draft.seniorityId}
+          onChange={(seniorityId) => set({ seniorityId })}
+        />
+      </div>
       <Select
         label={f.team}
         placeholder={f.teamPlaceholder}
@@ -159,7 +176,7 @@ export function RegistrationForm({
       />
       {failed ? (
         <p className="ac-error" role="alert">
-          {t.failed}
+          {failed}
         </p>
       ) : null}
       <div className="ac-register-actions">

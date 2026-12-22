@@ -154,6 +154,35 @@ describe('TeamGuide import plan', () => {
     })
   })
 
+  it('keeps a position the people team renamed or archived, and the seniority of the person', () => {
+    const first = plan()
+    const analyst = first.positions.find((position) => position.title === 'Analista de Dados')
+    if (!analyst) throw new Error('no analyst position')
+    const holder = first.people.find((person) => person.positionId === analyst.id)
+    if (!holder) throw new Error('no analyst')
+    const renamed = {
+      ...analyst,
+      title: 'Analista de Dados e BI',
+      level: null,
+      archived: true,
+      formerNames: [{ title: analyst.title, level: analyst.level }],
+    }
+    const seniorityId = '00000000-0000-4000-8000-0000000000dd'
+    const people = first.people.map((person) =>
+      person.id === holder.id ? { ...person, seniorityId, seniorityName: 'Pleno' } : person,
+    )
+    const positions = first.positions.map((position) => (position.id === analyst.id ? renamed : position))
+    const again = plan({ people, teams: first.teams, positions })
+    expect(again.changes.positions).toMatchObject({ created: 0, updated: 0 })
+    expect(again.changes.people).toMatchObject({ created: 0, updated: 0 })
+    const elsewhere = { ...renamed, id: '00000000-0000-4000-8000-0000000000ee' }
+    const matched = plan({ ...empty, positions: [elsewhere] })
+    expect(matched.positions).toContainEqual(elsewhere)
+    expect(matched.positions.filter((position) => position.title === analyst.title)).toHaveLength(
+      first.positions.filter((position) => position.title === analyst.title).length - 1,
+    )
+  })
+
   it('plans nothing new when it runs again over its own result', () => {
     const first = plan()
     const again = plan({ people: first.people, teams: first.teams, positions: first.positions })

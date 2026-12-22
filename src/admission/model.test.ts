@@ -82,16 +82,23 @@ describe('admission record proposal', () => {
         teamId: 'team-1',
         leaderId: 'invented',
         positionId: null,
+        seniorityId: 'senior',
         workEmailLocalPart: 'rafael',
         startDate: null,
       },
-      { teams: new Set(['team-1']), positions: new Set(), people: new Set() },
+      {
+        teams: new Set(['team-1']),
+        positions: new Set(),
+        seniorities: new Set(['senior']),
+        people: new Set(),
+      },
       'example.com',
     )
     expect(fixed).toMatchObject({
       preferredName: 'Rafa',
       teamId: 'team-1',
       leaderId: null,
+      seniorityId: 'senior',
       workEmail: 'rafael@example.com',
       startDate: null,
     })

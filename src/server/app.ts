@@ -91,6 +91,7 @@ export type AppDeps = {
   evidenceSources?: Hono<AuthEnv>
   peopleRequests?: Hono<AuthEnv>
   quickLinks?: Hono<AuthEnv>
+  positions?: Hono<AuthEnv>
   theme?: { api: Hono<AuthEnv>; publicRoutes: Hono }
   fetch?: typeof fetch
   now?: () => number
@@ -132,6 +133,7 @@ function apiRoutes({
   evidenceSources,
   peopleRequests,
   quickLinks,
+  positions,
   theme,
 }: AppDeps): Hono<AuthEnv> {
   const api = new Hono<AuthEnv>()
@@ -181,6 +183,7 @@ function apiRoutes({
   if (evidenceSources) api.route('/evidence-sources', evidenceSources)
   if (peopleRequests) api.route('/people-requests', peopleRequests)
   if (quickLinks) api.route('/quick-links', quickLinks)
+  if (positions) api.route('/positions', positions)
   if (theme) api.route('/theme', theme.api)
   api.route('/client-events', createClientEventsApi())
   return api

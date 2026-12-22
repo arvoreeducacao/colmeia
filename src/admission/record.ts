@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { Person, Position, Team } from '../core/types.js'
+import type { Person, Position, Seniority, Team } from '../core/types.js'
 import type { Hire } from '../recruiting/hires.js'
 import type { AdmissionRecord } from './model.js'
 
@@ -79,6 +79,7 @@ export function proposeRecord(input: {
     positionId: previous?.positionId ?? hire.positionId ?? positionFor(hire.openingTitle, positions),
     workEmail: previous?.workEmail ?? (domain ? workEmailFor(hire.candidateName, domain, taken) : null),
     startDate: previous?.startDate ?? hire.startDate ?? null,
+    seniorityId: previous?.seniorityId ?? hire.seniorityId ?? null,
   }
 }
 
@@ -106,6 +107,7 @@ export const recordFixSchema = z.object({
   teamId: z.string().nullable(),
   leaderId: z.string().nullable(),
   positionId: z.string().nullable(),
+  seniorityId: z.string().nullable(),
   workEmailLocalPart: z
     .string()
     .regex(/^[a-z0-9._-]{1,64}$/)
@@ -117,15 +119,16 @@ export const recordFixSchema = z.object({
 })
 
 export const recordSystem = `You prepare the record of a person the company just hired, for the people team to approve.
-You get the current proposal, the teams, the positions and the people who can lead, plus the corrections the people team gave.
+You get the current proposal, the teams, the positions, the seniorities and the people who can lead, plus the corrections the people team gave.
 Apply the corrections and keep everything else. Use only ids from the lists. Write the work e-mail as the part before the @.
-Never invent a start date: keep it null unless a correction states it.`
+Never invent a start date or a seniority: keep it null unless the proposal has it or a correction states it.`
 
 export function recordPrompt(input: {
   record: AdmissionRecord
   openingTitle: string
   teams: readonly Team[]
   positions: readonly Position[]
+  seniorities: readonly Seniority[]
   leaders: readonly Person[]
   feedback: string | null
   lessons: readonly string[]
@@ -140,6 +143,7 @@ export function recordPrompt(input: {
         title: position.title,
         level: position.level,
       })),
+      seniorities: input.seniorities.map((seniority) => ({ id: seniority.id, name: seniority.name })),
       leaders: input.leaders.map((person) => ({ id: person.id, name: person.name })),
       correctionOnThisRequest: input.feedback,
       correctionsFromEarlierAdmissions: input.lessons,
@@ -152,7 +156,12 @@ export function recordPrompt(input: {
 export function applyFix(
   record: AdmissionRecord,
   fix: z.infer<typeof recordFixSchema>,
-  known: { teams: ReadonlySet<string>; positions: ReadonlySet<string>; people: ReadonlySet<string> },
+  known: {
+    teams: ReadonlySet<string>
+    positions: ReadonlySet<string>
+    seniorities: ReadonlySet<string>
+    people: ReadonlySet<string>
+  },
   domain: string | null,
 ): AdmissionRecord {
   const pick = (value: string | null, set: ReadonlySet<string>, fallback: string | null) =>
@@ -164,6 +173,7 @@ export function applyFix(
     teamId: pick(fix.teamId, known.teams, record.teamId),
     leaderId: pick(fix.leaderId, known.people, record.leaderId),
     positionId: pick(fix.positionId, known.positions, record.positionId),
+    seniorityId: pick(fix.seniorityId, known.seniorities, record.seniorityId ?? null),
     workEmail:
       fix.workEmailLocalPart && emailDomain ? `${fix.workEmailLocalPart}@${emailDomain}` : record.workEmail,
     startDate: fix.startDate ?? record.startDate,

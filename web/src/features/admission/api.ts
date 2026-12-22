@@ -193,7 +193,7 @@ export const saveRecord = (
 
 export const fillGap = (
   requestId: string,
-  gap: { leaderId: string } | { positionId: string },
+  gap: { leaderId: string } | { positionId: string; seniorityId?: string | null },
   fetcher: typeof fetch = fetch,
 ) => send('PUT', `${admissionPath(requestId)}/gap`, z.object({ ok: z.literal(true) }), gap, fetcher)
 
@@ -234,6 +234,7 @@ export type DirectAdmission = {
   phone: string | null
   title: string
   positionId: string | null
+  seniorityId: string | null
   contract: 'clt' | 'pj' | 'internship' | 'temporary'
   startDate: string | null
   leaderId: string

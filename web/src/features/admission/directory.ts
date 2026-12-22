@@ -1,14 +1,16 @@
-import { z } from 'zod'
+import type { z } from 'zod'
 import { type ChartArea, orgChartSchema } from '../../../../src/org/chart.js'
+import { type CatalogOptions, catalogOptionsSchema } from '../../../../src/positions/model.js'
 import { fetchJsonOr } from '../../api/fetch-json.js'
 
 export type Directory = {
   people: { id: string; name: string; teamId?: string | null }[]
   teams: { id: string; name: string }[]
-  positions: { id: string; title: string }[]
+  positions: { id: string; title: string; archived?: boolean }[]
+  seniorities: { id: string; name: string; archived?: boolean }[]
 }
 
-const positionsSchema = z.object({ positions: z.array(z.object({ id: z.string(), title: z.string() })) })
+const optionsPath = '/api/positions/options'
 
 function flatten(areas: readonly ChartArea[]): { id: string; name: string }[] {
   return areas.flatMap((area) => [{ id: area.id, name: area.name }, ...flatten(area.areas)])
@@ -23,6 +25,7 @@ async function exampleDirectory(): Promise<Directory> {
       id: position.id,
       title: [position.title, position.level].filter(Boolean).join(' '),
     })),
+    seniorities: (await import('../positions/example.js')).exampleOptions().seniorities,
   }
 }
 
@@ -30,26 +33,26 @@ export async function loadDirectory(signal: AbortSignal): Promise<Directory> {
   if (import.meta.env.DEV) {
     const live = await Promise.all([
       fetchJsonOr('/api/org/chart', orgChartSchema, { signal }),
-      fetchJsonOr('/api/access/board', positionsSchema, { signal }),
+      fetchJsonOr(optionsPath, catalogOptionsSchema, { signal }),
     ]).catch(() => null)
     if (!live) return exampleDirectory()
     return toDirectory(...live)
   }
-  const [chart, board] = await Promise.all([
+  const [chart, options] = await Promise.all([
     fetchJsonOr('/api/org/chart', orgChartSchema, { signal }),
-    fetchJsonOr('/api/access/board', positionsSchema, { signal }).catch(() => ({ positions: [] })),
+    fetchJsonOr(optionsPath, catalogOptionsSchema, { signal }).catch(
+      (): CatalogOptions => ({ positions: [], seniorities: [] }),
+    ),
   ])
-  return toDirectory(chart, board)
+  return toDirectory(chart, options)
 }
 
-function toDirectory(
-  chart: z.infer<typeof orgChartSchema>,
-  board: z.infer<typeof positionsSchema>,
-): Directory {
+function toDirectory(chart: z.infer<typeof orgChartSchema>, options: CatalogOptions): Directory {
   return {
     people: chart.people.map((person) => ({ id: person.id, name: person.name, teamId: person.teamId })),
     teams: flatten(chart.areas),
-    positions: board.positions,
+    positions: options.positions,
+    seniorities: options.seniorities,
   }
 }
 

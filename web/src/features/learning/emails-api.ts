@@ -91,7 +91,7 @@ export const emailBoardSchema = z.object({
     }),
   ),
   teams: z.array(z.object({ id: z.string(), name: z.string() })),
-  positions: z.array(z.object({ id: z.string(), title: z.string() })),
+  positions: z.array(z.object({ id: z.string(), title: z.string(), archived: z.boolean().optional() })),
   people: z.array(z.object({ id: z.string(), name: z.string() })),
   securityTrained: z.number(),
 })

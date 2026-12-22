@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { type AgentActionLog, runAgentStep } from '../agents/actions.js'
 import type { ModelGateway } from '../agents/gateway.js'
 import { FieldReadDenied, familyField } from '../core/fields.js'
+import { isSelectable, positionWithSeniority } from '../core/positions.js'
 import type { CoreStore } from '../core/store.js'
 import type { Person, Viewer } from '../core/types.js'
 import {
@@ -107,6 +108,7 @@ export type DirectHire = {
   title: string
   contract: 'clt' | 'pj' | 'internship' | 'temporary'
   positionId: string | null
+  seniorityId?: string | null
   startDate: string | null
   teamId: string | null
   teamName: string | null
@@ -125,10 +127,15 @@ const directHireSchema = z.object({
     .nullish(),
   title: z.string().trim().min(2).max(120),
   positionId: z.uuid().nullish(),
+  seniorityId: z.uuid().nullish(),
   contract: z.enum(['clt', 'pj', 'internship', 'temporary']),
   startDate: z.iso.date().nullish(),
   leaderId: z.uuid(),
 })
+
+const selectablePositions = async (core: CoreStore) => (await core.listPositions()).filter(isSelectable)
+const selectableSeniorities = async (core: CoreStore) =>
+  (await core.listSeniorities()).filter((seniority) => !seniority.archived)
 
 export type AdmissionDeps = {
   directHire?: (input: DirectHire) => Promise<{ applicationId: string }>
@@ -643,9 +650,10 @@ export class AdmissionService {
     const { core, gateway, actions, emailDomain } = this.deps
     const hire = await this.requireHire(ctx.request)
     const previous = parseOutput(recordOutputSchema, ctx.step.output)
-    const [people, positions, teams] = await Promise.all([
+    const [people, positions, seniorities, teams] = await Promise.all([
       core.listPeople(),
-      core.listPositions(),
+      selectablePositions(core),
+      selectableSeniorities(core),
       core.listTeams(),
     ])
     let record = proposeRecord({
@@ -672,6 +680,7 @@ export class AdmissionService {
               openingTitle: hire.openingTitle,
               teams,
               positions,
+              seniorities,
               leaders: people.filter((person) => person.status !== 'offboarded'),
               feedback: ctx.step.feedback,
               lessons: ctx.lessons,
@@ -687,6 +696,7 @@ export class AdmissionService {
           {
             teams: new Set(teams.map((team) => team.id)),
             positions: new Set(positions.map((position) => position.id)),
+            seniorities: new Set(seniorities.map((seniority) => seniority.id)),
             people: new Set(people.map((person) => person.id)),
           },
           emailDomain,
@@ -746,6 +756,7 @@ export class AdmissionService {
       status: 'candidate_hired',
       startDate: record.startDate,
       endDate: null,
+      seniorityId: record.seniorityId,
     })
     const hire = await this.deps.hires.hire(output.applicationId)
     if (hire?.email) await core.writeField(personId, 'personal_email', hire.email)
@@ -1076,16 +1087,25 @@ export class AdmissionService {
       ? (await core.listTeams()).find((item) => item.id === leader.teamId)
       : undefined
     const position = input.positionId
-      ? (await core.listPositions()).find((item) => item.id === input.positionId)
+      ? (await selectablePositions(core)).find((item) => item.id === input.positionId)
       : undefined
     if (input.positionId && !position) throw new AdmissionError('invalid_input', 'the role does not exist')
+    const seniority = input.seniorityId
+      ? (await selectableSeniorities(core)).find((item) => item.id === input.seniorityId)
+      : undefined
+    if (input.seniorityId && !seniority)
+      throw new AdmissionError('invalid_input', 'the seniority does not exist')
     const { applicationId } = await directHire({
       name: input.name,
       email: input.email.toLowerCase(),
       phone: input.phone?.trim() || null,
-      title: position ? [position.title, position.level].filter(Boolean).join(' ') : input.title,
+      title: positionWithSeniority(
+        { seniorityName: seniority?.name },
+        position ?? { title: input.title, level: null },
+      ),
       contract: input.contract,
       positionId: position?.id ?? null,
+      seniorityId: seniority?.id ?? null,
       startDate: input.startDate ?? null,
       teamId: team?.id ?? null,
       teamName: team?.name ?? null,
@@ -1127,17 +1147,19 @@ export class AdmissionService {
     const parsed = recordPatchSchema.safeParse(body)
     if (!parsed.success) throw new AdmissionError('invalid_input', 'invalid record')
     const { core } = this.deps
-    const [people, positions, teams] = await Promise.all([
+    const [people, positions, seniorities, teams] = await Promise.all([
       core.listPeople(),
-      core.listPositions(),
+      selectablePositions(core),
+      selectableSeniorities(core),
       core.listTeams(),
     ])
     const patch = parsed.data
     const unknown =
       (patch.teamId && !teams.some((team) => team.id === patch.teamId)) ||
       (patch.positionId && !positions.some((position) => position.id === patch.positionId)) ||
+      (patch.seniorityId && !seniorities.some((seniority) => seniority.id === patch.seniorityId)) ||
       (patch.leaderId && !people.some((person) => person.id === patch.leaderId))
-    if (unknown) throw new AdmissionError('invalid_input', 'unknown team, position or leader')
+    if (unknown) throw new AdmissionError('invalid_input', 'unknown team, position, seniority or leader')
     await this.deps.engine.patchStep(request.id, step.key, (current) => {
       const output = parseOutput(recordOutputSchema, current.output)
       if (!output) return undefined
@@ -1191,9 +1213,15 @@ export class AdmissionService {
         throw new AdmissionError('invalid_input', 'unknown leader')
       await core.upsertPerson({ ...person, leaderId: leader.id })
     } else {
-      if (!(await core.listPositions()).some((position) => position.id === gap.positionId))
+      if (!(await selectablePositions(core)).some((position) => position.id === gap.positionId))
         throw new AdmissionError('invalid_input', 'unknown position')
-      await core.upsertPerson({ ...person, positionId: gap.positionId })
+      if (gap.seniorityId && !(await selectableSeniorities(core)).some((item) => item.id === gap.seniorityId))
+        throw new AdmissionError('invalid_input', 'unknown seniority')
+      await core.upsertPerson({
+        ...person,
+        positionId: gap.positionId,
+        ...(gap.seniorityId ? { seniorityId: gap.seniorityId } : {}),
+      })
     }
     const waiting = steps.filter(
       (step) =>

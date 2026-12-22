@@ -7,6 +7,7 @@ export const messages = {
     agents: 'Agentes',
     standout: 'Destaque',
     timeClock: 'Ponto',
+    positions: 'Cargos',
     links: 'Links à mão',
     publicPage: 'Página pública',
   },

@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { changes, describePlace, firstOfNextMonth, parseSalary, salaryText, withoutPay } from './model.js'
+import {
+  changes,
+  describePlace,
+  firstOfNextMonth,
+  parseSalary,
+  placeAfter,
+  salaryText,
+  withoutPay,
+} from './model.js'
 
 const names = {
   positions: [
@@ -15,6 +23,10 @@ const names = {
       level: null,
       track: 'leadership' as const,
     },
+  ],
+  seniorities: [
+    { id: '00000000-0000-4000-8000-0000000000d1', name: 'Pleno', rank: 2, archived: false },
+    { id: '00000000-0000-4000-8000-0000000000d2', name: 'Sênior', rank: 3, archived: false },
   ],
   teams: [{ id: '00000000-0000-4000-8000-0000000000c1', name: 'Produto', parentId: null, leadId: null }],
   people: [
@@ -59,6 +71,24 @@ describe('promotion rules', () => {
       'Time: sem time para Produto',
       'Liderança: sem liderança para Marcos',
     ])
+  })
+
+  it('changes only what the proposal moved and keeps a later correction of the record', () => {
+    const place = {
+      positionId: '00000000-0000-4000-8000-0000000000b1',
+      teamId: null,
+      leaderId: null,
+      seniorityId: '00000000-0000-4000-8000-0000000000d1',
+    }
+    const to = { ...place, seniorityId: '00000000-0000-4000-8000-0000000000d2' }
+    expect(changes(place, to, names).map((line) => line.text)).toEqual(['Senioridade: Pleno para Sênior'])
+    const corrected = { ...place, positionId: '00000000-0000-4000-8000-0000000000b2' }
+    expect(placeAfter(corrected, { from: place, to })).toEqual({
+      ...corrected,
+      seniorityId: '00000000-0000-4000-8000-0000000000d2',
+    })
+    const { seniorityId: _from, ...older } = place
+    expect(placeAfter(corrected, { from: older, to: older })).toEqual(corrected)
   })
 
   it('keeps pay values out of a text and describes where a person is', () => {

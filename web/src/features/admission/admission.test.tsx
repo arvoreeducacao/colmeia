@@ -54,6 +54,7 @@ const directory: Directory = {
   people: exampleOrg.people.map((person) => ({ id: person.id, name: person.name })),
   teams: exampleOrg.teams.map((team) => ({ id: team.id, name: team.name })),
   positions: exampleOrg.positions.map((position) => ({ id: position.id, title: position.title })),
+  seniorities: [],
 }
 
 const dataOf = (requestId: string): AdmissionData => ({

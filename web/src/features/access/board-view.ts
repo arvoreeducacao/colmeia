@@ -91,7 +91,9 @@ export function packagePositions(board: AccessBoard): { id: string; title: strin
   const byTitle = (a: { title: string }, b: { title: string }) => a.title.localeCompare(b.title, 'pt-BR')
   return [
     ...board.positions.filter((position) => withPackage.has(position.id)).sort(byTitle),
-    ...board.positions.filter((position) => !withPackage.has(position.id)).sort(byTitle),
+    ...board.positions
+      .filter((position) => !withPackage.has(position.id) && !position.archived)
+      .sort(byTitle),
   ]
 }
 

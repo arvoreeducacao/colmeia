@@ -10,6 +10,7 @@ export const recordSchema = z.object({
   positionId: z.uuid().nullable(),
   workEmail: z.email().nullable(),
   startDate: calendarDate.nullable(),
+  seniorityId: z.uuid().nullable().optional(),
 })
 export type AdmissionRecord = z.infer<typeof recordSchema>
 
@@ -17,7 +18,7 @@ export const recordPatchSchema = recordSchema.partial().strict()
 
 export const recordGapSchema = z.union([
   z.object({ leaderId: z.uuid() }).strict(),
-  z.object({ positionId: z.uuid() }).strict(),
+  z.object({ positionId: z.uuid(), seniorityId: z.uuid().nullable().optional() }).strict(),
 ])
 
 export const recordOutputSchema = z.object({

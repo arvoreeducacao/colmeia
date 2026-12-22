@@ -202,7 +202,13 @@ function AudienceField({
   const options =
     audience.kind === 'teams'
       ? board.teams.map((team) => ({ id: team.id, label: team.name }))
-      : board.positions.map((position) => ({ id: position.id, label: position.title }))
+      : board.positions
+          .filter(
+            (position) =>
+              !position.archived ||
+              (audience.kind === 'positions' && audience.positionIds.includes(position.id)),
+          )
+          .map((position) => ({ id: position.id, label: position.title }))
   const picked =
     audience.kind === 'teams' ? audience.teamIds : audience.kind === 'positions' ? audience.positionIds : []
   const pick = (id: string, on: boolean) => {

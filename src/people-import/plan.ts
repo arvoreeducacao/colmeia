@@ -175,8 +175,15 @@ export function planTeamGuideImport(
 
   const teamLeaders = new Set(source.teams.flatMap((team) => (team.leader ? [team.leader.id] : [])))
   const currentPositions = new Map(current.positions.map((position) => [position.id, position]))
-  const currentPositionsByTitle = uniqueBy(current.positions, (position) =>
-    normalized(`${position.title}\u0000${position.level ?? ''}`),
+  const nameKey = (title: string, level: string | null) => normalized(`${title}\u0000${level ?? ''}`)
+  const currentPositionsByName = uniqueBy(
+    current.positions.flatMap((position) =>
+      [{ title: position.title, level: position.level }, ...(position.formerNames ?? [])]
+        .map(({ title, level }) => nameKey(title, level))
+        .filter((name, index, names) => names.indexOf(name) === index)
+        .map((name) => ({ id: position.id, name })),
+    ),
+    (item) => item.name,
   )
   const positions = new Map<string, Position>()
   const positionOf = (employee: TeamGuideEmployee): string | null => {
@@ -186,14 +193,11 @@ export function planTeamGuideImport(
     const stable = stableId(importSource, 'position', String(employee.position.id), String(levelId ?? 'none'))
     const id = currentPositions.has(stable)
       ? stable
-      : (currentPositionsByTitle.get(normalized(`${employee.position.name}\u0000${level ?? ''}`))?.id ??
-        stable)
+      : (currentPositionsByName.get(nameKey(employee.position.name, level))?.id ?? stable)
     const leads = !employee.resignated && teamLeaders.has(employee.id)
     const known = positions.get(id)
     positions.set(id, {
-      id,
-      title: employee.position.name,
-      level,
+      ...(currentPositions.get(id) ?? { id, title: employee.position.name, level }),
       track: leads || known?.track === 'leadership' ? 'leadership' : 'individual',
     })
     return id
@@ -263,6 +267,7 @@ export function planTeamGuideImport(
       status,
       startDate,
       endDate: status === 'offboarded' ? (resignation?.date ?? null) : null,
+      ...(existing ? { seniorityId: existing.seniorityId, seniorityName: existing.seniorityName } : {}),
     })
 
     const sealed: [PersonFieldName, string | null][] =

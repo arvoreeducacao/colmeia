@@ -356,7 +356,7 @@ describe('track e-mails', () => {
   it('lists teams, positions and people on the board for the audience picker', async () => {
     const board = await setup().service.board(peopleTeam)
     expect(board.teams.map((team) => team.name)).toEqual(['Atendimento', 'Vendas'])
-    expect(board.positions).toEqual([{ id: ids.sdr, title: 'SDR' }])
+    expect(board.positions).toEqual([{ id: ids.sdr, title: 'SDR', archived: false }])
     expect(board.people.map((item) => item.name)).toEqual(['Ana Prado', 'Bruno Tavares', 'Lia Fontes'])
   })
 

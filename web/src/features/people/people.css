@@ -249,6 +249,14 @@
   color: var(--muted);
 }
 
+.pp-h-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 var(--cera-space-4);
+}
+
 .pp-h-meta {
   margin-left: auto;
   font-size: 12px;

@@ -16,6 +16,7 @@ export type Hire = {
   requestedBy: string
   peoplePartnerId: string | null
   positionId?: string | null
+  seniorityId?: string | null
   startDate?: string | null
 }
 
@@ -185,6 +186,7 @@ export function createRecruitingHires(deps: {
         requestedBy: opening.requestedBy,
         peoplePartnerId: opening.peoplePartnerId,
         positionId: direct?.positionId ?? null,
+        seniorityId: direct?.seniorityId ?? null,
         startDate: direct?.startDate ?? null,
       }
     },
