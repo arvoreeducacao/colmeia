@@ -11,6 +11,7 @@ import {
   type LessonVideo,
   onboardingTypeId,
   type Question,
+  type Survey,
   type Track,
   type Unit,
 } from './content.js'
@@ -213,11 +214,12 @@ export type PublicVideo = {
   url: string | null
 }
 
-export type PublicLesson = Omit<Lesson, 'questions' | 'video' | 'material' | 'linkedTrackId'> & {
+export type PublicLesson = Omit<Lesson, 'questions' | 'video' | 'material' | 'linkedTrackId' | 'survey'> & {
   questions: PublicQuestion[]
   video: PublicVideo | null
   material: { url: string } | null
   linkedTrackId: string | null
+  survey: Survey | null
 }
 
 function publicVideo(video: LessonVideo): PublicVideo {
@@ -242,6 +244,7 @@ export function publicLesson(lesson: Lesson): PublicLesson {
     video: lesson.video ? publicVideo(lesson.video) : null,
     material: lesson.material ?? null,
     linkedTrackId: lesson.linkedTrackId ?? null,
+    survey: lesson.survey ?? null,
   }
 }
 

@@ -164,6 +164,31 @@ export const loadProbationOf = (personId: string, session: Session) => async (si
   return latest ? loadProbationDetail(latest.id, session)(signal) : null
 }
 
+const extraQuestionsSchema = z.object({ person: z.array(z.string()), leader: z.array(z.string()) })
+export type ExtraQuestions = z.infer<typeof extraQuestionsSchema>
+
+const extraQuestionsPath = `${probationPath}/questions`
+
+export const loadExtraQuestions = (signal: AbortSignal) =>
+  fetchJsonOr(extraQuestionsPath, extraQuestionsSchema, {
+    signal,
+    fallback: dev ? async () => ({ person: [], leader: [] }) : undefined,
+  })
+
+export async function saveExtraQuestions(
+  questions: ExtraQuestions,
+  fetcher: typeof fetch = fetch,
+): Promise<ExtraQuestions> {
+  const response = await fetcher(extraQuestionsPath, {
+    method: 'PUT',
+    credentials: 'same-origin',
+    headers: { accept: 'application/json', 'content-type': 'application/json' },
+    body: JSON.stringify(questions),
+  })
+  if (!response.ok) throw new ProbationRequestError(response.status, null)
+  return extraQuestionsSchema.parse(await response.json())
+}
+
 export class ProbationRequestError extends Error {
   constructor(
     readonly status: number,

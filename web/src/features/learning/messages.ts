@@ -11,6 +11,7 @@ export const messages = {
     video: 'vídeo',
     material: 'material',
     track: 'trilha',
+    survey: 'pesquisa',
   },
   cases: { zero: '0 casos', one: '1 caso', other: '{count} casos' },
   lessons: { zero: '0 lições', one: '1 lição', other: '{count} lições' },

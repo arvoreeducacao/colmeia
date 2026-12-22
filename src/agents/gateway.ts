@@ -94,6 +94,7 @@ const featureTiers: Record<string, Tier> = {
   conversations_read_chat_feedback: 'light',
   conversations_suggest_feedback: 'light',
   onboarding_checkin_reading: 'light',
+  onboarding_survey_themes: 'light',
   employer_brand_search: 'standard',
   employer_brand_themes: 'standard',
   flow_plan: 'standard',

@@ -20,6 +20,15 @@ export const decisionInputSchema = z.object({
   note: z.string().trim().max(2000).optional(),
 })
 
+export const maxExtraQuestions = 10
+
+const extraQuestions = z.array(z.string().trim().min(3).max(200)).max(maxExtraQuestions)
+
+export const extraQuestionsSchema = z.object({ person: extraQuestions, leader: extraQuestions })
+export type ExtraQuestions = z.infer<typeof extraQuestionsSchema>
+
+export const lastCheckpointDay = Math.max(...DEFAULT_CHECKPOINTS)
+
 export const cancelInputSchema = z.object({ reason: z.string().trim().min(1).max(500) })
 
 export const signals = ['ok', 'watch', 'risk'] as const
