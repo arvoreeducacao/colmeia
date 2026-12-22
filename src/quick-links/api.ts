@@ -2,7 +2,7 @@ import { Hono } from 'hono'
 import { z } from 'zod'
 import type { AuthEnv } from '../auth/middleware.js'
 import { isPeopleTeam } from '../flows/policy.js'
-import { contractOf, linksFor } from './contract.js'
+import { contractOf, linksFor, needsContract } from './contract.js'
 import { quickLinkInputSchema } from './model.js'
 import type { QuickLinkStore } from './store.js'
 
@@ -20,7 +20,11 @@ export function createQuickLinksApi({ store, contracts }: QuickLinksDeps): Hono<
     const { personId } = c.get('viewer')
     const [links, types] = await Promise.all([store.list(), contracts.listContractTypes([personId])])
     const contract = contractOf(types.get(personId))
-    return c.json({ contract, links: linksFor(links, contract) })
+    return c.json({
+      contract,
+      needsContract: needsContract(links, contract),
+      links: linksFor(links, contract),
+    })
   })
 
   api.use('*', async (c, next) => {

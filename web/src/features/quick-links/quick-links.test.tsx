@@ -23,14 +23,16 @@ describe('links at hand', () => {
     expect(html.match(/Nenhum link aqui ainda/g)).toHaveLength(2)
   })
 
-  it('names the contract of each link when the contract of the person is unknown', () => {
-    const own = { contract: null, links: exampleLinks() }
+  it('asks for the contract instead of showing every guide when it is unknown', () => {
+    const family = exampleLinks().filter((link) => link.contracts.length === 0)
+    const own = { contract: null, needsContract: true, links: family }
     const html = renderToStaticMarkup(<OwnLinksGroup own={own} place="benefits" />)
-    expect(html).toContain('Para quem é CLT')
-    expect(html).toContain('Para quem é PJ')
+    expect(html).toContain('Árvore para Minha Família')
+    expect(html).toContain('Peça ao time de Gente para incluir.')
     expect(html).not.toContain('class="ql-for"')
+    expect(renderToStaticMarkup(<OwnLinksGroup own={own} place="journey" />)).not.toContain('Peça ao time')
     expect(renderToStaticMarkup(<OwnLinksGroup own={exampleOwnLinks()} place="benefits" />)).not.toContain(
-      'Para quem é CLT',
+      'Peça ao time',
     )
   })
 
