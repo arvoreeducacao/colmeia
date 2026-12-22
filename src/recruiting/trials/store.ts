@@ -311,8 +311,8 @@ export class TrialStore {
       consent_at: Date | null
       plan: TrialPlan
     }>(
-      `SELECT t.id, t.application_id, a.candidate_id, c.name AS candidate_name, o.title AS opening_title, t.stage,
-              t.kind, t.status, t.expires_at, t.consent_at, t.plan
+      `SELECT t.id, t.application_id, a.candidate_id, coalesce(a.contact_name, c.name) AS candidate_name,
+              o.title AS opening_title, t.stage, t.kind, t.status, t.expires_at, t.consent_at, t.plan
        FROM recruiting_trials t
        JOIN recruiting_applications a ON a.id = t.application_id
        JOIN recruiting_candidates c ON c.id = a.candidate_id

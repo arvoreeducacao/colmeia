@@ -26,18 +26,18 @@ export type LeaderNews =
 export type LeaderNewsListener = (news: LeaderNews) => Promise<void>
 
 async function aboutOf(
-  store: Pick<RecruitingStore, 'getApplication' | 'getOpening' | 'getCandidate'>,
+  store: Pick<RecruitingStore, 'getApplication' | 'getOpening' | 'getApplicant'>,
   applicationId: string,
 ) {
   const application = await store.getApplication(applicationId)
   const opening = application ? await store.getOpening(application.openingId) : undefined
-  const candidate = application ? await store.getCandidate(application.candidateId) : undefined
+  const candidate = application ? await store.getApplicant(application.id) : undefined
   if (!application || !opening || !candidate) return null
   return { application, opening, candidate }
 }
 
 export async function readingNews(
-  store: Pick<RecruitingStore, 'getApplication' | 'getOpening' | 'getCandidate'>,
+  store: Pick<RecruitingStore, 'getApplication' | 'getOpening' | 'getApplicant'>,
   applicationId: string,
   stageKey: string,
   reading: InterviewReading,
@@ -67,7 +67,7 @@ export async function readingNews(
 }
 
 export async function moveNews(
-  store: Pick<RecruitingStore, 'getApplication' | 'getOpening' | 'getCandidate'>,
+  store: Pick<RecruitingStore, 'getApplication' | 'getOpening' | 'getApplicant'>,
   applicationId: string,
   movedBy: string,
 ): Promise<LeaderNews | null> {

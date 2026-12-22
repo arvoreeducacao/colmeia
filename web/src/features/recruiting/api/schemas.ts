@@ -604,6 +604,14 @@ export const applicationSchema = z.object({
     })
     .nullable()
     .default(null),
+  contactOffer: z
+    .object({
+      at: z.iso.datetime(),
+      name: z.object({ current: z.string(), offered: z.string() }).nullable(),
+      phone: z.object({ current: z.string().nullable(), offered: z.string() }).nullable(),
+    })
+    .nullable()
+    .default(null),
   teamQuestions: z
     .array(
       z.object({
@@ -628,6 +636,7 @@ export const applicationSchema = z.object({
   stageDecision: stageDecisionSchema.nullable().default(null),
 })
 export type Application = z.infer<typeof applicationSchema>
+export type ContactDecision = { decision: 'accept' | 'refuse'; name: string | null; phone: string | null }
 
 export const stageOwners = ['agent', 'people_team', 'leader'] as const
 export const leaderActivityKinds = ['interview_verdict', 'moved', 'hired', 'screened', 'requested'] as const

@@ -86,12 +86,12 @@ describe.skipIf(!testDatabaseUrl)('candidate data sealed at rest', () => {
   })
 
   it('finds the same candidate again by e-mail without reading it in plain text', async () => {
-    const again = await h.recruiting.store.upsertCandidate({
+    const again = await h.recruiting.store.ensureCandidate({
       name: 'Camila S.',
       email: ' CAMILA@example.com',
       phone: null,
       city: 'Niterói',
     })
-    expect(again).toEqual({ id: candidateId, name: 'Camila S.', city: 'Niterói', hasPhone: true })
+    expect(again).toBe(candidateId)
   })
 })

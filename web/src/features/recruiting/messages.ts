@@ -1852,6 +1852,21 @@ export const messages = {
       text: 'Peça ao time de Gente se precisar revisar uma reprovação desta vaga.',
     },
   },
+  contactOffer: {
+    title: 'Chegou um telefone diferente',
+    nameTitle: 'Chegou um nome diferente',
+    lead: 'Ligue para {name} no telefone atual e confirme a mudança antes de aceitar. Não use o novo para confirmar.',
+    leadEmail:
+      'Escreva para {name} pelo e-mail da inscrição e confirme a mudança antes de aceitar. Não use o contato novo para confirmar.',
+    phone: 'Telefone',
+    name: 'Nome',
+    noPhone: 'Sem telefone',
+    current: 'Atual',
+    offered: 'Novo',
+    accept: 'Confirmei, usar o novo',
+    refuse: 'Manter o atual',
+    failed: 'Não salvou. Atualize a página e confira os dois contatos de novo.',
+  },
   insider: {
     badge: 'Da casa',
     title: 'A jornada na Árvore',

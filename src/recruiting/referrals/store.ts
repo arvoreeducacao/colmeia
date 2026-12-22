@@ -101,7 +101,7 @@ export const tokenHash = (token: string) => createHash('sha256').update(token).d
 
 const listColumns = `r.id, r.opening_id, r.referrer_id, r.candidate_id, r.application_id, r.invited_at,
   r.link_sent_at, r.told_state, o.title AS opening_title, o.slug AS opening_slug,
-  o.status AS opening_status, o.team_name, c.name AS candidate_name, a.stage, a.status,
+  o.status AS opening_status, o.team_name, coalesce(a.contact_name, c.name) AS candidate_name, a.stage, a.status,
   a.rejected_stage, a.rejected_at, a.feedback_status, a.created_at AS applied_at, a.updated_at AS changed_at`
 
 const listFrom = `FROM recruiting_referrals r
