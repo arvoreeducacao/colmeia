@@ -1322,8 +1322,9 @@ export const prepLimits = {
   linkTitle: 200,
   url: 2_000,
   why: 400,
-  minutes: { min: 5, max: 60 },
-  budget: { min: 0.5, max: 10 },
+  minutes: { min: 5, max: 120 },
+  budget: { min: 0.1, max: 20 },
+  monthlyAi: { min: 10, max: 5_000 },
 } as const
 
 export const isHttpUrl = (value: string) => /^https?:\/\/\S+$/i.test(value.trim())
@@ -1340,6 +1341,7 @@ export const prepSectionSchema = z.object({
 })
 export const prepPracticeSchema = z.object({
   enabled: z.boolean().default(false),
+  mode: z.enum(['free', 'challenge']).default('challenge'),
   challengeId: z.string().nullable().default(null),
   minutes: z.number().default(20),
   budgetUsd: z.number().default(1),
@@ -1351,9 +1353,17 @@ export const prepBringSchema = z.object({
 export const prepKitSchema = z.object({
   howWeWork: z.string().default(''),
   sections: z.array(prepSectionSchema).default([]),
-  practice: prepPracticeSchema.default({ enabled: false, challengeId: null, minutes: 20, budgetUsd: 1 }),
+  practice: prepPracticeSchema.default({
+    enabled: false,
+    mode: 'free',
+    challengeId: null,
+    minutes: 20,
+    budgetUsd: 1,
+  }),
   bring: prepBringSchema.default({ skills: true, claudeMd: true }),
+  monthlyAiUsd: z.number().default(200),
 })
+export const codingSpendSchema = z.object({ spentUsd: z.number() })
 export type PrepKit = z.infer<typeof prepKitSchema>
 export type PrepSection = z.infer<typeof prepSectionSchema>
 export type PrepLink = z.infer<typeof prepLinkSchema>

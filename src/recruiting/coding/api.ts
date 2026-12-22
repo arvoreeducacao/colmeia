@@ -346,12 +346,13 @@ export function createCodingPeopleRoutes(coding: CodingService, store: CodingSto
   api.get('/prep', async (c) => c.json({ kit: await store.prepKit() }))
   api.put('/prep', async (c) => {
     const kit = prepKitSchema.parse(await c.req.json())
-    if (kit.practice.enabled) {
+    if (kit.practice.enabled && kit.practice.mode === 'challenge') {
       const challenge = kit.practice.challengeId ? await store.challenge(kit.practice.challengeId) : undefined
       if (challenge?.status !== 'active') return c.json({ error: 'practice_challenge' }, 422)
     }
     return c.json({ kit: await store.savePrepKit(kit, c.get('viewer').personId) })
   })
+  api.get('/spend', async (c) => c.json({ spentUsd: await coding.spentThisMonth() }))
   api.get('/sessions/:id/setup', async (c) => {
     const id = z.uuid().parse(c.req.param('id'))
     return c.json({ setup: await coding.broughtSetup(id, viewerReader(c.get('viewer'), 'trial_review')) })

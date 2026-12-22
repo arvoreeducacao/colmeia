@@ -1095,7 +1095,7 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
           links: [{ title: 'Guia', url: 'https://example.com/guia', why: '' }],
         },
       ],
-      practice: { minutes: 15, title: 'Soma de pedidos', brief: challengeInput.brief },
+      practice: { free: false, minutes: 15, title: 'Soma de pedidos', brief: challengeInput.brief },
     })
     expect(before.canPractice).toBe(false)
     expect((await call('/practice', 'POST')).status).toBe(409)
@@ -1126,6 +1126,66 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
       [application],
     )
     expect(rows).toEqual([{ practice: true, status: 'done', score: null }])
+  })
+
+  it('runs a free practice without a challenge and stops the AI at the monthly limit', async () => {
+    const { kit } = (await h.call(people.peopleTeam, 'GET', '/coding/prep')).body
+    const save = (patch: object) => h.call(people.peopleTeam, 'PUT', '/coding/prep', { ...kit, ...patch })
+    const practice = { enabled: true, mode: 'free', challengeId: null, minutes: 20, budgetUsd: 1 }
+    expect((await save({ practice, monthlyAiUsd: 5 })).status).toBe(400)
+    expect((await save({ practice })).status).toBe(200)
+
+    const opening = await h.openOpening()
+    await h.call(people.manager, 'POST', `/openings/${opening.id}/trials`, { kind: 'coding', minScore: null })
+    await h.apply(opening.slug, candidate('Rui Paz', 'rui@example.com', { phone: null }))
+    const application = await h.applicationIdOf('rui@example.com')
+    await h.recruiting.screening.screenPending()
+    await h.call(people.peopleTeam, 'POST', `/applications/${application}/move`, { stage: 'coding' })
+    const token = h.messenger.sent.at(-1)?.body.match(/\/public\/trial\/(c_[\w-]+)/)?.[1] ?? ''
+    const call = (path: string, method = 'GET') =>
+      h.app.request(`/public/recruiting/coding/${token}${path}`, { method })
+    await call('/consent', 'POST')
+    expect((await (await call('')).json()).prep.practice).toMatchObject({
+      free: true,
+      minutes: 20,
+      title: 'Treino livre',
+    })
+    expect((await call('/practice', 'POST')).status).toBe(202)
+    const task = sandbox.byRole('main')
+    if (task) task[1].state = { status: 'running', host: '10.0.3.1' }
+    await h.recruiting.coding.poll()
+    await save({ practice: { ...practice, enabled: false } })
+    const during = await (await call('')).json()
+    expect(during).toMatchObject({
+      practice: { status: 'running', budgetUsd: 1 },
+      prep: { practice: { free: true, title: 'Treino livre' } },
+      workspace: { testCommand: 'npm test' },
+    })
+    const live = (await h.call(people.peopleTeam, 'GET', '/coding/live')).body.attempts
+    expect(live).toContainEqual(expect.objectContaining({ practice: true, challengeTitle: 'Treino livre' }))
+
+    const ask = () =>
+      h.recruiting.sandboxGateway.request('/v1/messages', {
+        method: 'POST',
+        headers: { 'x-api-key': task?.[1].env.ANTHROPIC_AUTH_TOKEN ?? '' },
+        body: JSON.stringify({ model: 'any', max_tokens: 100, messages: [{ role: 'user', content: 'oi' }] }),
+      })
+    expect((await ask()).status).toBe(200)
+    const before = (await h.call(people.peopleTeam, 'GET', '/coding/spend')).body.spentUsd
+    expect(before).toBeGreaterThan(0)
+    expect((await h.call(people.manager, 'GET', '/coding/spend')).status).toBe(403)
+    await h.pool.query(
+      `UPDATE recruiting_coding_ai_calls SET cost_usd = 200
+       WHERE id = (SELECT id FROM recruiting_coding_ai_calls ORDER BY created_at DESC LIMIT 1)`,
+    )
+    const refused = await ask()
+    expect(refused.status).toBe(429)
+    expect(await refused.text()).toContain('O limite de IA do mês acabou')
+    await h.pool.query(`UPDATE recruiting_coding_ai_calls SET created_at = created_at - interval '40 days'`)
+    expect((await h.call(people.peopleTeam, 'GET', '/coding/spend')).body.spentUsd).toBe(0)
+    expect((await ask()).status).toBe(200)
+    expect((await call('/practice/end', 'POST')).status).toBe(200)
+    await save({})
   })
 
   it('installs the skills and the CLAUDE.md the candidate brings, and locks them at the start', async () => {

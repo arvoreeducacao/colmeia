@@ -31,12 +31,14 @@ export const prepKitSchema = z.object({
   practice: z
     .object({
       enabled: z.boolean().default(false),
+      mode: z.enum(['free', 'challenge']).default('challenge'),
       challengeId: z.uuid().nullable().default(null),
-      minutes: z.number().int().min(5).max(60).default(20),
-      budgetUsd: z.number().min(0.5).max(10).default(1),
+      minutes: z.number().int().min(5).max(120).default(20),
+      budgetUsd: z.number().min(0.1).max(20).default(1),
     })
-    .default({ enabled: false, challengeId: null, minutes: 20, budgetUsd: 1 }),
+    .default({ enabled: false, mode: 'free', challengeId: null, minutes: 20, budgetUsd: 1 }),
   bring: bringSchema.default({ skills: true, claudeMd: true }),
+  monthlyAiUsd: z.number().min(10).max(5_000).default(200),
 })
 
 export type PrepKit = z.infer<typeof prepKitSchema>
@@ -62,6 +64,7 @@ export const DEFAULT_PREP_KIT: PrepKit = {
       ],
     },
   ],
-  practice: { enabled: false, challengeId: null, minutes: 20, budgetUsd: 1 },
+  practice: { enabled: false, mode: 'free', challengeId: null, minutes: 20, budgetUsd: 1 },
   bring: { skills: true, claudeMd: true },
+  monthlyAiUsd: 200,
 }

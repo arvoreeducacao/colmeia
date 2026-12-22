@@ -6,11 +6,13 @@ import { interpolate } from '../../i18n/format.js'
 import { pageTitle } from '../../shell/page-header.js'
 import { Button } from '../../ui/button.js'
 import { Checkbox } from '../../ui/checkbox.js'
+import { ChoiceGroup } from '../../ui/choice-group.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { HelpTip } from '../../ui/help-tip.js'
 import { Select } from '../../ui/select.js'
 import { type Challenge, type PrepKit, prepLimits } from './api/schemas.js'
 import { challengesPath, Field } from './challenges-page.js'
+import { formatDollars } from './coding.js'
 import { locale } from './format.js'
 import { messages } from './messages.js'
 import {
@@ -44,6 +46,8 @@ const errorText = (errors: PrepErrors, key: string) => {
 }
 
 const rangeNumber = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 })
+
+const monthName = new Intl.DateTimeFormat(locale, { month: 'long' })
 
 const range = (min: number, max: number) =>
   interpolate(text.range, { min: rangeNumber.format(min), max: rangeNumber.format(max) })
@@ -221,6 +225,11 @@ function SectionEditor({
   )
 }
 
+const practiceChoices = (['off', 'free', 'challenge'] as const).map((id) => ({
+  id,
+  label: text.practiceChoices[id],
+}))
+
 function PracticeEditor({
   form,
   challenges,
@@ -234,23 +243,31 @@ function PracticeEditor({
 }) {
   const titleId = useId()
   const options = challenges.map((challenge) => ({ value: challenge.id, label: challenge.title }))
+  const withChallenge = form.enabled && form.mode === 'challenge'
   return (
     <section className="rc-box rc-prep-practice" aria-labelledby={titleId}>
       <h2 id={titleId} className="rc-prep-h">
         {text.practice}
         <HelpTip label={text.practice} text={text.practiceHelp} />
       </h2>
-      <Checkbox checked={form.enabled} onChange={(enabled) => onChange({ enabled })}>
-        {text.practiceToggle}
-      </Checkbox>
-      {form.enabled ? (
-        challenges.length === 0 ? (
-          <p className="rc-error" role="alert">
-            {text.practiceNoChallenges}
-          </p>
-        ) : (
-          <div className="rc-prep-practice-grid">
+      <ChoiceGroup
+        label={text.practice}
+        choices={practiceChoices}
+        value={form.enabled ? form.mode : 'off'}
+        onChange={(choice) =>
+          onChange(choice === 'off' ? { enabled: false } : { enabled: true, mode: choice })
+        }
+      />
+      <p className="rc-box-note">{text.practiceNotes[form.enabled ? form.mode : 'off']}</p>
+      {withChallenge && challenges.length === 0 ? (
+        <p className="rc-error" role="alert">
+          {text.practiceNoChallenges}
+        </p>
+      ) : form.enabled ? (
+        <div className="rc-prep-practice-grid">
+          {withChallenge ? (
             <Select
+              className="rc-prep-wide"
               label={text.practiceChallenge}
               hint={text.practiceChallengeHint}
               placeholder={text.practiceChallengePlaceholder}
@@ -263,26 +280,26 @@ function PracticeEditor({
               error={errorText(errors, 'challengeId')}
               onChange={(challengeId) => onChange({ challengeId })}
             />
-            <Field
-              label={text.practiceMinutes}
-              name="minutes"
-              value={form.minutes}
-              inputMode="numeric"
-              hint={range(prepLimits.minutes.min, prepLimits.minutes.max)}
-              error={errorText(errors, 'minutes')}
-              onChange={(minutes) => onChange({ minutes })}
-            />
-            <Field
-              label={text.practiceBudget}
-              name="budgetUsd"
-              value={form.budgetUsd}
-              inputMode="decimal"
-              hint={range(prepLimits.budget.min, prepLimits.budget.max)}
-              error={errorText(errors, 'budgetUsd')}
-              onChange={(budgetUsd) => onChange({ budgetUsd })}
-            />
-          </div>
-        )
+          ) : null}
+          <Field
+            label={text.practiceMinutes}
+            name="minutes"
+            value={form.minutes}
+            inputMode="numeric"
+            hint={range(prepLimits.minutes.min, prepLimits.minutes.max)}
+            error={errorText(errors, 'minutes')}
+            onChange={(minutes) => onChange({ minutes })}
+          />
+          <Field
+            label={text.practiceBudget}
+            name="budgetUsd"
+            value={form.budgetUsd}
+            inputMode="decimal"
+            hint={range(prepLimits.budget.min, prepLimits.budget.max)}
+            error={errorText(errors, 'budgetUsd')}
+            onChange={(budgetUsd) => onChange({ budgetUsd })}
+          />
+        </div>
       ) : null}
     </section>
   )
@@ -322,18 +339,74 @@ function BringEditor({ form, onChange }: { form: PrepForm; onChange: (patch: Par
   )
 }
 
+function SpendEditor({
+  form,
+  spentUsd,
+  savedCapUsd,
+  errors,
+  onChange,
+}: {
+  form: PrepForm
+  spentUsd: number
+  savedCapUsd: number
+  errors: PrepErrors
+  onChange: (patch: Partial<PrepForm>) => void
+}) {
+  const titleId = useId()
+  const reached = spentUsd >= savedCapUsd
+  return (
+    <section className="rc-box rc-prep-practice" aria-labelledby={titleId}>
+      <h2 id={titleId} className="rc-prep-h">
+        {text.spend}
+        <HelpTip label={text.spend} text={text.spendHelp} />
+      </h2>
+      <p className="rc-prep-spent">
+        <strong className="e-num">{formatDollars(spentUsd)}</strong>{' '}
+        <span className="e-muted">
+          {interpolate(text.spendOf, {
+            cap: formatDollars(savedCapUsd),
+            month: monthName.format(new Date()),
+          })}
+        </span>
+      </p>
+      <span className="rc-meter" aria-hidden="true">
+        <i style={{ width: `${Math.min(100, (spentUsd / savedCapUsd) * 100)}%` }} />
+      </span>
+      {reached ? (
+        <p className="rc-error" role="alert">
+          {text.spendReached}
+        </p>
+      ) : null}
+      <div className="rc-prep-practice-grid">
+        <Field
+          label={text.monthlyAi}
+          name="monthlyAiUsd"
+          value={form.monthlyAiUsd}
+          inputMode="decimal"
+          hint={range(prepLimits.monthlyAi.min, prepLimits.monthlyAi.max)}
+          error={errorText(errors, 'monthlyAiUsd')}
+          onChange={(monthlyAiUsd) => onChange({ monthlyAiUsd })}
+        />
+      </div>
+    </section>
+  )
+}
+
 export function PrepKitView({
   kit,
   challenges,
+  spentUsd,
   onSave,
 }: {
   kit: PrepKit
+  spentUsd: number
   challenges: readonly Challenge[]
   onSave: (kit: PrepKit) => Promise<PrepKit>
 }) {
   const sectionsId = useId()
   const [form, setForm] = useState<PrepForm>(() => formOf(kit))
   const [savedJson, setSavedJson] = useState(() => JSON.stringify(kit))
+  const [savedCapUsd, setSavedCapUsd] = useState(kit.monthlyAiUsd)
   const [errors, setErrors] = useState<PrepErrors>({})
   const [state, setState] = useState<SaveState>('idle')
   const formRef = useRef<HTMLFormElement>(null)
@@ -432,6 +505,7 @@ export function PrepKitView({
       (saved) => {
         setForm(formOf(saved))
         setSavedJson(JSON.stringify(saved))
+        setSavedCapUsd(saved.monthlyAiUsd)
         setState('saved')
       },
       (error: unknown) => {
@@ -532,6 +606,13 @@ export function PrepKitView({
       </section>
       <PracticeEditor form={form} challenges={offered} errors={errors} onChange={patch} />
       <BringEditor form={form} onChange={patch} />
+      <SpendEditor
+        form={form}
+        spentUsd={spentUsd}
+        savedCapUsd={savedCapUsd}
+        errors={errors}
+        onChange={patch}
+      />
       <div className="rc-prep-actions">
         <Button type="submit" variant="primary" disabled={state === 'saving'}>
           {text.save}
@@ -614,8 +695,12 @@ function PrepKitHeader() {
 export function PrepKitPage() {
   const { client } = useRecruiting()
   const load = useCallback(async () => {
-    const [kit, challenges] = await Promise.all([client.getPrepKit(), client.listChallenges('active')])
-    return { kit, challenges }
+    const [kit, challenges, spentUsd] = await Promise.all([
+      client.getPrepKit(),
+      client.listChallenges('active'),
+      client.getCodingSpend(),
+    ])
+    return { kit, challenges, spentUsd }
   }, [client])
   const { state, reload } = useLoader(load)
 
@@ -638,6 +723,7 @@ export function PrepKitPage() {
       <PrepKitView
         kit={state.data.kit}
         challenges={state.data.challenges}
+        spentUsd={state.data.spentUsd}
         onSave={(kit) => client.savePrepKit(kit)}
       />
     )

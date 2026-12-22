@@ -11,6 +11,7 @@ import type {
   ListedChallenge,
 } from './challenge.js'
 import type { Defense } from './defense.js'
+import { FREE_PRACTICE } from './free-practice.js'
 import { DEFAULT_PREP_KIT, type PrepKit, prepKitSchema } from './prep.js'
 import {
   type CandidateSetup,
@@ -37,7 +38,7 @@ export type CodingSession = {
   id: string
   trialId: string
   candidateId: string
-  challengeId: string
+  challengeId: string | null
   status: SessionStatus
   taskArn: string | null
   sealedTaskArn: string | null
@@ -160,7 +161,7 @@ type SessionRow = {
   id: string
   trial_id: string
   candidate_id: string
-  challenge_id: string
+  challenge_id: string | null
   status: SessionStatus
   task_arn: string | null
   sealed_task_arn: string | null
@@ -431,7 +432,7 @@ export class CodingStore {
 
   async openSession(input: {
     trialId: string
-    challengeId: string
+    challengeId: string | null
     keyHash: string
     budgetUsd: number
     startedAt: Date
@@ -490,6 +491,19 @@ export class CodingStore {
       [trialId],
     )
     return rows[0] ? sessionFromRow(rows[0]) : undefined
+  }
+
+  async challengeOf(session: Pick<CodingSession, 'challengeId'>): Promise<Challenge | undefined> {
+    return session.challengeId ? this.challenge(session.challengeId) : FREE_PRACTICE
+  }
+
+  async spentThisMonth(now: Date): Promise<number> {
+    const { rows } = await this.pool.query<{ spent: string }>(
+      `SELECT COALESCE(SUM(cost_usd), 0) AS spent FROM recruiting_coding_ai_calls
+       WHERE created_at >= date_trunc('month', $1::timestamptz, 'America/Sao_Paulo')`,
+      [now],
+    )
+    return Number(rows[0]?.spent ?? 0)
   }
 
   async prepKit(): Promise<PrepKit> {

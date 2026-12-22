@@ -44,7 +44,7 @@ function Prep({
       <h2>Prepare-se</h2>
       {prep.howWeWork ? <Brief text={prep.howWeWork} /> : null}
       {prep.sections.map((section) => (
-        <div key={section.title}>
+        <div key={section.title} className="c-prep-section">
           <h3>{section.title}</h3>
           {section.body ? <Brief text={section.body} /> : null}
           {section.links.length ? (
@@ -67,7 +67,9 @@ function Prep({
           <p className="c-muted">
             {done
               ? 'Você já fez o treino. Quando quiser, comece a entrevista abaixo.'
-              : `Antes da entrevista, você pode treinar por ${prep.practice.minutes} minutos no mesmo ambiente, com ${prep.practice.title}. O treino não conta para a avaliação e vale uma vez.`}
+              : prep.practice.free
+                ? `Antes da entrevista, você pode explorar o mesmo ambiente por ${prep.practice.minutes} minutos, com um projeto pequeno de exemplo. O treino não conta para a avaliação e vale uma vez.`
+                : `Antes da entrevista, você pode treinar por ${prep.practice.minutes} minutos no mesmo ambiente, com ${prep.practice.title}. O treino não conta para a avaliação e vale uma vez.`}
           </p>
           {failure ? (
             <p className="c-alert" role="alert">

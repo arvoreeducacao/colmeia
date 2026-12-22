@@ -12,6 +12,7 @@ import { type AgentView, CandidateAgents, MAIN_AGENT } from './agents.js'
 import type { Challenge } from './challenge.js'
 import { ChallengeChecker } from './checking.js'
 import { type Defense, defensePrompt, defenseSchema, defenseSystem } from './defense.js'
+import { FREE_PRACTICE } from './free-practice.js'
 import { keyHash } from './gateway.js'
 import {
   clip,
@@ -194,7 +195,7 @@ export class CodingService {
     const parts = await Promise.all(
       [...done.values()].map(async (attempt) => ({
         attempt,
-        challenge: await this.deps.store.challenge(attempt.challengeId),
+        challenge: await this.deps.store.challengeOf(attempt),
       })),
     )
     const score =
@@ -267,6 +268,7 @@ export class CodingService {
     const exhausted = current?.status === 'failed' && failuresAt(attempts, position) >= MAX_ATTEMPTS
     const prep = await this.practiceChallenge()
     const practice = (await this.deps.store.practiceOf(trial.id)) ?? null
+    const practised = practice ? await this.deps.store.challengeOf(practice) : prep.challenge
     const working = [current, practice].find((attempt) => attempt?.status === 'running')
     return {
       kind: 'coding' as const,
@@ -288,8 +290,13 @@ export class CodingService {
       prep: {
         howWeWork: prep.kit.howWeWork,
         sections: prep.kit.sections,
-        practice: prep.challenge
-          ? { minutes: prep.kit.practice.minutes, title: prep.challenge.title, brief: prep.challenge.brief }
+        practice: practised
+          ? {
+              free: practised === FREE_PRACTICE,
+              minutes: prep.kit.practice.minutes,
+              title: practised.title,
+              brief: practised.brief,
+            }
           : null,
       },
       practice: practice ? attemptView(practice) : null,
@@ -388,7 +395,7 @@ export class CodingService {
     const key = `sk-colmeia-${randomBytes(24).toString('base64url')}`
     const session = await this.deps.store.openSession({
       trialId,
-      challengeId: challenge.id,
+      challengeId: challenge === FREE_PRACTICE ? null : challenge.id,
       keyHash: keyHash(key),
       budgetUsd: options.budgetUsd ?? challenge.budgetUsd,
       startedAt: this.deps.now(),
@@ -425,6 +432,7 @@ export class CodingService {
 
   private async practiceChallenge(): Promise<{ kit: PrepKit; challenge: Challenge | null }> {
     const kit = await this.deps.store.prepKit()
+    if (kit.practice.enabled && kit.practice.mode === 'free') return { kit, challenge: FREE_PRACTICE }
     const challenge =
       kit.practice.enabled && kit.practice.challengeId
         ? await this.deps.store.challenge(kit.practice.challengeId)
@@ -575,7 +583,7 @@ export class CodingService {
       if (now - Date.parse(session.startedAt) < START_TIMEOUT_MS) return false
       return this.fail(session, 'o ambiente demorou demais para subir', new Error('start timeout'))
     }
-    const challenge = await this.deps.store.challenge(session.challengeId)
+    const challenge = await this.deps.store.challengeOf(session)
     if (!challenge) return this.fail(session, 'o desafio não existe mais', new Error('challenge missing'))
     const agent = this.agentOf(session, 'main', state.host)
     await agent.writeFiles(challenge.starterFiles, true)
@@ -624,7 +632,7 @@ export class CodingService {
     }
     const graded = session.checksResult ? null : await this.runChecks(session, sandbox)
     if (!session.checksResult && !graded) return false
-    const challenge = await this.deps.store.challenge(session.challengeId)
+    const challenge = await this.deps.store.challengeOf(session)
     if (!challenge) return this.fail(session, 'o desafio não existe mais', new Error('challenge missing'))
     const checks = graded?.checks ?? session.checksResult ?? []
     const diff = graded?.diff ?? (await this.deps.store.readDiff(agentReader('coding_grade'), session)) ?? ''
@@ -676,7 +684,7 @@ export class CodingService {
     if (sealedState.status === 'pending') return null
     const sealed = this.agentOf(session, 'sealed', sealedState.host)
     if (!(await sealed.health())) return null
-    const challenge = await this.deps.store.challenge(session.challengeId)
+    const challenge = await this.deps.store.challengeOf(session)
     if (!challenge) throw new Error('challenge missing')
     const main = this.agentOf(session, 'main')
     const diffRun = await main.exec(DIFF_COMMAND, 120_000)
@@ -750,7 +758,7 @@ export class CodingService {
 
   private async liveView(session: CodingSession): Promise<LiveAttempt> {
     const trial = await this.deps.trials.sessionById(session.trialId)
-    const challenge = await this.deps.store.challenge(session.challengeId)
+    const challenge = await this.deps.store.challengeOf(session)
     return {
       ...attemptView(session),
       id: session.id,
@@ -763,6 +771,10 @@ export class CodingService {
       position: session.position,
       practice: session.practice,
     }
+  }
+
+  spentThisMonth(): Promise<number> {
+    return this.deps.store.spentThisMonth(this.deps.now())
   }
 
   async liveAttempts(): Promise<LiveAttempt[]> {
@@ -876,7 +888,7 @@ export class CodingService {
   }
 
   private async workspaceOf(session: CodingSession) {
-    const challenge = await this.deps.store.challenge(session.challengeId)
+    const challenge = await this.deps.store.challengeOf(session)
     return {
       id: session.id,
       model: challenge?.model.replace(/^.*\//, '') ?? null,
@@ -906,7 +918,7 @@ export class CodingService {
 
   async runVisibleTests(token: string) {
     const { session, agent } = await this.running(token)
-    const challenge = await this.deps.store.challenge(session.challengeId)
+    const challenge = await this.deps.store.challengeOf(session)
     const command = challenge ? visibleCommandOf(challenge) : null
     if (!command) throw new RecruitingError('invalid_state', 'the challenge has no visible tests')
     if (this.testing.has(session.id)) throw new RecruitingError('invalid_state', 'the tests are running')
@@ -981,9 +993,7 @@ export class CodingService {
     if (session.status !== 'done' || !session.evaluation)
       throw new RecruitingError('invalid_state', 'the attempt has no grade yet')
     const labels = new Set(session.evaluation.criteria.map((item) => item.label))
-    const traps = new Set(
-      ((await this.deps.store.challenge(session.challengeId))?.traps ?? []).map((t) => t.label),
-    )
+    const traps = new Set(((await this.deps.store.challengeOf(session))?.traps ?? []).map((t) => t.label))
     if (
       !input.criteria.every((item) => labels.has(item.label)) ||
       !input.traps.every((t) => traps.has(t.label))
@@ -1030,7 +1040,7 @@ export class CodingService {
   async generateDefense(sessionId: string, reader: Reader): Promise<Defense> {
     const session = await this.attemptOf(sessionId)
     if (session.status !== 'done') throw new RecruitingError('invalid_state', 'the attempt is not graded yet')
-    const challenge = await this.deps.store.challenge(session.challengeId)
+    const challenge = await this.deps.store.challengeOf(session)
     if (!challenge) throw new RecruitingError('not_found', 'challenge not found')
     const output = await this.deps.gateway.generate({
       feature: 'recruiting.coding_defense',
@@ -1055,7 +1065,7 @@ export class CodingService {
     const attempts = await this.deps.store.sessionsOfTrial(trialId)
     return Promise.all(
       attempts.map(async (attempt) => {
-        const challenge = await this.deps.store.challenge(attempt.challengeId)
+        const challenge = await this.deps.store.challengeOf(attempt)
         return {
           ...(await this.reviewsOf(attempt, reader)),
           traps: challenge?.traps ?? [],

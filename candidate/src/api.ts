@@ -150,7 +150,7 @@ export type CodingOverview = {
   prep: {
     howWeWork: string
     sections: { title: string; body: string; links: { title: string; url: string; why: string }[] }[]
-    practice: { minutes: number; title: string; brief: string } | null
+    practice: { free: boolean; minutes: number; title: string; brief: string } | null
   }
   practice: CodingAttempt | null
   installed: InstalledSetup | null

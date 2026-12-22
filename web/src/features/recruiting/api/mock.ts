@@ -1630,6 +1630,9 @@ export function createMockRecruitingClient(
       if (!found) throw new ApiError(404, `/coding/challenges/${challengeId}`)
       found.status = 'archived'
     },
+    async getCodingSpend() {
+      return 38.2
+    },
     async getPrepKit() {
       return clone(prepKit)
     },
@@ -1637,7 +1640,7 @@ export function createMockRecruitingClient(
       const parsed = prepKitSchema.safeParse(kit)
       if (!parsed.success) throw new ApiError(400, '/coding/prep')
       const practice = parsed.data.practice
-      if (practice.enabled) {
+      if (practice.enabled && practice.mode === 'challenge') {
         const challenge = data.challenges.find((item) => item.id === practice.challengeId)
         if (challenge?.status !== 'active') throw new ApiError(422, '/coding/prep')
       }

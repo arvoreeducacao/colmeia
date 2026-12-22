@@ -10,14 +10,24 @@ export type PrepForm = {
   howWeWork: string
   sections: SectionRow[]
   enabled: boolean
+  mode: PrepKit['practice']['mode']
   challengeId: string | null
   minutes: string
   budgetUsd: string
   bring: PrepKit['bring']
+  monthlyAiUsd: string
 }
 
 export type PrepErrorCode =
-  'required' | 'tooLong' | 'url' | 'minutes' | 'budget' | 'challenge' | 'tooManySections' | 'tooManyLinks'
+  | 'required'
+  | 'tooLong'
+  | 'url'
+  | 'minutes'
+  | 'budget'
+  | 'monthlyAi'
+  | 'challenge'
+  | 'tooManySections'
+  | 'tooManyLinks'
 export type PrepErrors = Record<string, PrepErrorCode | undefined>
 
 let counter = 0
@@ -38,10 +48,12 @@ export function formOf(kit: PrepKit): PrepForm {
       links: section.links.map((link) => ({ ...link, key: rowKey() })),
     })),
     enabled: kit.practice.enabled,
+    mode: kit.practice.mode,
     challengeId: kit.practice.challengeId,
     minutes: String(kit.practice.minutes),
     budgetUsd: String(kit.practice.budgetUsd).replace('.', ','),
     bring: kit.bring,
+    monthlyAiUsd: String(kit.monthlyAiUsd).replace('.', ','),
   }
 }
 
@@ -101,7 +113,14 @@ export function validatePrep(
   const budgetOk =
     Number.isFinite(budgetUsd) && budgetUsd >= prepLimits.budget.min && budgetUsd <= prepLimits.budget.max
   if (!budgetOk && form.enabled) errors.budgetUsd = 'budget'
-  if (form.enabled && (!form.challengeId || !activeIds.has(form.challengeId)))
+  const monthlyAiUsd = parseNumber(form.monthlyAiUsd)
+  if (
+    !Number.isFinite(monthlyAiUsd) ||
+    monthlyAiUsd < prepLimits.monthlyAi.min ||
+    monthlyAiUsd > prepLimits.monthlyAi.max
+  )
+    errors.monthlyAiUsd = 'monthlyAi'
+  if (form.enabled && form.mode === 'challenge' && (!form.challengeId || !activeIds.has(form.challengeId)))
     errors.challengeId = 'challenge'
   if (Object.values(errors).some(Boolean)) return { errors }
   return {
@@ -110,11 +129,13 @@ export function validatePrep(
       sections,
       practice: {
         enabled: form.enabled,
+        mode: form.mode,
         challengeId: form.challengeId && activeIds.has(form.challengeId) ? form.challengeId : null,
         minutes: minutesOk ? minutes : defaultPractice.minutes,
         budgetUsd: budgetOk ? budgetUsd : defaultPractice.budgetUsd,
       },
       bring: form.bring,
+      monthlyAiUsd,
     },
   }
 }
