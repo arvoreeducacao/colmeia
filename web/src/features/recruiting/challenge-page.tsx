@@ -255,6 +255,26 @@ export function ChallengeSettingsForm({
   )
 }
 
+const imageTypes: Record<string, string> = {
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  gif: 'image/gif',
+  webp: 'image/webp',
+}
+
+function BinaryFile({ file }: { file: { path: string; content: string } }) {
+  const type = imageTypes[file.path.split('.').at(-1)?.toLowerCase() ?? '']
+  if (!type) return <p className="rc-plan-hint">{page.binaryFile}</p>
+  return (
+    <img
+      className="rc-challenge-image"
+      src={`data:${type};base64,${file.content}`}
+      alt={interpolate(page.imageFile, { path: file.path })}
+    />
+  )
+}
+
 type Tab = 'brief' | 'rubric' | 'file'
 
 export function ChallengeReader({ challenge }: { challenge: FullChallenge }) {
@@ -308,6 +328,8 @@ export function ChallengeReader({ challenge }: { challenge: FullChallenge }) {
           <BriefText text={challenge.brief} titled />
         ) : tab === 'rubric' ? (
           <BriefText text={challenge.rubric} titled />
+        ) : file?.encoding ? (
+          <BinaryFile file={file} />
         ) : (
           <pre className="rc-challenge-code">{file?.content}</pre>
         )}

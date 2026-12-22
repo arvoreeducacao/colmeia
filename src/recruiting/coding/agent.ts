@@ -16,7 +16,7 @@ export const replyLimits = {
 }
 
 export type ExecResult = { exitCode: number; output: string; timedOut: boolean }
-export type SandboxFile = { path: string; content: string }
+export type SandboxFile = { path: string; content: string; encoding?: 'base64' }
 export type WorkspaceEntry = { path: string; size: number; mtime?: number }
 export type FileBytes = { bytes: Uint8Array | null; size: number; mtime: number }
 export type TerminalMode = 'watch' | 'launch'

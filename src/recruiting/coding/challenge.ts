@@ -24,7 +24,11 @@ const filePath = z
 export const MAX_FILE_SIZE = 3_000_000
 export const MAX_FILES_SIZE = 5_000_000
 
-const fileSchema = z.object({ path: filePath, content: z.string().max(MAX_FILE_SIZE) })
+const fileSchema = z.object({
+  path: filePath,
+  content: z.string().max(MAX_FILE_SIZE),
+  encoding: z.literal('base64').optional(),
+})
 
 export const filesSchema = z
   .array(fileSchema)
