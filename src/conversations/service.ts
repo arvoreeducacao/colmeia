@@ -1331,17 +1331,14 @@ export class ConversationsService {
             at: content.atSecond,
             quote: content.quote,
             criteria:
-              feedback.state === 'earlier' || feedback.giverId === viewer.personId
+              feedback.giverId === viewer.personId
                 ? content.criteria.map((criterion) => ({
                     key: criterion.key,
                     ...criterionLabel(definition, 'feedback', criterion.key),
                     met: criterion.met,
                   }))
                 : [],
-            suggestion:
-              feedback.state === 'earlier' || feedback.giverId === viewer.personId
-                ? content.suggestion
-                : null,
+            suggestion: feedback.giverId === viewer.personId ? content.suggestion : null,
           },
         ]
       }),
