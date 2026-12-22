@@ -11,7 +11,15 @@ import { exampleReports } from '../listening/example-data.js'
 import { createMockRecruitingClient } from '../recruiting/api/mock.js'
 import { exampleList } from '../reviews/probation-example.js'
 import { boardExample } from '../time/example-data.js'
-import { DecideBox, DecideLoading, freshKeys, hasHero, lastHadHero, nextShown, rememberHero } from './decide-page.js'
+import {
+  DecideBox,
+  DecideLoading,
+  freshKeys,
+  hasHero,
+  lastHadHero,
+  nextShown,
+  rememberHero,
+} from './decide-page.js'
 import {
   admissionDecision,
   climateDecisions,

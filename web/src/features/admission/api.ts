@@ -14,6 +14,7 @@ export const admissionRequestSchema = z.object({
   kind: z.string(),
   title: z.string(),
   personId: z.string().nullable(),
+  requestedBy: z.string().nullish(),
   status: z.enum(requestStatuses),
   anchorDate: z.string().nullable(),
   error: z.string().nullable(),

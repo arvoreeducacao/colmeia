@@ -660,3 +660,30 @@
   font-size: var(--cera-text-13);
   color: var(--muted);
 }
+
+.of-decide {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--cera-space-2);
+  margin-left: auto;
+}
+
+.of-contact-panel {
+  display: grid;
+  gap: var(--cera-space-2);
+}
+
+.jo-side > .of-contact-panel .of-hint,
+.adm-email-side > section .of-hint {
+  font-size: var(--cera-text-12);
+  color: var(--muted);
+}
+
+@media (max-width: 720px) {
+  .of-decide {
+    justify-content: flex-start;
+    margin-left: 0;
+  }
+}

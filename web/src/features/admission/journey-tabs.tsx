@@ -39,6 +39,42 @@ export function MarkLine({ mark, strong = mark.status !== 'idle' }: { mark: Mark
   )
 }
 
+export type JourneyTab = { id: string; name: string; when: string; waiting: number; to: string }
+
+export function JourneyTabs({
+  label,
+  current,
+  tabs,
+}: {
+  label: string
+  current: string
+  tabs: readonly JourneyTab[]
+}) {
+  return (
+    <nav className="jo-tabs" aria-label={label}>
+      {tabs.map((tab) => (
+        <Link
+          key={tab.id}
+          to={tab.to}
+          replace
+          preventScrollReset
+          className="jo-tab"
+          aria-current={tab.id === current ? 'page' : undefined}
+        >
+          <b>{tab.name}</b>
+          <span>{tab.when}</span>
+          {tab.waiting > 0 ? (
+            <span className="jo-tab-waiting">
+              <StatusDot status="warn" />
+              {plural(tab.waiting, text.tabs.waiting)}
+            </span>
+          ) : null}
+        </Link>
+      ))}
+    </nav>
+  )
+}
+
 export function PhaseTabs({
   phase,
   startDate,
@@ -52,30 +88,17 @@ export function PhaseTabs({
 }) {
   const dates = phaseDates(startDate)
   return (
-    <nav className="jo-tabs" aria-label={text.tabs.label}>
-      {phaseOrder.map((id) => {
-        const waiting = waitingIn(steps, id)
-        return (
-          <Link
-            key={id}
-            to={hrefOf(id)}
-            replace
-            preventScrollReset
-            className="jo-tab"
-            aria-current={id === phase ? 'page' : undefined}
-          >
-            <b>{text.phases[id]}</b>
-            <span>{dates[id]}</span>
-            {waiting > 0 ? (
-              <span className="jo-tab-waiting">
-                <StatusDot status="warn" />
-                {plural(waiting, text.tabs.waiting)}
-              </span>
-            ) : null}
-          </Link>
-        )
-      })}
-    </nav>
+    <JourneyTabs
+      label={text.tabs.label}
+      current={phase}
+      tabs={phaseOrder.map((id) => ({
+        id,
+        name: text.phases[id],
+        when: dates[id],
+        waiting: waitingIn(steps, id),
+        to: hrefOf(id),
+      }))}
+    />
   )
 }
 

@@ -8,7 +8,8 @@ import { ModelHead } from '../../ui/model-head.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { canRunAdmissions } from '../admission/access.js'
 import { AdmissionsTable, RequestSummary } from '../admission/admissions-page.js'
-import { loadOffboardings } from '../admission/api.js'
+import { type AdmissionRequest, loadOffboardings } from '../admission/api.js'
+import { loadExpectedDays } from './api.js'
 import { BatchApproval } from './batch-approval.js'
 import { messages } from './messages.js'
 
@@ -20,8 +21,15 @@ export function OffboardingsPage() {
   const people = canRunAdmissions(session)
   const [version, setVersion] = useState(0)
   const load = useCallback(
-    (signal: AbortSignal) => loadOffboardings(signal).then((data) => ({ ...data, version })),
-    [version],
+    async (signal: AbortSignal) => {
+      const [data, expected] = await Promise.all([
+        loadOffboardings(signal),
+        people || payroll ? loadExpectedDays(signal) : {},
+      ])
+      const days: Record<string, string> = expected
+      return { ...data, version, expectedDay: ({ id }: AdmissionRequest) => days[id] ?? null }
+    },
+    [version, people, payroll],
   )
   const resource = useResource(load)
   const meta =
@@ -48,6 +56,7 @@ export function OffboardingsPage() {
                 copy={text}
                 basePath="/offboardings"
                 icon={SignOut}
+                expectedDay={data.expectedDay}
               />
             )}
           </ResourceView>
