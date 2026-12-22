@@ -1259,7 +1259,19 @@ export const liveAttemptsSchema = z.object({ attempts: z.array(liveAttemptSchema
 export const liveAttemptResultSchema = z.object({ attempt: liveAttemptSchema })
 export const codingEventSchema = z.object({
   id: z.uuid(),
-  kind: z.enum(['extend', 'cut_ai', 'end', 'paste', 'test_run', 'file_open', 'browse']),
+  kind: z.enum([
+    'extend',
+    'cut_ai',
+    'end',
+    'paste',
+    'test_run',
+    'file_open',
+    'browse',
+    'agent_open',
+    'agent_rename',
+    'agent_merge',
+    'agent_close',
+  ]),
   actorId: z.string().nullable(),
   data: z.record(z.string(), z.unknown()),
   createdAt: z.iso.datetime({ offset: true }),

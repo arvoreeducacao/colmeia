@@ -8,7 +8,7 @@ import { AGENT_CDP_PORT } from './chromium.mjs'
 import { createLiveBrowser } from './live-browser.mjs'
 import { OutsideError, resolveInside, SKIPPED_DIRS } from './paths.mjs'
 import { createStaticServer } from './static-files.mjs'
-import { parseControl, Recording, Replay, shellEnv } from './terminal.mjs'
+import { AGENT_RECORDING_BYTES, parseControl, Recording, Replay, shellEnv } from './terminal.mjs'
 
 const MAX_OUTPUT = 200_000
 const MAX_FILE = 1_000_000
@@ -18,11 +18,16 @@ const MAX_TREE = 3_000
 const MAX_EXEC_MS = 15 * 60_000
 const TAR_EXCLUDES = ['./.cache', './.npm']
 const CDP_URL = `http://127.0.0.1:${AGENT_CDP_PORT}`
+const MAIN = 'main'
+const AGENT_KEY = /^agent-\d{1,3}$/
+const AGENT_HEADER = 'x-colmeia-agent'
 const LAUNCH = 'claude\r'
 const RESET = '\u001bc'
 const QUIET_MS = 250
 const LAUNCH_WAIT_MS = 2_500
 const SHOT_TIMEOUT_MS = 5_000
+const ECHO_MS = 1_000
+const ENDED = 4001
 
 function sameToken(expected, given) {
   if (typeof given !== 'string') return false
@@ -124,6 +129,8 @@ function createTerminal({ root, env, loadPty, recording, quietMs = QUIET_MS }) {
   let pty = null
   let launched = false
   let whenQuiet = null
+  let lastInputAt = 0
+  let lastOutputAt = null
   let size = { cols: 120, rows: 32 }
   const ensure = async () => {
     if (pty) return pty
@@ -141,6 +148,8 @@ function createTerminal({ root, env, loadPty, recording, quietMs = QUIET_MS }) {
       if (pty !== shell) return
       replay.push(data)
       recording.output(data)
+      const at = Date.now()
+      if (at - lastInputAt > ECHO_MS) lastOutputAt = at
       whenQuiet?.()
       for (const client of clients) client.send(data)
     })
@@ -193,9 +202,12 @@ function createTerminal({ root, env, loadPty, recording, quietMs = QUIET_MS }) {
         if (watch) return
         const control = parseControl(raw)
         if (!control || !pty) return
-        if (control.type === 'input') pty.write(control.data)
-        else if (control.type === 'restart') void restart()
+        if (control.type === 'input') {
+          lastInputAt = Date.now()
+          pty.write(control.data)
+        } else if (control.type === 'restart') void restart()
         else {
+          lastInputAt = Date.now()
           size = { cols: control.cols, rows: control.rows }
           pty.resize(control.cols, control.rows)
           recording.resize(control.cols, control.rows)
@@ -204,7 +216,47 @@ function createTerminal({ root, env, loadPty, recording, quietMs = QUIET_MS }) {
       socket.on('close', () => clients.delete(socket))
       if (wanted && !watch) launch()
     },
+    end() {
+      const old = pty
+      pty = null
+      old?.kill('SIGHUP')
+      for (const client of clients) client.close(ENDED, 'agent closed')
+    },
     clients: () => clients.size,
+    lastOutputAt: () => lastOutputAt,
+    recording: () => recording.text(),
+  }
+}
+
+function createTerminals({ root, worktrees, env, loadPty, recording, quietMs }) {
+  const terminals = new Map()
+  const open = (key, cwd, tape) => {
+    const terminal = createTerminal({
+      root: cwd,
+      env: {
+        ...env,
+        COLMEIA_AGENT: key,
+        ANTHROPIC_CUSTOM_HEADERS: `${AGENT_HEADER}: ${key}`,
+      },
+      loadPty,
+      recording: tape,
+      quietMs,
+    })
+    terminals.set(key, terminal)
+    return terminal
+  }
+  open(MAIN, root, recording)
+  return {
+    async of(key) {
+      if (key === MAIN) return terminals.get(MAIN)
+      if (!AGENT_KEY.test(key)) return null
+      const cwd = path.join(worktrees, key)
+      if (!(await stat(cwd).catch(() => null))?.isDirectory()) return null
+      return terminals.get(key) ?? open(key, cwd, new Recording({ limit: AGENT_RECORDING_BYTES }))
+    },
+    known: (key) => terminals.get(key) ?? null,
+    list: () => [...terminals].map(([agent, terminal]) => ({ agent, lastOutputAt: terminal.lastOutputAt() })),
+    clients: () => [...terminals.values()].reduce((total, terminal) => total + terminal.clients(), 0),
   }
 }
 
@@ -273,6 +325,7 @@ export async function browserShot(cdpUrl = CDP_URL) {
 export function createAgent({
   token,
   root,
+  worktrees = '/agents',
   env = process.env,
   port = 7681,
   loadPty = () => import('node-pty'),
@@ -282,7 +335,7 @@ export function createAgent({
   quietMs,
 }) {
   if (!token || token.length < 24) throw new Error('AGENT_TOKEN must have at least 24 characters')
-  const terminal = createTerminal({ root, env, loadPty, recording, quietMs })
+  const terminals = createTerminals({ root, worktrees, env, loadPty, recording, quietMs })
   const files = createStaticServer(root)
   files.listen(0, '127.0.0.1')
   const browser = liveBrowser({ agentPort: port, filesPort: () => files.address()?.port ?? 0 })
@@ -292,7 +345,7 @@ export function createAgent({
     const preview = previewTarget(url.pathname, port)
     if (preview) return proxyPreview(req, res, preview.port, `${preview.rest}${url.search}`)
     const route = `${req.method} ${url.pathname}`
-    if (route === 'GET /health') return send(res, 200, { ok: true, terminals: terminal.clients() })
+    if (route === 'GET /health') return send(res, 200, { ok: true, terminals: terminals.clients() })
     if (route === 'POST /exec') {
       const body = await readJson(req, 100_000)
       if (typeof body.command !== 'string' || !body.command) return send(res, 400, { error: 'command' })
@@ -300,9 +353,18 @@ export function createAgent({
       const cwd = body.cwd ? await resolveInside(root, body.cwd) : root
       return send(res, 200, await runCommand({ command: body.command, cwd, env: shellEnv(env), timeoutMs }))
     }
+    const agent = url.searchParams.get('agent') ?? MAIN
+    if (route === 'GET /terminals') return send(res, 200, { terminals: terminals.list() })
+    if (route === 'DELETE /terminal') {
+      if (agent === MAIN) return send(res, 400, { error: 'agent' })
+      terminals.known(agent)?.end()
+      return send(res, 200, { ok: true })
+    }
     if (route === 'GET /recording') {
+      const terminal = terminals.known(agent)
+      if (!terminal) return send(res, 404, { error: 'not_found' })
       res.writeHead(200, { 'content-type': 'application/x-asciicast', 'cache-control': 'no-store' })
-      return res.end(recording.text())
+      return res.end(terminal.recording())
     }
     if (route === 'GET /files') return send(res, 200, { files: await walk(root) })
     if (route === 'GET /browser') {
@@ -410,6 +472,8 @@ export function createAgent({
       ({ WebSocketServer }) => new WebSocketServer({ noServer: true, maxPayload: 1_000_000 }),
     )
     const wss = await sockets
+    const terminal = await terminals.of(url.searchParams.get('agent') ?? MAIN)
+    if (!terminal) return socket.end('HTTP/1.1 404 Not Found\r\n\r\n')
     const watch = url.searchParams.get('mode') === 'watch'
     wss.handleUpgrade(req, socket, head, (ws) => {
       if (url.pathname === '/browser/live') return browser.attach(ws, { watch })
@@ -430,6 +494,7 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const server = createAgent({
     token: process.env.AGENT_TOKEN,
     root: process.env.AGENT_ROOT || '/workspace',
+    worktrees: process.env.AGENT_WORKTREES || '/agents',
     port,
   })
   server.listen(port, '0.0.0.0', () =>

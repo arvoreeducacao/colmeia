@@ -171,6 +171,17 @@ export type WorkspaceDoc = {
   binary: boolean
 }
 
+export type CandidateAgent = {
+  key: string
+  name: string | null
+  createdAt: string | null
+  mergedAt: string | null
+  status: 'working' | 'waiting' | 'idle'
+  pendingFiles: number
+}
+
+export type MergeResult = { merged: true; files: number } | { merged: false; conflicts: string[] }
+
 export type TestRun = { command: string; output: string; timedOut: boolean; passed: number; total: number }
 
 export const LONG_PASTE_CHARS = 40
@@ -204,7 +215,20 @@ export const codingApi = {
     codingRequest<WorkspaceDoc>(token, `/file?path=${encodeURIComponent(path)}`),
   rawUrl: (token: string, path: string, options: { version?: number | null; download?: boolean } = {}) =>
     `/public/recruiting/coding/${encodeURIComponent(token)}/raw?path=${encodeURIComponent(path)}${options.version ? `&v=${options.version}` : ''}${options.download ? '&download=1' : ''}`,
-  changes: (token: string) => codingRequest<{ diff: string }>(token, '/changes'),
+  changes: (token: string, agent = 'main') =>
+    codingRequest<{ diff: string }>(token, `/changes?agent=${encodeURIComponent(agent)}`),
+  agents: (token: string) => codingRequest<{ agents: CandidateAgent[]; max: number }>(token, '/agents'),
+  openAgent: (token: string) =>
+    codingRequest<{ key: string }>(token, '/agents', { method: 'POST', body: '{}' }),
+  renameAgent: (token: string, key: string, name: string) =>
+    codingRequest<{ renamed: true }>(token, `/agents/${key}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ name }),
+    }),
+  mergeAgent: (token: string, key: string) =>
+    codingRequest<MergeResult>(token, `/agents/${key}/merge`, { method: 'POST', body: '{}' }),
+  closeAgent: (token: string, key: string) =>
+    codingRequest<{ closed: true }>(token, `/agents/${key}`, { method: 'DELETE' }),
   test: (token: string) => codingRequest<TestRun>(token, '/tests', { method: 'POST', body: '{}' }),
   event: (token: string, event: { kind: 'file_open'; path: string } | { kind: 'browse'; address: string }) =>
     codingRequest<unknown>(token, '/events', { method: 'POST', body: JSON.stringify(event) }),
@@ -218,8 +242,8 @@ export const codingApi = {
       method: 'POST',
       body: JSON.stringify({ source, path, chars }),
     }),
-  terminalUrl: (token: string, origin: string) =>
-    `${origin.replace(/^http/, 'ws')}/public/recruiting/coding/${encodeURIComponent(token)}/terminal`,
+  terminalUrl: (token: string, origin: string, agent = 'main') =>
+    `${origin.replace(/^http/, 'ws')}/public/recruiting/coding/${encodeURIComponent(token)}/terminal?agent=${agent}`,
   browserUrl: (token: string, origin: string) =>
     `${origin.replace(/^http/, 'ws')}/public/recruiting/coding/${encodeURIComponent(token)}/browser`,
 }

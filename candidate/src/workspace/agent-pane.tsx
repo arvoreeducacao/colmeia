@@ -33,8 +33,21 @@ const ansi = {
   brightWhite: '#ffffff',
 }
 
-export function AgentPane({ token, model, aiCut }: { token: string; model: string | null; aiCut: boolean }) {
+export function AgentPane({
+  token,
+  agent,
+  visible,
+  model,
+  aiCut,
+}: {
+  token: string
+  agent: string
+  visible: boolean
+  model: string | null
+  aiCut: boolean
+}) {
   const host = useRef<HTMLDivElement>(null)
+  const focus = useRef<() => void>(() => {})
   const restart = useRef<() => void>(() => {})
   const [link, setLink] = useState<Link>('connecting')
 
@@ -69,10 +82,12 @@ export function AgentPane({ token, model, aiCut }: { token: string; model: strin
     const send = (message: unknown) => {
       if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message))
     }
-    const size = () => send({ type: 'resize', cols: term.cols, rows: term.rows })
+    const size = () => {
+      if (element.clientWidth > 0) send({ type: 'resize', cols: term.cols, rows: term.rows })
+    }
     const connect = () => {
       setLink('connecting')
-      const current = new WebSocket(codingApi.terminalUrl(token, window.location.origin))
+      const current = new WebSocket(codingApi.terminalUrl(token, window.location.origin, agent))
       socket = current
       current.onopen = () => {
         attempts = 0
@@ -99,11 +114,12 @@ export function AgentPane({ token, model, aiCut }: { token: string; model: strin
     })
     void document.fonts.load('400 13px "JetBrains Mono Variable"').finally(() => {
       if (closed) return
-      fit.fit()
+      if (element.clientWidth > 0) fit.fit()
       observer.observe(element)
       connect()
-      term.focus()
+      if (element.clientWidth > 0) term.focus()
     })
+    focus.current = () => term.focus()
     restart.current = () => {
       send({ type: 'restart' })
       term.focus()
@@ -117,10 +133,14 @@ export function AgentPane({ token, model, aiCut }: { token: string; model: strin
       socket?.close()
       term.dispose()
     }
-  }, [token])
+  }, [token, agent])
+
+  useEffect(() => {
+    if (visible) focus.current()
+  }, [visible])
 
   return (
-    <section className="w-agent" data-theme="dark" data-cera-palette="indigo" aria-label="Claude Code">
+    <div className="w-session" role="tabpanel" aria-label="Claude Code" hidden={!visible}>
       <header className="w-bar">
         <h2>Claude Code</h2>
         {model ? <span className="w-model">{model}</span> : null}
@@ -157,6 +177,6 @@ export function AgentPane({ token, model, aiCut }: { token: string; model: strin
       <div className="w-term">
         <div ref={host} />
       </div>
-    </section>
+    </div>
   )
 }

@@ -4,6 +4,7 @@ import WebSocket, { WebSocketServer } from 'ws'
 import type { Viewer } from '../../core/types.js'
 import { isPeopleTeam } from '../../flows/policy.js'
 import type { AgentClient } from './agent.js'
+import { isAgentKey, MAIN_AGENT } from './agents.js'
 import type { CodingService } from './service.js'
 import type { CodingSession } from './store.js'
 
@@ -19,6 +20,7 @@ const targetOf = (
   { session, agent }: { session: CodingSession; agent: AgentClient },
   screen: string | undefined,
   watch: boolean,
+  key: string,
 ): Target => ({
   sessionId: session.id,
   deadlineAt: session.deadlineAt,
@@ -26,7 +28,7 @@ const targetOf = (
   watch,
   url:
     screen === 'terminal'
-      ? agent.terminalUrl(watch ? 'watch' : session.aiCutAt ? undefined : 'launch')
+      ? agent.terminalUrl(watch ? 'watch' : session.aiCutAt ? undefined : 'launch', key)
       : agent.browserUrl(watch ? 'watch' : undefined),
 })
 
@@ -35,11 +37,15 @@ export function createTerminalRelay(coding: CodingService, baseUrl: string, view
   const server = new WebSocketServer({ noServer: true, maxPayload: 1_000_000 })
   const refuse = (socket: Duplex, status: string) => socket.end(`HTTP/1.1 ${status}\r\n\r\n`)
 
-  const resolve = async (req: IncomingMessage, pathname: string): Promise<Target | string | null> => {
+  const resolve = async (
+    req: IncomingMessage,
+    pathname: string,
+    key: string,
+  ): Promise<Target | string | null> => {
     const candidate = CANDIDATE_PATH.exec(pathname)
     if (candidate) {
       try {
-        return targetOf(await coding.running(candidate[1] as string), candidate[2], false)
+        return targetOf(await coding.running(candidate[1] as string), candidate[2], false, key)
       } catch {
         return '404 Not Found'
       }
@@ -50,20 +56,25 @@ export function createTerminalRelay(coding: CodingService, baseUrl: string, view
     if (!viewer) return '401 Unauthorized'
     if (!isPeopleTeam(viewer)) return '403 Forbidden'
     try {
-      return targetOf(await coding.watch(watched[1] as string), watched[2], true)
+      return targetOf(await coding.watch(watched[1] as string), watched[2], true, key)
     } catch {
       return '404 Not Found'
     }
   }
 
   return async function onUpgrade(req: IncomingMessage, socket: Duplex, head: Buffer): Promise<boolean> {
-    const pathname = new URL(req.url ?? '/', 'http://colmeia').pathname
+    const { pathname, searchParams } = new URL(req.url ?? '/', 'http://colmeia')
     if (!CANDIDATE_PATH.test(pathname) && !WATCH_PATH.test(pathname)) return false
     if (req.headers.origin !== origin) {
       refuse(socket, '403 Forbidden')
       return true
     }
-    const target = await resolve(req, pathname)
+    const key = searchParams.get('agent') ?? MAIN_AGENT
+    if (key !== MAIN_AGENT && !isAgentKey(key)) {
+      refuse(socket, '400 Bad Request')
+      return true
+    }
+    const target = await resolve(req, pathname, key)
     if (target === null) return false
     if (typeof target === 'string') {
       refuse(socket, target)

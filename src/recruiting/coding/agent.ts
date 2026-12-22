@@ -5,6 +5,7 @@ export type SandboxFile = { path: string; content: string }
 export type WorkspaceEntry = { path: string; size: number; mtime?: number }
 export type FileBytes = { bytes: Uint8Array | null; size: number; mtime: number }
 export type TerminalMode = 'watch' | 'launch'
+export type TerminalActivity = { agent: string; lastOutputAt: number | null }
 export type BrowserShot = { url: string; title: string; image: string }
 
 export class AgentError extends Error {
@@ -26,8 +27,10 @@ export type AgentClient = {
   exportWorkspace(): Promise<ReadableStream<Uint8Array>>
   importWorkspace(tarball: ReadableStream<Uint8Array>): Promise<void>
   browser(): Promise<BrowserShot | null>
-  recording(): Promise<string | null>
-  terminalUrl(mode?: TerminalMode): string
+  terminals(): Promise<TerminalActivity[]>
+  endTerminal(agent: string): Promise<void>
+  recording(agent?: string): Promise<string | null>
+  terminalUrl(mode?: TerminalMode, agent?: string): string
   browserUrl(mode?: 'watch'): string
   token: string
 }
@@ -121,14 +124,27 @@ export function createAgentClient(host: string, token: string, fetcher: typeof f
       const shot = (await response.json()) as BrowserShot
       return { url: String(shot.url), title: String(shot.title), image: String(shot.image) }
     },
-    async recording() {
-      const response = await call('/recording', { timeoutMs: 60_000 })
+    async terminals() {
+      const response = await call('/terminals', { timeoutMs: 10_000 })
+      if (response.status === 404) return []
+      await ok(response, 'terminals')
+      return ((await response.json()) as { terminals: TerminalActivity[] }).terminals
+    },
+    async endTerminal(agent) {
+      await ok(
+        await call(`/terminal?agent=${agent}`, { method: 'DELETE', timeoutMs: 10_000 }),
+        'end terminal',
+      )
+    },
+    async recording(agent = 'main') {
+      const response = await call(`/recording?agent=${agent}`, { timeoutMs: 60_000 })
       if (response.status === 404) return null
       await ok(response, 'recording')
       return (await response.text()) || null
     },
-    terminalUrl(mode) {
-      return `ws://${address}/terminal${mode ? `?mode=${mode}` : ''}`
+    terminalUrl(mode, agent = 'main') {
+      const query = new URLSearchParams({ ...(mode ? { mode } : {}), ...(agent === 'main' ? {} : { agent }) })
+      return `ws://${address}/terminal${query.size ? `?${query}` : ''}`
     },
     browserUrl(mode) {
       return `ws://${address}/browser/live${mode ? `?mode=${mode}` : ''}`

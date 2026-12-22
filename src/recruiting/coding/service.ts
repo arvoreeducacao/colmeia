@@ -8,6 +8,7 @@ import type { TrialOutcome, TrialProvider } from '../ports.js'
 import type { TrialSession, TrialStore } from '../trials/store.js'
 import type { TrialResult } from '../types.js'
 import type { AgentClient, AgentFactory } from './agent.js'
+import { type AgentView, CandidateAgents, MAIN_AGENT } from './agents.js'
 import type { Challenge } from './challenge.js'
 import { ChallengeChecker } from './checking.js'
 import { type Defense, defensePrompt, defenseSchema, defenseSystem } from './defense.js'
@@ -77,16 +78,6 @@ const baselineCommand = [
 const DIFF_COMMAND =
   'git add -A >/dev/null 2>&1; git diff --cached --stat colmeia-start; echo; git diff --cached colmeia-start'
 
-const CHANGES_COMMAND = [
-  'index=$(mktemp)',
-  'cp .git/index "$index" 2>/dev/null',
-  'GIT_INDEX_FILE="$index" git add -A >/dev/null 2>&1',
-  'GIT_INDEX_FILE="$index" git diff --cached --stat colmeia-start',
-  'echo',
-  'GIT_INDEX_FILE="$index" git diff --cached colmeia-start',
-  'rm -f "$index"',
-].join('; ')
-
 export function gatewayBaseUrl(gatewayUrl: string): string {
   const url = new URL(gatewayUrl)
   return url.pathname === '/' ? `${url.origin}/hooks/recruiting/sandbox` : gatewayUrl.replace(/\/+$/, '')
@@ -146,8 +137,11 @@ export class CodingService {
 
   readonly checker: ChallengeChecker
 
+  readonly agents: CandidateAgents
+
   constructor(private readonly deps: CodingDeps) {
     this.checker = new ChallengeChecker(deps)
+    this.agents = new CandidateAgents(deps.store, deps.now)
   }
 
   get enabled(): boolean {
@@ -619,6 +613,7 @@ export class CodingService {
       logFailure('coding recording', session.id)(error)
       return null
     })
+    await this.keepAgentRecordings(session, main)
     await sealed.importWorkspace(await main.exportWorkspace())
     if (challenge.hiddenFiles.length) await sealed.writeFiles(challenge.hiddenFiles)
     const checks: CheckResult[] = []
@@ -634,6 +629,18 @@ export class CodingService {
     await this.deps.store.saveChecks(session, { diff, checksResult: checks, recording })
     await this.stopTasks(session, ['main', 'sealed'])
     return { diff, checks }
+  }
+
+  private async keepAgentRecordings(session: CodingSession, main: AgentClient): Promise<void> {
+    for (const { key, hasRecording } of await this.deps.store.agents(session.id)) {
+      if (hasRecording) continue
+      try {
+        const recording = await main.recording(key)
+        if (recording) await this.deps.store.saveAgentRecording(session, key, recording)
+      } catch (error) {
+        logFailure('coding agent recording', session.id)(error)
+      }
+    }
   }
 
   private async stopTasks(session: CodingSession, roles: TaskRole[]): Promise<void> {
@@ -813,9 +820,9 @@ export class CodingService {
     }
   }
 
-  async candidateChanges(token: string): Promise<string> {
-    const { agent } = await this.running(token)
-    return this.changesIn(agent)
+  async candidateChanges(token: string, key = MAIN_AGENT): Promise<string> {
+    const { session, agent } = await this.running(token)
+    return this.changesIn(session, agent, key)
   }
 
   async runVisibleTests(token: string) {
@@ -849,9 +856,12 @@ export class CodingService {
     await this.deps.store.addEvent(session.id, kind, null, data)
   }
 
-  async recording(sessionId: string, reader: Reader): Promise<string> {
+  async recording(sessionId: string, reader: Reader, key = MAIN_AGENT): Promise<string> {
     const session = await this.attemptOf(sessionId)
-    const recording = await this.deps.store.readRecording(reader, session)
+    const recording =
+      key === MAIN_AGENT
+        ? await this.deps.store.readRecording(reader, session)
+        : await this.deps.store.readAgentRecording(reader, session, key)
     if (!recording) throw new RecruitingError('not_found', 'no recording')
     return recording
   }
@@ -863,14 +873,18 @@ export class CodingService {
     return { session, agent: this.agentOf(session, 'main') }
   }
 
-  async changes(sessionId: string): Promise<string> {
-    const { agent } = await this.watch(sessionId)
-    return this.changesIn(agent)
+  async changes(sessionId: string, key = MAIN_AGENT): Promise<string> {
+    const { session, agent } = await this.watch(sessionId)
+    return this.changesIn(session, agent, key)
   }
 
-  private async changesIn(agent: AgentClient): Promise<string> {
-    const run = await agent.exec(CHANGES_COMMAND, 60_000)
-    return clip(run.output, MAX_DIFF_CHARS)
+  private async changesIn(session: CodingSession, agent: AgentClient, key: string): Promise<string> {
+    return clip(await this.agents.changes(session, agent, key), MAX_DIFF_CHARS)
+  }
+
+  async liveAgents(sessionId: string): Promise<AgentView[]> {
+    const { session, agent } = await this.watch(sessionId)
+    return this.agents.list(session, agent)
   }
 
   async browser(sessionId: string) {
@@ -974,6 +988,7 @@ export class CodingService {
           position: attempt.position,
           challengeTitle: challenge?.title ?? null,
           hasRecording: await this.deps.store.hasRecording(attempt.id),
+          agents: await this.deps.store.agents(attempt.id),
           defense: await this.deps.store.readDefense(reader, attempt),
           pastes: (await this.deps.store.events(attempt.id)).filter((event) => event.kind === 'paste'),
           remarks: await this.remarksOf(attempt, reader),

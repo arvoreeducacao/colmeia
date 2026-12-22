@@ -52,6 +52,8 @@ export function screenSource(image: string): string {
   return image.startsWith('data:image/') ? image : `data:image/jpeg;base64,${image}`
 }
 
+type AgentEventKind = keyof typeof text.timeline.agents
+
 export function eventLine(
   event: CodingEvent,
   names: Readonly<Record<string, string>>,
@@ -72,6 +74,14 @@ export function eventLine(
     return interpolate(text.timeline.file_open, { path: String(event.data.path ?? '') })
   if (event.kind === 'browse')
     return interpolate(text.timeline.browse, { address: String(event.data.address ?? '') })
+  if (event.kind.startsWith('agent_')) {
+    const files = Array.isArray(event.data.files) ? event.data.files.length : 0
+    const template = text.timeline.agents[event.kind as AgentEventKind]
+    return interpolate(template, {
+      name: String(event.data.name ?? ''),
+      files: files === 1 ? '1 arquivo' : `${files} arquivos`,
+    })
+  }
   const who =
     event.actorId === viewerId
       ? text.timeline.you
@@ -79,7 +89,7 @@ export function eventLine(
   if (event.kind === 'extend')
     return interpolate(text.timeline.extend, { who, minutes: Number(event.data.minutes ?? 0) })
   if (event.kind === 'end' && practice) return interpolate(text.timeline.endPractice, { who })
-  return interpolate(text.timeline[event.kind], { who })
+  return interpolate(text.timeline[event.kind as 'cut_ai' | 'end'], { who })
 }
 
 export const secondsIn = (attempt: Pick<LiveAttempt, 'startedAt'>, now: Date) =>

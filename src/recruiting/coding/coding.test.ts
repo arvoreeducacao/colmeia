@@ -131,8 +131,14 @@ function fakeAgents() {
         agent.files = new Map(entries)
       },
       browser: async () => ({ url: 'http://localhost:5173/', title: 'Pedidos', image: 'anBn' }),
-      recording: async () =>
-        host === '10.0.0.5' ? '{"version":2,"width":120,"height":32}\n[0.5,"o","$ pytest\\r\\n"]\n' : null,
+      terminals: async () => [{ agent: 'main', lastOutputAt: null }],
+      endTerminal: async (key) => {
+        agent.commands.push(`end ${key}`)
+      },
+      recording: async (key = 'main') =>
+        host === '10.0.0.5'
+          ? `{"version":2,"width":120,"height":32}\n[0.5,"o","${key === 'main' ? '$ pytest' : key}\\r\\n"]\n`
+          : null,
       terminalUrl: (mode) => `ws://${host}:7681/terminal${mode ? `?mode=${mode}` : ''}`,
       browserUrl: (mode) => `ws://${host}:7681/browser/live${mode ? `?mode=${mode}` : ''}`,
     }
@@ -541,6 +547,49 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
     expect(await counted.json()).toEqual({ input_tokens: 12 })
   })
 
+  it('opens, names and merges a second agent, and tells its AI calls apart', async () => {
+    const opened = await open('/agents', 'POST', {})
+    expect(opened.status).toBe(201)
+    expect(await opened.json()).toEqual({ key: 'agent-2' })
+    expect((await open('/agents/agent-2', 'PATCH', { name: '  Testes extras ' })).status).toBe(200)
+    expect((await open('/agents/agent-2', 'PATCH', { name: ' ' })).status).toBe(400)
+    expect((await open('/agents/agent-9', 'PATCH', { name: 'x' })).status).toBe(404)
+    expect((await open('/agents/..%2Froot/merge', 'POST', {})).status).toBe(400)
+    const listed = await (await open('/agents')).json()
+    expect(listed).toMatchObject({
+      max: 4,
+      agents: [
+        { key: 'main', name: null, status: 'waiting' },
+        { key: 'agent-2', name: 'Testes extras', status: 'idle' },
+      ],
+    })
+    expect(await (await open('/agents/agent-2/merge', 'POST', {})).json()).toMatchObject({ merged: true })
+    expect((await open('/changes?agent=agent-2')).status).toBe(200)
+    expect((await open('/changes?agent=$(id)')).status).toBe(400)
+    await h.app.request('/hooks/recruiting/sandbox/v1/messages', {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${key}`,
+        'content-type': 'application/json',
+        'x-colmeia-agent': 'agent-2',
+      },
+      body: JSON.stringify({ model: 'x', max_tokens: 100, messages: [{ role: 'user', content: 'mais' }] }),
+    })
+    const { rows } = await h.pool.query<{ agent_key: string }>(
+      'SELECT agent_key FROM recruiting_coding_ai_calls ORDER BY created_at DESC LIMIT 2',
+    )
+    expect(rows.map((row) => row.agent_key)).toEqual(['agent-2', 'main'])
+    await h.pool.query("DELETE FROM recruiting_coding_ai_calls WHERE agent_key = 'agent-2'")
+    const { rows: kinds } = await h.pool.query<{ kind: string }>(
+      "SELECT kind FROM recruiting_coding_events WHERE kind LIKE 'agent%' ORDER BY created_at, id",
+    )
+    expect(kinds.map((row) => row.kind)).toEqual(['agent_open', 'agent_rename', 'agent_merge'])
+    const id = await sessionId()
+    const watched = await h.call(people.peopleTeam, 'GET', `/coding/sessions/${id}/agents`)
+    expect(watched.body.agents).toHaveLength(2)
+    expect((await h.call(people.manager, 'GET', `/coding/sessions/${id}/agents`)).status).toBe(403)
+  })
+
   it('lets the people team follow the attempt live, add time and cut the AI', async () => {
     const id = (await sessionId()) ?? ''
     const list = await h.call(people.peopleTeam, 'GET', '/coding/live')
@@ -703,6 +752,10 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
     })
     expect(recording.headers.get('content-type')).toBe('application/x-asciicast')
     expect(await recording.text()).toContain('$ pytest')
+    const second = await h.app.request(`/api/recruiting/coding/sessions/${id}/recording?agent=agent-2`, {
+      headers: { cookie: h.cookie(people.peopleTeam) },
+    })
+    expect(await second.text()).toContain('agent-2')
     expect(
       (
         await h.app.request(`/api/recruiting/coding/sessions/${id}/recording`, {

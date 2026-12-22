@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events'
-import { mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
@@ -133,6 +133,7 @@ describe('sandbox agent terminal helpers', () => {
 
 describe('sandbox agent server', () => {
   let root
+  let worktrees
   let server
   let base
   let pty
@@ -144,11 +145,13 @@ describe('sandbox agent server', () => {
 
   beforeEach(async () => {
     root = await mkdtemp(path.join(os.tmpdir(), 'agent-root-'))
+    worktrees = await mkdtemp(path.join(os.tmpdir(), 'agent-worktrees-'))
     pty = fakePty()
     shots.next = { url: 'http://localhost:3000/', title: 'Loja', image: 'aGk=' }
     server = createAgent({
       token: TOKEN,
       root,
+      worktrees,
       env: { PATH: process.env.PATH, AGENT_TOKEN: TOKEN },
       loadPty: pty.loadPty,
       screenshot: async () => shots.next,
@@ -162,6 +165,7 @@ describe('sandbox agent server', () => {
     server.closeAllConnections()
     await new Promise((resolve) => server.close(resolve))
     await rm(root, { recursive: true, force: true })
+    await rm(worktrees, { recursive: true, force: true })
   })
 
   it('takes the screenshot of the open page through the browser debugging port', async () => {
@@ -382,6 +386,47 @@ describe('sandbox agent server', () => {
     await wait(40)
     expect(pty.spawned[2].written).toEqual(['claude\r'])
     for (const ws of [watcher, candidate, again, back]) ws.close()
+  })
+
+  it('gives each agent its own terminal, folder, tag and recording', async () => {
+    const open = (query) =>
+      new Promise((resolve, reject) => {
+        const ws = new WebSocket(`${base.replace('http', 'ws')}/terminal${query}`, {
+          headers: { authorization: `Bearer ${TOKEN}` },
+        })
+        const closed = new Promise((done) => ws.on('close', (code) => done(code)))
+        ws.on('open', () => resolve({ ws, closed }))
+        ws.on('unexpected-response', (_req, res) => resolve({ status: res.statusCode }))
+        ws.on('error', reject)
+      })
+    const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+    expect((await open('?agent=agent-2')).status).toBe(404)
+    expect((await open('?agent=../root')).status).toBe(404)
+    await mkdir(path.join(worktrees, 'agent-2'))
+    const main = await open('')
+    const second = await open('?agent=agent-2&mode=launch')
+    await wait(20)
+    const [first, other] = pty.spawned
+    expect(first.options.env.ANTHROPIC_CUSTOM_HEADERS).toBe('x-colmeia-agent: main')
+    expect(other.options.cwd).toBe(path.join(worktrees, 'agent-2'))
+    expect(other.options.env.ANTHROPIC_CUSTOM_HEADERS).toBe('x-colmeia-agent: agent-2')
+    other.emit('data', 'candidate $ ')
+    await wait(40)
+    expect(other.written).toEqual(['claude\r'])
+    expect(first.written).toEqual([])
+    const { terminals } = await (await call('/terminals')).json()
+    expect(terminals).toEqual([
+      { agent: 'main', lastOutputAt: null },
+      { agent: 'agent-2', lastOutputAt: expect.any(Number) },
+    ])
+    expect((await call('/terminal?agent=main', { method: 'DELETE' })).status).toBe(400)
+    expect((await call('/terminal?agent=agent-2', { method: 'DELETE' })).status).toBe(200)
+    expect(await second.closed).toBe(4001)
+    expect(other.killed).toBe('SIGHUP')
+    expect(await (await call('/recording?agent=agent-2')).text()).toContain('claude')
+    expect((await call('/recording?agent=agent-3')).status).toBe(404)
+    expect(main.ws.readyState).toBe(WebSocket.OPEN)
+    main.ws.close()
   })
 
   it('shows the page the sandbox browser is on, or says there is none', async () => {

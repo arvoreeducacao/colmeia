@@ -7,18 +7,27 @@ import {
   Flask,
   FolderSimple,
   GitDiff,
+  GitMerge,
   type Icon,
   PaperPlaneTilt,
   SidebarSimple,
   X,
 } from '@phosphor-icons/react'
-import { type PointerEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { type CodingOverview, codingApi, TrialRequestError, type WorkspaceFile } from '../api.js'
+import { type PointerEvent, useCallback, useEffect, useMemo, useState } from 'react'
+import {
+  type CandidateAgent,
+  type CodingOverview,
+  codingApi,
+  TrialRequestError,
+  type WorkspaceFile,
+} from '../api.js'
 import { BriefText } from '../brief.js'
 import { budgetUsed, failureOf, remaining, setPlace } from '../copy.js'
 import { TeamMessages } from '../team-messages.js'
-import { AgentPane } from './agent-pane.js'
+import { AgentDeck } from './agent-deck.js'
+import { agentFailure, agentName, MAIN_AGENT, mergedText, pendingText, useAgents } from './agents.js'
 import { BrowserPanel, type BrowserRequest } from './browser-panel.js'
+import { ConfirmDialog } from './dialog.js'
 import { kindOf } from './file-kinds.js'
 import { FilesPanel, loadEditor } from './files-panel.js'
 import { ChangesPanel, passedText, TestsPanel, useChanges, useVisibleTests } from './panels.js'
@@ -85,40 +94,34 @@ function SubmitDialog({
   overview,
   practice,
   tests,
+  pending,
   onSubmit,
   onClose,
 }: {
   overview: CodingOverview
   practice: boolean
   tests: string | null
+  pending: string | null
   onSubmit: () => Promise<void>
   onClose: () => void
 }) {
-  const box = useRef<HTMLDialogElement>(null)
-  const [sending, setSending] = useState(false)
-  const [failure, setFailure] = useState<string | null>(null)
   const { position, total } = overview.set
   const last = position + 1 >= total
-  useEffect(() => {
-    box.current?.showModal()
-  }, [])
+  const title = practice
+    ? 'Encerrar o treino?'
+    : total > 1
+      ? `Entregar o desafio ${position + 1}?`
+      : 'Entregar a prova?'
   return (
-    <dialog
-      ref={box}
-      className="w-dialog"
-      aria-labelledby="submit-title"
+    <ConfirmDialog
+      title={title}
+      stay="Continuar aqui"
+      confirm={practice ? 'Encerrar' : 'Entregar'}
+      busy={practice ? 'Encerrando…' : 'Entregando…'}
+      failureOf={failureOf}
+      onConfirm={onSubmit}
       onClose={onClose}
-      onCancel={(event) => {
-        if (sending) event.preventDefault()
-      }}
     >
-      <h2 id="submit-title">
-        {practice
-          ? 'Encerrar o treino?'
-          : total > 1
-            ? `Entregar o desafio ${position + 1}?`
-            : 'Entregar a prova?'}
-      </h2>
       <p>
         {practice
           ? 'O ambiente fecha. A prova começa quando você quiser.'
@@ -131,35 +134,128 @@ function SubmitDialog({
           <b>{tests}</b> testes passaram na última vez.
         </p>
       ) : null}
-      {failure ? (
-        <p className="c-alert" role="alert">
-          {failure}
+      {pending && !practice ? (
+        <p className="w-warn">
+          <i className="e-dot warn" />
+          {pending}
         </p>
       ) : null}
-      <footer>
-        <button type="button" className="e-btn e-btn-quiet" onClick={onClose} disabled={sending}>
-          Continuar aqui
-        </button>
+    </ConfirmDialog>
+  )
+}
+
+function AgentScope({
+  agents,
+  scope,
+  onScope,
+}: {
+  agents: CandidateAgent[]
+  scope: string
+  onScope: (key: string) => void
+}) {
+  return (
+    <fieldset className="w-scope" aria-label="De quem são as mudanças">
+      <div className="w-modes">
+        {agents.map((agent) => (
+          <button
+            key={agent.key}
+            type="button"
+            aria-pressed={agent.key === scope}
+            onClick={() => onScope(agent.key)}
+          >
+            {agent.name ?? 'Projeto'}
+          </button>
+        ))}
+      </div>
+    </fieldset>
+  )
+}
+
+type MergeNote = { kind: 'ok' | 'warn'; text: string; conflicts?: string[]; agent: string }
+
+function MergeBar({
+  token,
+  agent,
+  empty,
+  onMerged,
+}: {
+  token: string
+  agent: CandidateAgent
+  empty: boolean
+  onMerged: () => Promise<void>
+}) {
+  const [merging, setMerging] = useState(false)
+  const [note, setNote] = useState<MergeNote | null>(null)
+  const name = agentName(agent)
+  const merge = async () => {
+    setMerging(true)
+    setNote(null)
+    try {
+      const result = await codingApi.mergeAgent(token, agent.key)
+      await onMerged()
+      setNote(
+        result.merged
+          ? { kind: 'ok', text: mergedText(name, result.files), agent: agent.key }
+          : { kind: 'warn', text: '', conflicts: result.conflicts, agent: agent.key },
+      )
+    } catch (error) {
+      setNote({ kind: 'warn', text: agentFailure(error), agent: agent.key })
+    } finally {
+      setMerging(false)
+    }
+  }
+  return (
+    <>
+      <div className="w-merge">
+        <p>O que este agente mudou na cópia dele.</p>
         <button
           type="button"
           className="e-btn e-btn-primary"
-          disabled={sending}
-          onClick={async () => {
-            setSending(true)
-            setFailure(null)
-            try {
-              await onSubmit()
-              onClose()
-            } catch (error) {
-              setFailure(failureOf(error))
-              setSending(false)
-            }
-          }}
+          onClick={() => void merge()}
+          disabled={merging || empty}
         >
-          {sending ? (practice ? 'Encerrando…' : 'Entregando…') : practice ? 'Encerrar' : 'Entregar'}
+          <GitMerge size={14} weight="bold" /> {merging ? 'Juntando…' : 'Juntar no projeto'}
         </button>
-      </footer>
-    </dialog>
+      </div>
+      {note ? (
+        <div className="w-band" role="status">
+          <i className={`e-dot ${note.kind}`} />
+          <p>
+            {note.conflicts ? (
+              <>
+                Os dois lados mudaram <code className="w-model">{note.conflicts.join(', ')}</code>. Nada foi
+                juntado. Peça ao Principal: <code className="w-model">git merge agent/{note.agent}</code>
+              </>
+            ) : (
+              note.text
+            )}
+          </p>
+          <button type="button" className="w-icon" onClick={() => setNote(null)} aria-label="Fechar o aviso">
+            <X size={12} weight="bold" />
+          </button>
+        </div>
+      ) : null}
+    </>
+  )
+}
+
+function AgentChanges({
+  token,
+  agent,
+  round,
+  onMerged,
+}: {
+  token: string
+  agent: CandidateAgent
+  round: number
+  onMerged: () => Promise<void>
+}) {
+  const files = useChanges(token, true, agent.key, round)
+  return (
+    <>
+      <MergeBar token={token} agent={agent} empty={!files?.length} onMerged={onMerged} />
+      <ChangesPanel files={files} />
+    </>
   )
 }
 
@@ -196,7 +292,14 @@ export function Workspace({
   )
   const fileTabs = useFileTabs(store, onOpened)
   const tests = useVisibleTests(token, fileTabs.flush)
-  const changes = useChanges(token, shape.open && tab === 'changes')
+  const agents = useAgents(token)
+  const [activeAgent, setActiveAgent] = useState(MAIN_AGENT)
+  const [scope, setScope] = useState(MAIN_AGENT)
+  const [round, setRound] = useState(0)
+  const active = agents.list.some((agent) => agent.key === activeAgent) ? activeAgent : MAIN_AGENT
+  const scoped = agents.list.find((agent) => agent.key === scope && scope !== MAIN_AGENT) ?? null
+  const changesOpen = shape.open && tab === 'changes'
+  const changes = useChanges(token, changesOpen, MAIN_AGENT, round)
   const command = overview.workspace?.testCommand ?? null
 
   useEffect(() => {
@@ -290,7 +393,8 @@ export function Workspace({
   const messagesShown = messagesOpen || unread
   const counts: Partial<Record<Tab, string>> = {
     files: files.length ? String(files.length) : '',
-    changes: changes?.length ? (changes.length === 1 ? '1 arquivo' : `${changes.length} arquivos`) : '',
+    changes:
+      !scoped && changes?.length ? (changes.length === 1 ? '1 arquivo' : `${changes.length} arquivos`) : '',
   }
   const place = practice
     ? 'Treino, não conta para a avaliação'
@@ -340,7 +444,14 @@ export function Workspace({
         </div>
       </header>
       <main className="w-body">
-        <AgentPane token={token} model={overview.workspace?.model ?? null} aiCut={attempt.aiCut} />
+        <AgentDeck
+          token={token}
+          model={overview.workspace?.model ?? null}
+          aiCut={attempt.aiCut}
+          agents={agents}
+          active={active}
+          onSelect={setActiveAgent}
+        />
         {shape.open ? (
           <hr
             className="w-resizer"
@@ -408,13 +519,31 @@ export function Workspace({
             />
           ) : null}
           {tab === 'changes' ? (
-            <ChangesPanel
-              files={changes}
-              onOpen={(path) => {
-                fileTabs.open(path)
-                show('files')
-              }}
-            />
+            <>
+              {agents.list.length > 1 ? (
+                <AgentScope agents={agents.list} scope={scoped?.key ?? MAIN_AGENT} onScope={setScope} />
+              ) : null}
+              {scoped ? (
+                <AgentChanges
+                  key={scoped.key}
+                  token={token}
+                  agent={scoped}
+                  round={round}
+                  onMerged={async () => {
+                    setRound((before) => before + 1)
+                    await agents.refresh()
+                  }}
+                />
+              ) : (
+                <ChangesPanel
+                  files={changes}
+                  onOpen={(path) => {
+                    fileTabs.open(path)
+                    show('files')
+                  }}
+                />
+              )}
+            </>
           ) : null}
           {tab === 'tests' ? <TestsPanel command={command} state={tests} onRun={runTests} /> : null}
           {browserUsed ? (
@@ -493,6 +622,7 @@ export function Workspace({
           overview={overview}
           practice={practice}
           tests={tests.run ? passedText(tests.run) : null}
+          pending={pendingText(agents.list)}
           onClose={() => setConfirming(false)}
           onSubmit={async () => {
             if (!(await fileTabs.flush())) throw new TrialRequestError(0, 'unsaved')
