@@ -1,9 +1,14 @@
-import type { Person, Position, TimelineEvent } from '../core/types.js'
+import type { Person, Position, Team, TimelineEvent } from '../core/types.js'
 import type { Grant } from './model.js'
 
 export type AccessPeopleSource = {
   listPeople(): Promise<Person[]>
   listPositions(): Promise<Position[]>
+}
+
+export type PeopleRegistry = {
+  listTeams(): Promise<Team[]>
+  upsertPerson(person: Person): Promise<Person>
 }
 
 export type NewTimelineEvent = Omit<TimelineEvent, 'id'> & { id?: string }
@@ -32,8 +37,17 @@ export type ReadSystem = {
   strays: { label: string; name: string | null; kind: 'company' | 'outside' | 'service' }[]
 }
 
+export type UnregisteredAccount = {
+  email: string
+  name: string | null
+  title: string | null
+  since: string | null
+  guest: boolean
+}
+
 export type AccountReadingSource = {
   view(people: readonly Person[]): ReadSystem[]
+  unregistered?(people: readonly Person[]): UnregisteredAccount[]
 }
 
 export type AccessExecutor = {

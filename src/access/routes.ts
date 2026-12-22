@@ -22,6 +22,15 @@ const requestBody = z.object({
   action: z.enum(['grant', 'revoke']),
   scope: scope.optional(),
 })
+const registrationBody = z.object({
+  email: z.email().max(254),
+  name: z.string().trim().min(2).max(120),
+  positionId: z.uuid(),
+  teamId: z.uuid(),
+  leaderId: z.uuid().nullable().default(null),
+  startDate: z.iso.date(),
+})
+const outsideBody = z.object({ email: z.email().max(254), outside: z.boolean() })
 const leftoversBody = z.object({ taskIds: z.array(z.string().min(1)).max(500).optional() })
 
 const statusByCode: Record<AccessErrorCode, 403 | 404 | 409 | 422 | 502> = {
@@ -30,6 +39,8 @@ const statusByCode: Record<AccessErrorCode, 403 | 404 | 409 | 422 | 502> = {
   not_open: 409,
   unknown_system: 422,
   unknown_person: 422,
+  unknown_position: 422,
+  unknown_team: 422,
   executor_failed: 502,
 }
 
@@ -67,6 +78,19 @@ export function createAccessRoutes(service: AccessService): Hono<AuthEnv> {
   })
 
   app.post('/tasks/leftovers/remove', async (c) => c.json(await service.removeLeftovers(c.get('viewer'))))
+
+  app.post('/unregistered/register', async (c) => {
+    const input = await body(c, registrationBody)
+    if (!input) return c.json({ error: 'invalid_body' }, 400)
+    return c.json(await service.register(c.get('viewer'), input), 201)
+  })
+
+  app.put('/unregistered/outside', async (c) => {
+    const input = await body(c, outsideBody)
+    if (!input) return c.json({ error: 'invalid_body' }, 400)
+    await service.setOutside(c.get('viewer'), input.email, input.outside)
+    return c.body(null, 204)
+  })
 
   app.post('/readings/refresh', async (c) => c.json({ state: await service.readNow(c.get('viewer')) }))
 

@@ -1,5 +1,5 @@
 import type { Pool } from '../db/pool.js'
-import type { AccessPackage, AccessSystem, AccessTask, Grant, RevocationApproval } from './model.js'
+import type { AccessPackage, AccessSystem, AccessTask, Grant, Outsider, RevocationApproval } from './model.js'
 import type { AccessRepository } from './repository.js'
 
 type GrantRow = {
@@ -236,6 +236,31 @@ export function createPostgresAccessRepository(pool: Pool): AccessRepository {
     async deleteRevocationApproval(personId) {
       if (!uuidPattern.test(personId)) return
       await pool.query('DELETE FROM access_revocation_approvals WHERE person_id = $1', [personId])
+    },
+
+    async listOutsiders() {
+      const { rows } = await pool.query<{ email: string; marked_by: string; marked_at: Date }>(
+        'SELECT email, marked_by, marked_at FROM access_outsiders ORDER BY email',
+      )
+      return rows.map(
+        (row): Outsider => ({
+          email: row.email,
+          markedBy: row.marked_by,
+          markedAt: row.marked_at.toISOString(),
+        }),
+      )
+    },
+
+    async saveOutsider(outsider) {
+      await pool.query(
+        `INSERT INTO access_outsiders (email, marked_by, marked_at) VALUES ($1, $2, $3)
+         ON CONFLICT (email) DO NOTHING`,
+        [outsider.email, outsider.markedBy, outsider.markedAt],
+      )
+    },
+
+    async deleteOutsider(email) {
+      await pool.query('DELETE FROM access_outsiders WHERE email = $1', [email])
     },
   }
 }

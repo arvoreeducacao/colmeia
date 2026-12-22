@@ -175,6 +175,19 @@ describe.skipIf(!testDatabaseUrl)('postgres access repository', () => {
     expect(await repository.getRevocationApproval(people.analyst)).toBeUndefined()
   })
 
+  it('keeps the accounts marked as external, and who marked them first', async () => {
+    const outsider = {
+      email: 'guest@example.com',
+      markedBy: people.peopleTeam,
+      markedAt: '2026-12-22T12:00:00.000Z',
+    }
+    await repository.saveOutsider(outsider)
+    await repository.saveOutsider({ ...outsider, markedAt: '2026-12-23T12:00:00.000Z' })
+    expect(await repository.listOutsiders()).toEqual([outsider])
+    await repository.deleteOutsider(outsider.email)
+    expect(await repository.listOutsiders()).toEqual([])
+  })
+
   it('reads the pending and granted access of a person from the tables', async () => {
     await repository.saveGrant(grant('4', { systemId: 'chat' }))
     await repository.saveTask(task('5', { systemId: 'mail' }))

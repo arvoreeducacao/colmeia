@@ -9,6 +9,32 @@ const position = {
 }
 
 export const boardExample: AccessBoard = {
+  unregistered: [
+    {
+      email: 'caio.mendes@example.com',
+      name: 'Caio Mendes',
+      title: 'Analista de Suporte',
+      since: '2026-12-08T13:00:00.000Z',
+      guest: false,
+      outside: false,
+    },
+    {
+      email: 'lara.pontes@example.com',
+      name: 'Lara Pontes',
+      title: null,
+      since: '2026-12-15T13:00:00.000Z',
+      guest: false,
+      outside: false,
+    },
+    {
+      email: 'yuri.sales@example.com',
+      name: 'Yuri Sales',
+      title: 'Consultoria de Dados',
+      since: '2025-06-02T13:00:00.000Z',
+      guest: true,
+      outside: true,
+    },
+  ],
   systems: [
     { id: 'google', name: 'Google', icon: 'google-logo' },
     { id: 'slack', name: 'Slack', icon: 'slack-logo' },

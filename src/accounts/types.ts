@@ -46,6 +46,9 @@ export type ExternalAccount = {
   login: string | null
   active: boolean
   photoUrl?: string | null
+  title?: string | null
+  createdAt?: string | null
+  guest?: boolean
 }
 
 export type AccountReader = {

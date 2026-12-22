@@ -19,5 +19,5 @@ export function useBoardReading() {
       setReadState('failed')
     }
   }
-  return { resource, readState, read: () => void run() }
+  return { resource, readState, reload, read: () => void run() }
 }

@@ -41,6 +41,8 @@ describe('google reader', () => {
               aliases: ['ana.prado@example.com'],
               name: { fullName: 'Ana Prado' },
               thumbnailPhotoUrl: 'https://lh3.googleusercontent.com/a/ana-photo',
+              creationTime: '2026-12-01T12:00:00.000Z',
+              organizations: [{ title: 'Antigo' }, { title: 'Analista', primary: true }],
             },
           ],
         },
@@ -63,8 +65,19 @@ describe('google reader', () => {
         login: null,
         active: true,
         photoUrl: 'https://lh3.googleusercontent.com/a/ana-photo',
+        title: 'Analista',
+        createdAt: '2026-12-01T12:00:00.000Z',
       },
-      { id: '2', emails: ['old@example.com'], name: null, login: null, active: false, photoUrl: null },
+      {
+        id: '2',
+        emails: ['old@example.com'],
+        name: null,
+        login: null,
+        active: false,
+        photoUrl: null,
+        title: null,
+        createdAt: null,
+      },
     ])
     const assertion = new URLSearchParams(String(calls[0]?.init?.body)).get('assertion') ?? ''
     const claims = JSON.parse(Buffer.from(assertion.split('.')[1] ?? '', 'base64url').toString())
@@ -95,7 +108,12 @@ describe('slack reader', () => {
         {
           ok: true,
           members: [
-            { id: 'U1', name: 'ana', profile: { email: 'ana@example.com', real_name: 'Ana Prado' } },
+            {
+              id: 'U1',
+              name: 'ana',
+              is_restricted: true,
+              profile: { email: 'ana@example.com', real_name: 'Ana Prado', title: 'Consultora' },
+            },
             { id: 'U2', name: 'bot', is_bot: true },
             { id: 'USLACKBOT', name: 'slackbot' },
           ],
@@ -105,8 +123,16 @@ describe('slack reader', () => {
       ],
     })
     expect(await createSlackReader('xoxb-test', fetcher).read()).toEqual([
-      { id: 'U1', emails: ['ana@example.com'], name: 'Ana Prado', login: 'ana', active: true },
-      { id: 'U3', emails: [], name: null, login: 'old', active: false },
+      {
+        id: 'U1',
+        emails: ['ana@example.com'],
+        name: 'Ana Prado',
+        login: 'ana',
+        active: true,
+        title: 'Consultora',
+        guest: true,
+      },
+      { id: 'U3', emails: [], name: null, login: 'old', active: false, title: null, guest: false },
     ])
     expect(String(calls[1]?.init?.body)).toContain('cursor=c2')
   })

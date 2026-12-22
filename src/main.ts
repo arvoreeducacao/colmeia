@@ -341,6 +341,7 @@ const access = createAccessModule({
   timeline: core,
   pool,
   readings: accounts.readings,
+  registry: core,
   executors: accounts.executors,
   executorsReady: () => accounts.executorsReady(),
   readNow:

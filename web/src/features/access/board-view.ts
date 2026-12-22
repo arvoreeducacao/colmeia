@@ -343,6 +343,7 @@ export type Todo =
       unsure: number
     }
   | { kind: 'grants'; count: number; reasons: string; people: PersonSystems[] }
+  | { kind: 'unregistered'; count: number }
   | { kind: 'systems'; people: number }
   | { kind: 'packages'; positions: PositionGap[] }
 
@@ -366,6 +367,8 @@ export function todos(board: AccessBoard): Todo[] {
       reasons: grantReasons(board),
       people: grants,
     })
+  const unregistered = board.unregistered.filter((item) => !item.outside).length
+  if (unregistered > 0) list.push({ kind: 'unregistered', count: unregistered })
   if (board.systems.length === 0)
     list.push({ kind: 'systems', people: board.people.filter((row) => row.status !== 'offboarded').length })
   else {

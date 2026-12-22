@@ -168,7 +168,7 @@ describe('access board view', () => {
 
   it('lists what to do, leftovers first, with who and which systems', () => {
     const list = todos(boardExample)
-    expect(list.map((todo) => todo.kind)).toEqual(['leftovers', 'grants', 'packages'])
+    expect(list.map((todo) => todo.kind)).toEqual(['leftovers', 'grants', 'unregistered', 'packages'])
     expect(list[0]).toMatchObject({
       count: 4,
       unsure: 1,
@@ -192,6 +192,7 @@ describe('access board view', () => {
     ])
     const empty = {
       ...boardExample,
+      unregistered: [],
       systems: [],
       packages: [],
       leftovers: { taskIds: [], people: [], accounts: [] },

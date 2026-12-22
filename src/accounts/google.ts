@@ -5,7 +5,7 @@ import { type AccountReader, type ExternalAccount, readerError } from './types.j
 export const DIRECTORY_SCOPE = 'https://www.googleapis.com/auth/admin.directory.user.readonly'
 const USERS_URL = 'https://admin.googleapis.com/admin/directory/v1/users'
 const FIELDS =
-  'nextPageToken,users(id,primaryEmail,aliases,name/fullName,suspended,archived,thumbnailPhotoUrl)'
+  'nextPageToken,users(id,primaryEmail,aliases,name/fullName,suspended,archived,thumbnailPhotoUrl,creationTime,organizations(title,primary))'
 
 const pageSchema = z.object({
   nextPageToken: z.string().optional(),
@@ -19,10 +19,18 @@ const pageSchema = z.object({
         suspended: z.boolean().optional(),
         archived: z.boolean().optional(),
         thumbnailPhotoUrl: z.string().optional(),
+        creationTime: z.string().optional(),
+        organizations: z
+          .array(z.object({ title: z.string().optional(), primary: z.boolean().optional() }))
+          .optional(),
       }),
     )
     .optional(),
 })
+
+const titleOf = (organizations: { title?: string; primary?: boolean }[]) =>
+  (organizations.find((item) => item.primary && item.title) ?? organizations.find((item) => item.title))
+    ?.title ?? null
 
 export type GoogleDirectoryConfig = { key: ServiceAccountKey; admin: string; customer: string }
 
@@ -55,6 +63,8 @@ export function createGoogleReader(
             login: null,
             active: !user.suspended && !user.archived,
             photoUrl: user.thumbnailPhotoUrl ?? null,
+            title: titleOf(user.organizations ?? []),
+            createdAt: user.creationTime ?? null,
           })
         }
         pageToken = page.nextPageToken
