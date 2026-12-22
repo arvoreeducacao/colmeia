@@ -928,7 +928,7 @@ describe.skipIf(!testDatabaseUrl)('the listening channel sealed end to end', () 
 
     const opened = await rita.read(id)
     expect(opened.content).toBe('Situação inventada para o teste.')
-    for (const outsider of [renato, rui, people.analyst, people.peopleTeam, people.admin, people.ceo])
+    for (const outsider of [renato, rosa, people.analyst, people.peopleTeam, people.admin, people.ceo])
       expect((await call(outsider, 'GET', `/api/listening/reports/${id}`)).status).toBe(403)
 
     expect((await rita.reply(id, 'Obrigada por contar. Quando foi?')).status).toBe(201)
