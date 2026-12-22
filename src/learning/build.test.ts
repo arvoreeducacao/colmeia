@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Person } from '../core/types.js'
-import type { ItemInput, Track } from './content.js'
+import { defaultTrackTypeId, type ItemInput, type Track } from './content.js'
 import { InMemoryLearningRepository } from './repository.js'
 import { createLearningRoutes } from './routes.js'
 import { LearningError, LearningService } from './service.js'
@@ -100,7 +100,9 @@ describe('building a track', () => {
     const build = await context.service.build(peopleTeam, id)
     expect(build).toMatchObject({ draft: true, items: [], people: 1 })
     expect((await context.service.mine(employee)).tracks.map((track) => track.id)).toEqual(['basics'])
-    expect(await context.service.catalog()).toEqual([{ id: 'basics', title: 'Básico' }])
+    expect(await context.service.catalog()).toEqual([
+      { id: 'basics', title: 'Básico', type: defaultTrackTypeId },
+    ])
     const listed = (await context.service.overview(peopleTeam)).find((track) => track.id === id)
     expect(listed).toMatchObject({ draft: true, order: 'free', people: 0 })
   })
