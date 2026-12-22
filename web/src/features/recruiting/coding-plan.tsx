@@ -4,7 +4,13 @@ import { ApiError } from '../../api/fetch-json.js'
 import { interpolate } from '../../i18n/format.js'
 import { Button } from '../../ui/button.js'
 import type { RecruitingClient } from './api/client.js'
-import type { Challenge, CodingAttempt, CodingPlan, CodingTrial } from './api/schemas.js'
+import {
+  type Challenge,
+  type CodingAttempt,
+  type CodingPlan,
+  type CodingTrial,
+  planBudget,
+} from './api/schemas.js'
 import { formatDollars } from './coding.js'
 import { CodingNoticeButton } from './coding-notice.js'
 import {
@@ -25,7 +31,12 @@ const text = messages.coding.plan
 
 export type PlanClient = Pick<
   RecruitingClient,
-  'listChallenges' | 'setCodingPlan' | 'listRecentPlans' | 'previewCodingNotice' | 'sendCodingNotice'
+  | 'getPrepKit'
+  | 'listChallenges'
+  | 'setCodingPlan'
+  | 'listRecentPlans'
+  | 'previewCodingNotice'
+  | 'sendCodingNotice'
 >
 
 export type ChallengeGroup = { position: number; title: string | null; attempts: CodingAttempt[] }
@@ -123,15 +134,21 @@ export function CodingPlanSection({
 }) {
   const titleId = useId()
   const fetchChallenges = useCallback(
-    () => Promise.all([client.listChallenges('active'), client.listRecentPlans().catch(() => [])]),
+    () =>
+      Promise.all([
+        client.listChallenges('active'),
+        client.listRecentPlans().catch(() => []),
+        client.getPrepKit(),
+      ]),
     [client],
   )
   const { state, reload } = useLoader(fetchChallenges)
   const [saved, setSaved] = useState<CodingPlan | null>(trial.plan)
   const [save, setSave] = useState<SaveState>('idle')
-  const draft = usePlanDraft(trial.plan, saved, () => setSave('idle'))
   const [startedMeanwhile, setStartedMeanwhile] = useState(false)
   const [challenges, plans] = state.status === 'ready' ? state.data : [[], []]
+  const cap = state.status === 'ready' ? state.data[2].kit.personAiUsd : planBudget.max
+  const draft = usePlanDraft(trial.plan, saved, challenges, cap, () => setSave('idle'))
   const setups = repeatable(plans, challenges, trial.id)
   const locked = planLocked(trial) || startedMeanwhile
 

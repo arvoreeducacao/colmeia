@@ -62,7 +62,7 @@ describe('inviting to the coding interview', () => {
   })
 
   it('opens with a repeated setup and adds up the most the AI can cost', () => {
-    const form = (setup: CodingPlan | null, first: string | null) =>
+    const form = (setup: CodingPlan | null, first: string | null, cap = 50) =>
       render(
         <InviteForm
           client={client}
@@ -71,6 +71,7 @@ describe('inviting to the coding interview', () => {
           plans={[]}
           setup={setup}
           first={first}
+          cap={cap}
           onSent={() => undefined}
         />,
       )
@@ -78,6 +79,13 @@ describe('inviting to the coding interview', () => {
     expect(ready).toContain('Enviar 1 convite')
     expect(ready).toContain('Gasto máximo de IA')
     expect(ready).toMatch(/US\$\s4,00/)
+    expect(ready).toContain('Sonnet 5.5, o padrão do desafio')
+    expect(ready).toContain('value="4"')
+    expect(form(plan, uuid(1), 3)).toContain('com até duas casas')
+    const byDefault = { ...plan, budgetUsd: null }
+    const sum = challenges[0]?.budgetUsd ?? 0
+    expect(form(byDefault, uuid(1))).toContain(`value="${String(sum).replace('.', ',')}"`)
+    expect(form(byDefault, uuid(1), sum - 0.5)).toContain('passa do teto por pessoa')
     expect(form(plan, uuid(99))).toContain(messages.codingInvite.noPeople)
     expect(form(null, uuid(1))).toContain(messages.codingInvite.noPlan)
   })

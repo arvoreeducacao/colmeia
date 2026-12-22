@@ -3,7 +3,7 @@ import { MemoryRouter } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 import { fixtureSession } from '../../session/fixture-session.js'
 import { createHttpRecruitingClient } from './api/client.js'
-import { exampleCodingIds } from './api/example-coding.js'
+import { buildExamplePrepKit, exampleCodingIds } from './api/example-coding.js'
 import { buildExampleData, exampleIds } from './api/example-data.js'
 import { createMockRecruitingClient } from './api/mock.js'
 import { type Application, applicationSchema, type CodingAttempt } from './api/schemas.js'
@@ -19,6 +19,7 @@ const livia = find(exampleIds.liviaApplication)
 const rita = find(exampleIds.ritaApplication)
 const attempts = data.codingAttempts[exampleCodingIds.stockTrial] as CodingAttempt[]
 const planClient = {
+  getPrepKit: vi.fn(async () => ({ kit: buildExamplePrepKit(), standard: buildExamplePrepKit() })),
   listChallenges: vi.fn(async () => []),
   setCodingPlan: vi.fn(),
   listRecentPlans: vi.fn(async () => []),

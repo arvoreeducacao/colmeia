@@ -1263,6 +1263,16 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
     const model = 'anthropic/claude-opus-5.5'
     expect((await plan({ challengeIds: ids, minutes: 30, model: 'other/model' })).status).toBe(400)
     expect((await plan({ challengeIds: ids, minutes: 30, budgetUsd: 101 })).status).toBe(400)
+    const { kit } = (await h.call(people.peopleTeam, 'GET', '/coding/prep')).body
+    const cap = (personAiUsd: number) =>
+      h.call(people.peopleTeam, 'PUT', '/coding/prep', { ...kit, personAiUsd })
+    expect(kit.personAiUsd).toBe(50)
+    expect((await cap(101)).status).toBe(400)
+    expect((await cap(2)).status).toBe(200)
+    expect((await plan({ challengeIds: ids, minutes: 30, budgetUsd: 2.5 })).status).toBe(400)
+    expect((await plan({ challengeIds: ids, minutes: 30 })).status).toBe(400)
+    expect((await plan({ challengeIds: ids, minutes: 30, budgetUsd: 2 })).status).toBe(200)
+    await cap(kit.personAiUsd)
     const terms = { format: 'home', model: null, budgetUsd: null }
     const base = { challengeIds: ids, minutes: 30, locale: 'pt', scheduledAt: null }
     expect((await plan({ challengeIds: ids, minutes: 30 })).body.plan).toEqual({ ...base, ...terms })
