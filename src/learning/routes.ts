@@ -6,7 +6,10 @@ import { LearningError, type LearningErrorCode, type LearningService } from './s
 
 const key = z.string().min(1).max(80)
 const checkBody = z.object({ questionId: key, answer: answerSchema })
-const completeBody = z.object({ answers: z.record(key, answerSchema) })
+const completeBody = z.object({
+  answers: z.record(key, answerSchema),
+  confirmed: z.array(key).max(5).default([]),
+})
 const trackBody = z.looseObject({})
 const name = z.string().trim().min(1).max(120)
 const settingsBody = z.object({
@@ -38,6 +41,7 @@ const statusByCode: Record<LearningErrorCode, 403 | 404 | 409 | 422> = {
   not_completed: 409,
   unknown_question: 422,
   wrong_answers: 422,
+  not_confirmed: 422,
   invalid_steps: 422,
   invalid_audience: 422,
   invalid_plan: 422,
@@ -106,6 +110,14 @@ export function createLearningRoutes(service: LearningService): Hono<AuthEnv> {
     c.json(await service.lesson(c.get('viewer'), c.req.param('trackId'), c.req.param('lessonId'))),
   )
 
+  app.get('/tracks/:trackId/lessons/:lessonId/files/:name', async (c) => {
+    const { trackId, lessonId, name: file } = c.req.param()
+    const found = await service.file(c.get('viewer'), trackId, lessonId, file)
+    c.header('cache-control', 'private, no-store')
+    if (found.kind === 'link') return c.redirect(found.url, 302)
+    return c.body(found.text, 200, { 'content-type': 'text/vtt; charset=utf-8' })
+  })
+
   app.post('/tracks/:trackId/lessons/:lessonId/check', async (c) => {
     const input = await body(c, checkBody)
     if (!input) return c.json({ error: 'invalid_body' }, 400)
@@ -118,7 +130,13 @@ export function createLearningRoutes(service: LearningService): Hono<AuthEnv> {
     const input = await body(c, completeBody)
     if (!input) return c.json({ error: 'invalid_body' }, 400)
     return c.json(
-      await service.complete(c.get('viewer'), c.req.param('trackId'), c.req.param('lessonId'), input.answers),
+      await service.complete(
+        c.get('viewer'),
+        c.req.param('trackId'),
+        c.req.param('lessonId'),
+        input.answers,
+        input.confirmed,
+      ),
     )
   })
 

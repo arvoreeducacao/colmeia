@@ -148,8 +148,57 @@ export const questionSchema = z
 export type Question = z.infer<typeof questionSchema>
 export type QuestionKind = Question['kind']
 
-export const lessonKinds = ['judge', 'spot', 'choice', 'chat', 'challenge', 'trophy'] as const
+export const lessonKinds = ['judge', 'spot', 'choice', 'chat', 'challenge', 'trophy', 'video'] as const
 export type LessonKind = (typeof lessonKinds)[number]
+
+const storedFile = z
+  .string()
+  .max(200)
+  .regex(/^[a-z0-9][a-z0-9_-]*(?:[./][a-z0-9_-]+)*$/)
+
+const materialUrl = z
+  .string()
+  .max(500)
+  .refine((value) => /^\/(?![/\\])/.test(value) || z.url({ protocol: /^https$/ }).safeParse(value).success, {
+    message: 'not a path of this app nor an https address',
+  })
+
+const materialBase = { id, title: title(120), detail: title(300).optional() }
+
+export const materialSchema = z.union([
+  z.strictObject({ ...materialBase, file: storedFile }),
+  z.strictObject({ ...materialBase, url: materialUrl }),
+])
+export type Material = z.infer<typeof materialSchema>
+
+export const videoFileName = 'video'
+export const captionsFileName = 'captions'
+
+export const videoSchema = z.object({
+  file: storedFile,
+  captions: storedFile.optional(),
+  minutes: z.number().int().min(1).max(600),
+  materials: z
+    .array(materialSchema)
+    .max(10)
+    .refine(
+      (materials) => {
+        const names = materials.map((material) => material.id)
+        return (
+          new Set(names).size === names.length &&
+          !names.includes(videoFileName) &&
+          !names.includes(captionsFileName)
+        )
+      },
+      { message: 'repeated or reserved material id' },
+    )
+    .default([]),
+  confirmations: z
+    .array(z.object({ id, text: title(300) }))
+    .min(1)
+    .max(5),
+})
+export type LessonVideo = z.infer<typeof videoSchema>
 
 export const lessonSchema = z
   .object({
@@ -157,7 +206,16 @@ export const lessonSchema = z
     title: title(120),
     kind: z.enum(lessonKinds),
     tip: title(300).nullable().default(null),
-    questions: z.array(questionSchema).min(1).max(30),
+    questions: z.array(questionSchema).max(30).default([]),
+    video: videoSchema.optional(),
+  })
+  .refine((lesson) => (lesson.kind === 'video') === (lesson.video !== undefined), {
+    message: 'only a video lesson has a video',
+    path: ['video'],
+  })
+  .refine((lesson) => (lesson.kind === 'video') === (lesson.questions.length === 0), {
+    message: 'a video lesson has no questions and every other lesson has at least one',
+    path: ['questions'],
   })
   .refine(
     (lesson) => new Set(lesson.questions.map((question) => question.id)).size === lesson.questions.length,

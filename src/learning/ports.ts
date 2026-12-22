@@ -12,6 +12,11 @@ export type TimelineWriter = {
   appendEvent(event: NewTimelineEvent): Promise<TimelineEvent>
 }
 
+export type LessonFiles = {
+  link(key: string): Promise<string>
+  read(key: string): Promise<string>
+}
+
 export type TrackEmailStatus = 'idle' | 'running' | 'paused' | 'finished'
 
 export type EmailFunnel = {

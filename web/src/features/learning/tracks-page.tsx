@@ -87,7 +87,9 @@ function StepRow({
       <KindIcon kind={step.kind} className="lr-lesson-icon" />
       <span className="lr-lesson-title">{step.title}</span>
       <span className="lr-kind">{messages.kinds[step.kind]}</span>
-      <span className="lr-cases">{plural(step.cases, messages.cases)}</span>
+      <span className="lr-cases">
+        {step.minutes === null ? plural(step.cases, messages.cases) : plural(step.minutes, messages.minutes)}
+      </span>
     </li>
   )
 }
