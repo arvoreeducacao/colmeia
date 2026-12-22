@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
+import type { FailedRevocations, RevocationRetry } from '../access/index.js'
 import { localClock, zonedTime } from '../admission/time.js'
 import { type AgentActionLog, runAgentStep } from '../agents/actions.js'
 import type { ModelGateway } from '../agents/gateway.js'
@@ -22,12 +23,14 @@ import type { ExitDesk } from './exit-desk.js'
 import type { LeaverFilesDesk } from './files.js'
 import type { MailRoutes } from './mail-route.js'
 import {
+  type CutLine,
   type Cutoff,
   type CutSystem,
   conversationOutputSchema,
   cutTimes,
   defaultNotice,
   END_OF_DAY,
+  type EndFailures,
   type ExitOutput,
   type ExitPatch,
   type ExitType,
@@ -77,6 +80,8 @@ export type AccessState = CutoffAccess & {
   ): Promise<{ pending: { name: string }[]; granted: { systemId: string; name: string }[] }>
   openTasksFor(personId: string): Promise<AccessTaskState[]>
   approveRevocations(personId: string, approvedBy: string): Promise<{ done: number; failed: number }>
+  failedRevocations(personId: string): Promise<FailedRevocations>
+  retryFailedRevocations(personId: string, skip: readonly string[]): Promise<RevocationRetry>
 }
 
 export type RoleHolders = { holders(role: 'payroll' | 'people_team'): Promise<string[]> }
@@ -90,6 +95,8 @@ type TechBotStatus = {
   note: string
   blocking: boolean
 }
+
+type LeftOpen = FailedRevocations & { failures: EndFailures }
 
 const BOT_ASK_AGAIN_MS = 24 * 60 * 60 * 1000
 
@@ -106,6 +113,8 @@ export type OffboardingDeps = {
   techBot?: TechBotAccess
   timeZone?: string
   maxWorkedNoticeDays?: number
+  notify?: (personId: string, text: string) => Promise<unknown>
+  baseUrl?: string
 }
 
 export type OffboardingErrorCode = 'not_found' | 'forbidden' | 'invalid_state' | 'invalid_input'
@@ -156,10 +165,29 @@ type BookedMeeting = z.infer<typeof bookedSchema>['meetings'][number]
 const AGENT = 'offboarding'
 const PURPOSE = 'offboarding'
 const HOUR = 60 * 60 * 1000
+const FIRST_LOOK_MS = 10 * 60 * 1000
+const OWN_CONFIRMATION = ['slack']
 const systemNames: Record<CutSystem, string> = { google: 'o e-mail', slack: 'o Slack' }
 
 const firstName = (person: Person) =>
   (person.preferredName ?? person.name).trim().split(/\s+/)[0] ?? person.name
+const escapeText = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+
+export function failuresNotice(
+  name: string,
+  failed: FailedRevocations['failed'],
+  next: string,
+  link: string | null,
+): string {
+  const lines = [
+    `*Ainda há acessos abertos de ${escapeText(name)}*`,
+    'O último dia já passou, e a Colmeia não conseguiu remover:',
+    ...failed.map((item) => `• ${escapeText(item.name)}: ${escapeText(item.reason)}`),
+    `Remova a conta à mão em cada sistema da lista e depois conclua em Acessos. ${next}`,
+  ]
+  return [...lines, ...(link ? [`<${link}|Abrir o desligamento>`] : [])].join('\n')
+}
+
 const byAction = (steps: readonly FlowStep[], action: string) =>
   steps.find((step) => step.definition.action === action)
 
@@ -601,7 +629,9 @@ export class OffboardingService {
     const exit = await this.approvedExit(ctx.request.id)
     const person = await this.requirePerson(ctx.request)
     const endAt = zonedTime(exit.lastDay, END_OF_DAY, this.timeZone)
-    if (person.status !== 'offboarded') {
+    const justEnded = person.status !== 'offboarded'
+    const ended = exit.immediate || ctx.now.getTime() >= endAt.getTime()
+    if (justEnded) {
       if (!exit.immediate && ctx.now.getTime() < endAt.getTime()) {
         return {
           status: 'waiting',
@@ -630,11 +660,20 @@ export class OffboardingService {
     }
     const botNote = bot ? ` ${bot.note}` : ''
     const botWaits = bot?.blocking ?? false
+    const told = endOutputSchema.safeParse(ctx.step.output).data?.failures ?? null
+    let left: LeftOpen | null = null
     const waiting = (note: string, pending: string[]): ActionResult => ({
       status: 'waiting',
       note: `${note}${botNote}`,
-      output: endOutputSchema.parse({ offboardedOn, pending, ...botOutput }),
-      wakeAt: new Date(ctx.now.getTime() + HOUR),
+      output: endOutputSchema.parse({
+        offboardedOn,
+        pending,
+        failures: left?.failures ?? told,
+        ...botOutput,
+      }),
+      wakeAt: left
+        ? new Date(left.failures.nextTryAt)
+        : new Date(ctx.now.getTime() + (justEnded ? FIRST_LOOK_MS : HOUR)),
     })
     if (!access) {
       if (botWaits) return waiting('Vínculo encerrado.', [])
@@ -650,6 +689,7 @@ export class OffboardingService {
         await access.settleCut(person.id, line.system, line.doneBy ?? cutoff.confirmedBy)
     }
     const uncut = (cutoff?.lines ?? []).filter((line) => line.state !== 'done')
+    if (ended) left = await this.followFailures(ctx, person, access, uncut, told)
     const state = await access.personAccess(person.id)
     const revokes = (await access.openTasksFor(person.id)).filter((task) => task.action === 'revoke')
     const pending = state.granted.map((item) => item.name)
@@ -686,12 +726,74 @@ export class OffboardingService {
       if (task?.state === 'running') return `${item.name} (revogando agora)`
       return item.name
     })
+    for (const item of left?.failed ?? [])
+      if (!state.granted.some((entry) => entry.systemId === item.systemId))
+        lines.push(`${item.name} (${item.reason})`)
+    const next = left ? ` ${this.nextStepOf(left)}` : ''
     return waiting(
       lines.length
-        ? `Vínculo encerrado. Falta revogar: ${lines.join(', ')}.`
+        ? `Vínculo encerrado. Falta revogar: ${lines.join(', ')}.${next}`
         : 'Vínculo encerrado. Falta fechar a revogação em Acessos.',
       pending,
     )
+  }
+
+  private async followFailures(
+    ctx: ActionContext,
+    person: Person,
+    access: AccessState,
+    uncut: readonly CutLine[],
+    before: EndFailures | null,
+  ): Promise<LeftOpen | null> {
+    const cutting: readonly string[] = uncut.map((line) => line.system)
+    const read = async () => {
+      const { approved, failed } = await access.failedRevocations(person.id)
+      return { approved, failed: failed.filter((item) => !cutting.includes(item.systemId)) }
+    }
+    let found = await read()
+    if (found.failed.length === 0) return null
+    let byHand = before?.byHand ?? []
+    const due = before !== null && Date.parse(before.nextTryAt) <= ctx.now.getTime()
+    if (due && found.approved) {
+      const run = await access.retryFailedRevocations(person.id, [...OWN_CONFIRMATION, ...cutting, ...byHand])
+      byHand = [...new Set([...byHand, ...run.byHand])]
+      found = await read()
+      if (found.failed.length === 0) return null
+    }
+    const nextTryAt = before && !due ? before.nextTryAt : new Date(ctx.now.getTime() + HOUR).toISOString()
+    const left: LeftOpen = { ...found, failures: { toldAt: before?.toldAt ?? null, nextTryAt, byHand } }
+    if (!left.failures.toldAt && (await this.tellFailures(ctx.request.id, person, left)))
+      left.failures.toldAt = ctx.now.toISOString()
+    return left
+  }
+
+  private nextStepOf({ approved, failed, failures }: LeftOpen): string {
+    if (!approved) return 'A aprovação das revogações não vale mais: refaça cada uma em Acessos.'
+    const skipped = [...OWN_CONFIRMATION, ...failures.byHand]
+    if (failed.every((item) => skipped.includes(item.systemId)))
+      return 'A Colmeia não tenta de novo sozinha: remova à mão e conclua em Acessos.'
+    return `A Colmeia tenta de novo às ${localClock(new Date(failures.nextTryAt), this.timeZone)}.`
+  }
+
+  private async tellFailures(requestId: string, person: Person, left: LeftOpen): Promise<boolean> {
+    const { notify, roles, baseUrl } = this.deps
+    if (!notify || !roles) return false
+    const text = failuresNotice(
+      person.preferredName ?? person.name,
+      left.failed,
+      this.nextStepOf(left),
+      baseUrl ? `${baseUrl}/offboardings/${requestId}` : null,
+    )
+    let told = false
+    for (const id of await roles.holders('people_team')) {
+      if (id === person.id) continue
+      const sent = await notify(id, text).catch((error: unknown) => {
+        console.error('offboarding failure notice failed', error instanceof Error ? error.message : error)
+        return false
+      })
+      if (sent !== false) told = true
+    }
+    return told
   }
 
   private async techBotStatus(ctx: ActionContext, person: Person): Promise<TechBotStatus | null> {

@@ -19,9 +19,16 @@ import type {
 import { createPostgresAccessRepository } from './postgres.js'
 import { type AccessRepository, InMemoryAccessRepository } from './repository.js'
 import { createAccessRoutes } from './routes.js'
-import { AccessService, type AccountCut, type RevocationHold, type RevocationRun } from './service.js'
+import {
+  AccessService,
+  type AccountCut,
+  type FailedRevocations,
+  type RevocationHold,
+  type RevocationRetry,
+  type RevocationRun,
+} from './service.js'
 
-export type { AccountCut, RevocationHold } from './service.js'
+export type { AccountCut, FailedRevocations, RevocationHold, RevocationRetry } from './service.js'
 
 export type AccessModuleDeps = {
   people: AccessPeopleSource
@@ -45,6 +52,8 @@ export type AccessModule = {
   approveRevocations(personId: string, approvedBy: string): Promise<RevocationRun>
   openTasksFor(personId: string): Promise<AccessTask[]>
   retryLimited(): Promise<RevocationRun>
+  failedRevocations(personId: string): Promise<FailedRevocations>
+  retryFailedRevocations(personId: string, skip: readonly string[]): Promise<RevocationRetry>
   cutAccount(personId: string, systemId: string, closedBy: string): Promise<AccountCut>
   settleCut(personId: string, systemId: string, closedBy: string): Promise<void>
   holdRevocations(hold: RevocationHold): void
@@ -77,6 +86,8 @@ export function createAccessModule(deps: AccessModuleDeps): AccessModule {
     approveRevocations: (personId, approvedBy) => service.approveRevocations(personId, approvedBy),
     openTasksFor: (personId) => service.openTasksFor(personId),
     retryLimited: () => service.retryLimited(),
+    failedRevocations: (personId) => service.failedRevocations(personId),
+    retryFailedRevocations: (personId, skip) => service.retryFailedRevocations(personId, skip),
     cutAccount: (personId, systemId, closedBy) => service.cutAccount(personId, systemId, closedBy),
     settleCut: (personId, systemId, closedBy) => service.settleCut(personId, systemId, closedBy),
     holdRevocations: (hold) => service.holdRevocations(hold),

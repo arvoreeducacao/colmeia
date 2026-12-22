@@ -46,6 +46,7 @@ export class AccessError extends Error {
   constructor(
     readonly code: AccessErrorCode,
     readonly reason?: string,
+    readonly byHand = false,
   ) {
     super(reason ? `${code}: ${reason}` : code)
   }
@@ -58,6 +59,9 @@ const isExitRevoke = (task: AccessTask) => task.action === 'revoke' && task.reas
 const waitsForLimit = (task: AccessTask) =>
   isExitRevoke(task) && task.status === 'open' && task.state === 'error' && task.error === limitReason
 
+const failedInSystem = (task: AccessTask) =>
+  isExitRevoke(task) && task.status === 'open' && task.state === 'error' && !waitsForLimit(task)
+
 const genericFailure = 'Não deu para concluir no sistema. Tente de novo.'
 
 export type RevocationHold = (personId: string, systemId: string) => Promise<boolean>
@@ -68,6 +72,13 @@ export type AccountCut =
   | { outcome: 'failed'; reason: string }
 
 export type RevocationRun = { done: number; failed: number }
+
+export type FailedRevocations = {
+  approved: boolean
+  failed: { systemId: string; name: string; reason: string }[]
+}
+
+export type RevocationRetry = { done: string[]; failed: string[]; byHand: string[] }
 
 export type LeftoverRemoval = { done: number; byHand: number; failed: number }
 
@@ -345,6 +356,45 @@ export class AccessService {
       }
     }
     return run
+  }
+
+  async failedRevocations(personId: string): Promise<FailedRevocations> {
+    const { repository, people } = this.deps
+    const person = (await people.listPeople()).find((item) => item.id === personId)
+    const names = new Map((await this.systemsWithReadings()).map((system) => [system.id, system.name]))
+    const tasks = (await repository.listTasks({ personId, status: 'open' })).filter(failedInSystem)
+    return {
+      approved: person !== undefined && (await this.currentApproval(person)) !== undefined,
+      failed: tasks.map((task) => ({
+        systemId: task.systemId,
+        name: names.get(task.systemId) ?? task.systemId,
+        reason: task.error ?? genericFailure,
+      })),
+    }
+  }
+
+  retryFailedRevocations(personId: string, skip: readonly string[]): Promise<RevocationRetry> {
+    return this.serial(personId, async () => {
+      const { repository, people } = this.deps
+      const run: RevocationRetry = { done: [], failed: [], byHand: [] }
+      const person = (await people.listPeople()).find((item) => item.id === personId)
+      if (!person || keepsAccessOf(person)) return run
+      const approval = await this.currentApproval(person)
+      if (!approval) return run
+      for (const task of (await repository.listTasks({ personId, status: 'open' })).filter(failedInSystem)) {
+        const { systemId } = task
+        if (skip.includes(systemId) || !this.executorFor(systemId)) continue
+        if (await this.held(personId, systemId)) continue
+        try {
+          await this.close(approval.approvedBy, task.id)
+          run.done.push(systemId)
+        } catch (error) {
+          if (!(error instanceof AccessError) || error.code !== 'executor_failed') throw error
+          run[error.byHand ? 'byHand' : 'failed'].push(systemId)
+        }
+      }
+      return run
+    })
   }
 
   async retryLimited(): Promise<RevocationRun> {
@@ -750,7 +800,8 @@ export class AccessService {
             ? error.message
             : genericFailure
         await repository.saveTask({ ...task, state: 'error', error: reason })
-        throw new AccessError('executor_failed', reason)
+        const byHand = error instanceof ExecutorFailure && byHandCodes.has(error.code)
+        throw new AccessError('executor_failed', reason, byHand)
       }
     }
     let grantId: string
