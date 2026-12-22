@@ -83,6 +83,7 @@ export class TrialRequestError extends Error {
   constructor(
     readonly status: number,
     readonly code: string,
+    readonly item: string | null = null,
   ) {
     super(`trial request failed: ${status} ${code}`)
   }
@@ -152,12 +153,24 @@ export type CodingOverview = {
     practice: { minutes: number; title: string; brief: string } | null
   }
   practice: CodingAttempt | null
+  installed: InstalledSetup | null
   canPractice: boolean
   attempt: CodingAttempt | null
   workspace: { id: string; model: string | null; testCommand: string | null } | null
   messages: TeamMessage[]
   canStart: boolean
   finished: boolean
+}
+
+export type InstalledSetup = { at: string; skills: string[]; claudeMd: boolean; failed: boolean }
+
+export type SkippedFile = { path: string; reason: 'hidden' | 'binary' | 'too_large' | 'outside' }
+
+export type CandidateSetup = {
+  skills: { name: string; description: string | null; files: { path: string; size: number }[] }[]
+  claudeMd: string | null
+  bring: { skills: boolean; claudeMd: boolean }
+  locked: boolean
 }
 
 export type WorkspaceFile = { path: string; size: number; mtime?: number }
@@ -191,14 +204,38 @@ export const isCodingToken = (token: string) => token.startsWith('c_')
 async function codingRequest<T>(token: string, path: string, init: RequestInit = {}): Promise<T> {
   const response = await fetch(`/public/recruiting/coding/${encodeURIComponent(token)}${path}`, {
     ...init,
-    headers: init.body === undefined ? undefined : { 'content-type': 'application/json' },
+    headers: init.headers ?? (init.body === undefined ? undefined : { 'content-type': 'application/json' }),
   })
-  const data = (await response.json().catch(() => ({}))) as { error?: string }
-  if (!response.ok) throw new TrialRequestError(response.status, data.error ?? 'unknown')
+  const data = (await response.json().catch(() => ({}))) as { error?: string; item?: string | null }
+  if (!response.ok)
+    throw new TrialRequestError(
+      response.status,
+      data.error ?? (response.status === 413 ? 'too_large' : 'unknown'),
+      data.item ?? null,
+    )
   return data as T
 }
 
 export const codingApi = {
+  setup: (token: string) => codingRequest<CandidateSetup>(token, '/setup'),
+  sendSkills: (token: string, file: File) =>
+    codingRequest<CandidateSetup & { skipped: SkippedFile[] }>(
+      token,
+      `/setup/zip?name=${encodeURIComponent(file.name.slice(-200))}`,
+      { method: 'POST', body: file, headers: { 'content-type': 'application/zip' } },
+    ),
+  pasteSkill: (token: string, name: string, content: string) =>
+    codingRequest<CandidateSetup>(token, '/setup/skills', {
+      method: 'POST',
+      body: JSON.stringify({ name: name.trim() || null, content }),
+    }),
+  removeSkill: (token: string, name: string) =>
+    codingRequest<CandidateSetup>(token, `/setup/skills/${encodeURIComponent(name)}`, { method: 'DELETE' }),
+  saveClaudeMd: (token: string, content: string) =>
+    codingRequest<CandidateSetup>(token, '/setup/claude-md', {
+      method: 'PUT',
+      body: JSON.stringify({ content }),
+    }),
   overview: (token: string) => codingRequest<CodingOverview>(token, ''),
   consent: (token: string) =>
     codingRequest<{ consented: true }>(token, '/consent', { method: 'POST', body: '{}' }),

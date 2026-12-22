@@ -1131,8 +1131,8 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
   it('installs the skills and the CLAUDE.md the candidate brings, and locks them at the start', async () => {
     const opening = await h.openOpening()
     await h.call(people.manager, 'POST', `/openings/${opening.id}/trials`, { kind: 'coding', minScore: null })
-    await h.apply(opening.slug, candidate('Bia Rocha', 'bia@example.com', { phone: null }))
-    const application = await h.applicationIdOf('bia@example.com')
+    await h.apply(opening.slug, candidate('Olga Reis', 'olga@example.com', { phone: null }))
+    const application = await h.applicationIdOf('olga@example.com')
     await h.recruiting.screening.screenPending()
     await h.call(people.peopleTeam, 'POST', `/applications/${application}/move`, { stage: 'coding' })
     const setupToken = h.messenger.sent.at(-1)?.body.match(/\/public\/trial\/(c_[\w-]+)/)?.[1] ?? ''
@@ -1159,8 +1159,10 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
     const broken = await call('/setup/zip', 'POST', 'this is no zip file at all, only text')
     expect(broken.status).toBe(422)
     expect((await broken.json()).error).toBe('zip_invalid')
-    await call('/setup/skills', 'POST', json({ name: 'extra', content: 'one more' }))
-    await call('/setup/skills', 'POST', json({ name: 'tests-first', content: 'write the test first' }))
+    await Promise.all([
+      call('/setup/skills', 'POST', json({ name: 'extra', content: 'one more' })),
+      call('/setup/skills', 'POST', json({ name: 'tests-first', content: 'write the test first' })),
+    ])
     expect((await call('/setup/skills/extra', 'DELETE')).status).toBe(200)
     expect((await call('/setup/claude-md', 'PUT', json({ content: '- plan first' }))).status).toBe(200)
     const { rows } = await h.pool.query<{ setup: string }>('SELECT setup FROM recruiting_coding_setups')
@@ -1189,7 +1191,7 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
     const { attempts } = (await h.call(people.peopleTeam, 'GET', '/coding/live')).body as {
       attempts: { id: string; candidateName: string }[]
     }
-    const live = attempts.find((attempt) => attempt.candidateName === 'Bia Rocha')?.id
+    const live = attempts.find((attempt) => attempt.candidateName === 'Olga Reis')?.id
     expect((await h.call(people.peopleTeam, 'GET', `/coding/sessions/${live}`)).body.setup).toMatchObject(
       installed,
     )

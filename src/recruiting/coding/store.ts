@@ -527,12 +527,38 @@ export class CodingStore {
     }
   }
 
-  async saveSetup(trial: { id: string; candidateId: string }, setup: CandidateSetup): Promise<void> {
-    await this.pool.query(
-      `INSERT INTO recruiting_coding_setups (trial_id, setup) VALUES ($1, $2)
-       ON CONFLICT (trial_id) DO UPDATE SET setup = EXCLUDED.setup, updated_at = now()`,
-      [trial.id, await this.vault.seal(setupRef(trial.candidateId, trial.id), JSON.stringify(setup))],
-    )
+  async changeSetup(
+    reader: Reader,
+    trial: { id: string; candidateId: string },
+    change: (setup: CandidateSetup) => CandidateSetup,
+  ): Promise<CandidateSetup> {
+    const ref = setupRef(trial.candidateId, trial.id)
+    const client = await this.pool.connect()
+    try {
+      await client.query('BEGIN')
+      await client.query(
+        `INSERT INTO recruiting_coding_setups (trial_id, setup) VALUES ($1, $2)
+         ON CONFLICT (trial_id) DO NOTHING`,
+        [trial.id, await this.vault.seal(ref, JSON.stringify(EMPTY_SETUP))],
+      )
+      const { rows } = await client.query<{ setup: string }>(
+        'SELECT setup FROM recruiting_coding_setups WHERE trial_id = $1 FOR UPDATE',
+        [trial.id],
+      )
+      const text = await this.vault.readOne(reader, { ...ref, sealed: rows[0]?.setup ?? null })
+      const next = change(text ? setupSchema.parse(JSON.parse(text)) : EMPTY_SETUP)
+      await client.query(
+        'UPDATE recruiting_coding_setups SET setup = $2, updated_at = now() WHERE trial_id = $1',
+        [trial.id, await this.vault.seal(ref, JSON.stringify(next))],
+      )
+      await client.query('COMMIT')
+      return next
+    } catch (error) {
+      await client.query('ROLLBACK')
+      throw error
+    } finally {
+      client.release()
+    }
   }
 
   async setupInstall(trialId: string): Promise<SetupInstall | null> {

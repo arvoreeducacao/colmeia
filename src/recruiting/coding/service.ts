@@ -341,10 +341,12 @@ export class CodingService {
     adding = true,
   ) {
     const trial = await this.assertSetupOpen(token)
-    if (adding && !(await this.deps.store.prepKit()).bring[part]) throw new SetupError('turned_off')
-    const { setup } = await this.deps.store.readSetup(agentReader('coding_setup'), trial)
-    await this.deps.store.saveSetup(trial, checkSetup(change(setup)))
-    return this.candidateSetup(token)
+    const { bring } = await this.deps.store.prepKit()
+    if (adding && !bring[part]) throw new SetupError('turned_off')
+    const setup = await this.deps.store.changeSetup(agentReader('coding_setup'), trial, (before) =>
+      checkSetup(change(before)),
+    )
+    return { ...setupView(setup), bring, locked: false }
   }
 
   async start(token: string): Promise<AttemptView> {

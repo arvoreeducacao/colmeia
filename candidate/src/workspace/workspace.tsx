@@ -23,6 +23,7 @@ import {
 } from '../api.js'
 import { BriefText } from '../brief.js'
 import { budgetUsed, failureOf, remaining, setPlace } from '../copy.js'
+import { InstalledButton } from '../setup/installed.js'
 import { TeamMessages } from '../team-messages.js'
 import { AgentDeck } from './agent-deck.js'
 import { agentFailure, agentName, MAIN_AGENT, mergedText, pendingText, useAgents } from './agents.js'
@@ -419,6 +420,7 @@ export function Workspace({
               <ChatCircleText size={16} weight="bold" /> Mensagens
             </button>
           ) : null}
+          {overview.installed ? <InstalledButton installed={overview.installed} /> : null}
           {practice ? null : (
             <span className="w-fact">
               <i className="e-dot risk" />
