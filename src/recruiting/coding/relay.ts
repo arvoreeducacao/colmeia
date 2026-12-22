@@ -5,6 +5,7 @@ import type { Viewer } from '../../core/types.js'
 import { isPeopleTeam } from '../../flows/policy.js'
 import type { AgentClient } from './agent.js'
 import { isAgentKey, MAIN_AGENT } from './agents.js'
+import { logRefusal, type RefusalLog, refusalOfSocket } from './refusals.js'
 import type { CodingService } from './service.js'
 import type { CodingSession } from './store.js'
 
@@ -44,7 +45,12 @@ const targetOf = (
       : agent.browserUrl(watch ? 'watch' : undefined),
 })
 
-export function createTerminalRelay(coding: CodingService, baseUrl: string, viewerOf?: ViewerOf) {
+export function createTerminalRelay(
+  coding: CodingService,
+  baseUrl: string,
+  viewerOf?: ViewerOf,
+  refused: RefusalLog = logRefusal,
+) {
   const origin = new URL(baseUrl).origin
   const server = new WebSocketServer({ noServer: true, maxPayload: 1_000_000 })
   const refuse = (socket: Duplex, status: string) => socket.end(`HTTP/1.1 ${status}\r\n\r\n`)
@@ -97,9 +103,14 @@ export function createTerminalRelay(coding: CodingService, baseUrl: string, view
       handshakeTimeout: 10_000,
       maxPayload: MAX_AGENT_MESSAGE,
     })
-    upstream.once('error', () => refuse(socket, '502 Bad Gateway'))
+    upstream.on('error', (error) => {
+      const kind = refusalOfSocket(error)
+      if (kind) refused({ kind, step: new URL(target.url).pathname, scope: target.sessionId })
+    })
+    const unavailable = () => refuse(socket, '502 Bad Gateway')
+    upstream.once('error', unavailable)
     upstream.once('open', () => {
-      upstream.removeAllListeners('error')
+      upstream.removeListener('error', unavailable)
       server.handleUpgrade(req, socket, head, (client) => {
         let timer: ReturnType<typeof setTimeout> | undefined
         let closed = false

@@ -11,6 +11,7 @@ import type { AgentClient, AgentFactory } from './agent.js'
 import { type AgentView, CandidateAgents, MAIN_AGENT } from './agents.js'
 import { callKind } from './call-kind.js'
 import type { Challenge } from './challenge.js'
+import { changesOutside, IGNORED } from './changes.js'
 import { ChallengeChecker } from './checking.js'
 import { type Defense, defensePrompt, defenseSchema, defenseSystem } from './defense.js'
 import { freePractice, isFreePractice } from './free-practice.js'
@@ -69,16 +70,6 @@ const OPEN_STATUSES: CodingSession['status'][] = ['starting', 'running', 'gradin
 const RETRY_FLOOR_MINUTES = 10
 const NEXT_FLOOR_MS = 60_000
 const CODING_PREFIX = 'c_'
-const IGNORED = [
-  'node_modules/',
-  '.venv/',
-  'venv/',
-  '__pycache__/',
-  '.pytest_cache/',
-  '.next/',
-  '.cache/',
-  'dist/',
-]
 
 export const codingTokenHash = (token: string) => `coding:${createHash('sha256').update(token).digest('hex')}`
 export const isCodingToken = (token: string) => token.startsWith(CODING_PREFIX)
@@ -94,9 +85,6 @@ const baselineCommand = [
 const CLEAR_GIT_LOCKS = "find .git -name '*.lock' -type f -delete"
 
 const newKey = () => `sk-colmeia-${randomBytes(24).toString('base64url')}`
-
-const DIFF_COMMAND =
-  'git add -A >/dev/null 2>&1; git diff --cached --stat colmeia-start; echo; git diff --cached colmeia-start'
 
 export function gatewayBaseUrl(gatewayUrl: string): string {
   const url = new URL(gatewayUrl)
@@ -579,7 +567,7 @@ export class CodingService {
 
   private agentOf(session: CodingSession, role: TaskRole, host = session.agentHost): AgentClient {
     if (!host) throw new RecruitingError('invalid_state', 'no sandbox host')
-    return this.deps.agents(host, agentToken(this.deps.agentSecret, session.id, role))
+    return this.deps.agents(host, agentToken(this.deps.agentSecret, session.id, role), session.id)
   }
 
   async poll(): Promise<number> {
@@ -811,15 +799,16 @@ export class CodingService {
     const challenge = await this.deps.store.challengeOf(session)
     if (!challenge) throw new Error('challenge missing')
     const main = this.agentOf(session, 'main')
-    const diffRun = await main.exec(DIFF_COMMAND, 120_000)
-    const diff = clip(diffRun.output, MAX_DIFF_CHARS)
     const recording = await main.recording().catch((error: unknown) => {
       logFailure('coding recording', session.id)(error)
       return null
     })
     await this.keepAgentRecordings(session, main)
     await this.agents.keepChanges(session, main).catch(logFailure('coding agent changes', session.id))
-    await sealed.importWorkspace(await main.exportWorkspace())
+    const changes = await changesOutside(sealed, challenge.starterFiles, async () =>
+      sealed.importWorkspace(await main.exportWorkspace()),
+    )
+    const diff = clip(changes, MAX_DIFF_CHARS)
     if (challenge.hiddenFiles.length) await sealed.writeFiles(challenge.hiddenFiles)
     const checks: CheckResult[] = []
     for (const check of challenge.checks) {

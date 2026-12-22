@@ -81,10 +81,16 @@ export function countPending(output: string): Map<string, number> {
   )
 }
 
+const MAX_NAME_CHARS = 300
+
 export function summarize(numstat: string) {
-  const rows = [...numstat.matchAll(/^(\d+|-)\t(\d+|-)\t(.+)$/gm)]
+  const rows = [...numstat.matchAll(/^(\d{1,9}|-)\t(\d{1,9}|-)\t(.+)$/gm)]
   const sum = (index: number) => rows.reduce((total, row) => total + (Number(row[index]) || 0), 0)
-  return { files: rows.map((row) => row[3] as string).slice(0, 50), added: sum(1), removed: sum(2) }
+  return {
+    files: rows.slice(0, 50).map((row) => (row[3] as string).slice(0, MAX_NAME_CHARS)),
+    added: sum(1),
+    removed: sum(2),
+  }
 }
 
 export function joinChanges(before: ChangeSummary | null | undefined, after: ChangeSummary): ChangeSummary {

@@ -52,7 +52,7 @@ export function clip(text: string, limit: number): string {
     : `${text.slice(0, limit)}\n[... ${text.length - limit} more characters cut]`
 }
 
-const candidateText = (text: string) =>
+export const candidateText = (text: string) =>
   withoutTags(text, [
     'challenge',
     'rubric',
@@ -62,6 +62,9 @@ const candidateText = (text: string) =>
     'agent_tools',
     'candidate_prompts',
     'final_diff',
+    'traps',
+    'grade',
+    'long_pastes',
   ])
 
 export function evaluationPrompt(input: {

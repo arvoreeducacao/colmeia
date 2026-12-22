@@ -101,7 +101,7 @@ function fakeAgents() {
         const solved = agent.files.get('stock.py')?.includes('42') ?? false
         return { exitCode: solved ? 0 : 1, output: solved ? '1 passed' : '1 failed', timedOut: false }
       }
-      if (command.includes('git diff')) {
+      if (/git diff|diff --cached/.test(command)) {
         return {
           exitCode: 0,
           output: `--- a/orders.py\n+++ b/orders.py\n+${agent.files.get('orders.py')}`,
@@ -770,7 +770,8 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
     const sealedAgent = agents.agentAt('10.0.0.6')
     expect(sealedAgent.files.get('orders.py')).toContain('sum(orders)')
     expect(sealedAgent.files.get('.colmeia-checks/test_orders.py')).toBe('secret hidden test')
-    expect(sealedAgent.commands).toEqual(['check-pass', 'check-fail'])
+    expect(sealedAgent.commands.slice(-2)).toEqual(['check-pass', 'check-fail'])
+    expect(sealedAgent.commands[1]).toContain('diff --cached')
     expect(agents.agentAt('10.0.0.5').files.has('.colmeia-checks/test_orders.py')).toBe(false)
     expect([...sandbox.tasks.values()].every((task) => task.stopped)).toBe(true)
     const grade = h.gateway.calls.find((call) => call.feature === 'recruiting.coding_grade')
