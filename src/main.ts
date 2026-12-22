@@ -181,7 +181,11 @@ const recruiting = createRecruitingModule({
         baseUrl: config.baseUrl,
         agentSecret: config.sessionSecret as string,
         sandbox: createEcsSandbox(sandbox, new ECSClient({ region: sandbox.region })),
-        network: { proxyUrl: sandbox.proxyUrl, gatewayUrl: sandbox.gatewayUrl },
+        network: {
+          proxyUrl: sandbox.proxyUrl,
+          gatewayUrl: sandbox.gatewayUrl,
+          internetProxyUrl: sandbox.internet?.proxyUrl ?? null,
+        },
         remoteMcp: sandbox.remoteMcp,
         upstream: gatewayConfig ? { baseUrl: gatewayConfig.baseUrl, apiKey: gatewayConfig.apiKey } : null,
       }

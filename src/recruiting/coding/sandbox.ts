@@ -14,6 +14,7 @@ export type SandboxConfig = {
   sealedSecurityGroupId: string
   proxyUrl: string
   gatewayUrl: string
+  internet?: { proxyUrl: string; securityGroupId: string } | null
   remoteMcp?: boolean
 }
 
@@ -26,6 +27,7 @@ const configSchema = z.object({
   sealedSecurityGroupId: z.string().min(1),
   proxyUrl: z.url(),
   gatewayUrl: z.url(),
+  internet: z.object({ proxyUrl: z.url(), securityGroupId: z.string().min(1) }).nullable(),
   remoteMcp: z.boolean(),
 })
 
@@ -40,6 +42,9 @@ export function loadSandboxConfig(env: NodeJS.ProcessEnv = process.env): Sandbox
     'SANDBOX_GATEWAY_URL',
   ]
   if (names.some((name) => !env[name]) || !env.AWS_REGION) return null
+  const { SANDBOX_INTERNET_PROXY_URL: exit, SANDBOX_INTERNET_SECURITY_GROUP_ID: exitGroup } = env
+  if (Boolean(exit) !== Boolean(exitGroup))
+    throw new Error('set both SANDBOX_INTERNET_PROXY_URL and SANDBOX_INTERNET_SECURITY_GROUP_ID, or neither')
   return configSchema.parse({
     region: env.AWS_REGION,
     cluster: env.SANDBOX_CLUSTER,
@@ -52,9 +57,12 @@ export function loadSandboxConfig(env: NodeJS.ProcessEnv = process.env): Sandbox
     sealedSecurityGroupId: env.SANDBOX_SEALED_SECURITY_GROUP_ID,
     proxyUrl: env.SANDBOX_PROXY_URL,
     gatewayUrl: (env.SANDBOX_GATEWAY_URL ?? '').replace(/\/+$/, ''),
+    internet: exit && exitGroup ? { proxyUrl: exit, securityGroupId: exitGroup } : null,
     remoteMcp: env.SANDBOX_REMOTE_MCP === 'on',
   })
 }
+
+export type SandboxNetwork = { proxyUrl: string; gatewayUrl: string; internetProxyUrl?: string | null }
 
 export type TaskRole = 'main' | 'sealed'
 
@@ -62,7 +70,12 @@ export type TaskState =
   { status: 'pending' } | { status: 'running'; host: string } | { status: 'stopped'; reason: string }
 
 export type SandboxDriver = {
-  start(input: { sessionId: string; role: TaskRole; env: Record<string, string> }): Promise<string>
+  start(input: {
+    sessionId: string
+    role: TaskRole
+    env: Record<string, string>
+    internet?: boolean
+  }): Promise<string>
   state(taskArn: string): Promise<TaskState>
   stop(taskArn: string, reason: string): Promise<void>
 }
@@ -79,7 +92,9 @@ export function agentToken(secret: string, sessionId: string, role: TaskRole): s
 
 export function createEcsSandbox(config: SandboxConfig, client: Pick<ECSClient, 'send'>): SandboxDriver {
   return {
-    async start({ sessionId, role, env }) {
+    async start({ sessionId, role, env, internet = false }) {
+      const groups = [role === 'sealed' ? config.sealedSecurityGroupId : config.securityGroupId]
+      if (internet && role === 'main' && config.internet) groups.push(config.internet.securityGroupId)
       const result = await client.send(
         new RunTaskCommand({
           cluster: config.cluster,
@@ -94,7 +109,7 @@ export function createEcsSandbox(config: SandboxConfig, client: Pick<ECSClient, 
           networkConfiguration: {
             awsvpcConfiguration: {
               subnets: config.subnetIds,
-              securityGroups: [role === 'sealed' ? config.sealedSecurityGroupId : config.securityGroupId],
+              securityGroups: groups,
               assignPublicIp: 'DISABLED',
             },
           },

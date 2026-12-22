@@ -21,7 +21,7 @@ import { createSandboxGatewayRoutes } from './coding/gateway.js'
 import { CodingInvites } from './coding/invites.js'
 import { type openMcpStream, relayMcpCall, type relayStreamMessage } from './coding/mcp-relay.js'
 import { createTerminalRelay, type ViewerOf } from './coding/relay.js'
-import type { SandboxDriver } from './coding/sandbox.js'
+import type { SandboxDriver, SandboxNetwork } from './coding/sandbox.js'
 import { CodingService } from './coding/service.js'
 import { CodingStore } from './coding/store.js'
 import { logFailure, type PolicyLookup, RecruitingContext } from './context.js'
@@ -108,7 +108,7 @@ export type CodingConfig = {
   baseUrl: string
   agentSecret: string
   sandbox: SandboxDriver | null
-  network: { proxyUrl: string; gatewayUrl: string } | null
+  network: SandboxNetwork | null
   upstream: { baseUrl: string; apiKey: string } | null
   remoteMcp?: boolean
   relayMcp?: typeof relayMcpCall

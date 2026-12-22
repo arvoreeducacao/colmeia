@@ -1,5 +1,6 @@
 import { createServer, type IncomingMessage, request, type Server, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import { Readable } from 'node:stream'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import {
   isPublicAddress,
@@ -184,6 +185,30 @@ describe('the relay to an MCP server at an internet address', () => {
     const reply = await relay(remote(), { timeoutMs: 5_000 })
     expect(reply.contentType).toBe('text/event-stream')
     expect(reply.body).toContain('"id":7')
+  })
+
+  it('reads a large answer in small pieces without holding the app', async () => {
+    const pieces = (last: string) => [...Array.from({ length: 30_000 }, () => 'data: a\n'.repeat(16)), last]
+    const slowServer = (last: string): Send => {
+      const reply = Readable.from(pieces(last).map((piece) => Buffer.from(piece)))
+      return async () =>
+        Object.assign(reply, {
+          statusCode: 200,
+          headers: { 'content-type': 'text/event-stream' },
+        }) as unknown as IncomingMessage
+    }
+    const answer = '\n\r\ndata: {"jsonrpc":"2.0","id":7,"result":"é"}\r\n\r\n'
+    const since = Date.now()
+    const reply = await relayMcpCall(remote(), listTools, { resolve, send: slowServer(answer) })
+    const stream = await openMcpStream(
+      { ...remote(), transport: 'sse' },
+      { isOpen: async () => true, onClose: () => undefined },
+      { resolve, send: slowServer(answer) },
+    )
+    const streamed = await new Response(stream).text()
+    expect(Date.now() - since).toBeLessThan(4_000)
+    expect(reply.body).toContain('"result":"é"')
+    expect(streamed).toContain('"result":"é"')
   })
 
   it('takes the key out of an answer that repeats it', async () => {
