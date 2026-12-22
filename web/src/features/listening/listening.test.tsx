@@ -307,6 +307,17 @@ describe('listening recipients', () => {
     )
   })
 
+  it('names the change of who keeps the recovery code apart from an entry on the list', () => {
+    const list = exampleRecipientList()
+    const holder = list.requests.find((item) => item.kind === 'recovery_holder')
+    if (!holder) throw new Error('no example request')
+    expect(recipientsHtml({ ...list, requests: [holder] })).toContain('Guardar o código de recuperação')
+    expect(waitingFor({ ...holder, adminsFrom: null }, new Date())).toContain('Nenhuma outra pessoa recebe')
+    expect(
+      recipientsSchema.parse({ ...list, requests: [{ ...holder, kind: undefined }] }).requests[0]?.kind,
+    ).toBe('recipient')
+  })
+
   it('warns that an empty list closes the channel', () => {
     const html = recipientsHtml({
       recipients: [],

@@ -141,6 +141,7 @@ const recipientSchema = personBriefSchema
 
 const recipientRequestSchema = z.object({
   id: z.string(),
+  kind: z.enum(['recipient', 'recovery_holder']).default('recipient'),
   person: personBriefSchema.nullable(),
   requestedBy: personBriefSchema.nullable(),
   createdAt: z.string(),

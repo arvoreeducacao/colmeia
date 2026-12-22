@@ -37,7 +37,12 @@ import {
   statusInputSchema,
 } from './model.js'
 import { createNotifier, type Notifier } from './notify.js'
-import { adminsFrom, type RecipientRequest, type RecipientRequests } from './recipient-requests.js'
+import {
+  adminsFrom,
+  type RecipientRequest,
+  type RecipientRequests,
+  type RequestKind,
+} from './recipient-requests.js'
 import { type FollowView, followMessage, intakeMessage, LISTENING_PREFIX, listeningText } from './slack.js'
 import type { ListeningStore, MessageRow, ReportRow } from './store.js'
 
@@ -96,6 +101,24 @@ export type Submission = {
   channel: ReportChannel
   reporterId: string | null
 }
+
+const requestTexts = {
+  recipient: {
+    asked: listeningText.recipientAsked,
+    askedAdmins: listeningText.recipientAskedAdmins,
+    halfApproved: listeningText.recipientHalfApproved,
+    refused: listeningText.recipientRefused,
+  },
+  recovery_holder: {
+    asked: listeningText.holderAsked,
+    askedAdmins: listeningText.holderAskedAdmins,
+    halfApproved: listeningText.holderHalfApproved,
+    refused: listeningText.holderRefused,
+  },
+}
+
+const othersWhoReceive = (recipients: readonly Person[], personId: string) =>
+  recipients.filter((recipient) => recipient.id !== personId).length
 
 export class ListeningService {
   private readonly now: () => Date
@@ -627,12 +650,14 @@ export class ListeningService {
       })),
       requests: requests.map((request) => ({
         id: request.id,
+        kind: request.kind,
         person: brief(byId.get(request.personId)),
         requestedBy: brief(byId.get(request.requestedBy)),
         createdAt: request.createdAt,
         approvals: request.approvals.map((id) => brief(byId.get(id))),
-        adminsFrom: recipients.length === 0 ? null : adminsFrom(request).toISOString(),
-        canApprove: this.approvalPath(viewer, request, recipients.length) !== null,
+        adminsFrom:
+          othersWhoReceive(recipients, request.personId) === 0 ? null : adminsFrom(request).toISOString(),
+        canApprove: this.approvalPath(viewer, request, recipients) !== null,
         canRefuse: viewer.roles.includes(ROLE),
         canCancel: manager,
       })),
@@ -644,12 +669,12 @@ export class ListeningService {
   private approvalPath(
     viewer: Viewer,
     request: RecipientRequest,
-    recipientCount: number,
+    recipients: readonly Person[],
   ): 'recipient' | 'admin' | null {
     if (viewer.personId === request.personId) return null
     if (viewer.roles.includes(ROLE)) return 'recipient'
     if (!viewer.roles.includes('admin') || request.approvals.includes(viewer.personId)) return null
-    if (recipientCount > 0 && this.now() < adminsFrom(request)) return null
+    if (othersWhoReceive(recipients, request.personId) > 0 && this.now() < adminsFrom(request)) return null
     return 'admin'
   }
 
@@ -672,6 +697,16 @@ export class ListeningService {
     return `${this.base()}/settings/listening`
   }
 
+  private async namesOf(ids: readonly string[]): Promise<string[]> {
+    const people = await Promise.all(ids.map((id) => this.deps.core.getPerson(id)))
+    return people.flatMap((person) => (person ? [displayName(person)] : []))
+  }
+
+  private async settle(kind: RequestKind, person: Person, askedBy: string, approvedBy: string[]) {
+    if (kind === 'recipient') return this.enter(person, askedBy, approvedBy)
+    return this.deps.keys.changeRecoveryHolder(person, askedBy, await this.namesOf(approvedBy))
+  }
+
   private async enter(person: Person, changedBy: string, approvedBy: string[]): Promise<void> {
     if (!(await this.deps.roles.grantRole(person.id, ROLE))) return
     await this.deps.store.recordRecipientChange({
@@ -682,8 +717,7 @@ export class ListeningService {
       approvedBy,
     })
     await this.direct(person, listeningText.nowRecipient(`${this.base()}/listening`))
-    const names = await Promise.all(approvedBy.map((id) => this.deps.core.getPerson(id)))
-    const approvers = names.flatMap((approver) => (approver ? [displayName(approver)] : []))
+    const approvers = await this.namesOf(approvedBy)
     await this.tellAbout(
       listeningText.recipientEntered(displayName(person), approvers),
       [person.id],
@@ -695,25 +729,43 @@ export class ListeningService {
     this.requireManager(viewer)
     const person = await this.personForList(personId)
     const recipients = await this.recipientPeople()
-    if (recipients.some((recipient) => recipient.id === personId)) return this.recipients(viewer)
-    const waiting = (await this.deps.requests.open()).find((request) => request.personId === personId)
-    if (viewer.roles.includes(ROLE)) {
-      if (waiting) return this.approveRecipient(viewer, waiting.id)
-      await this.enter(person, viewer.personId, [viewer.personId])
-      return this.recipients(viewer)
-    }
-    if (!waiting && (await this.deps.requests.create(personId, viewer.personId, this.now()))) {
-      const requester = await this.deps.core.getPerson(viewer.personId)
-      const names = [requester ? displayName(requester) : '', displayName(person)] as const
-      await this.tellAbout(
-        recipients.length === 0
-          ? listeningText.recipientAskedAdmins(...names, this.listUrl())
-          : listeningText.recipientAsked(...names, this.listUrl()),
-        [viewer.personId, personId],
-        false,
-      )
-    }
+    if (!recipients.some((recipient) => recipient.id === personId))
+      await this.ask(viewer, 'recipient', person, recipients)
     return this.recipients(viewer)
+  }
+
+  async askRecoveryHolder(viewer: Viewer, body: unknown) {
+    this.requireManager(viewer)
+    const { personId } = z.object({ personId: z.uuid() }).parse(body)
+    const person = await this.personForList(personId)
+    if ((await this.deps.e2e.recoveryHolder())?.personId !== personId)
+      await this.ask(viewer, 'recovery_holder', person, await this.recipientPeople())
+    return this.deps.keys.recovery(viewer)
+  }
+
+  private async ask(
+    viewer: Viewer,
+    kind: RequestKind,
+    person: Person,
+    recipients: readonly Person[],
+  ): Promise<void> {
+    const waiting = (await this.deps.requests.open()).find(
+      (request) => request.kind === kind && request.personId === person.id,
+    )
+    if (viewer.roles.includes(ROLE) && viewer.personId !== person.id) {
+      if (waiting) await this.approveRecipient(viewer, waiting.id)
+      else await this.settle(kind, person, viewer.personId, [viewer.personId])
+      return
+    }
+    if (waiting || !(await this.deps.requests.create(kind, person.id, viewer.personId, this.now()))) return
+    const [requester = ''] = await this.namesOf([viewer.personId])
+    const texts = requestTexts[kind]
+    const onlyAdmins = othersWhoReceive(recipients, person.id) === 0
+    await this.tellAbout(
+      (onlyAdmins ? texts.askedAdmins : texts.asked)(requester, displayName(person), this.listUrl()),
+      [viewer.personId, person.id],
+      onlyAdmins,
+    )
   }
 
   private async requireRequest(id: string): Promise<RecipientRequest> {
@@ -725,27 +777,23 @@ export class ListeningService {
   async approveRecipient(viewer: Viewer, requestId: string) {
     const request = await this.requireRequest(requestId)
     const recipients = await this.recipientPeople()
-    const path = this.approvalPath(viewer, request, recipients.length)
+    const path = this.approvalPath(viewer, request, recipients)
     if (!path) throw new ListeningError('forbidden', 'the viewer does not approve this request')
     const person = await this.personForList(request.personId)
     if (path === 'recipient') {
       if (!(await this.deps.requests.close(requestId, 'approved', viewer.personId, this.now())))
         throw new ListeningError('invalid_state', 'the request is closed')
-      await this.enter(person, request.requestedBy, [viewer.personId])
+      await this.settle(request.kind, person, request.requestedBy, [viewer.personId])
       return this.recipients(viewer)
     }
     const admins = (await this.deps.roles.holders('admin')).filter((id) => id !== request.personId)
     const result = await this.deps.requests.approveAsAdmin(requestId, viewer.personId, admins, this.now())
     if (!result) throw new ListeningError('invalid_state', 'the request is closed')
-    if (result.approved) await this.enter(person, request.requestedBy, result.approvals)
+    if (result.approved) await this.settle(request.kind, person, request.requestedBy, result.approvals)
     else {
-      const admin = await this.deps.core.getPerson(viewer.personId)
+      const [admin = ''] = await this.namesOf([viewer.personId])
       await this.tellAbout(
-        listeningText.recipientHalfApproved(
-          admin ? displayName(admin) : '',
-          displayName(person),
-          this.listUrl(),
-        ),
+        requestTexts[request.kind].halfApproved(admin, displayName(person), this.listUrl()),
         [viewer.personId, person.id],
         true,
       )
@@ -769,7 +817,7 @@ export class ListeningService {
         this.deps.core.getPerson(request.personId),
         this.deps.core.getPerson(request.requestedBy),
       ])
-      if (person) await this.direct(requester, listeningText.recipientRefused(displayName(person)))
+      if (person) await this.direct(requester, requestTexts[request.kind].refused(displayName(person)))
     }
     return this.recipients(viewer)
   }

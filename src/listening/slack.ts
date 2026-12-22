@@ -18,6 +18,9 @@ export type FollowView = {
   messages: { author: 'reporter' | 'recipient'; text: string; at: string }[]
 }
 
+const withYesOf = (approvers: readonly string[]) =>
+  approvers.length ? `, com o sim de ${approvers.join(' e ')}` : ''
+
 export const listeningText = {
   intro: (names: readonly string[], pageUrl: string) =>
     `Este é o canal de escuta. O que você escrever nesta conversa, até enviar, vira um relato que só ${joinNames(names)} ${names.length > 1 ? 'leem' : 'lê'}. A liderança e quem administra a Colmeia não leem. Você escolhe se envia com o seu nome ou anônimo. Anônimo: a Colmeia não guarda quem enviou, mas esta conversa fica no seu Slack; para não deixar rastro, use a <${pageUrl}|página do canal de escuta>.`,
@@ -53,8 +56,8 @@ export const listeningText = {
     `${name} ativou a chave de leitura do canal de escuta. Impressão digital: ${fingerprint}. Se não foi essa pessoa, avise o time de Gente.`,
   keyReplaced: (name: string, fingerprint: string) =>
     `${name} trocou a chave de leitura do canal de escuta. Impressão digital nova: ${fingerprint}. Se não foi essa pessoa, avise o time de Gente.`,
-  recoveryHolderChanged: (name: string) =>
-    `${name} passou a guardar o código de recuperação do canal de escuta. O código anterior deixou de valer.`,
+  recoveryHolderChanged: (name: string, approvers: readonly string[]) =>
+    `${name} passou a guardar o código de recuperação do canal de escuta${withYesOf(approvers)}. O código anterior deixou de valer.`,
   nowRecoveryHolder: (url: string) =>
     `Você passou a guardar o código de recuperação do canal de escuta. Gere o código na Colmeia: <${url}|abrir na Colmeia>.`,
   recoveryKeyChanged: (name: string, fingerprint: string) =>
@@ -70,7 +73,7 @@ export const listeningText = {
   noLongerRecipient: 'Você deixou de receber os relatos do canal de escuta.',
   recipientLeft: (name: string) => `${name} deixou de receber os relatos do canal de escuta.`,
   recipientEntered: (name: string, approvers: readonly string[]) =>
-    `${name} passou a receber os relatos do canal de escuta${approvers.length ? `, com o sim de ${approvers.join(' e ')}` : ''}.`,
+    `${name} passou a receber os relatos do canal de escuta${withYesOf(approvers)}.`,
   recipientAsked: (requester: string, name: string, url: string) =>
     `${requester} pediu para ${name} receber os relatos do canal de escuta. Só entra com o seu sim ou o de outra pessoa que já recebe: <${url}|responder na Colmeia>. Se ninguém responder em 7 dias, dois administradores podem decidir juntos.`,
   recipientAskedAdmins: (requester: string, name: string, url: string) =>
@@ -79,6 +82,14 @@ export const listeningText = {
     `${admin}, da administração da Colmeia, aprovou que ${name} receba os relatos do canal de escuta. Falta o sim de outro administrador: <${url}|ver o pedido na Colmeia>.`,
   recipientRefused: (name: string) =>
     `O pedido para ${name} receber os relatos do canal de escuta não foi aceito.`,
+  holderAsked: (requester: string, name: string, url: string) =>
+    `${requester} pediu para ${name} guardar o código de recuperação do canal de escuta. Só vale com o seu sim ou o de outra pessoa que recebe os relatos: <${url}|responder na Colmeia>. Se ninguém responder em 7 dias, dois administradores podem decidir juntos.`,
+  holderAskedAdmins: (requester: string, name: string, url: string) =>
+    `${requester} pediu para ${name} guardar o código de recuperação do canal de escuta. Nenhuma outra pessoa recebe os relatos hoje, então o pedido precisa do sim de dois administradores: <${url}|responder na Colmeia>.`,
+  holderHalfApproved: (admin: string, name: string, url: string) =>
+    `${admin}, da administração da Colmeia, aprovou que ${name} guarde o código de recuperação do canal de escuta. Falta o sim de outro administrador: <${url}|ver o pedido na Colmeia>.`,
+  holderRefused: (name: string) =>
+    `O pedido para ${name} guardar o código de recuperação do canal de escuta não foi aceito.`,
 }
 
 export function intakeMessage(

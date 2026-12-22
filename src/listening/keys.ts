@@ -429,17 +429,10 @@ export class ListeningKeys {
     }
   }
 
-  async setRecoveryHolder(viewer: Viewer, body: unknown) {
-    if (!manages(viewer))
-      throw new ListeningError('forbidden', 'only the people team sets the recovery holder')
-    const { personId } = z.object({ personId: z.uuid() }).parse(body)
-    const person = await this.personOrThrow(personId)
-    if (person.status === 'offboarded') throw new ListeningError('not_found', 'person not found')
-    if (await this.store.setRecoveryHolder(personId, viewer.personId)) {
-      await this.tellRecipients(listeningText.recoveryHolderChanged(displayName(person)), [person])
-      await this.deps.notify(person, listeningText.nowRecoveryHolder(this.url('/listening')))
-    }
-    return this.recovery(viewer)
+  async changeRecoveryHolder(person: Person, setBy: string, approvers: readonly string[]): Promise<void> {
+    if (!(await this.store.setRecoveryHolder(person.id, setBy))) return
+    await this.tellRecipients(listeningText.recoveryHolderChanged(displayName(person), approvers), [person])
+    await this.deps.notify(person, listeningText.nowRecoveryHolder(this.url('/listening')))
   }
 
   private async requireHolder(viewer: Viewer): Promise<Person> {
