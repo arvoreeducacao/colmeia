@@ -493,6 +493,29 @@ export class CodingStore {
     return rows[0] ? sessionFromRow(rows[0]) : undefined
   }
 
+  async interviews(sessionId: string, personId: string): Promise<boolean> {
+    const { rowCount } = await this.pool.query(
+      `SELECT 1 FROM recruiting_coding_sessions s
+       JOIN recruiting_trials t ON t.id = s.trial_id
+       JOIN recruiting_interviews i ON i.application_id = t.application_id AND i.status = 'scheduled'
+       WHERE s.id = $1 AND NOT s.practice AND s.status IN ('starting', 'running', 'grading')
+         AND $2 = ANY (i.interviewer_ids)
+       LIMIT 1`,
+      [sessionId, personId],
+    )
+    return Boolean(rowCount)
+  }
+
+  async interviewersOf(trialId: string): Promise<string[]> {
+    const { rows } = await this.pool.query<{ person_id: string }>(
+      `SELECT DISTINCT unnest(i.interviewer_ids) AS person_id FROM recruiting_trials t
+       JOIN recruiting_interviews i ON i.application_id = t.application_id AND i.status = 'scheduled'
+       WHERE t.id = $1`,
+      [trialId],
+    )
+    return rows.map((row) => row.person_id)
+  }
+
   async sessionByKeyHash(keyHash: string): Promise<CodingSession | undefined> {
     const { rows } = await this.pool.query<SessionRow>(`${SESSION_SELECT} WHERE s.gateway_key_hash = $1`, [
       keyHash,

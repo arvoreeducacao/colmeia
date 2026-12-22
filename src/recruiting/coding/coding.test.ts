@@ -624,7 +624,7 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
     const id = await sessionId()
     const watched = await h.call(people.peopleTeam, 'GET', `/coding/sessions/${id}/agents`)
     expect(watched.body.agents).toHaveLength(2)
-    expect((await h.call(people.manager, 'GET', `/coding/sessions/${id}/agents`)).status).toBe(403)
+    expect((await h.call(people.manager, 'GET', `/coding/sessions/${id}/agents`)).status).toBe(404)
     expect((await (await open('')).json()).watching).toEqual([])
     const live = await h.call(people.peopleTeam, 'GET', `/coding/sessions/${id}`)
     expect(live.body.agents).toMatchObject([
@@ -654,7 +654,62 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
     })
     expect(raw.headers.get('content-disposition')).toContain('attachment')
     for (const path of ['files', 'file?path=orders.py', 'raw?path=orders.py'])
-      expect((await h.call(people.manager, 'GET', `${at}/${path}`)).status).toBe(403)
+      expect((await h.call(people.manager, 'GET', `${at}/${path}`)).status).toBe(404)
+  })
+
+  it('lets who interviews the candidate watch only that attempt, and never act on it', async () => {
+    const id = (await sessionId()) ?? ''
+    const at = `/coding/sessions/${id}`
+    const as = (method: string, path: string, body?: unknown) => h.call(people.peer, method, path, body)
+    const book = (application: string, status = 'scheduled') =>
+      h.pool.query(
+        `INSERT INTO recruiting_interviews
+           (id, application_id, stage, starts_at, ends_at, interviewer_ids, calendar_event_id, status)
+         VALUES (gen_random_uuid(), $1, 'leader', now(), now() + interval '1 hour', $2, 'event', $3)`,
+        [application, [people.peer], status],
+      )
+    const missing = await as('GET', '/coding/sessions/00000000-0000-4000-8000-0000000000aa')
+    expect(missing.status).toBe(404)
+    const opening = await h.openOpening()
+    await h.apply(opening.slug, candidate('Outra Pessoa', 'outra@example.com', { phone: null }))
+    await book(await h.applicationIdOf('outra@example.com'))
+    await book(applicationId, 'cancelled')
+    const other = await as('GET', at)
+    expect([other.status, other.body]).toEqual([404, missing.body])
+
+    await h.call(people.peopleTeam, 'POST', `${at}/notes`, { text: 'nota do time', atSeconds: 5 })
+    await book(applicationId)
+    const live = await as('GET', at)
+    expect(live.status).toBe(200)
+    expect(live.body).toMatchObject({ readOnly: true, traps: [], interviewers: [], attempt: { id } })
+    expect(JSON.stringify(live.body)).not.toContain('nota do time')
+    for (const path of ['agents', 'changes', 'files', 'file?path=orders.py'])
+      expect((await as('GET', `${at}/${path}`)).status).toBe(200)
+    for (const [path, body] of [
+      ['messages', { text: 'oi' }],
+      ['notes', { text: 'oi', atSeconds: 1 }],
+      ['extend', { minutes: 5 }],
+      ['cut-ai', {}],
+      ['end', {}],
+      ['decision', { decision: 'talk' }],
+      ['defense', {}],
+    ] as const)
+      expect((await as('POST', `${at}/${path}`, body)).status).toBe(403)
+    for (const path of [
+      '/coding/live',
+      '/coding/challenges',
+      `/coding/trials/${trialId}`,
+      `${at}/recording`,
+      `${at}/setup`,
+    ])
+      expect((await as('GET', path)).status).toBe(403)
+    const team = await h.call(people.peopleTeam, 'GET', at)
+    expect(team.body.readOnly).toBe(false)
+    expect(team.body.interviewers).toHaveLength(1)
+
+    await h.pool.query('DELETE FROM recruiting_interviews WHERE $1 = ANY (interviewer_ids)', [people.peer])
+    await h.pool.query("DELETE FROM recruiting_coding_remarks WHERE session_id = $1 AND kind = 'note'", [id])
+    expect((await as('GET', at)).status).toBe(404)
   })
 
   it('lets the people team follow the attempt live, add time and cut the AI', async () => {

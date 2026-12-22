@@ -12,12 +12,14 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { ApiError } from '../../api/fetch-json.js'
 import { interpolate, plural } from '../../i18n/format.js'
+import { followsHiring } from '../../session/session.js'
 import { useSession } from '../../session/session-context.js'
 import { pageTitle } from '../../shell/page-header.js'
 import { Button, ButtonLink } from '../../ui/button.js'
 import { Chip } from '../../ui/chip.js'
 import { ChoiceGroup } from '../../ui/choice-group.js'
 import { Composer } from '../../ui/composer.js'
+import { CopyButton } from '../../ui/copy-button.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { FilterTabs } from '../../ui/filter-tabs.js'
 import { HelpTip } from '../../ui/help-tip.js'
@@ -47,6 +49,7 @@ import {
   isTimeUp,
   lastTests,
   liveLog,
+  liveRoomPath,
   liveStatus,
   minutesLeft,
   openFile,
@@ -77,9 +80,20 @@ function timeClock(at: string): string {
   return new Date(at).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
 }
 
+const joinNames = (names: string[]) => new Intl.ListFormat('pt-BR', { type: 'conjunction' }).format(names)
+
 const firstName = (attempt: LiveAttempt) => attempt.candidateName.trim().split(/\s+/)[0] ?? ''
 
-function Crumbs({ name }: { name: string }) {
+function Crumbs({ name, plain = false }: { name: string; plain?: boolean }) {
+  if (plain)
+    return (
+      <header className="e-top">
+        <p className="rc-crumb">
+          <span aria-current="page">{name}</span>
+        </p>
+        <ExampleDataTag />
+      </header>
+    )
   return (
     <header className="e-top">
       <nav aria-label={messages.opening.breadcrumb} className="rc-crumb">
@@ -625,7 +639,7 @@ export function LiveRoomView({
   onCut: () => Promise<boolean>
   onEnd: () => Promise<boolean>
 }) {
-  const { attempt } = session
+  const { attempt, readOnly } = session
   const running = attempt.status === 'running'
   const [tab, setTab] = useState<LiveTab>(initialTab)
   const [wide, setWide] = useState(false)
@@ -675,16 +689,35 @@ export function LiveRoomView({
 
   return (
     <>
-      <Crumbs name={attempt.candidateName} />
+      <Crumbs
+        name={readOnly ? interpolate(text.watching, { name: attempt.candidateName }) : attempt.candidateName}
+        plain={readOnly}
+      />
       <div className="e-body rc-live">
         <div className="rc-live-head">
           <div className="rc-live-title">
             <h1 className="e-h1">{attempt.candidateName}</h1>
             {meta ? <p className="rc-live-meta">{meta}</p> : null}
             {attempt.practice ? <p className="rc-live-practice-note">{text.practiceHelp}</p> : null}
+            {readOnly ? <p className="rc-live-practice-note">{text.readOnly}</p> : null}
+            {session.interviewers.length && isOpenAttempt(attempt) ? (
+              <div className="rc-live-guests">
+                <p>{interpolate(text.interviewers, { names: joinNames(session.interviewers) })}</p>
+                <CopyButton
+                  size="sm"
+                  variant="quiet"
+                  value={`${origin}${liveRoomPath(attempt.id)}`}
+                  label={text.copyLink}
+                  copiedLabel={text.linkCopied}
+                  failedLabel={text.linkFailed}
+                />
+              </div>
+            ) : null}
           </div>
           <div className="rc-live-tags">
-            <BroughtSetupButton installed={session.setup} sessionId={attempt.id} client={client} />
+            {readOnly ? null : (
+              <BroughtSetupButton installed={session.setup} sessionId={attempt.id} client={client} />
+            )}
             {attempt.practice ? <Chip>{text.practice}</Chip> : null}
             <p className="rc-live-status">
               <StatusDot status={liveStatus(attempt, now)} />
@@ -692,16 +725,18 @@ export function LiveRoomView({
             </p>
             {running ? <p className="rc-live-seen">{text.seen}</p> : null}
           </div>
-          <LiveControls
-            key={attempt.status}
-            attempt={attempt}
-            busy={busy}
-            initialAsking={initialAsking}
-            onMessage={onMessage}
-            onExtend={onExtend}
-            onCut={onCut}
-            onEnd={onEnd}
-          />
+          {readOnly ? null : (
+            <LiveControls
+              key={attempt.status}
+              attempt={attempt}
+              busy={busy}
+              initialAsking={initialAsking}
+              onMessage={onMessage}
+              onExtend={onExtend}
+              onCut={onCut}
+              onEnd={onEnd}
+            />
+          )}
         </div>
         <Stats session={session} turns={turns} now={now} />
         <p className="rc-live-notice" role="status" tabIndex={-1} data-live-notice ref={noticeRef}>
@@ -721,7 +756,9 @@ export function LiveRoomView({
             ) : terminal ? (
               <LiveTerminal key={agentKey} source={terminal} name={shownAgent?.name ?? text.agents.main} />
             ) : null}
-            {running ? <NoteBox attempt={attempt} now={now} busy={busy} onNote={onNote} /> : null}
+            {running && !readOnly ? (
+              <NoteBox attempt={attempt} now={now} busy={busy} onNote={onNote} />
+            ) : null}
           </div>
           <aside className="rc-live-side" aria-label={text.tabsLabel}>
             <div className="rc-live-tabs">
@@ -755,7 +792,7 @@ export function LiveRoomView({
                     <p className="rc-live-pane-note e-muted">{text.requests.empty}</p>
                   )}
                 </div>
-                <Traps traps={session.traps} />
+                {readOnly ? null : <Traps traps={session.traps} />}
               </>
             ) : null}
             {shown === 'code' ? (
@@ -838,15 +875,16 @@ export function LiveRoomLoading() {
 }
 
 function Blocked({ kind }: { kind: 'notFound' | 'forbidden' }) {
+  const team = followsHiring(useSession())
   return (
     <>
-      <Crumbs name={text.title} />
+      <Crumbs name={text.title} plain={!team} />
       <div className="e-body">
         <EmptyState
           icon={kind === 'forbidden' ? LockKey : MagnifyingGlass}
           title={text[kind].title}
           text={text[kind].text}
-          action={<ButtonLink to={challengesPath}>{text.backToList}</ButtonLink>}
+          action={team ? <ButtonLink to={challengesPath}>{text.backToList}</ButtonLink> : undefined}
         />
       </div>
     </>

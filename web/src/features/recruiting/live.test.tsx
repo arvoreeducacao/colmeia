@@ -55,6 +55,9 @@ const sessionOf = (live: typeof tomas): LiveSession => ({
   remarks: live.remarks,
   agents: live.agents,
   traps: live.traps,
+  setup: null,
+  readOnly: false,
+  interviewers: [],
 })
 
 const room = (session: LiveSession, extra: Partial<Parameters<typeof LiveRoomView>[0]> = {}) =>
@@ -75,6 +78,25 @@ const room = (session: LiveSession, extra: Partial<Parameters<typeof LiveRoomVie
       />
     </MemoryRouter>,
   )
+
+describe('live room of who interviews', () => {
+  it('shows the attempt without any action, note or trap', () => {
+    const team = room(sessionOf(tomas))
+    const guest = room({ ...sessionOf(tomas), readOnly: true })
+    for (const hidden of ['Enviar mensagem', 'data-action="cut"', 'rc-live-note', 'rc-live-traps'])
+      expect(guest).not.toContain(hidden)
+    expect(team).toContain('data-action="cut"')
+    expect(guest).toContain('Você acompanha porque vai entrevistar esta pessoa')
+    expect(guest).not.toContain('href="/assessments/coding"')
+  })
+
+  it('tells the people team who else can watch', () => {
+    expect(room({ ...sessionOf(tomas), interviewers: ['Ana Lima', 'Bia Reis'] })).toContain(
+      'Ana Lima e Bia Reis',
+    )
+    expect(room(sessionOf(tomas))).not.toContain('Copiar o link da sala')
+  })
+})
 
 describe('live room helpers', () => {
   it('counts the minutes left and the extra time that still fits', () => {
