@@ -1,13 +1,22 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { ApiError } from '../api/fetch-json.js'
 import { loadSurveys } from '../features/climate/climate-api.js'
-import { loadCandidates, loadPlans } from '../features/development/api.js'
+import { loadCandidates, loadPlan, loadPlans } from '../features/development/api.js'
 import { loadCycle, loadCycles } from '../features/reviews/performance-api.js'
 import { fixtureSession } from '../session/fixture-session.js'
 import type { Session } from '../session/session.js'
 import { SessionProvider, useSession } from '../session/session-context.js'
-import { fillPath, TeamRedirect, TeamScope, useViewScope, withScope } from './team-scope.js'
+import {
+  fillPath,
+  isMissing,
+  OutsideTeam,
+  TeamRedirect,
+  TeamScope,
+  useViewScope,
+  withScope,
+} from './team-scope.js'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -73,6 +82,23 @@ describe('team scope', () => {
     expect(fillPath('/me/team/reviews/:cycleId', { cycleId: 'c 1' })).toBe('/me/team/reviews/c%201')
   })
 
+  it('leaves the team area for the company page only when the person follows everyone', () => {
+    const page = (session: Session) =>
+      render(
+        <TeamScope>
+          <OutsideTeam follows={(viewer) => viewer.roles.includes('people_team')} to="/reviews/cycles/c-1">
+            <p>not in your team</p>
+          </OutsideTeam>
+        </TeamScope>,
+        session,
+        '/me/team/reviews/c-1',
+      )
+    expect(page(peopleTeam)).toBe('')
+    expect(page(leader)).toContain('not in your team')
+    expect(isMissing({ status: 'error', error: new ApiError(404, '/x') })).toBe(true)
+    expect(isMissing({ status: 'error', error: new ApiError(500, '/x') })).toBe(false)
+  })
+
   it('adds the team scope to the reviews, plans and climate requests', async () => {
     const fetchMock = vi.fn(async () => new Response('[]', { status: 200 }))
     vi.stubGlobal('fetch', fetchMock)
@@ -80,6 +106,7 @@ describe('team scope', () => {
     await loadCycles(signal, 'team')
     await loadPlans(signal, 'team')
     await loadCandidates(signal, 'team')
+    await loadPlan('p-1', 'team')(signal).catch(() => undefined)
     await loadSurveys(leader, 'team')(signal)
     await loadCycles(signal)
     await loadCycle('c-1', leader, 'team')(signal).catch(() => undefined)
@@ -87,6 +114,7 @@ describe('team scope', () => {
       '/api/reviews/performance/cycles?scope=team',
       '/api/development/plans?scope=team',
       '/api/development/candidates?scope=team',
+      '/api/development/plans/p-1?scope=team',
       '/api/pulse/surveys?scope=team',
       '/api/reviews/performance/cycles',
       '/api/reviews/performance/cycles/c-1?scope=team',

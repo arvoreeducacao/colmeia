@@ -120,6 +120,11 @@ export const performanceMessages = {
     loading: 'Carregando o ciclo',
     crumb: 'Desempenho',
     leaderCrumb: 'Avaliações do meu time',
+    missing: {
+      title: 'Não achamos este ciclo no seu time',
+      text: 'Aqui aparecem só as avaliações de quem você lidera.',
+    },
+    backToCycles: 'Voltar para as avaliações',
     edit: 'Editar',
     openCycle: 'Abrir o ciclo',
     openConfirm: 'Abrir o ciclo agora?',

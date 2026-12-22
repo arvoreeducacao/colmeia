@@ -362,6 +362,12 @@ describe.skipIf(!testDatabaseUrl)('development plans', () => {
       expect(await ids(people.peopleTeam, '?scope=team')).toEqual([])
       expect((await ids(people.peopleTeam, '')).sort()).toEqual([people.analyst, people.peer].sort())
       expect((await call(people.director, 'GET', '/api/development/plans?scope=other')).status).toBe(400)
+      const listed = await call(people.peopleTeam, 'GET', '/api/development/plans')
+      const plan = listed.body.find((item: { person: { id: string } }) => item.person.id === people.analyst)
+      const path = `/api/development/plans/${plan.id}`
+      expect((await call(people.peopleTeam, 'GET', path)).status).toBe(200)
+      expect((await call(people.peopleTeam, 'GET', `${path}?scope=team`)).status).toBe(404)
+      expect((await call(people.director, 'GET', `${path}?scope=team`)).status).toBe(200)
     } finally {
       await sessions.revokeRole(people.director, 'people_team')
     }
