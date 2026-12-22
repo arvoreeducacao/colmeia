@@ -223,7 +223,7 @@ export const handoffSpecs: readonly HandoffSpec[] = [
     body: (f, detail) =>
       [
         `Oi, ${f.name.split(/\s+/)[0]}. Depois da sua conversa, seguem os próximos passos até o seu último dia, ${shortDate(f.date)}.`,
-        f.firstWeek.length ? `Na sua agenda:\n${f.firstWeek.join('\n')}` : null,
+        f.firstWeek.length ? `Suas reuniões:\n${f.firstWeek.join('\n')}` : null,
         'O DP e a Adm combinam com você a devolução do equipamento.',
         'Os documentos da rescisão chegam pelo DP.',
         detail ? detail : null,
@@ -321,12 +321,14 @@ export function createHandoffActions(deps: HandoffDeps, kind: FlowKind): FlowAct
     const drafted = recordName.safeParse(
       steps.find((step) => step.definition.action === 'draft_record')?.output,
     )
-    const week =
-      steps.find((step) => step.definition.action === 'schedule_meetings') ??
-      steps.find((step) => step.definition.action === 'schedule_exit_interview' && step.output)
+    const meetingSteps = steps.filter((step) =>
+      ['schedule_meetings', 'schedule_exit_interview'].includes(step.definition.action ?? ''),
+    )
     const papers = steps.find((step) => step.definition.action === 'request_documents')
     const received = receivedSchema.safeParse(papers?.output)
-    const meetings = meetingLines.safeParse(week?.output)
+    const meetings = meetingSteps
+      .flatMap((step) => meetingLines.safeParse(step.output).data?.meetings ?? [])
+      .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt))
     return {
       name:
         person?.name ??
@@ -337,12 +339,10 @@ export function createHandoffActions(deps: HandoffDeps, kind: FlowKind): FlowAct
       position: positions.find((p) => p.id === person?.positionId)?.title ?? null,
       team: teams.find((t) => t.id === person?.teamId)?.name ?? null,
       date: ctx.request.anchorDate,
-      firstWeek: meetings.success
-        ? meetings.data.meetings.map(
-            (m) =>
-              `- ${new Intl.DateTimeFormat('pt-BR', { timeZone: deps.timeZone, day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(m.startsAt))}: ${m.title}`,
-          )
-        : [],
+      firstWeek: meetings.map(
+        (m) =>
+          `- ${new Intl.DateTimeFormat('pt-BR', { timeZone: deps.timeZone, day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' }).format(new Date(m.startsAt))}: ${m.title}`,
+      ),
       documents: received.success
         ? (papers?.definition.collects ?? [])
             .filter(

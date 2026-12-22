@@ -1,4 +1,5 @@
 import { CaretRight, Check, ExclamationMark, HourglassMedium, Minus } from '@phosphor-icons/react'
+import { useEffect } from 'react'
 import { Link, useParams } from 'react-router'
 import { z } from 'zod'
 import { interpolate } from '../../i18n/format.js'
@@ -23,6 +24,15 @@ import {
 } from '../admission/view.js'
 import { useReloadable } from '../time/use-reloadable.js'
 import { loadDetails, type OffboardingDetails } from './api.js'
+import {
+  ConversationBody,
+  type CutPlan,
+  cutoffMoves,
+  cutoffOf,
+  cutPlanOf,
+  informNote,
+  messageToApprove,
+} from './cutoff.js'
 import { messages } from './messages.js'
 import { type SeveranceActions, SeverancePanel, severanceActions } from './severance-panel.js'
 import { leavingTitle } from './view.js'
@@ -107,10 +117,14 @@ function StepRow({
   peopleTeam,
   actions,
   lead,
+  leaving,
+  viewerId,
   onChanged,
 }: {
   requestId: string
   step: StepView
+  leaving: { name: string; plan: CutPlan | null; cutoff: ReturnType<typeof cutoffOf> }
+  viewerId: string | null
   details: OffboardingDetails | null
   today: string
   peopleTeam: boolean
@@ -119,10 +133,18 @@ function StepRow({
   onChanged: () => void
 }) {
   const tone: StepTone = toneOf(step)
-  const handoff = handoffDraft(step)
+  const handoff = handoffDraft(step) ?? messageToApprove(step)
   const Icon = toneIcons[tone]
   const severance = step.definition.action === 'prepare_severance' && severanceShown(step, details)
-  const note = severance ? null : (stepNote(step, text.outsidePlan) ?? step.definition.detail)
+  const talk =
+    step.definition.action === 'prepare_conversation' &&
+    (cutoffOf([step]) !== null || (step.status === 'waiting' && leaving.plan !== null))
+  const note =
+    severance || talk
+      ? null
+      : (informNote(step, leaving.cutoff, leaving.name) ??
+        stepNote(step, text.outsidePlan) ??
+        step.definition.detail)
   const look = tone === 'agent' ? 'working' : tone
   return (
     <li className={`adm-step adm-${look}`}>
@@ -138,6 +160,17 @@ function StepRow({
         <b>{step.definition.name}</b>
         <span className="e-visually-hidden">: {admissionMessages.step.states[tone]}.</span>
         {note ? <small>{note}</small> : null}
+        {talk ? (
+          <ConversationBody
+            requestId={requestId}
+            step={step}
+            plan={leaving.plan}
+            viewerId={viewerId}
+            peopleTeam={peopleTeam}
+            name={leaving.name}
+            onChanged={onChanged}
+          />
+        ) : null}
         <TechBotFacts step={step} />
         {handoff ? <HandoffText draft={handoff} /> : null}
         {step.approval && tone !== 'done' && tone !== 'skipped' ? (
@@ -154,7 +187,7 @@ function StepRow({
             actions={actions}
             onChanged={onChanged}
           />
-        ) : (
+        ) : talk ? null : (
           <StepActions requestId={requestId} step={step} onChanged={onChanged} lead={lead} />
         )}
       </div>
@@ -166,10 +199,12 @@ export function OffboardingView({
   data,
   today,
   peopleTeam,
+  viewerId = null,
   onChanged,
   actionsFor = severanceActions,
 }: {
   data: OffboardingData
+  viewerId?: string | null
   today: string
   peopleTeam: boolean
   onChanged: () => void
@@ -180,6 +215,7 @@ export function OffboardingView({
   const name = details?.person.name ?? nameInTitle(request.title)
   const lastDay = details?.lastDay ?? request.anchorDate
   const open = request.status === 'running' || request.status === 'planning'
+  const leaving = { name, plan: cutPlanOf(view.steps, name, today), cutoff: cutoffOf(view.steps) }
   const severance = byAction(view.steps, 'prepare_severance')
   const actions = actionsFor(request.id, severance?.key ?? 'severance')
   const severanceDecides = severance?.canDecide === true && severanceShown(severance, details)
@@ -229,6 +265,8 @@ export function OffboardingView({
                     today={today}
                     peopleTeam={peopleTeam}
                     actions={actions}
+                    leaving={leaving}
+                    viewerId={viewerId}
                     lead={step.key === leadKey}
                     onChanged={onChanged}
                   />
@@ -246,12 +284,19 @@ export function OffboardingPage() {
   const { requestId = '' } = useParams()
   const session = useSession()
   const { resource, reload } = useReloadable(() => (signal) => loadOffboardingData(requestId, signal))
+  const moving = resource.status === 'ready' && cutoffMoves(cutoffOf(resource.data.view.steps), new Date())
+  useEffect(() => {
+    if (!moving) return
+    const timer = window.setInterval(reload, 10_000)
+    return () => window.clearInterval(timer)
+  }, [moving, reload])
   if (resource.status === 'ready') {
     return (
       <OffboardingView
         data={resource.data}
         today={localDate(new Date())}
         peopleTeam={canRunAdmissions(session)}
+        viewerId={session.person.id}
         onChanged={reload}
       />
     )

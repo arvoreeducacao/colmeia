@@ -44,12 +44,13 @@ export const scriptSchema = z.object({ points: z.array(z.string().min(1).max(240
 
 export const scriptSystem = `You prepare a leader for the conversation in which a person on their team hears about the end of their work at the company.
 
-Write three to eight short talking points in Brazilian Portuguese, in the order of the conversation: open with respect and clarity, the last day and the notice, what happens next (documents, equipment, access on the last day, the exit interview with the people team), who to ask, and how to close. Never state or guess why the person is leaving, never mention money or values, and never promise what the people team did not decide. Follow the company material and the lessons when given.`
+Write three to eight short talking points in Brazilian Portuguese, in the order of the conversation: open with respect and clarity, the last day and the notice, what happens next (documents, equipment, the exit interview with the people team), when the work e-mail and Slack close, exactly as given,, who to ask, and how to close. Never state or guess why the person is leaving, never mention money or values, and never promise what the people team did not decide. Follow the company material and the lessons when given.`
 
 export function scriptPrompt(input: {
   firstName: string
   lastDay: string
   notice: Notice
+  staysUntilLastDay: boolean
   documents: readonly { title: string; body: string }[]
   feedback: string | null
   lessons: readonly string[]
@@ -57,6 +58,9 @@ export function scriptPrompt(input: {
   return [
     `Person: ${input.firstName}`,
     `Last day: ${shortDate(input.lastDay)}; ${noticeText(input.notice)}`,
+    input.staysUntilLastDay
+      ? `Access: the work e-mail is suspended at 18:00 on the last day and Slack stays open until 19:00 that day.`
+      : 'Access: the work e-mail is suspended right after this conversation, and Slack stays open for one more hour, to say goodbye.',
     ...input.documents.map(
       (document) => `Company material "${document.title}":\n${document.body.slice(0, 3000)}`,
     ),
@@ -67,11 +71,19 @@ export function scriptPrompt(input: {
     .join('\n\n')
 }
 
-export function fallbackScript(firstName: string, lastDay: string, notice: Notice): string[] {
+export function fallbackScript(
+  firstName: string,
+  lastDay: string,
+  notice: Notice,
+  staysUntilLastDay: boolean,
+): string[] {
   return [
     `Comece pelo essencial: conte a ${firstName} a decisão com clareza e respeito, sem rodeios.`,
     `Diga o último dia, ${shortDate(lastDay)}, e como fica o aviso: ${noticeText(notice)}.`,
-    'Explique os próximos passos: documentos com Gente, devolução de equipamentos e acessos encerrados no fim do último dia.',
+    staysUntilLastDay
+      ? `Avise que o e-mail é suspenso às 18h de ${shortDate(lastDay)} e que o Slack fica aberto até as 19h, para as despedidas.`
+      : 'Avise que o e-mail é suspenso logo depois desta conversa e que o Slack fica aberto por mais uma hora, para as despedidas.',
+    'Explique os próximos passos: documentos com Gente e devolução de equipamentos.',
     'Conte que Gente marca uma entrevista de saída e que o DP fala sobre a rescisão.',
     'Abra espaço para perguntas e combine quem a pessoa procura em Gente.',
   ]

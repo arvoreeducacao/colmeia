@@ -18,7 +18,9 @@ import type {
 import { createPostgresAccessRepository } from './postgres.js'
 import { type AccessRepository, InMemoryAccessRepository } from './repository.js'
 import { createAccessRoutes } from './routes.js'
-import { AccessService, type RevocationRun } from './service.js'
+import { AccessService, type AccountCut, type RevocationHold, type RevocationRun } from './service.js'
+
+export type { AccountCut, RevocationHold } from './service.js'
 
 export type AccessModuleDeps = {
   people: AccessPeopleSource
@@ -40,6 +42,9 @@ export type AccessModule = {
   personAccess(personId: string): Promise<PersonAccess>
   approveRevocations(personId: string, approvedBy: string): Promise<RevocationRun>
   openTasksFor(personId: string): Promise<AccessTask[]>
+  cutAccount(personId: string, systemId: string, closedBy: string): Promise<AccountCut>
+  settleCut(personId: string, systemId: string, closedBy: string): Promise<void>
+  holdRevocations(hold: RevocationHold): void
   runArrivalGrants(personId: string): Promise<RevocationRun>
   closeSignedUp(systemIds: readonly string[]): Promise<number>
   registerSystems(systems: readonly AccessSystem[]): Promise<number>
@@ -67,6 +72,9 @@ export function createAccessModule(deps: AccessModuleDeps): AccessModule {
     personAccess: (personId) => service.personAccess(personId),
     approveRevocations: (personId, approvedBy) => service.approveRevocations(personId, approvedBy),
     openTasksFor: (personId) => service.openTasksFor(personId),
+    cutAccount: (personId, systemId, closedBy) => service.cutAccount(personId, systemId, closedBy),
+    settleCut: (personId, systemId, closedBy) => service.settleCut(personId, systemId, closedBy),
+    holdRevocations: (hold) => service.holdRevocations(hold),
     runArrivalGrants: (personId) => service.runArrivalGrants(personId),
     closeSignedUp: (systemIds) => service.closeSignedUp(systemIds),
     registerSystems: (systems) => service.registerSystems(systems),

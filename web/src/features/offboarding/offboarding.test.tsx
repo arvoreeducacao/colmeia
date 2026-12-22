@@ -2,8 +2,10 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 import { OUTSIDE_IMPORT } from '../../../../src/flows/model.js'
+import type { CutLine } from '../../../../src/offboarding/model.js'
 import type { RequestView, StepView } from '../admission/api.js'
 import type { OffboardingDetails } from './api.js'
+import { ConfirmConversation, cutoffMoves, cutoffOf, cutPlanOf, informNote, lineText } from './cutoff.js'
 import { feature } from './feature.js'
 import { type OffboardingData, OffboardingView } from './offboarding-page.js'
 import { type SeveranceActions, SeverancePanel } from './severance-panel.js'
@@ -235,5 +237,156 @@ describe('offboarding page', () => {
   it('registers both routes and the nav slot', () => {
     expect(feature.routes.map((route) => route.path)).toEqual(['offboardings', 'offboardings/:requestId'])
     expect(feature.nav?.[0]?.slot).toBe('offboardings')
+  })
+})
+
+const talkedAt = new Date('2027-01-12T18:00:00Z')
+const minutes = (count: number) => new Date(talkedAt.getTime() + count * 60_000)
+
+function line(system: CutLine['system'], state: CutLine['state'], patch: Partial<CutLine> = {}): CutLine {
+  const at = (system === 'google' ? talkedAt : minutes(60)).toISOString()
+  return { system, at, state, attempts: 0, nextAt: null, reason: null, doneAt: null, doneBy: null, ...patch }
+}
+
+function stepOf(action: string, patch: Partial<StepView> = {}): StepView {
+  const base = severanceStep('waiting')
+  return {
+    ...base,
+    key: action,
+    approval: null,
+    canDecide: false,
+    ...patch,
+    definition: { ...base.definition, key: action, name: action, detail: null, approval: null, action },
+  }
+}
+
+function departure(options: {
+  lines?: CutLine[]
+  notice?: 'paid' | 'worked'
+  lastDay?: string
+  extra?: StepView[]
+  canAct?: boolean
+}): OffboardingData {
+  const lastDay = options.lastDay ?? today
+  const exit = stepOf('draft_exit', {
+    status: 'done',
+    output: {
+      lastDay,
+      notice: { kind: options.notice ?? 'paid', days: 30 },
+      fields: ['exit_type'],
+      approvedBy: null,
+      immediate: false,
+    },
+  })
+  const talk = stepOf('prepare_conversation', {
+    status: options.lines ? 'done' : 'waiting',
+    canAct: options.canAct ?? !options.lines,
+    note: 'Com a liderança',
+    output: {
+      lastDay,
+      points: [],
+      cutoff: options.lines
+        ? {
+            confirmedAt: talkedAt.toISOString(),
+            confirmedBy: '7d1f6a52-3c8e-4b6a-9f2d-1a2b3c4d5e60',
+            confirmedByName: 'Renata Prado',
+            lines: options.lines,
+          }
+        : null,
+    },
+  })
+  const base = data(exit)
+  return { ...base, view: { ...base.view, steps: [exit, talk, ...(options.extra ?? [])] } }
+}
+
+describe('closing the accounts after the conversation', () => {
+  const failed = line('google', 'failed', {
+    reason: 'O Google não respondeu.',
+    nextAt: minutes(5).toISOString(),
+  })
+
+  it('says what the confirmation does before it is pressed', () => {
+    const now = page(departure({}))
+    expect(now).toContain('o e-mail de Lucas é suspenso na hora')
+    expect(now).toContain('O roteiro está no seu Slack.')
+    expect(now).toContain('A conversa aconteceu')
+    expect(now).not.toContain('Com a liderança')
+    const later = page(departure({ notice: 'worked', lastDay: '2027-01-20' }), true)
+    expect(later).toContain('o e-mail só é suspenso às 18h desse dia')
+    expect(later).toContain('O roteiro está no Slack da liderança.')
+  })
+
+  it('offers no confirmation to who cannot act', () => {
+    expect(page(departure({ canAct: false }))).not.toContain('A conversa aconteceu')
+  })
+
+  it('asks before suspending, with what happens to each account', () => {
+    const steps = departure({}).view.steps
+    const plan = cutPlanOf(steps, 'Lucas Andrade', today)
+    const talk = steps[1]
+    if (!plan || !talk) throw new Error('missing departure')
+    const ask = (onLastDay: boolean) =>
+      renderToStaticMarkup(
+        <ConfirmConversation
+          requestId="r1"
+          step={talk}
+          plan={{ ...plan, onLastDay }}
+          assignee
+          now={talkedAt}
+          initialAsking
+          onChanged={() => undefined}
+        />,
+      )
+    expect(ask(false)).toContain('A conversa com Lucas já aconteceu?')
+    expect(ask(false)).toContain('Sim, suspender o e-mail')
+    expect(ask(false)).toContain('para as despedidas')
+    expect(ask(true)).toContain('Sim, aconteceu')
+    expect(ask(true)).not.toContain('Sim, suspender o e-mail')
+  })
+
+  it('gives the retry to the people team and only the news to the leader', () => {
+    const open = departure({ lines: [failed, line('slack', 'pending')] })
+    const people = page(open, true)
+    expect(people).toContain('O e-mail ainda está aberto')
+    expect(people).toContain('Tentar agora')
+    expect(people).toContain('Já suspendi')
+    const leader = page(open)
+    expect(leader).toContain('O time de Gente já foi avisado.')
+    expect(leader).not.toContain('Tentar agora')
+  })
+
+  it('asks the people team to close Slack by hand', () => {
+    const manual = departure({ lines: [line('google', 'done'), line('slack', 'manual')] })
+    expect(page(manual, true)).toContain('Encerre o Slack de Lucas')
+    expect(page(manual, true)).toContain('Já encerrei')
+    expect(page(manual)).toContain('O time de Gente está encerrando o Slack')
+    expect(page(manual)).not.toContain('Já encerrei')
+  })
+
+  it('counts the time left on Slack', () => {
+    const slack = line('slack', 'pending')
+    expect(lineText(slack, minutes(18))).toContain('mais 42 minutos')
+    expect(lineText(slack, minutes(59))).toContain('mais 1 minuto')
+    expect(lineText(slack, minutes(61))).toBe('está sendo encerrado')
+    expect(lineText(line('google', 'done', { doneAt: talkedAt.toISOString() }), minutes(5))).toMatch(
+      /^suspenso às /,
+    )
+  })
+
+  it('refreshes only while something is about to change', () => {
+    const cutoff = (lines: CutLine[]) => cutoffOf(departure({ lines }).view.steps)
+    expect(cutoffMoves(null, talkedAt)).toBe(false)
+    expect(cutoffMoves(cutoff([line('google', 'done'), line('slack', 'pending')]), minutes(5))).toBe(true)
+    expect(cutoffMoves(cutoff([line('google', 'done'), line('slack', 'done')]), minutes(90))).toBe(false)
+    expect(cutoffMoves(cutoff([line('google', 'done'), line('slack', 'manual')]), minutes(90))).toBe(false)
+  })
+
+  it('tells until when the message still reaches the person', () => {
+    const inform = stepOf('inform_person', { status: 'awaiting_approval' })
+    const at = (state: CutLine['state']) =>
+      cutoffOf(departure({ lines: [line('google', 'done'), line('slack', state)] }).view.steps)
+    expect(informNote(inform, at('pending'), 'Lucas Andrade')).toContain('Lucas não lê mais o Slack')
+    expect(informNote(inform, at('done'), 'Lucas Andrade')).toContain('já foi encerrado')
+    expect(informNote(inform, null, 'Lucas Andrade')).toBeNull()
   })
 })
