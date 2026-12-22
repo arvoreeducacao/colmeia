@@ -22,6 +22,7 @@ import {
   type ChallengeImport,
   type ChallengeImportErrorCode,
   type ChallengeInput,
+  type CodingBoard,
   type CodingDecision,
   type CodingDecisionResult,
   type CodingDefense,
@@ -41,6 +42,7 @@ import {
   challengeResultSchema,
   challengesListSchema,
   codingAttemptsSchema,
+  codingBoardSchema,
   codingDecisionResultSchema,
   codingDefenseResultSchema,
   codingNoticeSchema,
@@ -284,6 +286,7 @@ export type RecruitingClient = {
   listRecentPlans(): Promise<RecentPlan[]>
   previewCodingNotice(applicationId: string): Promise<CodingNotice>
   sendCodingNotice(applicationId: string): Promise<void>
+  getCodingBoard(): Promise<CodingBoard>
   listLiveAttempts(): Promise<LiveAttempt[]>
   getLiveSession(sessionId: string): Promise<LiveSession>
   getBroughtSetup(sessionId: string): Promise<BroughtSetup>
@@ -619,6 +622,7 @@ export function createHttpRecruitingClient(
     sendCodingNotice: async (applicationId) => {
       await write(`/applications/${id(applicationId)}/coding-notice`, codingNoticeSentSchema, {})
     },
+    getCodingBoard: () => read('/coding/board', codingBoardSchema),
     listLiveAttempts: async () => (await read('/coding/live', liveAttemptsSchema)).attempts,
     getLiveSession: (sessionId) => read(`/coding/sessions/${id(sessionId)}`, liveSessionSchema),
     getBroughtSetup: async (sessionId) =>

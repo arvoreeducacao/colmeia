@@ -10,6 +10,7 @@ import type { TrialSession, TrialStore } from '../trials/store.js'
 import type { TrialResult } from '../types.js'
 import type { AgentClient, AgentFactory } from './agent.js'
 import { type AgentView, CandidateAgents, MAIN_AGENT } from './agents.js'
+import { type Board, boardRow, boardSets, weekOf } from './board.js'
 import { callKind } from './call-kind.js'
 import { type Challenge, CODING_MODELS, type CodingFormat, type CodingModel } from './challenge.js'
 import { changesOutside, IGNORED } from './changes.js'
@@ -1008,6 +1009,24 @@ export class CodingService {
       extraMinutes: session.extraMinutes,
       position: session.position,
       practice: session.practice,
+    }
+  }
+
+  async board(viewerId: string): Promise<Board> {
+    const { store } = this.deps
+    const now = this.deps.now()
+    const [sources, challenges, spentUsd, kit] = await Promise.all([
+      store.boardSources(),
+      store.challengeFacts(),
+      this.spentThisMonth(),
+      store.prepKit(),
+    ])
+    const rows = sources.map((source) => boardRow(source, challenges, viewerId, now))
+    return {
+      rows,
+      sets: boardSets(rows),
+      week: weekOf(rows, now),
+      month: { spentUsd, limitUsd: kit.monthlyAiUsd },
     }
   }
 

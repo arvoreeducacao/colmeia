@@ -726,6 +726,15 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
     })
     expect(list.body.attempts[0].candidateName).not.toBe('')
     expect((await h.call(people.manager, 'GET', '/coding/live')).status).toBe(403)
+    const board = await h.call(people.peopleTeam, 'GET', '/coding/board')
+    expect(board.body.rows.find((row: { trialId: string }) => row.trialId === trialId)).toMatchObject({
+      state: 'live',
+      liveAttemptId: id,
+      challenges: ['Soma de pedidos'],
+      reviewed: 0,
+    })
+    expect(board.body.month.limitUsd).toBeGreaterThan(0)
+    expect((await h.call(people.manager, 'GET', '/coding/board')).status).toBe(403)
     const before = Date.parse(list.body.attempts[0].deadlineAt)
     const extended = await h.call(people.peopleTeam, 'POST', `/coding/sessions/${id}/extend`, { minutes: 10 })
     expect(extended.status).toBe(200)

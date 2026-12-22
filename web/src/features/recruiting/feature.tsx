@@ -5,7 +5,9 @@ import { followsHiring, leadsSomeone } from '../../session/session.js'
 import { ApplicationPage } from './application-page.js'
 import { AssessmentsPage } from './assessments-page.js'
 import { ChallengesPage } from './challenges-page.js'
+import { CodingOverviewPage } from './coding-overview-page.js'
 import { CodingPage } from './coding-page.js'
+import { CodingSessionsPage } from './coding-sessions-page.js'
 import { FeedbackReviewPage } from './feedback-review.js'
 import { SettingsPage } from './guidance.js'
 import { InboxPage, useWaitingConversationsBadge } from './inbox-page.js'
@@ -79,7 +81,9 @@ export const feature: Feature = {
     { path: 'assessments', element: <AssessmentsPage /> },
     { path: 'assessments/sales-call', element: <ScenariosPage /> },
     { path: 'assessments/writing', element: <WritingLibraryPage /> },
-    { path: 'assessments/coding', element: <ChallengesPage /> },
+    { path: 'assessments/coding', element: <CodingOverviewPage /> },
+    { path: 'assessments/coding/sessions', element: <CodingSessionsPage /> },
+    { path: 'assessments/coding/challenges', element: <ChallengesPage /> },
     { path: 'assessments/coding/live/:sessionId', element: <LiveRoomPage /> },
     { path: 'assessments/coding/prep', element: <PrepKitPage /> },
   ],

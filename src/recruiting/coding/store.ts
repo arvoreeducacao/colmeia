@@ -4,6 +4,7 @@ import type { Reader } from '../../security/audit.js'
 import { RecentReads } from '../../security/recent-reads.js'
 import type { FieldVault, SealedRef } from '../../security/vault.js'
 import type { TrialSession } from '../trials/store.js'
+import { type BoardSource, readBoardSources } from './board.js'
 import type {
   Challenge,
   ChallengeCheckReport,
@@ -579,6 +580,25 @@ export class CodingStore {
        ORDER BY t.updated_at DESC, t.id LIMIT 60`,
     )
     return rows
+  }
+
+  boardSources(): Promise<BoardSource[]> {
+    return readBoardSources(this.pool)
+  }
+
+  async challengeFacts(): Promise<Map<string, { title: string; minutes: number; budgetUsd: number }>> {
+    const { rows } = await this.pool.query<{
+      id: string
+      title: string
+      duration_minutes: number
+      budget_usd: string
+    }>('SELECT id, title, duration_minutes, budget_usd FROM recruiting_coding_challenges')
+    return new Map(
+      rows.map((row) => [
+        row.id,
+        { title: row.title, minutes: row.duration_minutes, budgetUsd: Number(row.budget_usd) },
+      ]),
+    )
   }
 
   async spentThisMonth(now: Date): Promise<number> {

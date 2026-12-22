@@ -1,6 +1,5 @@
-import { ArrowDown, ArrowUp, CaretRight, LockKey, Plus, Trash } from '@phosphor-icons/react'
+import { ArrowDown, ArrowUp, LockKey, Plus, Trash } from '@phosphor-icons/react'
 import { type FormEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
-import { Link } from 'react-router'
 import { ApiError } from '../../api/fetch-json.js'
 import { interpolate } from '../../i18n/format.js'
 import { pageTitle } from '../../shell/page-header.js'
@@ -9,10 +8,12 @@ import { Checkbox } from '../../ui/checkbox.js'
 import { ChoiceGroup } from '../../ui/choice-group.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { HelpTip } from '../../ui/help-tip.js'
+import { ModelHead } from '../../ui/model-head.js'
 import { Select } from '../../ui/select.js'
 import { type Challenge, type PrepKit, prepLimits } from './api/schemas.js'
-import { challengesPath, Field } from './challenges-page.js'
+import { Field } from './challenges-page.js'
 import { formatDollars } from './coding.js'
+import { CodingHeader, CodingNav } from './coding-nav.js'
 import { locale } from './format.js'
 import { messages } from './messages.js'
 import {
@@ -29,7 +30,7 @@ import {
   sectionKey,
   validatePrep,
 } from './prep-kit.js'
-import { ExampleDataTag, LoadError, useRecruiting } from './recruiting-context.js'
+import { LoadError, useRecruiting } from './recruiting-context.js'
 import { useLoader } from './use-loader.js'
 
 const text = messages.prep
@@ -392,6 +393,19 @@ function SpendEditor({
   )
 }
 
+function PrepHead() {
+  return (
+    <>
+      <ModelHead
+        eyebrow={messages.codingBoard.nav.title}
+        title={messages.codingBoard.nav.places.prep}
+        summary={text.intro}
+      />
+      <CodingNav place="prep" />
+    </>
+  )
+}
+
 export function PrepKitView({
   kit,
   challenges,
@@ -537,7 +551,7 @@ export function PrepKitView({
 
   return (
     <form ref={formRef} className="e-body rc-prep" onSubmit={submit} noValidate>
-      <p className="rc-box-note">{text.intro}</p>
+      <PrepHead />
       <div className="rc-box rc-prep-how">
         <Field
           label={text.howWeWork}
@@ -639,7 +653,7 @@ export function PrepKitLoading() {
   return (
     <div className="e-body rc-prep" role="status" aria-busy="true">
       <span className="e-visually-hidden">{messages.loading}</span>
-      <p className="rc-box-note">{text.intro}</p>
+      <PrepHead />
       <div className="rc-box" aria-hidden="true">
         <span className="rc-prep-h">{text.howWeWork}</span>
         <i className="sk-bone rc-bone-textarea" />
@@ -670,25 +684,6 @@ export function PrepKitLoading() {
         <i className="sk-bone rc-prep-bone-button" />
       </span>
     </div>
-  )
-}
-
-function PrepKitHeader() {
-  return (
-    <header className="e-top">
-      <nav aria-label={messages.opening.breadcrumb} className="rc-crumb">
-        <Link className="rc-crumb-link" to="/assessments">
-          {messages.assessments.title}
-        </Link>
-        <CaretRight aria-hidden="true" />
-        <Link className="rc-crumb-link" to={challengesPath}>
-          {messages.challenges.title}
-        </Link>
-        <CaretRight aria-hidden="true" />
-        <span aria-current="page">{text.title}</span>
-      </nav>
-      <ExampleDataTag />
-    </header>
   )
 }
 
@@ -731,7 +726,7 @@ export function PrepKitPage() {
 
   return (
     <>
-      <PrepKitHeader />
+      <CodingHeader place="prep" />
       <h1 className="e-visually-hidden">{text.title}</h1>
       {body()}
     </>

@@ -35,8 +35,8 @@ import {
   remarkLimits,
 } from './api/schemas.js'
 import { BroughtSetupButton } from './brought-setup.js'
-import { challengesPath } from './challenges-page.js'
 import { formatDollars, parseDiff } from './coding.js'
+import { codingPath } from './coding-nav.js'
 import { DiffFileView } from './coding-page.js'
 import {
   actionFailure,
@@ -101,7 +101,7 @@ function Crumbs({ name, plain = false }: { name: string; plain?: boolean }) {
           {messages.assessments.title}
         </Link>
         <CaretRight aria-hidden="true" />
-        <Link className="rc-crumb-link" to={challengesPath}>
+        <Link className="rc-crumb-link" to={codingPath}>
           {messages.challenges.title}
         </Link>
         <CaretRight aria-hidden="true" />
@@ -884,7 +884,7 @@ function Blocked({ kind }: { kind: 'notFound' | 'forbidden' }) {
           icon={kind === 'forbidden' ? LockKey : MagnifyingGlass}
           title={text[kind].title}
           text={text[kind].text}
-          action={team ? <ButtonLink to={challengesPath}>{text.backToList}</ButtonLink> : undefined}
+          action={team ? <ButtonLink to={codingPath}>{text.backToList}</ButtonLink> : undefined}
         />
       </div>
     </>
