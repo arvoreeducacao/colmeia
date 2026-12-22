@@ -18,6 +18,9 @@ export function contractOf(stored: string | null | undefined): LinkContract | nu
 
 export function linksFor(links: readonly QuickLink[], contract: LinkContract | null): OwnLink[] {
   return links
-    .filter((link) => link.contracts.length === 0 || contract === null || link.contracts.includes(contract))
+    .filter((link) => link.contracts.length === 0 || (contract !== null && link.contracts.includes(contract)))
     .map(({ id, place, title, note, url, contracts }) => ({ id, place, title, note, url, contracts }))
 }
+
+export const needsContract = (links: readonly QuickLink[], contract: LinkContract | null) =>
+  contract === null && links.some((link) => link.place === 'benefits' && link.contracts.length > 0)

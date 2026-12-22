@@ -11,7 +11,8 @@ export const linksIn = (own: OwnLinks | null, place: LinkPlace) =>
 
 export function OwnLinksGroup({ own, place }: { own: OwnLinks | null; place: LinkPlace }) {
   const links = linksIn(own, place)
-  if (!own || links.length === 0) return null
+  const missing = place === 'benefits' && own?.needsContract === true
+  if (!own || (links.length === 0 && !missing)) return null
   return (
     <section className="mo-group" aria-labelledby={`ql-${place}`}>
       <h3 className="mo-group-title ql-title" id={`ql-${place}`}>
@@ -33,11 +34,6 @@ export function OwnLinksGroup({ own, place }: { own: OwnLinks | null; place: Lin
                 </a>
               </h4>
               {link.note ? <p className="mo-muted">{link.note}</p> : null}
-              {own.contract === null && link.contracts.length > 0 ? (
-                <p className="mo-muted">
-                  {interpolate(t.forContracts, { contracts: contractNames(link.contracts) })}
-                </p>
-              ) : null}
             </div>
             <span className="e-btn e-btn-tertiary mo-action" aria-hidden="true">
               {t.open}
@@ -45,6 +41,7 @@ export function OwnLinksGroup({ own, place }: { own: OwnLinks | null; place: Lin
             </span>
           </li>
         ))}
+        {missing ? <li className="mo-row is-empty">{t.needsContract}</li> : null}
       </ul>
     </section>
   )
