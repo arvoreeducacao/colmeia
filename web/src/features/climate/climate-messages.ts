@@ -15,7 +15,7 @@ export const climateMessages = {
   period: '{start} a {end}',
   questions: { zero: 'nenhuma pergunta', one: '1 pergunta', other: '{count} perguntas' },
   list: {
-    eyebrow: 'Jornada',
+    eyebrow: 'Clima e lideranças',
     leaderEyebrow: 'Meu time',
     summary: {
       line: '{open}, {total} no total.',

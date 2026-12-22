@@ -40,10 +40,16 @@ import { hasPeopleOpsAccess, type Session } from '../session/session.js'
 import { messages } from './messages.js'
 
 export type NavMode = 'people_ops' | 'me'
-export type NavGroupId =
-  'inbox' | 'hire' | 'enter_and_leave' | 'journey' | 'base' | 'my_team' | 'me' | 'account' | 'footer'
+export type NavGroupId = 'inbox' | 'journey' | 'base' | 'my_team' | 'me' | 'account' | 'footer'
 
 const bundleIcons = {
+  hiring: Briefcase,
+  comings_and_goings: DoorOpen,
+  time: Clock,
+  growth: Plant,
+  climate_and_leaders: Thermometer,
+  company: UsersThree,
+  access_and_systems: Key,
   team_people: Users,
   team_growth: Target,
   my_time: Clock,
@@ -59,26 +65,26 @@ const slotDefinitions = {
   decide: { group: 'inbox', icon: Tray },
   conversations: { group: 'inbox', icon: ChatText },
   indicators: { group: 'inbox', icon: ChartLineUp },
-  openings: { group: 'hire', icon: Briefcase },
-  assessments: { group: 'hire', icon: Exam },
-  employer_brand: { group: 'hire', icon: Megaphone },
-  admissions: { group: 'enter_and_leave', icon: DoorOpen },
-  offboardings: { group: 'enter_and_leave', icon: SignOut },
-  probation: { group: 'journey', icon: HourglassMedium },
+  openings: { group: 'journey', icon: Briefcase, bundle: 'hiring' },
+  assessments: { group: 'journey', icon: Exam, bundle: 'hiring' },
+  employer_brand: { group: 'journey', icon: Megaphone, bundle: 'hiring' },
+  admissions: { group: 'journey', icon: DoorOpen, bundle: 'comings_and_goings' },
+  probation: { group: 'journey', icon: HourglassMedium, bundle: 'comings_and_goings' },
+  offboardings: { group: 'journey', icon: SignOut, bundle: 'comings_and_goings' },
   positions: { group: 'journey', icon: TrendUp },
-  time_off: { group: 'journey', icon: SunHorizon },
-  company_time_clock: { group: 'journey', icon: Clock },
-  leadership: { group: 'journey', icon: ChatsCircle },
-  performance: { group: 'journey', icon: Target },
-  development: { group: 'journey', icon: Plant },
-  climate: { group: 'journey', icon: Thermometer },
+  company_time_clock: { group: 'journey', icon: Clock, bundle: 'time' },
+  time_off: { group: 'journey', icon: SunHorizon, bundle: 'time' },
+  performance: { group: 'journey', icon: Target, bundle: 'growth' },
+  development: { group: 'journey', icon: Plant, bundle: 'growth' },
+  tracks: { group: 'journey', icon: Path, bundle: 'growth' },
+  climate: { group: 'journey', icon: Thermometer, bundle: 'climate_and_leaders' },
+  leadership: { group: 'journey', icon: ChatsCircle, bundle: 'climate_and_leaders' },
   listening: { group: 'journey', icon: Ear },
-  tracks: { group: 'journey', icon: Path },
-  people: { group: 'base', icon: UsersThree },
-  org_chart: { group: 'base', icon: Graph },
-  office: { group: 'base', icon: MapTrifold },
-  access: { group: 'base', icon: Key },
-  access_systems: { group: 'base', icon: SquaresFour },
+  people: { group: 'base', icon: UsersThree, bundle: 'company' },
+  org_chart: { group: 'base', icon: Graph, bundle: 'company' },
+  office: { group: 'base', icon: MapTrifold, bundle: 'company' },
+  access: { group: 'base', icon: Key, bundle: 'access_and_systems' },
+  access_systems: { group: 'base', icon: SquaresFour, bundle: 'access_and_systems' },
   policies: { group: 'base', icon: Scroll },
   settings: { group: 'footer', icon: GearSix },
   my_team: { group: 'my_team', icon: Users, bundle: 'team_people' },
@@ -111,7 +117,7 @@ export type NavSlot = keyof typeof slotDefinitions
 const slotOrder = Object.keys(slotDefinitions) as NavSlot[]
 
 const groupOrder: Record<NavMode, NavGroupId[]> = {
-  people_ops: ['inbox', 'hire', 'enter_and_leave', 'journey', 'base', 'footer'],
+  people_ops: ['inbox', 'journey', 'base', 'footer'],
   me: ['my_team', 'me', 'account'],
 }
 

@@ -1,7 +1,7 @@
 export const messages = {
   list: {
     title: 'Admissões',
-    eyebrow: 'Entrar e sair',
+    eyebrow: 'Entradas e saídas',
     summary: {
       zero: 'Nenhuma admissão aberta',
       one: '1 admissão aberta',
@@ -86,7 +86,7 @@ export const messages = {
       retry: 'Tentar de novo',
     },
     crumb: 'Admissões',
-    eyebrow: 'Entrar e sair · Admissão',
+    eyebrow: 'Entradas e saídas · Admissão',
     agent: 'IA cuida',
     template: 'modelo {name}',
     arrives: {

@@ -120,7 +120,7 @@ export const messages = {
       deadline: 'Vence em',
       scheduled: 'Férias marcadas',
     },
-    eyebrow: 'Jornada',
+    eyebrow: 'Ponto e férias',
     summary: {
       pending: {
         zero: 'Nenhum pedido para aprovar',

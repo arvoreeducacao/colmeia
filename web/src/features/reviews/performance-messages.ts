@@ -31,14 +31,14 @@ export const performanceMessages = {
     retry: 'Tentar de novo',
   },
   cycles: {
-    eyebrow: 'Jornada',
+    eyebrow: 'Desenvolvimento',
     leaderEyebrow: 'Meu time',
     summary: {
       line: '{open}, {total} no total.',
       open: { zero: 'Nenhum ciclo aberto', one: '1 ciclo aberto', other: '{count} ciclos abertos' },
       total: { zero: '0', one: '1', other: '{count}' },
     },
-    title: 'Desempenho',
+    title: 'Avaliações',
     leaderTitle: 'Avaliações do meu time',
     loading: 'Carregando os ciclos',
     newCycle: 'Novo ciclo',
@@ -118,7 +118,7 @@ export const performanceMessages = {
   },
   cycle: {
     loading: 'Carregando o ciclo',
-    crumb: 'Desempenho',
+    crumb: 'Avaliações',
     leaderCrumb: 'Avaliações do meu time',
     missing: {
       title: 'Não achamos este ciclo no seu time',

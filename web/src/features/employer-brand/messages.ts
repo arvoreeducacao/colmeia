@@ -1,6 +1,6 @@
 export const brandMessages = {
   title: 'Marca empregadora',
-  eyebrow: 'Contratar',
+  eyebrow: 'Contratação',
   loading: 'Carregando a marca empregadora',
   failure: {
     title: 'Não conseguimos abrir a marca empregadora',

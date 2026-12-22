@@ -706,6 +706,12 @@
   text-align: right;
 }
 
+@media (max-width: 640px) {
+  .ac-sys-table .e-num {
+    width: auto;
+  }
+}
+
 .ac-sys-bar {
   display: flex;
   flex-wrap: wrap;

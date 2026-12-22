@@ -26,7 +26,7 @@ describe('time pages', () => {
 
   it('shows the company calendar in the Gente e DP menu', () => {
     const html = renderSignedIn('/time-off', peopleTeam, [feature])
-    expect(html).toContain('<h1>Férias e ausências</h1>')
+    expect(html).toContain('<h1 class="e-visually-hidden">Férias e ausências</h1>')
     expect(html).toContain('href="/time-off"')
   })
 

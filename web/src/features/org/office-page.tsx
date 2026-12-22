@@ -176,21 +176,19 @@ export function OfficeContent({
     <>
       <PageHeader
         title={text.title}
-        actions={
-          <>
-            {map.floors.length > 1 ? (
-              <ChoiceGroup
-                label={text.floors}
-                choices={map.floors.map((option) => ({ id: option.id, label: option.name }))}
-                value={floor.id}
-                onChange={(id) => {
-                  setFloorId(id)
-                  setSelection(null)
-                }}
-              />
-            ) : null}
-            {canEdit ? <EditPlanLink /> : null}
-          </>
+        actions={canEdit ? <EditPlanLink /> : null}
+        tools={
+          map.floors.length > 1 ? (
+            <ChoiceGroup
+              label={text.floors}
+              choices={map.floors.map((option) => ({ id: option.id, label: option.name }))}
+              value={floor.id}
+              onChange={(id) => {
+                setFloorId(id)
+                setSelection(null)
+              }}
+            />
+          ) : null
         }
       />
       <div className="office">

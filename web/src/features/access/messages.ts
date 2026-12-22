@@ -1,6 +1,6 @@
 export const messages = {
   title: 'Acessos',
-  eyebrow: 'Base',
+  eyebrow: 'Acessos e sistemas',
   summary: {
     line: '{todo}, {people} com conta lida.',
     todo: { zero: 'Nada para fazer', one: '1 coisa para fazer', other: '{count} coisas para fazer' },

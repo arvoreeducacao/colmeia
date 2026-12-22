@@ -43,21 +43,26 @@ export function PageHeader({
   title,
   meta,
   actions,
+  tools,
 }: {
   title: string
   meta?: ReactNode
   actions?: ReactNode
+  tools?: ReactNode
 }) {
   useEffect(() => {
     document.title = pageTitle(title)
   }, [title])
   return (
-    <header className="e-top">
-      <PageTitle title={title}>
-        <h1>{title}</h1>
-      </PageTitle>
-      {meta ? <p className="e-top-meta">{meta}</p> : null}
-      {actions ? <div className="e-top-actions">{actions}</div> : null}
-    </header>
+    <>
+      <header className="e-top">
+        <PageTitle title={title}>
+          <h1>{title}</h1>
+        </PageTitle>
+        {meta ? <p className="e-top-meta">{meta}</p> : null}
+        {actions ? <div className="e-top-actions">{actions}</div> : null}
+      </header>
+      {tools ? <div className="e-tools">{tools}</div> : null}
+    </>
   )
 }

@@ -18,7 +18,7 @@ export const messages = {
   requiredTrack: 'Obrigatória',
   minutes: { zero: '0 min', one: '1 min', other: '{count} min' },
   overview: {
-    eyebrow: 'Jornada',
+    eyebrow: 'Desenvolvimento',
     title: 'Trilhas',
     loadError: 'Não conseguimos carregar as trilhas.',
     count: { zero: 'Nenhuma trilha', one: '1 trilha', other: '{count} trilhas' },

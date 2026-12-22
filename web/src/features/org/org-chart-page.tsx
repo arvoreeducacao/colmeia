@@ -56,8 +56,15 @@ export function OrgChartContent({ chart, initialView }: { chart: OrgChart; initi
     <>
       <PageHeader
         title={text.title}
-        meta={orgChartMeta(chart)}
         actions={
+          <ChoiceGroup
+            label={text.views.label}
+            choices={(['areas', 'list'] as const).map((id) => ({ id, label: text.views[id] }))}
+            value={view}
+            onChange={setView}
+          />
+        }
+        tools={
           <>
             <label className="org-search">
               <MagnifyingGlass aria-hidden="true" />
@@ -69,18 +76,13 @@ export function OrgChartContent({ chart, initialView }: { chart: OrgChart; initi
                 onChange={(event) => search(event.target.value)}
               />
             </label>
+            <p className="e-top-meta">{orgChartMeta(chart)}</p>
             {view === 'areas' && !empty ? (
               <BranchTools
                 onExpand={() => setExpanded(allAreaIds(chart))}
                 onCollapse={() => setExpanded(new Set())}
               />
             ) : null}
-            <ChoiceGroup
-              label={text.views.label}
-              choices={(['areas', 'list'] as const).map((id) => ({ id, label: text.views[id] }))}
-              value={view}
-              onChange={setView}
-            />
           </>
         }
       />

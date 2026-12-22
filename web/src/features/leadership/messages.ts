@@ -27,7 +27,7 @@ export const messages = {
     feedback: 'Feedback',
   },
   list: {
-    eyebrow: 'Jornada',
+    eyebrow: 'Clima e lideranças',
     summary: '{talked} de {total} falaram com todo o time no período.',
     summaryLeaders: { zero: '0 lideranças', one: '1 liderança', other: '{count} lideranças' },
     title: 'Lideranças',

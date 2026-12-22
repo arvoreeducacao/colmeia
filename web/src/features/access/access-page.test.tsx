@@ -52,7 +52,7 @@ describe('access page', () => {
   it('lives in the Gente e DP menu with systems and packages behind one button', () => {
     const peopleTeam: Session = { ...fixtureSession, roles: ['employee', 'people_team'] }
     const html = renderSignedIn('/access', peopleTeam, [feature])
-    expect(html).toContain('<h1>Acessos</h1>')
+    expect(html).toContain('<h1 class="e-visually-hidden">Acessos</h1>')
     expect(html).toContain('href="/access"')
     expect(html).not.toContain('Sistemas e pacotes')
     expect(html).not.toContain('disabled=""')
@@ -247,7 +247,7 @@ describe('access page', () => {
   it('opens the Sistemas page from the menu', () => {
     const peopleTeam: Session = { ...fixtureSession, roles: ['employee', 'people_team'] }
     const html = renderSignedIn('/access/systems', peopleTeam, [feature])
-    expect(html).toContain('<h1>Sistemas</h1>')
+    expect(html).toContain('<h1 class="e-visually-hidden">Sistemas</h1>')
     expect(html).toContain('href="/access/systems"')
     expect(html).toContain('Ler agora')
   })

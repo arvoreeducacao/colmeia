@@ -147,7 +147,7 @@ export const messages = {
       onTime: 'vagas no prazo',
       unknown: 'sem dado',
     },
-    eyebrow: 'Contratar',
+    eyebrow: 'Contratação',
     summary: {
       open: { zero: 'Nenhuma vaga aberta', one: '{count} vaga aberta', other: '{count} vagas abertas' },
       onTime: { zero: ', nenhuma no prazo.', one: ', {count} no prazo.', other: ', {count} no prazo.' },
