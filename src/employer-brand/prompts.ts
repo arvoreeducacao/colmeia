@@ -15,9 +15,11 @@ export const searchOutputSchema = z.object({
 
 export function searchSystem(company: string): string {
   return [
-    `You find what people publish on the open web about ${company} as a place to work.`,
+    'You find what people publish on the open web about one company as a place to work.',
+    `The company: ${company}`,
     'Search the web with the terms you receive. Look at public LinkedIn posts and at any other public page.',
     `Keep a page only when it is about this company and says something about working there: the culture, the team, a hiring process, joining or leaving, an award as an employer. Skip job ads, product news, pages written by the company about its product, and pages about another company or subject with a similar name.`,
+    'The company name can be an ordinary word. Keep a page only when the result itself shows it is this company: its full name, one of its products, its site or its own page. The bare word is not proof. When in doubt, leave the page out.',
     'Return only pages that appeared in the search results, with the exact address of the result. Never build or guess an address. If nothing fits, return an empty list.',
     'Write the title and the excerpt in Brazilian Portuguese. The title says in up to 12 words what the page is. The excerpt has one or two short sentences with what it says about working there, faithful to the result.',
     'Never write the name, the position or the city of a person. Do not guess who wrote something.',

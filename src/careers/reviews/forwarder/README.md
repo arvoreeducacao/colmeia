@@ -14,5 +14,6 @@ Glassdoor emails the employer account when a new review is posted. This Google A
 ## How it behaves
 
 - Every 10 minutes it searches Glassdoor mail from the last 7 days without the `colmeia/glassdoor-forwarded` label.
-- A thread gets the label when Colmeia answers 202 (accepted) or 400 (not an alert). Any other answer leaves it for the next run.
+- The search covers every Glassdoor country domain; Colmeia checks the sender again.
+- A thread gets the label when Colmeia answers 202 (accepted or not an alert) or 400 (not readable). Any other answer leaves it for the next run.
 - Colmeia ignores mail that does not come from a Glassdoor domain, and announces each review once.
