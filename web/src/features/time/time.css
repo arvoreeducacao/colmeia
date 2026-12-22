@@ -1512,33 +1512,18 @@
   justify-content: space-between;
 }
 
-.ck-person-btn {
-  padding: 0;
-  border: 0;
-  background: none;
-  font: inherit;
+.ck-person-link {
   font-weight: 550;
   color: var(--ink);
-  text-align: left;
-  cursor: pointer;
 }
 
-.ck-person-btn:hover {
+.ck-person-link:hover {
   text-decoration: underline;
 }
 
-.ck-person-btn:focus-visible {
+.ck-person-link:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
-}
-
-.ck-people tr.is-selected td {
-  background: var(--sel);
-}
-
-.ck-sheet {
-  display: grid;
-  gap: var(--cera-space-4);
 }
 
 .ck-numbers {
@@ -1558,11 +1543,6 @@
   font-size: var(--cera-text-20);
   font-weight: 600;
   color: var(--ink);
-}
-
-.ck-mini td,
-.ck-mini th {
-  font-size: var(--cera-text-13);
 }
 
 .ck-warn {

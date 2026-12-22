@@ -92,6 +92,8 @@ export const clockText = {
   },
   mirror: {
     title: 'Espelho do mês',
+    days: { label: 'Mostrar dias', all: 'Todos os dias', look: 'Dias para olhar' },
+    noLookDays: 'Nenhum dia com pendência neste mês.',
     personTitle: 'Espelho de {name}',
     previous: 'Mês anterior',
     next: 'Próximo mês',
@@ -308,14 +310,6 @@ export const clockText = {
       yes: 'Reabrir',
       no: 'Cancelar',
       failed: 'Não conseguimos reabrir. Tente de novo.',
-    },
-    sheet: {
-      numbers: { expected: 'Previsto', worked: 'Trabalhado', overtime: 'A mais', absences: 'Faltas' },
-      pending: 'Ajustes esperando',
-      days: 'Dias para olhar',
-      noDays: 'Nenhum dia com pendência neste mês.',
-      wholeMonth: 'Ver o mês inteiro',
-      loadError: 'Não conseguimos carregar o mês desta pessoa.',
     },
   },
   settings: {

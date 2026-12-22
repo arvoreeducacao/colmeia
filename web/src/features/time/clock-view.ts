@@ -1,8 +1,12 @@
 import { interpolate, plural } from '../../i18n/format.js'
+import type { Session } from '../../session/session.js'
 import type { Status } from '../../ui/status-dot.js'
 import type { ClockStatus, DayFlag, Me, MirrorDay, PendingKind } from './clock-api.js'
 import { clockText } from './clock-messages.js'
 import { formatDurationLong } from './format.js'
+
+export const seesCompanyClock = (session: Session) =>
+  session.roles.some((role) => role === 'people_team' || role === 'payroll')
 
 const t = clockText
 

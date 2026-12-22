@@ -1,8 +1,7 @@
 import { CaretLeft, CaretRight, Clock, DownloadSimple, LockSimple } from '@phosphor-icons/react'
 import { useMemo, useState } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { useSearchParams } from 'react-router'
 import { interpolate, normalize, plural } from '../../i18n/format.js'
-import type { Session } from '../../session/session.js'
 import { useSession } from '../../session/session-context.js'
 import { PageHeader } from '../../shell/page-header.js'
 import { Button, ButtonLink } from '../../ui/button.js'
@@ -11,22 +10,20 @@ import { byNumber, byText, DataTable, dataColumns, TableEmpty } from '../../ui/d
 import { Dialog } from '../../ui/dialog.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { FilterTabs } from '../../ui/filter-tabs.js'
+import { ListLink, useUrlChoice, useUrlValue } from '../../ui/list-link.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { SearchField } from '../../ui/search-field.js'
-import { Sheet } from '../../ui/sheet.js'
 import { StatusDot } from '../../ui/status-dot.js'
 import {
   type CompanyMonth,
   type CompanyRow,
   closeMonth,
   loadCompanyMonth,
-  loadPersonMonth,
-  type PersonMonth,
   payrollFileHref,
   reopenMonth,
 } from './clock-api.js'
 import { clockText } from './clock-messages.js'
-import { dayStatus, pendingStatus } from './clock-view.js'
+import { pendingStatus, seesCompanyClock } from './clock-view.js'
 import {
   dayAndMonth,
   formatDuration,
@@ -35,17 +32,11 @@ import {
   monthLabel,
   shiftMonth,
   todayIn,
-  weekdayIndex,
 } from './format.js'
-import { AdjustmentList, pendingDatesOf } from './month-mirror.js'
 import { useReloadable } from './use-reloadable.js'
 
 const t = clockText.company
 const monthPattern = /^\d{4}-(0[1-9]|1[0-2])$/
-const weekdays = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb']
-
-export const seesCompanyClock = (session: Session) =>
-  session.roles.some((role) => role === 'people_team' || role === 'payroll')
 
 export const companyFilters = ['all', 'absence', 'incomplete', 'overtime', 'adjustment'] as const
 export type CompanyFilter = (typeof companyFilters)[number]
@@ -88,7 +79,7 @@ function visiblePending(row: CompanyRow, balance: boolean): CompanyRow['pending'
   return balance || !row.pending || externalPending.has(row.pending.kind) ? row.pending : null
 }
 
-function companyColumns(open: (row: CompanyRow) => void, closed: boolean, balance: boolean) {
+function companyColumns(month: string, closed: boolean, balance: boolean) {
   const columns = column.columns([
     column.accessor((row) => row.name, {
       id: 'person',
@@ -96,14 +87,13 @@ function companyColumns(open: (row: CompanyRow) => void, closed: boolean, balanc
       sortFn: byText,
       meta: { label: t.columns.person },
       cell: ({ row }) => (
-        <button
-          type="button"
-          className="ck-person-btn"
+        <ListLink
+          className="ck-person-link"
           aria-label={interpolate(t.open_person, { name: row.original.name })}
-          onClick={() => open(row.original)}
+          to={`/time-clock/people/${encodeURIComponent(row.original.personId)}?month=${month}`}
         >
           {row.original.name}
-        </button>
+        </ListLink>
       ),
     }),
     column.accessor((row) => row.expectedMinutes, {
@@ -162,114 +152,6 @@ function companyColumns(open: (row: CompanyRow) => void, closed: boolean, balanc
     }),
   ])
   return balance ? columns : columns.filter((item) => !balanceColumns.has(String(item.id)))
-}
-
-function LookDays({ data }: { data: PersonMonth }) {
-  const pendingDates = pendingDatesOf(data.adjustments)
-  const days = data.days
-    .map((day) => (data.balance ? day : { ...day, flags: day.flags.filter((flag) => flag === 'incomplete') }))
-    .filter((day) => !day.future && day.flags.length > 0)
-  if (days.length === 0) return <p className="ck-muted">{t.sheet.noDays}</p>
-  return (
-    <table className="e-tbl ck-mini">
-      <tbody>
-        {days.map((day) => {
-          const status = dayStatus(day, pendingDates)
-          return (
-            <tr key={day.date}>
-              <th scope="row" className="ck-day">
-                {weekdays[weekdayIndex(day.date)]} <span className="e-num">{Number(day.date.slice(8))}</span>
-              </th>
-              <td className="e-num">
-                {day.punches.length
-                  ? day.punches.map((punch) => punch.time).join(' · ')
-                  : clockText.mirror.noPunches}
-              </td>
-              <td className="ck-r">
-                {status ? (
-                  <span className="ck-status">
-                    <StatusDot status={status.status} />
-                    {status.text}
-                  </span>
-                ) : null}
-              </td>
-            </tr>
-          )
-        })}
-      </tbody>
-    </table>
-  )
-}
-
-function PersonSheetBody({
-  row,
-  month,
-  balance,
-  onChanged,
-}: {
-  row: CompanyRow
-  month: string
-  balance: boolean
-  onChanged: () => void
-}) {
-  const { resource, reload } = useReloadable(() => loadPersonMonth(row.personId, month))
-  return (
-    <div className="ck-sheet">
-      <dl className="ck-numbers">
-        {balance ? (
-          <div>
-            <dt>{t.sheet.numbers.expected}</dt>
-            <dd className="e-num">{hours(row.expectedMinutes)}</dd>
-          </div>
-        ) : null}
-        <div>
-          <dt>{t.sheet.numbers.worked}</dt>
-          <dd className="e-num">{hours(row.workedMinutes)}</dd>
-        </div>
-        {balance ? (
-          <>
-            <div>
-              <dt>{t.sheet.numbers.overtime}</dt>
-              <dd className="e-num">{hours(row.overtimeMinutes)}</dd>
-            </div>
-            <div>
-              <dt>{t.sheet.numbers.absences}</dt>
-              <dd className="e-num">{row.absences}</dd>
-            </div>
-          </>
-        ) : null}
-      </dl>
-      <ResourceView
-        resource={resource}
-        loading={clockText.loading}
-        shape="detail"
-        error={{ ...clockText.failure, title: t.sheet.loadError }}
-      >
-        {(data) => (
-          <>
-            <AdjustmentList
-              data={data}
-              self={false}
-              onChanged={() => {
-                reload()
-                onChanged()
-              }}
-            />
-            <section className="ck-group" aria-labelledby="ck-look">
-              <h3 className="ck-group-title" id="ck-look">
-                {t.sheet.days}
-              </h3>
-              <LookDays data={data} />
-            </section>
-          </>
-        )}
-      </ResourceView>
-      <Link className="ck-link" to={`/time-clock/people/${encodeURIComponent(row.personId)}?month=${month}`}>
-        {t.sheet.wholeMonth}
-        <CaretRight weight="bold" aria-hidden="true" />
-      </Link>
-    </div>
-  )
 }
 
 function CloseDialog({
@@ -413,12 +295,14 @@ export function CompanyView({
   onChanged: () => void
   today?: string
 }) {
-  const [filter, setFilter] = useState<CompanyFilter>('all')
-  const [query, setQuery] = useState('')
-  const [person, setPerson] = useState<CompanyRow | null>(null)
+  const [filter, setFilter] = useUrlChoice('filter', companyFilters, 'all')
+  const [query, setQuery] = useUrlValue('q')
   const [closing, setClosing] = useState(false)
   const closed = data.closing?.status === 'closed'
-  const columns = useMemo(() => companyColumns(setPerson, closed, data.balance), [closed, data.balance])
+  const columns = useMemo(
+    () => companyColumns(data.month, closed, data.balance),
+    [data.month, closed, data.balance],
+  )
   const shown = useMemo(() => filterRows(data.rows, filter, query), [data.rows, filter, query])
   if (!data.enabled && data.rows.length === 0) return <NotStarted data={data} canConfigure={canConfigure} />
   if (data.rows.length === 0) {
@@ -508,21 +392,9 @@ export function CompanyView({
         columns={columns}
         rows={shown}
         rowId={(row) => row.personId}
-        rowClassName={(row) => (row.personId === person?.personId ? 'is-selected' : undefined)}
         pageSize={50}
         empty={<TableEmpty title={t.noMatch.title} text={t.noMatch.text} />}
       />
-      <Sheet open={person !== null} title={person?.name ?? ''} onClose={() => setPerson(null)}>
-        {person ? (
-          <PersonSheetBody
-            key={person.personId}
-            row={person}
-            month={data.month}
-            balance={data.balance}
-            onChanged={onChanged}
-          />
-        ) : null}
-      </Sheet>
       <CloseDialog
         data={data}
         open={closing}

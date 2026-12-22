@@ -442,6 +442,7 @@ export class OwnClockService {
     const lines = await this.deps.people.reportingLines()
     if (!lines.has(personId)) throw new OwnClockError('not_found')
     if (!this.canReadMirror(viewer, personId, lines)) throw new OwnClockError('forbidden')
+    const person = (await this.deps.people.listPeople()).find((item) => item.id === personId)
     const ctx = await this.context()
     const range = monthOf(`${month}-01`)
     const reader: Reader = { personId: viewer.personId, purpose: 'time_clock' }
@@ -458,6 +459,7 @@ export class OwnClockService {
     return {
       ...this.sourceView(),
       personId,
+      personName: person ? displayName(person) : '',
       month,
       required: await this.requiredNow(ctx, reader, personId, `${month}-01`),
       contractType: ctx.contracts.get(personId)?.contractType ?? null,

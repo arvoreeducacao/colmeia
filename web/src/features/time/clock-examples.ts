@@ -105,6 +105,7 @@ function exampleDays(): MirrorDay[] {
 export const personMonthExample: PersonMonth = {
   ...external,
   personId: 'person-1',
+  personName: 'Lia Fontes',
   month: '2026-12',
   required: true,
   contractType: 'CLT',

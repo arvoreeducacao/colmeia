@@ -102,10 +102,6 @@
   padding-top: var(--cera-space-2);
 }
 
-.e-dialog-right.ref-sheet {
-  --dialog-width: 480px;
-}
-
 .ref-funnel-kpis {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));

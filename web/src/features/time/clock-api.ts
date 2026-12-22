@@ -132,6 +132,7 @@ export const totalsSchema = z.object({
 export const personMonthSchema = z.object({
   ...sourceFields,
   personId: z.string(),
+  personName: z.string(),
   month: z.string(),
   required: z.boolean(),
   contractType: z.string().nullable(),
@@ -280,7 +281,14 @@ export const loadMe = (signal: AbortSignal) =>
 export const loadPersonMonth = (personId: string, month: string) => (signal: AbortSignal) =>
   fetchJsonOr(`${clockApi}/people/${encodeURIComponent(personId)}/months/${month}`, personMonthSchema, {
     signal,
-    fallback: example((data) => ({ ...data.personMonthExample, personId, month })),
+    fallback: example((data) => ({
+      ...data.personMonthExample,
+      personId,
+      personName:
+        data.companyExample.rows.find((row) => row.personId === personId)?.name ??
+        data.personMonthExample.personName,
+      month,
+    })),
   })
 
 export const loadPending = (signal: AbortSignal) =>

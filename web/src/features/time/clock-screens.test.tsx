@@ -20,7 +20,7 @@ import { balanceSentence, canAskOn, dayStatus, leadLine, punchActions, punchLabe
 import { CompanyView, closeIsPrimary, filterRows } from './company-clock-page.js'
 import { feature } from './feature.js'
 import { formatDuration, formatSignedDuration, lastWorkingDay } from './format.js'
-import { MirrorView } from './month-mirror.js'
+import { lookDays, MirrorView } from './month-mirror.js'
 import { ReceiptBody } from './receipt-dialog.js'
 import { TimeClockPanel } from './time-clock-panel.js'
 
@@ -210,6 +210,16 @@ describe('month mirror and adjustments', () => {
     expect(html).toContain('>Aprovar<')
     expect(html).not.toContain('Pedir ajuste')
     expect(html).toContain('Trabalhou 98 h 12 min')
+    expect(html.indexOf('>Aprovar<')).toBeLessThan(html.indexOf('ck-mirror'))
+    expect(html).toContain('Dias para olhar')
+  })
+
+  it('keeps in the days to look at only past days with something to solve', () => {
+    const days = lookDays(ownMonth)
+    expect(days.length).toBeGreaterThan(0)
+    expect(days.every((day) => !day.future && day.flags.length > 0)).toBe(true)
+    const external = lookDays({ ...ownMonth, balance: false })
+    expect(external.every((day) => day.flags.includes('incomplete'))).toBe(true)
   })
 
   it('checks the adjustment before sending: hour, repeated punch, future and reason', () => {
@@ -268,6 +278,7 @@ describe('time clock of the company', () => {
     expect(html).toContain('Ajuste esperando')
     expect(html).toContain('Falta sem ajuste')
     expect(html).toContain('aria-label="Abrir o mês de Lúcia Ferraz"')
+    expect(html).toMatch(/href="\/time-clock\/people\/[^"]+\?month=2026-12"/)
     expect(html).not.toContain('>Horas a mais</span></span>')
   })
 
