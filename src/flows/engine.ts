@@ -763,6 +763,10 @@ export class FlowEngine {
     return this.deps.requests.ofPerson(kind, personId)
   }
 
+  stepsWithAction(kind: FlowKind, action: string, personIds: readonly string[]) {
+    return this.deps.requests.stepsWithAction(kind, action, personIds)
+  }
+
   openRequests(kind: FlowKind): Promise<FlowRequest[]> {
     return this.deps.requests.list({ kind, open: true })
   }

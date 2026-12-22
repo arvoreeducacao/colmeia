@@ -1,4 +1,10 @@
 import { z } from 'zod'
+import { type ExitNumbers, exitNumbersSchema } from '../../../../src/offboarding/numbers-model.js'
+import {
+  type MergePair,
+  type OldReasons,
+  oldReasonsSchema,
+} from '../../../../src/offboarding/old-reasons-model.js'
 import {
   type DecidedBy,
   type ExitReason,
@@ -181,6 +187,31 @@ export const leaveTalkOut = (
     { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ reason }) },
     fetcher,
   )
+
+export const loadNumbers = (period: string, signal: AbortSignal): Promise<ExitNumbers> =>
+  fetchJsonOr(`${offboardingApi}/numbers?period=${encodeURIComponent(period)}`, exitNumbersSchema, { signal })
+
+const oldReasonsPath = `${offboardingApi}/old-reasons`
+
+export const loadOldReasons = (signal: AbortSignal): Promise<OldReasons> =>
+  fetchJsonOr(oldReasonsPath, oldReasonsSchema, { signal })
+
+async function changeOldReasons(path: string, payload: unknown, fetcher: typeof fetch): Promise<OldReasons> {
+  const response = await fetcher(`${oldReasonsPath}/${path}`, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(payload),
+  })
+  if (!response.ok) throw new ApiError(response.status, oldReasonsPath)
+  return oldReasonsSchema.parse(await response.json())
+}
+
+export const mergeOldReasons = (pairs: readonly MergePair[], fetcher: typeof fetch = fetch) =>
+  changeOldReasons('merge', { pairs }, fetcher)
+
+export const undoOldReason = (key: string, fetcher: typeof fetch = fetch) =>
+  changeOldReasons('undo', { key }, fetcher)
 
 const reasonsPath = `${offboardingApi}/reasons`
 

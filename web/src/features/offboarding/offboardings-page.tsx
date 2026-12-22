@@ -1,5 +1,6 @@
 import { SignOut } from '@phosphor-icons/react'
 import { useCallback, useState } from 'react'
+import { readsTalks } from '../../../../src/offboarding/talk-model.js'
 import { useResource } from '../../api/use-resource.js'
 import { useSession } from '../../session/session-context.js'
 import { PageHeader } from '../../shell/page-header.js'
@@ -44,7 +45,12 @@ export function OffboardingsPage() {
             title={text.title}
             summary={meta}
             actions={
-              people ? <ButtonLink to="/offboardings/settings">{messages.reasons.open}</ButtonLink> : null
+              <>
+                {readsTalks(session.roles) ? (
+                  <ButtonLink to="/offboardings/numbers">{messages.numbers.open}</ButtonLink>
+                ) : null}
+                {people ? <ButtonLink to="/offboardings/settings">{messages.reasons.open}</ButtonLink> : null}
+              </>
             }
           />
           {people ? <BatchApproval onApproved={() => setVersion((value) => value + 1)} /> : null}

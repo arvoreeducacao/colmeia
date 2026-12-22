@@ -13,6 +13,8 @@ import { ExitDesk, type ExitPowers } from './exit-desk.js'
 import { type FilesUsage, LeaverFilesDesk } from './files.js'
 import { MailRoutes } from './mail-route.js'
 import { filesAreSettled, mailIsRouted } from './model.js'
+import { NumbersDesk } from './numbers.js'
+import { OldReasonsDesk } from './old-reasons.js'
 import { ExitReasons } from './reasons.js'
 import { ExitRegister } from './register.js'
 import { AskReminder } from './reminder.js'
@@ -68,16 +70,26 @@ export function createOffboardingModule(deps: OffboardingModuleDeps) {
     timeZone: service.timeZone,
   })
   const reasons = new ExitReasons(deps.pool)
+  const records = new ExitTalks(deps.pool, deps.vault)
   const talks = new TalkDesk({
     engine: deps.engine,
     core: deps.core,
-    talks: new ExitTalks(deps.pool, deps.vault),
+    talks: records,
     asks,
     reasons,
     peopleTeam,
     timeZone: service.timeZone,
     now: deps.now,
   })
+  const numbers = new NumbersDesk({
+    engine: deps.engine,
+    core: deps.core,
+    talks: records,
+    reasons,
+    timeZone: service.timeZone,
+    now: deps.now,
+  })
+  const oldReasons = new OldReasonsDesk({ core: deps.core, reasons })
   deps.engine.addActions('offboarding', [emails.action(), talks.action()])
   const register = new ExitRegister({
     engine: deps.engine,
@@ -162,7 +174,17 @@ export function createOffboardingModule(deps: OffboardingModuleDeps) {
     linkTo,
     ownPage: baseUrl ? `${baseUrl}/me/exit` : undefined,
     openBeforeDeletion,
-    routes: createOffboardingApi({ service, register, emails, talks, mail, files, exits }),
+    routes: createOffboardingApi({
+      service,
+      register,
+      emails,
+      talks,
+      numbers,
+      oldReasons,
+      mail,
+      files,
+      exits,
+    }),
   }
 }
 

@@ -274,7 +274,7 @@ export function teamLevel(teams: readonly Team[]): Team[] {
   return level
 }
 
-function groupOf(teams: readonly Team[], level: readonly Team[]): Map<string, string> {
+export function groupOf(teams: readonly Team[], level: readonly Team[]): Map<string, string> {
   const byId = new Map(teams.map((team) => [team.id, team]))
   const tops = new Set(level.map((team) => team.id))
   const group = new Map<string, string>()

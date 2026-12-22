@@ -40,7 +40,7 @@ export const exitOutputSchema = z.object({
 })
 export type ExitOutput = z.infer<typeof exitOutputSchema>
 
-export const isVoluntaryType = (type: ExitType) => type === 'Pedido de demissão'
+export const isVoluntaryType = (type: string) => type === 'Pedido de demissão'
 
 export const leaverDecided = (
   request: { requestedBy?: string | null; personId: string | null },

@@ -255,7 +255,9 @@ describe('offboarding page', () => {
   it('registers the routes and the nav slot', () => {
     expect(feature.routes.map((route) => route.path)).toEqual([
       'offboardings',
+      'offboardings/numbers',
       'offboardings/settings',
+      'offboardings/settings/old-reasons',
       'offboardings/:requestId',
       'offboardings/:requestId/emails/:stepKey',
       'offboardings/:requestId/talk',
