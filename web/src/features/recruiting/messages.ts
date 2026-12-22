@@ -1712,6 +1712,12 @@ export const messages = {
       text: 'Peça ao time de Gente se precisar mudar uma devolutiva desta vaga.',
     },
   },
+  closedPeople: {
+    title: 'Quem participou',
+    openApplication: 'Abrir a candidatura de {name}',
+    columns: { candidate: 'Candidato', stage: 'Última etapa', status: 'Como terminou', when: 'Entrou em' },
+    status: { active: 'Sem decisão registrada', hired: 'Contratação', withdrawn: 'Processo encerrado' },
+  },
   rejections: {
     title: 'Reprovações',
     action: 'Reprovações',

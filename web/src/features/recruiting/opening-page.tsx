@@ -51,6 +51,7 @@ import {
   formatPay,
   localDate,
 } from './format.js'
+import { ClosedPeopleSection } from './closed-people.js'
 import { InternalMatchesSection } from './internal-matches.js'
 import { MailboxNotice, MailboxPrompt } from './mailbox.js'
 import { messages } from './messages.js'
@@ -1077,6 +1078,8 @@ export function OpeningPage() {
       internal={
         canReviewRejections(session.roles) && opening.status === 'open' ? (
           <InternalMatchesSection openingId={opening.id} />
+        ) : canReviewRejections(session.roles) && opening.status === 'closed' ? (
+          <ClosedPeopleSection opening={opening} />
         ) : null
       }
       fresh={fresh}

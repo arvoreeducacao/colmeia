@@ -1387,6 +1387,10 @@ export function createMockRecruitingClient(
       list.splice(at, 1)
       return clone({ answers: list })
     },
+    async listOpeningPeople(openingId) {
+      opening(openingId)
+      return []
+    },
     async getRejections(openingId) {
       const found = opening(openingId)
       return clone(data.rejections[found.id] ?? { rejections: [], byStage: [] })
