@@ -5,6 +5,7 @@ import type { AccessBoard } from './api.js'
 import { leftDate } from './decision.js'
 import { boardExample, boardWithLeavers } from './example-data.js'
 import { heroPeople, leftoverEntries, leftoverPeopleRows } from './leftovers-view.js'
+import { SystemView } from './system-page.js'
 import { latestLine, SystemsView } from './systems-page.js'
 import {
   filterAccounts,
@@ -16,10 +17,23 @@ import {
   systemRows,
 } from './systems-view.js'
 
-const render = (board: AccessBoard = boardExample) =>
+const render = (board: AccessBoard = boardExample, entry = '/access/systems') =>
+  renderToStaticMarkup(
+    <MemoryRouter initialEntries={[entry]}>
+      <SystemsView board={board} readState="idle" />
+    </MemoryRouter>,
+  )
+
+const renderSystem = (systemId: string, board: AccessBoard = boardWithLeavers) =>
   renderToStaticMarkup(
     <MemoryRouter>
-      <SystemsView board={board} onRead={() => {}} readState="idle" />
+      <SystemView
+        board={board}
+        systemId={systemId}
+        backTo="/access/systems?filter=strays"
+        readState="idle"
+        onRead={() => {}}
+      />
     </MemoryRouter>,
   )
 
@@ -80,6 +94,43 @@ describe('systems view', () => {
     const now = new Date('2026-12-15T18:00:00.000Z')
     expect(latestLine('2026-12-15T14:05:00.000Z', now)).toMatch(/^Última leitura às \d\d:\d\d$/)
     expect(latestLine('2026-12-10T14:05:00.000Z', now)).toBe('Última leitura em 10/12')
+  })
+
+  it('takes each system to its own page and keeps the filter in the address', () => {
+    expect(render()).toContain('href="/access/systems/google"')
+    const strays = render(boardExample, '/access/systems?filter=strays')
+    expect(strays).toContain('Google Workspace')
+    expect(strays).not.toContain('App Store Connect')
+    expect(render(boardExample, '/access/systems?q=goo')).not.toContain('App Store Connect')
+  })
+
+  it('shows the accounts of a system on its page, with every filter', () => {
+    const html = renderSystem('google')
+    expect(html).toContain('Google Workspace')
+    for (const text of [
+      'Todas',
+      'Com pessoa',
+      'Sem pessoa',
+      'Da empresa',
+      'De fora',
+      'De serviço',
+      'Buscar conta',
+    ])
+      expect(html).toContain(text)
+    expect(html).toContain('lara.m@exemplo.com.br')
+  })
+
+  it('explains a failed reading and offers to read again', () => {
+    const failed = systemRows(boardExample).find((row) => row.state === 'failed')
+    const html = renderSystem(failed?.id ?? '', boardExample)
+    expect(html).toContain('A leitura não trouxe as contas')
+    expect(html).toContain('Ler de novo')
+  })
+
+  it('leads back to the filtered list when the system is gone', () => {
+    const html = renderSystem('nothing')
+    expect(html).toContain('Este sistema não está na lista')
+    expect(html).toContain('href="/access/systems?filter=strays"')
   })
 
   it('says when nothing was read yet', () => {

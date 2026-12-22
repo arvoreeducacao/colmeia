@@ -727,15 +727,9 @@
   align-items: center;
   gap: 8px;
   min-height: 32px;
-  padding: 0;
-  border: 0;
-  background: none;
   color: var(--ink);
-  font: inherit;
   font-weight: 600;
-  text-align: left;
   white-space: nowrap;
-  cursor: pointer;
 }
 
 .ac-sys-open:hover span {
@@ -753,10 +747,11 @@
   color: var(--ink-2);
 }
 
-.ac-sys-drawer {
+.ac-sys-detail {
   display: flex;
   flex-direction: column;
   gap: 16px;
+  max-width: 760px;
 }
 
 .ac-sys-accounts {

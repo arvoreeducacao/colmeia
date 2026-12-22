@@ -211,7 +211,13 @@ export const messages = {
     noMatch: 'Nenhum sistema com "{query}".',
     noMatchText: 'Confira o nome ou limpe a busca.',
     clear: 'Limpar busca',
-    drawer: {
+    breadcrumb: 'Caminho',
+    missing: {
+      title: 'Este sistema não está na lista',
+      text: 'Ele pode ter saído da leitura.',
+      action: 'Ver os sistemas',
+    },
+    accounts: {
       tabs: 'Mostrar contas',
       all: 'Todas',
       person: 'Com pessoa',

@@ -250,7 +250,10 @@ describe('people team', () => {
   it('keeps the mirror of a person away from the leader', async () => {
     const { service } = await setup()
     await expect(service.month(as(leader.id), lucia.id, '2027-03')).rejects.toThrow('forbidden')
-    expect((await service.month(people, lucia.id, '2027-03')).canDecide).toBe(true)
+    expect(await service.month(people, lucia.id, '2027-03')).toMatchObject({
+      canDecide: true,
+      personName: lucia.name,
+    })
   })
 })
 

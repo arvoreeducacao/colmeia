@@ -465,14 +465,7 @@ export function MyReferralsPage() {
                     setRound((current) => current + 1)
                   }}
                 />
-                <Dialog
-                  open={asking}
-                  onClose={close}
-                  title={t.form.title}
-                  description={t.form.description}
-                  side="right"
-                  className="ref-sheet"
-                >
+                <Dialog open={asking} onClose={close} title={t.form.title} description={t.form.description}>
                   <ReferralForm
                     key={params.get('opening') ?? 'any'}
                     openings={data.openings}

@@ -1,7 +1,8 @@
 import { normalize } from '../../i18n/format.js'
 import type { AccessBoard, Reading } from './api.js'
 
-export type SystemsFilter = 'all' | 'strays' | 'problem'
+export const systemsFilters = ['all', 'strays', 'problem'] as const
+export type SystemsFilter = (typeof systemsFilters)[number]
 
 export type SystemRow = {
   id: string

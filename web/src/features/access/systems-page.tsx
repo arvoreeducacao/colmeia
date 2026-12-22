@@ -1,33 +1,29 @@
 import { ArrowsClockwise } from '@phosphor-icons/react'
-import { useCallback, useMemo, useState } from 'react'
-import { useResource } from '../../api/use-resource.js'
+import { useMemo } from 'react'
 import { interpolate } from '../../i18n/format.js'
 import { PageHeader } from '../../shell/page-header.js'
 import { Button } from '../../ui/button.js'
 import { byNumber, byText, DataTable, dataColumns, TableEmpty } from '../../ui/data-table.js'
 import { FilterTabs } from '../../ui/filter-tabs.js'
+import { ListLink, useUrlChoice, useUrlValue } from '../../ui/list-link.js'
 import { ModelHead } from '../../ui/model-head.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { SearchField } from '../../ui/search-field.js'
-import { Sheet } from '../../ui/sheet.js'
 import { StatusDot } from '../../ui/status-dot.js'
-import { type AccessBoard, loadBoard, readNow } from './api.js'
+import type { AccessBoard } from './api.js'
 import { readLabel } from './board-view.js'
+import { systemsPath } from './decision.js'
 import { SystemIcon } from './icons.js'
 import { messages } from './messages.js'
 import {
-  type AccountsTab,
-  filterAccounts,
   filterCounts,
   filterSystems,
   hasProblem,
-  type KindFilter,
-  kindCounts,
   type SystemRow,
-  type SystemsFilter,
-  systemAccounts,
   systemRows,
+  systemsFilters,
 } from './systems-view.js'
+import { type ReadState, useBoardReading } from './use-board-reading.js'
 
 const t = messages.systemsPage
 
@@ -60,7 +56,7 @@ function ReadingCell({ board, row }: { board: AccessBoard; row: SystemRow }) {
 
 const column = dataColumns<SystemRow>()
 
-function systemColumns(board: AccessBoard, onOpen: (id: string) => void) {
+function systemColumns(board: AccessBoard) {
   const c = t.columns
   const count = (value: number, row: SystemRow) =>
     hasProblem(row) ? <span className="e-muted">–</span> : value
@@ -71,15 +67,14 @@ function systemColumns(board: AccessBoard, onOpen: (id: string) => void) {
       sortFn: byText,
       meta: { label: c.system },
       cell: ({ row }) => (
-        <button
-          type="button"
+        <ListLink
           className="ac-sys-open"
           aria-label={interpolate(t.open, { system: row.original.name })}
-          onClick={() => onOpen(row.original.id)}
+          to={`${systemsPath}/${encodeURIComponent(row.original.id)}`}
         >
           <SystemIcon icon={row.original.icon} />
           <span>{row.original.name}</span>
-        </button>
+        </ListLink>
       ),
     }),
     column.accessor((row) => row.accounts, {
@@ -113,115 +108,27 @@ function systemColumns(board: AccessBoard, onOpen: (id: string) => void) {
   ])
 }
 
-const pageSize = 50
-
-function SystemAccounts({ board, row }: { board: AccessBoard; row: SystemRow }) {
-  const d = t.drawer
-  const accounts = useMemo(() => systemAccounts(board, row.id), [board, row.id])
-  const [tab, setTab] = useState<AccountsTab>(row.withoutPerson > 0 ? 'stray' : 'all')
-  const [kind, setKind] = useState<KindFilter>('any')
-  const [query, setQuery] = useState('')
-  const [limit, setLimit] = useState(pageSize)
-  const kinds = kindCounts(accounts)
-  const shown = filterAccounts(accounts, tab, kind, query)
-  const strays = accounts.filter((account) => account.stray).length
+export function ReadNote({ state }: { state: ReadState }) {
+  if (state === 'idle' || state === 'busy') return null
   return (
-    <div className="ac-sys-drawer">
-      <FilterTabs
-        label={d.tabs}
-        tabs={[
-          { id: 'all', label: d.all, count: accounts.length },
-          { id: 'person', label: d.person, count: accounts.length - strays },
-          { id: 'stray', label: d.stray, count: strays },
-        ]}
-        value={tab}
-        onChange={(next) => {
-          setTab(next)
-          setLimit(pageSize)
-        }}
-      />
-      {tab === 'stray' && strays > 0 ? (
-        <FilterTabs
-          label={d.kinds}
-          tabs={[
-            { id: 'any' as const, label: d.anyKind, count: strays },
-            ...(['company', 'outside', 'service'] as const).map((id) => ({
-              id,
-              label: d.kind[id],
-              count: kinds[id],
-            })),
-          ]}
-          value={kind}
-          onChange={(next) => {
-            setKind(next)
-            setLimit(pageSize)
-          }}
-        />
-      ) : null}
-      <SearchField label={d.search} value={query} onChange={setQuery} />
-      {shown.length === 0 ? (
-        <p className="e-muted ac-sys-none">{d.none}</p>
-      ) : (
-        <ul className="ac-sys-accounts">
-          {shown.slice(0, limit).map((account) => (
-            <li key={account.key} className="ac-sys-account">
-              <span className="ac-sys-account-title">{account.title}</span>
-              {account.detail ? <span className="ac-sys-account-detail">{account.detail}</span> : null}
-              {account.kind ? <span className="ac-sys-account-kind">{d.kind[account.kind]}</span> : null}
-            </li>
-          ))}
-        </ul>
-      )}
-      {shown.length > limit ? (
-        <p className="ac-hero-more">
-          <span className="e-muted">
-            {interpolate(d.count, { shown: String(limit), total: String(shown.length) })}
-          </span>
-          <Button variant="tertiary" size="sm" onClick={() => setLimit(limit + pageSize)}>
-            {d.more}
-          </Button>
-        </p>
-      ) : null}
-    </div>
+    <p className={state === 'failed' ? 'ac-error' : 'e-muted'} role="status">
+      {state === 'failed' ? t.readFailed : state === 'off' ? t.readOff : t.readBusy}
+    </p>
   )
 }
 
-function ProblemDetail({ row, onRead }: { row: SystemRow; onRead: () => void }) {
-  return (
-    <div className="ac-sys-drawer">
-      <p className="ac-sys-problem-title">{t.drawer.problemTitle}</p>
-      {row.reason ? <p className="e-muted">{row.reason}</p> : null}
-      <div>
-        <Button onClick={onRead}>{t.drawer.retry}</Button>
-      </div>
-    </div>
-  )
-}
-
-type ReadState = 'idle' | 'busy' | 'already' | 'off' | 'failed'
-
-export function SystemsView({
-  board,
-  onRead,
-  readState,
-}: {
-  board: AccessBoard
-  onRead: () => void
-  readState: ReadState
-}) {
-  const [filter, setFilter] = useState<SystemsFilter>('all')
-  const [query, setQuery] = useState('')
-  const [openId, setOpenId] = useState<string | null>(null)
+export function SystemsView({ board, readState }: { board: AccessBoard; readState: ReadState }) {
+  const [filter, setFilter] = useUrlChoice('filter', systemsFilters, 'all')
+  const [query, setQuery] = useUrlValue('q')
   const rows = useMemo(() => systemRows(board), [board])
   const counts = filterCounts(rows)
   const shown = filterSystems(rows, filter, query)
-  const columns = useMemo(() => systemColumns(board, setOpenId), [board])
+  const columns = useMemo(() => systemColumns(board), [board])
   const latest = rows
     .map((row) => row.readAt)
     .filter((value): value is string => value !== null)
     .sort()
     .at(-1)
-  const open = rows.find((row) => row.id === openId) ?? null
   const searching = query.trim() !== ''
   return (
     <>
@@ -229,7 +136,7 @@ export function SystemsView({
         <SearchField label={t.search} value={query} onChange={setQuery} className="ac-sys-search" />
         <FilterTabs
           label={t.filterLabel}
-          tabs={(['all', 'strays', 'problem'] as const).map((id) => ({
+          tabs={systemsFilters.map((id) => ({
             id,
             label: t.filters[id],
             count: counts[id],
@@ -239,11 +146,7 @@ export function SystemsView({
         />
         {latest ? <span className="e-muted ac-sys-latest">{latestLine(latest)}</span> : null}
       </div>
-      {readState === 'already' || readState === 'off' || readState === 'failed' ? (
-        <p className={readState === 'failed' ? 'ac-error' : 'e-muted'} role="status">
-          {readState === 'failed' ? t.readFailed : readState === 'off' ? t.readOff : t.readBusy}
-        </p>
-      ) : null}
+      <ReadNote state={readState} />
       <DataTable
         className="ac-sys-table"
         columns={columns}
@@ -265,50 +168,18 @@ export function SystemsView({
           )
         }
       />
-      <Sheet
-        open={open !== null}
-        title={open?.name ?? ''}
-        description={open ? (hasProblem(open) ? undefined : accountsLine(open)) : undefined}
-        onClose={() => setOpenId(null)}
-        className="ac-sys-sheet"
-      >
-        {open ? (
-          hasProblem(open) ? (
-            <ProblemDetail row={open} onRead={onRead} />
-          ) : (
-            <SystemAccounts key={open.id} board={board} row={open} />
-          )
-        ) : null}
-      </Sheet>
     </>
   )
 }
 
-function accountsLine(row: SystemRow) {
-  return `${row.accounts} ${t.columns.accounts.toLowerCase()} · ${row.withPerson} ${t.columns.withPerson.toLowerCase()} · ${row.withoutPerson} ${t.columns.withoutPerson.toLowerCase()}`
-}
-
 export function SystemsPage() {
-  const [load, setLoad] = useState(() => loadBoard)
-  const resource = useResource(load)
-  const reload = useCallback(() => setLoad(() => (signal: AbortSignal) => loadBoard(signal)), [])
-  const [readState, setReadState] = useState<ReadState>('idle')
-  const read = async () => {
-    setReadState('busy')
-    try {
-      const state = await readNow()
-      setReadState(state === 'read' ? 'idle' : state === 'busy' ? 'already' : 'off')
-      reload()
-    } catch {
-      setReadState('failed')
-    }
-  }
+  const { resource, readState, read } = useBoardReading()
   return (
     <>
       <PageHeader
         title={t.title}
         actions={
-          <Button disabled={readState === 'busy'} onClick={() => void read()}>
+          <Button disabled={readState === 'busy'} onClick={read}>
             <ArrowsClockwise aria-hidden="true" />
             {readState === 'busy' ? t.reading : t.readNow}
           </Button>
@@ -322,7 +193,7 @@ export function SystemsPage() {
           summary={t.summary}
         />
         <ResourceView resource={resource} loading={messages.loading} shape="table" error={messages.failure}>
-          {(board) => <SystemsView board={board} onRead={() => void read()} readState={readState} />}
+          {(board) => <SystemsView board={board} readState={readState} />}
         </ResourceView>
       </div>
     </>

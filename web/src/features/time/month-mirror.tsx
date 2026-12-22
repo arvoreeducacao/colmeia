@@ -6,6 +6,8 @@ import { useSession } from '../../session/session-context.js'
 import { PageHeader } from '../../shell/page-header.js'
 import { Button, ButtonLink } from '../../ui/button.js'
 import { EmptyState } from '../../ui/empty-state.js'
+import { FilterTabs } from '../../ui/filter-tabs.js'
+import { useListSearch } from '../../ui/list-link.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { StatusDot } from '../../ui/status-dot.js'
 import { AdjustmentDialog } from './adjustment-dialog.js'
@@ -18,7 +20,7 @@ import {
   type PersonMonth,
 } from './clock-api.js'
 import { clockText } from './clock-messages.js'
-import { canAskOn, dayStatus } from './clock-view.js'
+import { canAskOn, dayStatus, seesCompanyClock } from './clock-view.js'
 import {
   formatDuration,
   formatDurationLong,
@@ -93,9 +95,24 @@ function PunchTimes({ day }: { day: MirrorDay }) {
   )
 }
 
-export function MirrorTable({ data, onAsk }: { data: PersonMonth; onAsk?: (day: MirrorDay) => void }) {
+function shownFlags(day: MirrorDay, balance: boolean): MirrorDay {
+  return balance ? day : { ...day, flags: day.flags.filter((flag) => flag === 'incomplete') }
+}
+
+export function lookDays(data: PersonMonth): MirrorDay[] {
+  return data.days.filter((day) => !day.future && shownFlags(day, data.balance).flags.length > 0)
+}
+
+export function MirrorTable({
+  data,
+  days = data.days.filter((day) => !day.future || day.dayOff !== 'rest'),
+  onAsk,
+}: {
+  data: PersonMonth
+  days?: MirrorDay[]
+  onAsk?: (day: MirrorDay) => void
+}) {
   const pendingDates = pendingDatesOf(data.adjustments)
-  const days = data.days.filter((day) => !day.future || day.dayOff !== 'rest')
   return (
     <div className="ck-scroll">
       <table className="e-tbl ck-mirror">
@@ -138,10 +155,7 @@ export function MirrorTable({ data, onAsk }: { data: PersonMonth; onAsk?: (day: 
                 </tr>
               )
             }
-            const status = dayStatus(
-              data.balance ? day : { ...day, flags: day.flags.filter((flag) => flag === 'incomplete') },
-              pendingDates,
-            )
+            const status = dayStatus(shownFlags(day, data.balance), pendingDates)
             const counts = !day.future && !day.dayOff
             return (
               <tr key={day.date} className={day.today ? 'ck-today' : day.future ? 'ck-future' : undefined}>
@@ -273,6 +287,31 @@ export function AdjustmentList({
   )
 }
 
+function OtherDays({ data }: { data: PersonMonth }) {
+  const [shown, setShown] = useState<'all' | 'look'>('all')
+  const look = lookDays(data)
+  return (
+    <>
+      <FilterTabs
+        label={t.days.label}
+        value={shown}
+        onChange={setShown}
+        tabs={[
+          { id: 'all', label: t.days.all },
+          { id: 'look', label: t.days.look, count: look.length },
+        ]}
+      />
+      {shown === 'all' ? (
+        <MirrorTable data={data} />
+      ) : look.length > 0 ? (
+        <MirrorTable data={data} days={look} />
+      ) : (
+        <p className="ck-muted">{t.noLookDays}</p>
+      )}
+    </>
+  )
+}
+
 export function MirrorView({
   data,
   self,
@@ -310,8 +349,17 @@ export function MirrorView({
       </p>
       <MirrorFacts data={data} />
       {data.source === 'external' ? <p className="ck-muted">{t.externalNote}</p> : null}
-      <MirrorTable data={data} onAsk={self ? setAsking : undefined} />
-      <AdjustmentList data={data} self={self} onChanged={onChanged} />
+      {self ? (
+        <>
+          <MirrorTable data={data} onAsk={setAsking} />
+          <AdjustmentList data={data} self onChanged={onChanged} />
+        </>
+      ) : (
+        <>
+          <AdjustmentList data={data} self={false} onChanged={onChanged} />
+          <OtherDays data={data} />
+        </>
+      )}
       <AdjustmentDialog day={asking} onClose={() => setAsking(null)} onSent={onChanged} />
     </div>
   )
@@ -321,48 +369,49 @@ export function MonthMirrorPage() {
   const session = useSession()
   const { personId: routePerson } = useParams()
   const [params] = useSearchParams()
-  const current = todayIn().slice(0, 7)
   const asked = params.get('month') ?? ''
-  const month = monthPattern.test(asked) ? asked : current
+  const month = monthPattern.test(asked) ? asked : todayIn().slice(0, 7)
   const personId = routePerson ?? session.person.id
+  return <PersonMirror key={`${personId}:${month}`} personId={personId} month={month} />
+}
+
+function PersonMirror({ personId, month }: { personId: string; month: string }) {
+  const session = useSession()
+  const { resource, reload } = useReloadable(() => loadPersonMonth(personId, month))
+  const companySearch = useListSearch(`?month=${month}`)
   const self = personId === session.person.id
   const next = shiftMonth(month, 1)
+  const name = !self && resource.status === 'ready' ? resource.data.personName : null
+  const back = self ? '/me/time-clock' : seesCompanyClock(session) ? `/time-clock${companySearch}` : null
   return (
     <>
       <PageHeader
-        title={t.title}
+        title={name ? interpolate(t.personTitle, { name }) : t.title}
         meta={monthLabel(month)}
         actions={
           <>
             <ButtonLink to={`?month=${shiftMonth(month, -1)}`} aria-label={t.previous} title={t.previous}>
               <CaretLeft aria-hidden="true" />
             </ButtonLink>
-            {next <= current ? (
+            {next <= todayIn().slice(0, 7) ? (
               <ButtonLink to={`?month=${next}`} aria-label={t.next} title={t.next}>
                 <CaretRight aria-hidden="true" />
               </ButtonLink>
             ) : null}
-            {self ? <ButtonLink to="/me/time-clock">{t.back}</ButtonLink> : null}
+            {back ? <ButtonLink to={back}>{t.back}</ButtonLink> : null}
           </>
         }
       />
       <div className="e-body">
-        <MirrorBody key={`${personId}:${month}`} personId={personId} month={month} self={self} />
+        <ResourceView
+          resource={resource}
+          loading={clockText.loading}
+          shape="table"
+          error={{ ...clockText.failure, title: t.loadError }}
+        >
+          {(data) => <MirrorView data={data} self={self} onChanged={reload} />}
+        </ResourceView>
       </div>
     </>
-  )
-}
-
-function MirrorBody({ personId, month, self }: { personId: string; month: string; self: boolean }) {
-  const { resource, reload } = useReloadable(() => loadPersonMonth(personId, month))
-  return (
-    <ResourceView
-      resource={resource}
-      loading={clockText.loading}
-      shape="table"
-      error={{ ...clockText.failure, title: t.loadError }}
-    >
-      {(data) => <MirrorView data={data} self={self} onChanged={reload} />}
-    </ResourceView>
   )
 }
