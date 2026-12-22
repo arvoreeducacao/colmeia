@@ -1464,11 +1464,30 @@ describe.skipIf(!testDatabaseUrl)('offboarding flow', () => {
     exit.state.answer = { status: 'approved', approvedAt: null }
     await exit.desk.tick()
     expect(exit.state.asks).toHaveLength(1)
-    const key = (await stepsOf(id)).conversation?.key as string
-    await flows.engine.patchStep(id, key, (step) => ({
-      output: { ...(step.output as object), lastDay: '2027-03-15' },
-    }))
+    await flows.engine.tick()
+    const asked = await call(people.payroll, 'POST', `/api/flows/requests/${id}/steps/severance/reject`, {
+      reason: 'O último dia mudou.',
+    })
+    expect(asked.status).toBe(200)
+    const moved = await call(people.peopleTeam, 'PUT', `/api/offboarding/${id}/exit`, {
+      lastDay: '2027-03-15',
+    })
+    expect(moved.status).toBe(200)
     await exit.desk.tick()
+    expect(exit.state.asks).toHaveLength(1)
+    expect((await exit.outputOf(id)).approval).toBeNull()
+    at('2027-03-11T23:00:00Z')
+    await exit.runner.run(id)
+    expect((await exit.outputOf(id)).cutoff.lines).toMatchObject([
+      { system: 'google', state: 'pending', at: '2027-03-15T21:00:00.000Z' },
+      { system: 'slack', state: 'pending', at: '2027-03-15T22:00:00.000Z' },
+    ])
+    at('2027-03-15T10:59:00Z')
+    await exit.desk.tick()
+    expect(exit.state.asks).toHaveLength(1)
+    at('2027-03-15T11:00:00Z')
+    await exit.desk.tick()
+    expect(exit.state.asks).toHaveLength(2)
     expect(exit.state.asks.at(-1)).toMatchObject({ lastDay: '2027-03-15' })
     expect(exit.state.asks.at(-1)?.again).toBeUndefined()
     await flows.engine.cancel(luana, id, 'Teste do serviço')
