@@ -278,6 +278,11 @@ export class FlowEngine {
       offboarding: 'Desligamento',
     }
     const agent = this.agents.get(input.kind)
+    if (person && !agent?.subjectFor && !(await this.mayAskFor(viewer, person.id)))
+      throw new FlowError(
+        'forbidden',
+        'only the person, their leaders or the people team open a request for someone',
+      )
     const subjectRef = agent?.subjectFor
       ? await agent.subjectFor(viewer, person?.id ?? null)
       : `web:${randomUUID()}`
@@ -290,6 +295,14 @@ export class FlowEngine {
       requestedBy: viewer.personId,
       source: input.source ?? 'web',
     })
+  }
+
+  private async mayAskFor(viewer: Viewer, personId: string): Promise<boolean> {
+    return (
+      isPeopleTeam(viewer) ||
+      viewer.personId === personId ||
+      (await this.deps.core.isLeaderOf(viewer.personId, personId))
+    )
   }
 
   async importRequest(viewer: Viewer, input: ImportInput): Promise<FlowRequest> {
