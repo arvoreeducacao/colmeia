@@ -1,7 +1,7 @@
 import { z } from 'zod'
 
 export const EXERCISE_ROUNDS = 2
-export const EXERCISE_TEST_LIMIT = 3
+export const EXERCISE_TEST_LIMIT = 5
 const GOAL_POINTS = 7
 const CONTROL_POINTS = 2
 const SHORT_CHANGE_LINES = 5

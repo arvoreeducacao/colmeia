@@ -12,6 +12,7 @@ import type { CallBoardRow } from './board.js'
 import { scenarioInputSchema } from './call-prompts.js'
 import type { CallsService } from './calls.js'
 import { exerciseInputSchema } from './exercise-rules.js'
+import { type CallPlans, callPlanSchema } from './plan.js'
 import { trialRateLimit } from './rate-limit.js'
 import type { TrialStore } from './store.js'
 import { PERSONA_MODEL_ID, VoiceRequestError, VoiceUnavailableError } from './voice.js'
@@ -132,6 +133,7 @@ export function createTrialPeopleRoutes(
   calls: CallsService,
   store: TrialStore,
   board: () => Promise<CallBoardRow[]>,
+  plans: CallPlans,
 ): Hono<AuthEnv> {
   const api = new Hono<AuthEnv>()
   api.use('*', bodyLimit({ maxSize: 64 * 1024 }))
@@ -141,6 +143,12 @@ export function createTrialPeopleRoutes(
     await next()
   })
   api.get('/board', async (c) => c.json({ rows: await board() }))
+  api.get('/plans', async (c) => c.json({ openings: await plans.list() }))
+  api.put('/plans/:openingId', async (c) => {
+    const input = callPlanSchema.parse(await c.req.json())
+    const openingId = z.uuid().parse(c.req.param('openingId'))
+    return c.json({ plan: await plans.save(openingId, input, c.get('viewer').personId) })
+  })
   api.get('/scenarios', async (c) => c.json({ scenarios: await store.listScenarios() }))
   api.post('/scenarios', async (c) => {
     const input = scenarioInputSchema.parse(await c.req.json())

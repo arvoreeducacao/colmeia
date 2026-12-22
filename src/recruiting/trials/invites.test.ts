@@ -97,6 +97,7 @@ describe.skipIf(!testDatabaseUrl)('trial stages of an opening', () => {
       name: 'Camila Souza',
       email: 'camila@example.com',
       phone: '+55 21 99999-0000',
+      openingId: expect.any(String),
       openingTitle: 'SDR Júnior',
     })
     const link = h.messenger.sent.slice(before).at(-1)

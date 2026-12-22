@@ -64,6 +64,7 @@ import { RecruitingStore } from './store.js'
 import { createTrialHookRoutes, createTrialPeopleRoutes, createTrialPublicRoutes } from './trials/api.js'
 import { readCallBoard } from './trials/board.js'
 import { CallsService } from './trials/calls.js'
+import { CallPlans } from './trials/plan.js'
 import { TrialStore } from './trials/store.js'
 import type { VoiceClient, VoiceConfig } from './trials/voice.js'
 import { RecruitingViews } from './views.js'
@@ -172,7 +173,9 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
     },
   })
   const trialStore = new TrialStore(deps.pool, deps.vault)
+  const callPlans = new CallPlans(deps.pool, trialStore)
   const calls = new CallsService({
+    plans: callPlans,
     store: trialStore,
     gateway: deps.gateway,
     voice: deps.voice ?? null,
@@ -358,7 +361,12 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
       .route('/mine', createLeaderOpeningRoutes(new LeaderOpenings(context, store, deps.core, views)))
       .route(
         '/sales-call',
-        createTrialPeopleRoutes(calls, trialStore, () => readCallBoard(deps.pool, trialStore, context.now())),
+        createTrialPeopleRoutes(
+          calls,
+          trialStore,
+          () => readCallBoard(deps.pool, trialStore, context.now()),
+          callPlans,
+        ),
       )
       .route('/writing-assessments', createWritingAssessmentRoutes(writing))
       .route('/coding', createCodingPeopleRoutes(coding, codingStore, codingInvites))

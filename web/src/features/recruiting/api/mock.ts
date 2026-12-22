@@ -29,7 +29,13 @@ import {
 } from './example-data.js'
 import { exampleInsiders, exampleInternalMatches, exampleTalentPool } from './example-internal.js'
 import { type ExampleLiveSession, exampleBroughtSetup } from './example-live.js'
-import { buildExampleCallBoard, exampleSalesCallIds, exampleTrialExercise } from './example-sales-call.js'
+import {
+  buildExampleCallBoard,
+  buildExampleCallExercises,
+  buildExampleCallPlans,
+  exampleSalesCallIds,
+  exampleTrialExercise,
+} from './example-sales-call.js'
 import {
   type Application,
   type ApprovalDelivery,
@@ -376,6 +382,8 @@ export function createMockRecruitingClient(
   const applicationRequests: MockRecruitingClient['applicationRequests'] = []
   const decisions: MockRecruitingClient['decisions'] = []
   const allRows = [...data.rows, ...data.draftRows]
+  const callPlans = buildExampleCallPlans()
+  const callExercises = buildExampleCallExercises()
   const audioUrls = new Map<string, string>()
 
   const opening = (openingId: string): OpeningDetail => {
@@ -1529,6 +1537,28 @@ export function createMockRecruitingClient(
     async getTrialExercise(trialId) {
       if (!data.trialCalls[trialId]) throw new ApiError(404, `/sales-call/trials/${trialId}/exercise`)
       return trialId === exampleSalesCallIds.discountTrial ? clone(exampleTrialExercise) : null
+    },
+    async listCallPlans() {
+      return clone(callPlans)
+    },
+    async saveCallPlan(openingId, plan) {
+      const found = callPlans.find((opening) => opening.openingId === openingId)
+      if (!found) throw new ApiError(404, `/sales-call/plans/${openingId}`)
+      found.plan = clone(plan)
+      return clone(plan)
+    },
+    async listCallExercises() {
+      return clone(callExercises)
+    },
+    async addCallExercise(input) {
+      const entry = { ...clone(input), id: crypto.randomUUID(), status: 'active' as const }
+      callExercises.push(entry)
+      return clone(entry)
+    },
+    async removeCallExercise(exerciseId) {
+      const index = callExercises.findIndex((entry) => entry.id === exerciseId)
+      if (index < 0) throw new ApiError(404, `/sales-call/exercises/${exerciseId}`)
+      callExercises.splice(index, 1)
     },
     async getCallBoard() {
       return clone(buildExampleCallBoard(now()))
