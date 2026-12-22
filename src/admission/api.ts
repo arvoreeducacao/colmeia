@@ -1,4 +1,5 @@
 import { Hono } from 'hono'
+import { bodyLimit } from 'hono/body-limit'
 import type { ContentfulStatusCode } from 'hono/utils/http-status'
 import type { AuthEnv } from '../auth/middleware.js'
 import { FlowError } from '../flows/engine.js'
@@ -95,6 +96,8 @@ const pageHeaders = {
   'content-security-policy': `default-src 'none'; script-src '${cpfScriptHash}'; style-src 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:; form-action 'self'; frame-ancestors 'none'`,
 }
 
+const FORM_ROOM = 64 * 1024
+
 export function createPublicAdmissionApi(service: AdmissionService): Hono {
   const api = new Hono()
   const fail = async (error: unknown) => {
@@ -110,6 +113,19 @@ export function createPublicAdmissionApi(service: AdmissionService): Hono {
     }
     throw error
   }
+  const limitTo = (maxSize: number, error: string) =>
+    bodyLimit({
+      maxSize,
+      onError: (c) => c.redirect(`/public/admission/${c.req.param('link')}?error=${error}`, 303),
+    })
+  api.on('POST', '/:link/*', async (c, next) => {
+    try {
+      await service.checkLink(c.req.param('link'))
+    } catch (error) {
+      return fail(error)
+    }
+    await next()
+  })
   api.get('/:link', async (c) => {
     try {
       const [page, theme] = await Promise.all([service.linkPage(c.req.param('link')), currentTheme()])
@@ -127,7 +143,7 @@ export function createPublicAdmissionApi(service: AdmissionService): Hono {
       return fail(error)
     }
   })
-  api.post('/:link/cpf', async (c) => {
+  api.post('/:link/cpf', limitTo(FORM_ROOM, 'cpf'), async (c) => {
     const link = c.req.param('link')
     const back = (query: string) => c.redirect(`/public/admission/${link}?${query}`, 303)
     const form = await c.req.parseBody().catch(() => null)
@@ -142,11 +158,9 @@ export function createPublicAdmissionApi(service: AdmissionService): Hono {
       return fail(error)
     }
   })
-  api.post('/:link/documents/:key', async (c) => {
+  api.post('/:link/documents/:key', limitTo(MAX_FILE_BYTES + FORM_ROOM, 'too_large'), async (c) => {
     const link = c.req.param('link')
     const back = (query: string) => c.redirect(`/public/admission/${link}?${query}`, 303)
-    const length = Number(c.req.header('content-length') ?? 0)
-    if (length > MAX_FILE_BYTES + 64 * 1024) return back('error=too_large')
     const form = await c.req.parseBody().catch(() => null)
     const file = form?.file
     if (!(file instanceof File)) return back('error=missing')
