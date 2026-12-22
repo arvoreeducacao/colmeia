@@ -114,6 +114,7 @@ describe.skipIf(!testDatabaseUrl)('the e-mails of the exit', () => {
     const reasonId = reasons.find(
       (item: { name: string }) => item.name === 'Outra oportunidade de trabalho',
     ).id
+    await offboarding.register.changeSettings(helena, { ownAsks: true })
     await call(people.analyst, 'POST', '/api/offboarding/mine', {
       lastDay: '2027-02-10',
       reasonId,
