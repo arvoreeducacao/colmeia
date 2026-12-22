@@ -84,7 +84,7 @@ describe('coding client', () => {
     const attempts = data.codingAttempts[exampleCodingIds.stockTrial]
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(jsonResponse({ attempts }))
     const client = createHttpRecruitingClient(fetcher)
-    expect(await client.getCodingAttempts(exampleCodingIds.stockTrial)).toHaveLength(3)
+    expect((await client.getCodingTrial(exampleCodingIds.stockTrial)).attempts).toHaveLength(3)
     expect(fetcher.mock.calls[0]?.[0]).toBe(`/api/recruiting/coding/trials/${exampleCodingIds.stockTrial}`)
   })
 
@@ -109,7 +109,7 @@ describe('coding mock', () => {
 
   it('reads attempts and answers 404 for an unknown trial', async () => {
     const client = createMockRecruitingClient({ now: () => now })
-    expect(await client.getCodingAttempts(exampleCodingIds.stockTrial)).toHaveLength(3)
-    await expect(client.getCodingAttempts(crypto.randomUUID())).rejects.toMatchObject({ status: 404 })
+    expect((await client.getCodingTrial(exampleCodingIds.stockTrial)).attempts).toHaveLength(3)
+    await expect(client.getCodingTrial(crypto.randomUUID())).rejects.toMatchObject({ status: 404 })
   })
 })

@@ -130,6 +130,8 @@ const pasteSchema = z.object({
   chars: z.number().int().min(LONG_PASTE_CHARS).max(10_000_000),
 })
 
+const prepSectionSchema = z.object({ section: z.string().trim().min(1).max(160), read: z.boolean() })
+
 const workEventSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('file_open'), path: pathSchema }),
   z.object({ kind: z.literal('browse'), address: z.string().trim().min(1).max(500) }),
@@ -224,6 +226,10 @@ export function createCodingPublicRoutes(coding: CodingService): Hono {
       ),
     )
   })
+  api.put('/:token/prep', async (c) => {
+    const { section, read } = prepSectionSchema.parse(await c.req.json())
+    return c.json({ read: await coding.markPrepSection(c.req.param('token'), section, read) })
+  })
   api.post('/:token/start', async (c) => c.json({ attempt: await coding.start(c.req.param('token')) }, 202))
   api.post('/:token/practice', async (c) =>
     c.json({ attempt: await coding.startPractice(c.req.param('token')) }, 202),
@@ -289,8 +295,7 @@ export function createCodingPublicRoutes(coding: CodingService): Hono {
   api.put('/:token/file', async (c) => {
     const path = pathSchema.parse(c.req.query('path'))
     const { content } = fileSchema.parse(await c.req.json())
-    const { agent } = await coding.running(c.req.param('token'))
-    await agent.writeFile(path, content)
+    await coding.saveFile(c.req.param('token'), path, content)
     return c.json({ saved: true })
   })
   return api
@@ -454,7 +459,8 @@ export function createCodingPeopleRoutes(coding: CodingService, store: CodingSto
   })
   api.get('/trials/:id', async (c) => {
     const id = z.uuid().parse(c.req.param('id'))
-    return c.json({ attempts: await coding.review(id, viewerReader(c.get('viewer'), 'trial_review')) })
+    const reader = viewerReader(c.get('viewer'), 'trial_review')
+    return c.json({ attempts: await coding.review(id, reader), prep: await coding.prepReport(id, reader) })
   })
   return api
 }

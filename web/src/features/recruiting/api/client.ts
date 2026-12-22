@@ -21,13 +21,13 @@ import {
   type ChallengeImport,
   type ChallengeImportErrorCode,
   type ChallengeInput,
-  type CodingAttempt,
   type CodingDecision,
   type CodingDecisionResult,
   type CodingDefense,
   type CodingPlan,
   type CodingReviewInput,
   type CodingReviews,
+  type CodingTrialReport,
   type CompanyGuidance,
   type ContactDecision,
   type ConversationHold,
@@ -269,8 +269,8 @@ export type RecruitingClient = {
   getPrepKit(): Promise<PrepKit>
   getCodingSpend(): Promise<number>
   savePrepKit(kit: PrepKit): Promise<PrepKit>
-  getCodingAttempts(trialId: string): Promise<CodingAttempt[]>
-  getCodingRecording(sessionId: string): Promise<string>
+  getCodingTrial(trialId: string): Promise<CodingTrialReport>
+  getCodingRecording(sessionId: string, agent?: string): Promise<string>
   reviewCodingAttempt(sessionId: string, review: CodingReviewInput): Promise<CodingReviews>
   decideCodingAttempt(sessionId: string, decision: CodingDecision): Promise<CodingDecisionResult>
   generateCodingDefense(sessionId: string): Promise<CodingDefense>
@@ -582,10 +582,9 @@ export function createHttpRecruitingClient(
     getCodingSpend: async () => (await read('/coding/spend', codingSpendSchema)).spentUsd,
     getPrepKit: async () => (await read('/coding/prep', prepKitResultSchema)).kit,
     savePrepKit: async (kit) => (await write('/coding/prep', prepKitResultSchema, kit, 'PUT')).kit,
-    getCodingAttempts: async (trialId) =>
-      (await read(`/coding/trials/${id(trialId)}`, codingAttemptsSchema)).attempts,
-    getCodingRecording: async (sessionId) => {
-      const path = `${basePath}/coding/sessions/${id(sessionId)}/recording`
+    getCodingTrial: (trialId) => read(`/coding/trials/${id(trialId)}`, codingAttemptsSchema),
+    getCodingRecording: async (sessionId, agent = 'main') => {
+      const path = `${basePath}/coding/sessions/${id(sessionId)}/recording?agent=${encodeURIComponent(agent)}`
       const response = await fetcher(path, {
         credentials: 'same-origin',
         headers: { accept: 'application/x-asciicast' },

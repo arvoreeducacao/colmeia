@@ -1,4 +1,4 @@
-import { Play } from '@phosphor-icons/react'
+import { Check, Play } from '@phosphor-icons/react'
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { type CodingOverview, codingApi, TrialRequestError } from './api.js'
 import { BriefText } from './brief.js'
@@ -38,12 +38,33 @@ function Prep({
   const [sending, setSending] = useState(false)
   const [failure, setFailure] = useState<string | null>(null)
   const { prep } = overview
+  const [read, setRead] = useState(prep.read)
   if (!prep.howWeWork && !prep.sections.length && !prep.practice) return null
   const done = overview.practice?.status === 'done'
+  const readCount = prep.sections.filter((section) => read.includes(section.title)).length
+  const mark = async (title: string, next: boolean) => {
+    const before = read
+    setFailure(null)
+    setRead(next ? [...before, title] : before.filter((item) => item !== title))
+    try {
+      setRead((await codingApi.readSection(token, title, next)).read)
+    } catch (error) {
+      setRead(before)
+      setFailure(failureOf(error))
+    }
+  }
   return (
     <section className="c-card">
       <h2>{say('Prepare-se', 'Get ready')}</h2>
       {prep.howWeWork ? <Brief text={prep.howWeWork} /> : null}
+      {prep.sections.length ? (
+        <p className="c-muted" role="status">
+          {say(
+            `${readCount} de ${prep.sections.length} seções lidas`,
+            `${readCount} of ${prep.sections.length} sections read`,
+          )}
+        </p>
+      ) : null}
       {prep.sections.map((section) => (
         <div key={section.title} className="c-prep-section">
           <h3>{section.title}</h3>
@@ -60,6 +81,16 @@ function Prep({
               ))}
             </ul>
           ) : null}
+          <button
+            type="button"
+            className="e-btn c-prep-read"
+            aria-pressed={read.includes(section.title)}
+            aria-label={say(`Li: ${section.title}`, `Read: ${section.title}`)}
+            onClick={() => void mark(section.title, !read.includes(section.title))}
+          >
+            <Check size={14} weight="bold" aria-hidden="true" />
+            {read.includes(section.title) ? say('Lida', 'Read') : say('Marcar como lida', 'Mark as read')}
+          </button>
         </div>
       ))}
       {prep.practice ? (

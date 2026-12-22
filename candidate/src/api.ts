@@ -154,6 +154,7 @@ export type CodingOverview = {
   prep: {
     howWeWork: string
     sections: { title: string; body: string; links: { title: string; url: string; why: string }[] }[]
+    read: string[]
     practice: { free: boolean; minutes: number; title: string; brief: string } | null
   }
   practice: CodingAttempt | null
@@ -244,6 +245,11 @@ export const codingApi = {
   overview: (token: string) => codingRequest<CodingOverview>(token, ''),
   consent: (token: string) =>
     codingRequest<{ consented: true }>(token, '/consent', { method: 'POST', body: '{}' }),
+  readSection: (token: string, section: string, read: boolean) =>
+    codingRequest<{ read: string[] }>(token, '/prep', {
+      method: 'PUT',
+      body: JSON.stringify({ section, read }),
+    }),
   start: (token: string) =>
     codingRequest<{ attempt: CodingAttempt }>(token, '/start', { method: 'POST', body: '{}' }),
   practice: (token: string) =>

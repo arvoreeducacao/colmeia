@@ -494,6 +494,11 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
     })
     expect(saved.status).toBe(200)
     expect(agents.agentAt('10.0.0.5').files.get('orders.py')).toContain('sum(orders)')
+    await open('/file?path=orders.py', 'PUT', { content: 'def total(orders):\n    return sum(orders)\n' })
+    const { rows } = await h.pool.query<{ total: number }>(
+      "SELECT count(*)::int AS total FROM recruiting_coding_events WHERE kind = 'file_save'",
+    )
+    expect(rows[0]?.total).toBe(1)
   })
 
   it('logs the long pastes by size and place, never the text', async () => {
@@ -515,7 +520,7 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
     expect((await open('/events', 'POST', { kind: 'browse', address: 'localhost:5173' })).status).toBe(200)
     expect((await open('/events', 'POST', { kind: 'cut_ai' })).status).toBe(400)
     const { rows: work } = await h.pool.query<{ kind: string; data: unknown }>(
-      'SELECT kind, data FROM recruiting_coding_events ORDER BY created_at, id',
+      "SELECT kind, data FROM recruiting_coding_events WHERE kind <> 'file_save' ORDER BY created_at, id",
     )
     expect(work).toEqual([
       { kind: 'test_run', data: { passed: 2, total: 3, exitCode: 1 } },
@@ -616,7 +621,14 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
     expect((await h.call(people.manager, 'GET', `/coding/sessions/${id}/agents`)).status).toBe(403)
     expect((await (await open('')).json()).watching).toEqual([])
     const live = await h.call(people.peopleTeam, 'GET', `/coding/sessions/${id}`)
-    expect(live.body.agents).toMatchObject([{ key: 'agent-2', name: 'Testes extras', closedAt: null }])
+    expect(live.body.agents).toMatchObject([
+      {
+        key: 'agent-2',
+        name: 'Testes extras',
+        closedAt: null,
+        changes: { merged: { added: expect.any(Number) }, pending: null },
+      },
+    ])
     expect(live.body.traps).toEqual(expect.any(Array))
     expect((await (await open('')).json()).watching).toEqual([expect.stringMatching(/^\S+$/)])
   })
@@ -791,6 +803,7 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
     })
     expect(review.body.attempts[0].diff).toContain('sum(orders)')
     expect(review.body.attempts[0].hasRecording).toBe(true)
+    expect(review.body.attempts[0].saves).toHaveLength(1)
     expect(review.body.attempts[0].pastes.map((p: { data: { chars: number } }) => p.data.chars)).toEqual([
       120, 64,
     ])
@@ -1142,8 +1155,21 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
           links: [{ title: 'Guia', url: 'https://example.com/guia', why: '' }],
         },
       ],
+      read: [],
       practice: { free: false, minutes: 15, title: 'Soma de pedidos', brief: challengeInput.brief },
     })
+    const mark = (section: string, read: boolean) =>
+      h.app.request(`/public/recruiting/coding/${practiceToken}/prep`, {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ section, read }),
+      })
+    expect((await mark('Outra', true)).status).toBe(404)
+    expect(await (await mark('Antes', true)).json()).toEqual({ read: ['Antes'] })
+    expect(await (await mark('Antes', true)).json()).toEqual({ read: ['Antes'] })
+    expect(await (await mark('Antes', false)).json()).toEqual({ read: [] })
+    await mark('Antes', true)
+    expect((await (await call('')).json()).prep.read).toEqual(['Antes'])
     expect(before.canPractice).toBe(false)
     expect((await call('/practice', 'POST')).status).toBe(409)
     await call('/consent', 'POST')
@@ -1173,6 +1199,20 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
       [application],
     )
     expect(rows).toEqual([{ practice: true, status: 'done', score: null }])
+    const { rows: trials } = await h.pool.query<{ id: string }>(
+      'SELECT id FROM recruiting_trials WHERE application_id = $1',
+      [application],
+    )
+    const report = await h.call(people.peopleTeam, 'GET', `/coding/trials/${trials[0]?.id}`)
+    expect(report.body).toMatchObject({
+      attempts: [],
+      prep: {
+        sections: [{ title: 'Antes', read: true }],
+        openedAt: expect.any(String),
+        practiceOffered: true,
+        practice: { free: false, title: 'Soma de pedidos', running: false, prompts: 0 },
+      },
+    })
   })
 
   describe('when the environment stops', () => {

@@ -57,6 +57,22 @@ body {
   gap: 10px;
 }
 
+.c-prep-read {
+  align-self: flex-start;
+}
+
+.c-prep-read svg {
+  opacity: 0.35;
+}
+
+.c-prep-read[aria-pressed="true"] {
+  background: var(--sel);
+}
+
+.c-prep-read[aria-pressed="true"] svg {
+  opacity: 1;
+}
+
 .c-prep-section a {
   color: inherit;
   text-decoration: underline;

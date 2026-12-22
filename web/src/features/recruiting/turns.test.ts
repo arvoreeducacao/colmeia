@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { callKind } from '../../../../src/recruiting/coding/call-kind.js'
 import type { CodingAiCall } from './api/schemas.js'
-import { callKind, groupTurns } from './turns.js'
+import { groupTurns } from './turns.js'
 
 const call = (second: number, prompt: string | null, extra: Partial<CodingAiCall> = {}): CodingAiCall => ({
   id: `00000000-0000-4000-8000-${String(second).padStart(12, '0')}`,

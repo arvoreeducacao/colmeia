@@ -88,6 +88,7 @@ export type CodingEventKind =
   | 'test_run'
   | 'file_open'
   | 'browse'
+  | 'file_save'
   | 'agent_open'
   | 'agent_rename'
   | 'agent_merge'
@@ -101,7 +102,13 @@ export type CandidateAgent = {
   mergedAt: string | null
   closedAt: string | null
   hasRecording: boolean
+  changes: AgentChanges | null
 }
+
+export type ChangeSummary = { files: string[]; added: number; removed: number }
+export type AgentChanges = { merged: ChangeSummary | null; pending: ChangeSummary | null }
+
+export type PrepProgress = { sectionsRead: string[]; openedAt: string; seenAt: string }
 
 export type CodingEvent = {
   id: string
@@ -621,6 +628,43 @@ export class CodingStore {
     ])
   }
 
+  async prepProgress(trialId: string): Promise<PrepProgress | null> {
+    const { rows } = await this.pool.query<{ sections_read: string[]; opened_at: Date; seen_at: Date }>(
+      'SELECT sections_read, opened_at, seen_at FROM recruiting_coding_prep_progress WHERE trial_id = $1',
+      [trialId],
+    )
+    const row = rows[0]
+    return row
+      ? {
+          sectionsRead: row.sections_read,
+          openedAt: row.opened_at.toISOString(),
+          seenAt: row.seen_at.toISOString(),
+        }
+      : null
+  }
+
+  async seePrep(trialId: string, now: Date): Promise<void> {
+    await this.pool.query(
+      `INSERT INTO recruiting_coding_prep_progress AS p (trial_id, opened_at, seen_at) VALUES ($1, $2, $2)
+       ON CONFLICT (trial_id) DO UPDATE SET seen_at = EXCLUDED.seen_at
+       WHERE p.seen_at < EXCLUDED.seen_at - interval '1 minute'`,
+      [trialId, now],
+    )
+  }
+
+  async markPrepSection(trialId: string, section: string, read: boolean, now: Date): Promise<string[]> {
+    const { rows } = await this.pool.query<{ sections_read: string[] }>(
+      `INSERT INTO recruiting_coding_prep_progress AS p (trial_id, sections_read, opened_at, seen_at)
+       VALUES ($1, CASE WHEN $3 THEN ARRAY[$2::text] ELSE '{}' END, $4, $4)
+       ON CONFLICT (trial_id) DO UPDATE SET
+         sections_read = array_remove(p.sections_read, $2::text) || EXCLUDED.sections_read,
+         seen_at = EXCLUDED.seen_at
+       RETURNING sections_read`,
+      [trialId, section, read, now],
+    )
+    return rows[0]?.sections_read ?? []
+  }
+
   async activeSessions(): Promise<CodingSession[]> {
     const { rows } = await this.pool.query<SessionRow>(
       `${SESSION_SELECT} WHERE s.status IN ('starting', 'running', 'grading') ORDER BY s.deadline_at`,
@@ -885,8 +929,9 @@ export class CodingStore {
       created_at: Date
       merged_at: Date | null
       closed_at: Date | null
+      changes: AgentChanges | null
     }>(
-      `SELECT key, name, recording IS NOT NULL AS has_recording, created_at, merged_at, closed_at
+      `SELECT key, name, recording IS NOT NULL AS has_recording, created_at, merged_at, closed_at, changes
        FROM recruiting_coding_agents WHERE session_id = $1 ORDER BY created_at, key`,
       [sessionId],
     )
@@ -897,6 +942,7 @@ export class CodingStore {
       mergedAt: iso(row.merged_at),
       closedAt: iso(row.closed_at),
       hasRecording: row.has_recording,
+      changes: row.changes,
     }))
   }
 
@@ -913,19 +959,28 @@ export class CodingStore {
       mergedAt: null,
       closedAt: null,
       hasRecording: false,
+      changes: null,
     }
   }
 
   async updateAgent(
     sessionId: string,
     key: string,
-    change: { name?: string; mergedAt?: Date; closedAt?: Date },
+    change: { name?: string; mergedAt?: Date; closedAt?: Date; changes?: AgentChanges },
   ): Promise<void> {
     await this.pool.query(
       `UPDATE recruiting_coding_agents
-       SET name = COALESCE($3, name), merged_at = COALESCE($4, merged_at), closed_at = COALESCE($5, closed_at)
+       SET name = COALESCE($3, name), merged_at = COALESCE($4, merged_at), closed_at = COALESCE($5, closed_at),
+         changes = COALESCE($6, changes)
        WHERE session_id = $1 AND key = $2`,
-      [sessionId, key, change.name ?? null, change.mergedAt ?? null, change.closedAt ?? null],
+      [
+        sessionId,
+        key,
+        change.name ?? null,
+        change.mergedAt ?? null,
+        change.closedAt ?? null,
+        change.changes ? JSON.stringify(change.changes) : null,
+      ],
     )
   }
 

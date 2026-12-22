@@ -3782,7 +3782,7 @@
 
 .rc-coding-stats {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
   margin: 0;
   border: 1px solid var(--line);
   border-radius: var(--r-card);
@@ -3821,6 +3821,210 @@
   font-size: 20px;
   font-weight: 600;
   color: var(--ink);
+}
+
+.rc-report-title {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.rc-report-title small {
+  color: var(--ink-2);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.rc-prep-report {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+}
+
+.rc-prep-report > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  min-width: 0;
+}
+
+.rc-prep-report p,
+.rc-prep-report ul {
+  margin: 0;
+}
+
+.rc-prep-report p,
+.rc-prep-report small {
+  color: var(--ink-2);
+  font-size: 12.5px;
+}
+
+.rc-prep-report b {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.rc-prep-report ul {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 4px;
+  padding: 0;
+  list-style: none;
+  color: var(--ink-2);
+  font-size: 13px;
+}
+
+.rc-prep-report li {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+
+.rc-prep-report li > span {
+  grid-column: 2;
+}
+
+.rc-prep-report li.on {
+  color: var(--ink);
+}
+
+.rc-minutes {
+  display: grid;
+  gap: 2px;
+}
+
+.rc-minute {
+  display: block;
+  height: 22px;
+  border-radius: 2px;
+  background: var(--line);
+}
+
+.rc-minute.writing {
+  background: var(--anil);
+}
+
+.rc-minute.ai {
+  background: var(--st-ok);
+}
+
+.rc-minute.paste {
+  background: var(--st-warn);
+}
+
+.rc-minute.submit {
+  background: var(--ink);
+}
+
+.rc-minute.waiting {
+  background: var(--sel);
+}
+
+.rc-report-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--ink-2);
+  font-size: 12px;
+}
+
+.rc-report-legend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.rc-report-legend .rc-minute {
+  width: 8px;
+  height: 8px;
+}
+
+.rc-report-warn {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0;
+  font-size: 13px;
+}
+
+.rc-lanes {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+
+.rc-lanes li {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+}
+
+.rc-lanes li > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rc-lane {
+  position: relative;
+  height: 18px;
+}
+
+.rc-lane .rc-minute {
+  position: absolute;
+  height: 18px;
+  border-radius: 4px;
+}
+
+.rc-lane .rc-minute.writing {
+  top: 3px;
+  height: 12px;
+  min-width: 3px;
+}
+
+.rc-lanes-table {
+  overflow-x: auto;
+}
+
+.rc-lanes-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.rc-lanes-table th,
+.rc-lanes-table td {
+  padding: 8px;
+  border-bottom: 1px solid var(--line);
+  font-weight: 400;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.rc-lanes-table .e-num {
+  text-align: right;
+}
+
+.rc-lanes-table thead th {
+  color: var(--ink-2);
+  font-size: 12px;
+}
+
+.rc-lanes-table tbody th {
+  font-weight: 500;
 }
 
 .rc-coding-section {

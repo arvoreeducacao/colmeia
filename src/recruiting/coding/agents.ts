@@ -1,6 +1,6 @@
 import { RecruitingError } from '../context.js'
 import type { AgentClient } from './agent.js'
-import type { CandidateAgent, CodingSession, CodingStore } from './store.js'
+import type { CandidateAgent, ChangeSummary, CodingSession, CodingStore } from './store.js'
 
 export const MAIN_AGENT = 'main'
 export const MAX_AGENTS = 4
@@ -85,6 +85,15 @@ export function summarize(numstat: string) {
   const rows = [...numstat.matchAll(/^(\d+|-)\t(\d+|-)\t(.+)$/gm)]
   const sum = (index: number) => rows.reduce((total, row) => total + (Number(row[index]) || 0), 0)
   return { files: rows.map((row) => row[3] as string).slice(0, 50), added: sum(1), removed: sum(2) }
+}
+
+export function joinChanges(before: ChangeSummary | null | undefined, after: ChangeSummary): ChangeSummary {
+  if (!before) return after
+  return {
+    files: [...new Set([...before.files, ...after.files])].slice(0, 200),
+    added: before.added + after.added,
+    removed: before.removed + after.removed,
+  }
 }
 
 export class CandidateAgents {
@@ -186,7 +195,10 @@ export class CandidateAgents {
         if (!conflicts.length) throw new RecruitingError('unprocessable', 'the merge failed')
         return { merged: false, conflicts }
       }
-      await this.store.updateAgent(session.id, key, { mergedAt: this.now() })
+      await this.store.updateAgent(session.id, key, {
+        mergedAt: this.now(),
+        changes: { merged: joinChanges(row.changes?.merged, summary), pending: null },
+      })
       await this.store.addEvent(session.id, 'agent_merge', null, { agent: key, name: row.name, ...summary })
       return { merged: true, files: summary.files.length }
     })
@@ -199,7 +211,10 @@ export class CandidateAgents {
       await agent.endTerminal(key)
       await agent.exec(commitAll(worktreeOf(key), `Work from ${key}`), GIT_TIMEOUT_MS)
       await this.git(agent, `cd ${ROOT} && git worktree remove --force ${worktreeOf(key)}`)
-      await this.store.updateAgent(session.id, key, { closedAt: this.now() })
+      await this.store.updateAgent(session.id, key, {
+        closedAt: this.now(),
+        changes: { merged: row.changes?.merged ?? null, pending: summary },
+      })
       await this.store.addEvent(session.id, 'agent_close', null, {
         agent: key,
         name: row.name,
@@ -207,6 +222,16 @@ export class CandidateAgents {
         ...summary,
       })
     })
+  }
+
+  async keepChanges(session: CodingSession, agent: AgentClient): Promise<void> {
+    for (const row of await this.store.agents(session.id)) {
+      if (row.closedAt) continue
+      const pending = await this.summary(agent, row.key)
+      await this.store.updateAgent(session.id, row.key, {
+        changes: { merged: row.changes?.merged ?? null, pending },
+      })
+    }
   }
 
   private async alone<T>(session: CodingSession, act: () => Promise<T>): Promise<T> {

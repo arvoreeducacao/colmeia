@@ -123,7 +123,7 @@ describe('recording data', () => {
     const id = exampleCodingIds.secondAttempt
     expect(await http.getCodingRecording(id)).toBe('{"version":2}\n')
     const [url, init] = fetcher.mock.calls[0] as unknown as [string, RequestInit]
-    expect(url).toBe(`/api/recruiting/coding/sessions/${id}/recording`)
+    expect(url).toBe(`/api/recruiting/coding/sessions/${id}/recording?agent=main`)
     expect(new Headers(init.headers).get('accept')).toBe('application/x-asciicast')
     fetcher.mockResolvedValueOnce(new Response('', { status: 404 }))
     await expect(http.getCodingRecording(id)).rejects.toMatchObject({ status: 404 })
