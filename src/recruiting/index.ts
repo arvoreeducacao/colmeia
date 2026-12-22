@@ -382,11 +382,12 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
       now: context.now,
       fetch: deps.fetch,
       async modelOf(session) {
-        const known = challengeModels.get(session.challengeId)
+        const key = session.challengeId ?? 'free-practice'
+        const known = challengeModels.get(key)
         if (known) return known
-        const model = (await codingStore.challenge(session.challengeId))?.model
+        const model = (await codingStore.challengeOf(session))?.model
         if (!model) throw new Error('the coding challenge is missing')
-        challengeModels.set(session.challengeId, model)
+        challengeModels.set(key, model)
         return model
       },
     }),

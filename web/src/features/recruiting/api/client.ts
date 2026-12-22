@@ -42,6 +42,7 @@ import {
   codingDefenseResultSchema,
   codingPlanResultSchema,
   codingReviewsSchema,
+  codingSpendSchema,
   companyGuidanceSchema,
   conversationHoldSchema,
   conversationsSchema,
@@ -261,6 +262,7 @@ export type RecruitingClient = {
   addChallenge(input: ChallengeInput): Promise<Challenge>
   archiveChallenge(challengeId: string): Promise<void>
   getPrepKit(): Promise<PrepKit>
+  getCodingSpend(): Promise<number>
   savePrepKit(kit: PrepKit): Promise<PrepKit>
   getCodingAttempts(trialId: string): Promise<CodingAttempt[]>
   getCodingRecording(sessionId: string): Promise<string>
@@ -561,6 +563,7 @@ export function createHttpRecruitingClient(
     addChallenge: async (input) =>
       (await write('/coding/challenges', challengeCreatedSchema, input)).challenge,
     archiveChallenge: (challengeId) => send(`/coding/challenges/${id(challengeId)}`, undefined, 'DELETE'),
+    getCodingSpend: async () => (await read('/coding/spend', codingSpendSchema)).spentUsd,
     getPrepKit: async () => (await read('/coding/prep', prepKitResultSchema)).kit,
     savePrepKit: async (kit) => (await write('/coding/prep', prepKitResultSchema, kit, 'PUT')).kit,
     getCodingAttempts: async (trialId) =>

@@ -5485,8 +5485,17 @@
   gap: 12px;
 }
 
-.rc-prep-practice-grid > :first-child {
+.rc-prep-practice-grid > .rc-prep-wide {
   grid-column: 1 / -1;
+}
+
+.rc-prep-spent {
+  margin: 0;
+  font-size: 13px;
+}
+
+.rc-prep-spent strong {
+  font-size: 17px;
 }
 
 .rc-prep-bring p {

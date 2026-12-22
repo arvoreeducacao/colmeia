@@ -527,7 +527,14 @@ export function buildExamplePrepKit(): PrepKit {
         ],
       },
     ],
-    practice: { enabled: true, challengeId: exampleCodingIds.queueChallenge, minutes: 20, budgetUsd: 1 },
+    practice: {
+      enabled: true,
+      mode: 'challenge',
+      challengeId: exampleCodingIds.queueChallenge,
+      minutes: 20,
+      budgetUsd: 1,
+    },
     bring: { skills: true, claudeMd: true },
+    monthlyAiUsd: 200,
   }
 }

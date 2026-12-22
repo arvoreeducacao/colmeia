@@ -22,7 +22,7 @@ describe('prep kit form rules', () => {
   })
 
   it('checks the practice ranges only when the practice is on', () => {
-    const form = { ...formOf(kit), minutes: '4', budgetUsd: '10,5' }
+    const form = { ...formOf(kit), minutes: '4', budgetUsd: '20,5' }
     expect(validatePrep(form, activeIds).errors).toMatchObject({ minutes: 'minutes', budgetUsd: 'budget' })
     expect(validatePrep({ ...form, minutes: '20.5' }, activeIds).errors?.minutes).toBe('minutes')
     expect(validatePrep({ ...form, minutes: '60', budgetUsd: '0,5' }, activeIds).kit?.practice).toMatchObject(
@@ -39,6 +39,18 @@ describe('prep kit form rules', () => {
     const form = { ...formOf(kit), challengeId: 'archived-id' }
     expect(validatePrep(form, activeIds).errors?.challengeId).toBe('challenge')
     expect(validatePrep({ ...form, enabled: false }, activeIds).kit?.practice.challengeId).toBeNull()
+    expect(validatePrep({ ...form, mode: 'free' }, activeIds).kit?.practice).toMatchObject({
+      enabled: true,
+      mode: 'free',
+      challengeId: null,
+    })
+  })
+
+  it('keeps the monthly AI limit inside its range', () => {
+    const form = formOf(kit)
+    expect(validatePrep({ ...form, monthlyAiUsd: '9' }, activeIds).errors?.monthlyAiUsd).toBe('monthlyAi')
+    expect(validatePrep({ ...form, monthlyAiUsd: '5001' }, activeIds).errors?.monthlyAiUsd).toBe('monthlyAi')
+    expect(validatePrep({ ...form, monthlyAiUsd: '350,5' }, activeIds).kit?.monthlyAiUsd).toBe(350.5)
   })
 
   it('requires titles and http links', () => {
@@ -58,10 +70,10 @@ describe('prep kit form rules', () => {
 })
 
 describe('prep kit screen', () => {
-  const render = (challenges = active) =>
+  const render = (challenges = active, shown = kit, spentUsd = 38.2) =>
     renderToStaticMarkup(
       <MemoryRouter>
-        <PrepKitView kit={kit} challenges={challenges} onSave={async (next) => next} />
+        <PrepKitView kit={shown} challenges={challenges} spentUsd={spentUsd} onSave={async (next) => next} />
       </MemoryRouter>,
     )
 
@@ -71,10 +83,10 @@ describe('prep kit screen', () => {
     expect(html).toContain('Seção 1')
     expect(html).toContain('Seção 2')
     expect(html).toContain('Guia rápido do agente')
-    expect(html).toContain('Oferecer um treino')
+    expect(html).toContain('Treino livre')
     expect(html).toContain('Desafio do treino')
-    expect(html).toContain('De 5 a 60.')
-    expect(html).toContain('De 0,5 a 10.')
+    expect(html).toContain('De 5 a 120.')
+    expect(html).toContain('De 0,1 a 20.')
     expect(html).toContain('Salvar o kit')
   })
 
@@ -92,6 +104,21 @@ describe('prep kit screen', () => {
 
   it('asks to publish a challenge when none is active', () => {
     expect(render([])).toContain('Publique um desafio antes de oferecer o treino.')
+  })
+
+  it('offers a free practice without a challenge', () => {
+    const free = { ...kit, practice: { ...kit.practice, mode: 'free' as const, challengeId: null } }
+    const html = render([], free)
+    expect(html).toContain('A pessoa explora o ambiente com um projeto pequeno de exemplo.')
+    expect(html).toContain('Tempo do treino (min)')
+    expect(html).not.toContain('Desafio do treino')
+    expect(html).not.toContain('Publique um desafio antes de oferecer o treino.')
+  })
+
+  it('shows the AI spend of the month and warns when the limit is over', () => {
+    expect(render()).toMatch(/US\$\s38,20/)
+    expect(render()).not.toContain('O limite acabou.')
+    expect(render(active, kit, 200)).toContain('O limite acabou.')
   })
 
   it('has a loading state shaped like the form', () => {
@@ -116,8 +143,9 @@ describe('prep kit client', () => {
     expect(prepKitSchema.parse({})).toEqual({
       howWeWork: '',
       sections: [],
-      practice: { enabled: false, challengeId: null, minutes: 20, budgetUsd: 1 },
+      practice: { enabled: false, mode: 'free', challengeId: null, minutes: 20, budgetUsd: 1 },
       bring: { skills: true, claudeMd: true },
+      monthlyAiUsd: 200,
     })
   })
 

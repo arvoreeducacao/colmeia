@@ -178,6 +178,9 @@ export function createSandboxGatewayRoutes(deps: SandboxGatewayDeps): Hono {
     if (session.spentUsd >= session.budgetUsd) {
       return { error: anthropicError(429, 'A cota de IA desta entrevista acabou.') }
     }
+    const [monthSpent, kit] = await Promise.all([deps.store.spentThisMonth(deps.now()), deps.store.prepKit()])
+    if (monthSpent >= kit.monthlyAiUsd)
+      return { error: anthropicError(429, 'O limite de IA do mês acabou. Avise o time.') }
     if (!deps.upstream) return { error: anthropicError(503, 'A IA não está configurada.') }
     return { session, upstream: deps.upstream }
   }
