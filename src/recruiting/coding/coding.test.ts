@@ -415,7 +415,7 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
     expect(challenges[0].hiddenFiles).toEqual(challengeInput.hiddenFiles.map(({ path }) => ({ path })))
   })
 
-  it('sends the candidate a link and shows the brief without the hidden checks', async () => {
+  it('sends the candidate a link and keeps the brief for when the clock runs', async () => {
     const opening = await h.openOpening()
     await h.call(people.manager, 'POST', `/openings/${opening.id}/trials`, {
       kind: 'coding',
@@ -438,12 +438,18 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
       kind: 'coding',
       firstName: 'Rafael',
       consented: false,
-      challenge: { title: 'Soma de pedidos', durationMinutes: 60 },
+      challenge: { title: 'Soma de pedidos', brief: '', durationMinutes: 60 },
+      set: {
+        budgetUsd: 2,
+        challenges: [{ position: 0, title: 'Soma de pedidos', status: 'waiting', seconds: null }],
+      },
+      aiOffAt: null,
       attempt: null,
       canStart: true,
       finished: false,
     })
     const text = JSON.stringify(overview)
+    expect(text).not.toContain(challengeInput.brief)
     expect(text).not.toContain('secret hidden test')
     expect(text).not.toContain('check-pass')
     expect(text).not.toContain('Correctness first')
@@ -839,7 +845,8 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
       'SELECT diff FROM recruiting_coding_sessions',
     )
     expect(sealed[0]?.diff).not.toContain('sum(orders)')
-    expect((await open('')).status).toBe(404)
+    expect(await (await open('')).json()).toMatchObject({ finished: true, canStart: false, workspace: null })
+    expect((await open('/files')).status).toBe(404)
   })
 
   it('suggests sealed defense questions from the attempt evidence', async () => {
@@ -1053,7 +1060,12 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
     const overview = await (await candidateCall('')).json()
     expect(overview).toMatchObject({
       challenge: { title: 'Soma de pedidos', durationMinutes: 30 },
-      set: { position: 0, total: 2, minutes: 30, titles: ['Soma de pedidos', 'Estoque'] },
+      set: {
+        position: 0,
+        total: 2,
+        minutes: 30,
+        challenges: [{ title: 'Soma de pedidos' }, { title: null, status: 'waiting' }],
+      },
     })
     await candidateCall('/consent', 'POST')
     expect((await candidateCall('/start', 'POST')).status).toBe(202)
@@ -1074,7 +1086,10 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
     ])
     expect(open[1]?.deadline_at.getTime()).toBe(open[0]?.deadline_at.getTime())
     expect((await (await candidateCall('')).json()).set.position).toBe(1)
-    expect((await (await candidateCall('')).json()).challenge.title).toBe('Estoque')
+    expect(await (await candidateCall('')).json()).toMatchObject({
+      challenge: { title: 'Estoque' },
+      set: { challenges: [{ status: 'delivered' }, { title: 'Estoque', status: 'opened' }] },
+    })
 
     const second = sandbox.byRole('main')
     if (second) second[1].state = { status: 'running', host: '10.0.1.2' }
@@ -1109,6 +1124,17 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
     }>('SELECT status, score, result FROM recruiting_trials WHERE id = $1', [setTrial])
     expect(closed[0]).toMatchObject({ status: 'done', score: '4.8' })
     expect(closed[0]?.result.criteria.map((item) => item.label)).toContain('Estoque: Testes escondidos')
+
+    const ended = await (await candidateCall('')).json()
+    expect(ended).toMatchObject({ finished: true, canStart: false, canPractice: false, workspace: null })
+    expect(ended.aiOffAt).not.toBeNull()
+    expect(JSON.stringify(ended)).not.toMatch(/"(score|evaluation|checks|rubric)"/)
+    for (const [path, method] of [
+      ['/start', 'POST'],
+      ['/files', 'GET'],
+      ['/setup', 'GET'],
+    ] as const)
+      expect((await candidateCall(path, method)).status).toBe(404)
   })
 
   it('schedules the interview, reuses a setup and tells the candidate in the language of the plan', async () => {
@@ -1221,8 +1247,26 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
         },
       ],
       read: [],
-      practice: { free: false, minutes: 15, title: 'Soma de pedidos', brief: challengeInput.brief },
+      steps: [],
+      practice: {
+        free: false,
+        minutes: 15,
+        title: 'Soma de pedidos',
+        brief: '',
+        budgetUsd: practice.budgetUsd,
+        usedMinutes: null,
+      },
     })
+    const step = (name: string) =>
+      h.app.request(`/public/recruiting/coding/${practiceToken}/prep/steps`, {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ mark: name }),
+      })
+    expect((await step('ready')).status).toBe(400)
+    expect(await (await step('welcome')).json()).toEqual({ steps: ['welcome'] })
+    expect(await (await step('setup_skipped')).json()).toEqual({ steps: ['welcome', 'setup_skipped'] })
+    expect(await (await step('setup')).json()).toEqual({ steps: ['welcome', 'setup'] })
     const mark = (section: string, read: boolean) =>
       h.app.request(`/public/recruiting/coding/${practiceToken}/prep`, {
         method: 'PUT',
@@ -1247,6 +1291,7 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
     const during = await (await call('')).json()
     expect(during).toMatchObject({
       practice: { status: 'running' },
+      prep: { steps: ['welcome', 'setup'], practice: { brief: challengeInput.brief } },
       attempt: null,
       canStart: false,
       canPractice: false,
