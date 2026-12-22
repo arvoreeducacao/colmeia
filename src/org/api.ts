@@ -1,6 +1,7 @@
 import { Hono } from 'hono'
 import type { z } from 'zod'
 import type { AuthEnv } from '../auth/middleware.js'
+import { asSeenBy } from '../core/leave.js'
 import type { Person } from '../core/types.js'
 import { buildOrgChart, isPresent } from './chart.js'
 import { myDeskRequestSchema, occupantsFrom } from './my-desk.js'
@@ -34,7 +35,9 @@ export function createOrgApi({ source, plans, today = utcToday }: OrgApiDeps): H
       source.listTeams(),
       source.listPositions(),
     ])
-    return c.json(buildOrgChart({ people, teams, positions, today: today() }))
+    return c.json(
+      buildOrgChart({ people: asSeenBy(c.get('viewer'), people), teams, positions, today: today() }),
+    )
   })
   app.get('/office', async (c) => c.json(await officeMap(await source.listPeople(), today())))
   app.get('/office/plan', async (c) => c.json(await plans.read()))

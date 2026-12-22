@@ -2,6 +2,7 @@ import { type Context, Hono } from 'hono'
 import { z } from 'zod'
 import type { AuthEnv } from '../auth/middleware.js'
 import { FieldReadDenied } from '../core/fields.js'
+import { asSeenBy } from '../core/leave.js'
 import type { Person } from '../core/types.js'
 import { changeContact, contactInputSchema } from './contact.js'
 import { declarationSchema, isEmptyDeclaration, parseDeclaration } from './declaration.js'
@@ -49,7 +50,9 @@ export function createProfileApi({ source, today = utcToday }: ProfileApiDeps): 
       source.listTeams(),
       source.listPositions(),
     ])
-    return c.json(buildPeopleList({ people, teams, positions, today: today() }))
+    return c.json(
+      buildPeopleList({ people: asSeenBy(c.get('viewer'), people), teams, positions, today: today() }),
+    )
   })
   app.get('/team', async (c) => {
     const [people, teams, positions] = await Promise.all([
