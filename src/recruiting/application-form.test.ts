@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { people } from '../core/fixtures.js'
 import { testDatabaseUrl } from '../db/test-database.js'
+import { documentXmlText, docxText } from './docx.js'
 import { candidate, createHarness, type Harness } from './test-harness.js'
-import { docxText, documentXmlText } from './docx.js'
 import { linkedinUrlSchema } from './types.js'
 
 async function wordFile(xml: string): Promise<string> {
@@ -48,6 +48,20 @@ describe('Word resume', () => {
       'Vendas B2B & escolas\nDois anos\tSDR',
     )
     expect(await docxText(Buffer.from('not a zip'))).toBeNull()
+  })
+
+  it.each([
+    ['spaces', ' '],
+    ['tabs', '<w:tab/>'],
+    ['open brackets', '<'],
+  ])('reads a document full of %s at once', (_, repeated) => {
+    const startedAt = performance.now()
+    documentXmlText(`<w:t>${repeated.repeat(400_000)}SDR</w:t>`)
+    expect(performance.now() - startedAt).toBeLessThan(2_000)
+  })
+
+  it('drops the spaces at the end of each line', () => {
+    expect(documentXmlText('<w:p><w:t>Vendas  </w:t></w:p><w:p><w:t>SDR</w:t></w:p>')).toBe('Vendas\nSDR')
   })
 })
 
