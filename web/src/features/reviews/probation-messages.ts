@@ -123,6 +123,11 @@ export const probationMessages = {
         first:
           'A liderança passa a receber no Slack as conversas dos 45 e dos 90 dias. As perguntas vão no fim da conversa dos 90 dias.',
       },
+      leaderGets: {
+        yes: 'A liderança também recebe a mensagem dela.',
+        waiting: 'A liderança só recebe a dela depois que você aprovar a parte da liderança.',
+        no: 'A liderança não recebe mensagem: a parte dela está desligada.',
+      },
       again: 'Elas passam a ir no fim da conversa dos 90 dias, no lugar das atuais.',
       confirm: 'Aprovar',
       cancel: 'Ainda não',

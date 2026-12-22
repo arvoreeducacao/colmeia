@@ -136,6 +136,17 @@ export function SlackPreview({
   )
 }
 
+export function confirmText(
+  group: QuestionGroup,
+  { approvedAt }: QuestionPart,
+  leader: { included: boolean; approvedAt: string | null },
+): string {
+  const text = approvedAt ? t.confirm.again : t.confirm[group].first
+  if (group === 'leader') return text
+  const gets = leader.approvedAt ? 'yes' : leader.included ? 'waiting' : 'no'
+  return `${text} ${t.confirm.leaderGets[gets]}`
+}
+
 function noteOf(group: QuestionGroup, { approvedAt, draft }: QuestionPart, dirty: boolean): string {
   if (!approvedAt) return t.groups[group].first
   return draft || dirty ? interpolate(t.note.again, { date: dayText(approvedAt) }) : t.note.approved
@@ -160,6 +171,7 @@ function QuestionPartForm({
   part,
   rows,
   main,
+  leader,
   actions,
   onRows,
   onState,
@@ -169,6 +181,7 @@ function QuestionPartForm({
   part: QuestionPart
   rows: QuestionRow[]
   main: boolean
+  leader: { included: boolean; approvedAt: string | null }
   actions: QuestionActions
   onRows: (rows: QuestionRow[]) => void
   onState: (state: QuestionsState) => void
@@ -266,7 +279,7 @@ function QuestionPartForm({
                 </Button>
               }
               title={t.confirm[group].title}
-              text={part.approvedAt ? t.confirm.again : t.confirm[group].first}
+              text={confirmText(group, part, leader)}
               confirmLabel={work === 'approving' ? t.approving : t.confirm.confirm}
               cancelLabel={t.confirm.cancel}
               busy={work === 'approving'}
@@ -316,6 +329,7 @@ export function QuestionsEditor({
   }
   const personDirty = !same(current.person, questionsOf(state.person))
   const dirty = personDirty || (included && !same(current.leader, questionsOf(state.leader)))
+  const leaderPart = { included, approvedAt: state.leader.approvedAt }
   const personWaiting = personDirty || state.person.draft !== null
 
   return (
@@ -330,6 +344,7 @@ export function QuestionsEditor({
         part={state.person}
         rows={person}
         main
+        leader={leaderPart}
         actions={actions}
         onRows={setPerson}
         onState={setState}
@@ -340,6 +355,7 @@ export function QuestionsEditor({
           part={state.leader}
           rows={leader}
           main={!personWaiting}
+          leader={leaderPart}
           actions={actions}
           onRows={setLeader}
           onState={(next) => setState(next)}

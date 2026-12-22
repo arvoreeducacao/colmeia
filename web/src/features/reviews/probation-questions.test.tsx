@@ -9,7 +9,7 @@ import {
   removeLeaderQuestions,
   saveQuestionDraft,
 } from './probation-api.js'
-import { QuestionsEditor, QuestionsLineView, SlackPreview } from './probation-questions.js'
+import { confirmText, QuestionsEditor, QuestionsLineView, SlackPreview } from './probation-questions.js'
 
 const approvedAt = '2027-01-05T15:00:00.000Z'
 const suggestion = (question: string): QuestionPart => ({
@@ -79,6 +79,15 @@ describe('the questions of the 90 days', () => {
     expect(count(drafted, '>Aprovar</button>')).toBe(2)
     expect(count(drafted, 'e-btn-primary')).toBe(1)
     expect(count(editor({ ...approved, leader: inUse('Fica?') }), '>Aprovar</button>')).toBe(0)
+  })
+
+  it('says in the confirmation whether the leader also gets a message', () => {
+    const text = (included: boolean, at: string | null) =>
+      confirmText('person', first.person, { included, approvedAt: at })
+    expect(text(false, null)).toContain('A liderança não recebe mensagem: a parte dela está desligada.')
+    expect(text(true, null)).toContain('só recebe a dela depois que você aprovar a parte da liderança.')
+    expect(text(true, approvedAt)).toContain('A liderança também recebe a mensagem dela.')
+    expect(confirmText('leader', leader, { included: true, approvedAt: null })).not.toContain('desligada')
   })
 
   it('says which questions are in use while the draft waits', () => {
