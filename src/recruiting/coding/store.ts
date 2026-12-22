@@ -12,6 +12,13 @@ import type {
 } from './challenge.js'
 import type { Defense } from './defense.js'
 import { DEFAULT_PREP_KIT, type PrepKit, prepKitSchema } from './prep.js'
+import {
+  type CandidateSetup,
+  EMPTY_SETUP,
+  type SetupInstall,
+  setupInstallSchema,
+  setupSchema,
+} from './setup.js'
 
 export type SessionStatus = 'starting' | 'running' | 'grading' | 'done' | 'failed'
 
@@ -237,6 +244,13 @@ const diffRef = (candidateId: string, sessionId: string): SealedRef => ({
   field: 'coding_diff',
   tier: 'personal',
   scope: sessionId,
+})
+
+const setupRef = (candidateId: string, trialId: string): SealedRef => ({
+  subject: { kind: 'candidate', id: candidateId },
+  field: 'coding_setup',
+  tier: 'personal',
+  scope: trialId,
 })
 
 const recordingRef = (candidateId: string, sessionId: string, agent = 'main'): SealedRef => ({
@@ -492,6 +506,48 @@ export class CodingStore {
       [JSON.stringify(kit), personId],
     )
     return kit
+  }
+
+  async readSetup(
+    reader: Reader,
+    trial: { id: string; candidateId: string },
+  ): Promise<{ setup: CandidateSetup; installed: SetupInstall | null }> {
+    const { rows } = await this.pool.query<{ setup: string; installed: unknown }>(
+      'SELECT setup, installed FROM recruiting_coding_setups WHERE trial_id = $1',
+      [trial.id],
+    )
+    if (!rows[0]) return { setup: EMPTY_SETUP, installed: null }
+    const text = await this.vault.readOne(reader, {
+      ...setupRef(trial.candidateId, trial.id),
+      sealed: rows[0].setup,
+    })
+    return {
+      setup: text ? setupSchema.parse(JSON.parse(text)) : EMPTY_SETUP,
+      installed: rows[0].installed ? setupInstallSchema.parse(rows[0].installed) : null,
+    }
+  }
+
+  async saveSetup(trial: { id: string; candidateId: string }, setup: CandidateSetup): Promise<void> {
+    await this.pool.query(
+      `INSERT INTO recruiting_coding_setups (trial_id, setup) VALUES ($1, $2)
+       ON CONFLICT (trial_id) DO UPDATE SET setup = EXCLUDED.setup, updated_at = now()`,
+      [trial.id, await this.vault.seal(setupRef(trial.candidateId, trial.id), JSON.stringify(setup))],
+    )
+  }
+
+  async setupInstall(trialId: string): Promise<SetupInstall | null> {
+    const { rows } = await this.pool.query<{ installed: unknown }>(
+      'SELECT installed FROM recruiting_coding_setups WHERE trial_id = $1',
+      [trialId],
+    )
+    return rows[0]?.installed ? setupInstallSchema.parse(rows[0].installed) : null
+  }
+
+  async recordInstall(trialId: string, installed: SetupInstall | null): Promise<void> {
+    await this.pool.query('UPDATE recruiting_coding_setups SET installed = $2 WHERE trial_id = $1', [
+      trialId,
+      installed ? JSON.stringify(installed) : null,
+    ])
   }
 
   async activeSessions(): Promise<CodingSession[]> {

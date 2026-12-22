@@ -14,6 +14,15 @@ import { CHALLENGE_ZIP_BYTES, ChallengeZipError, readChallengeZip } from './chal
 import { prepKitSchema } from './prep.js'
 import { SandboxUnavailableError } from './sandbox.js'
 import { type CodingService, LONG_PASTE_CHARS } from './service.js'
+import {
+  checkClaudeMd,
+  pastedSkill,
+  readSkillZip,
+  SETUP_LIMITS,
+  SetupError,
+  skillNameSchema,
+  withSkills,
+} from './setup.js'
 import type { CodingStore } from './store.js'
 
 const errorStatus: Record<RecruitingError['code'], ContentfulStatusCode> = {
@@ -27,6 +36,7 @@ const errorStatus: Record<RecruitingError['code'], ContentfulStatusCode> = {
 }
 
 function onError(error: Error, c: Context) {
+  if (error instanceof SetupError) return c.json({ error: error.code, item: error.item }, 422)
   if (error instanceof ChallengeZipError) return c.json({ error: error.code, files: error.files }, 400)
   if (error instanceof RecruitingError) return c.json({ error: error.code }, errorStatus[error.code])
   if (error instanceof z.ZodError || error instanceof SyntaxError)
@@ -78,6 +88,10 @@ const noteSchema = z.object({
   atSeconds: z.number().int().min(0),
 })
 const fileSchema = z.object({ content: z.string().max(1_000_000) })
+const pastedSkillSchema = z.object({
+  name: z.string().trim().max(200).nullable().default(null),
+  content: z.string().max(1_000_000),
+})
 const reviewSchema = z.object({
   criteria: z
     .array(z.object({ label: z.string().trim().min(1).max(200), score: z.number().min(0).max(10) }))
@@ -144,12 +158,57 @@ export function rawHeaders(path: string, download: boolean): Record<string, stri
 
 export function createCodingPublicRoutes(coding: CodingService): Hono {
   const api = new Hono()
-  api.use('*', bodyLimit({ maxSize: 1_200_000 }))
+  const jsonLimit = bodyLimit({ maxSize: 1_200_000 })
+  const zipLimit = bodyLimit({ maxSize: SETUP_LIMITS.zipBytes + 64 * 1024 })
+  api.use('*', (c, next) => (c.req.path.endsWith('/setup/zip') ? zipLimit : jsonLimit)(c, next))
   api.onError(onError)
   api.get('/:token', async (c) => c.json(await coding.overview(c.req.param('token'))))
   api.post('/:token/consent', async (c) => {
     await coding.consent(c.req.param('token'))
     return c.json({ consented: true })
+  })
+  api.get('/:token/setup', async (c) => c.json(await coding.candidateSetup(c.req.param('token'))))
+  api.post('/:token/setup/zip', async (c) => {
+    const token = c.req.param('token')
+    await coding.assertSetupOpen(token)
+    const name = z.string().max(200).default('skill.zip').parse(c.req.query('name'))
+    const { skills, skipped } = await readSkillZip(
+      new Uint8Array(await c.req.arrayBuffer()),
+      name,
+      inflateRaw,
+    )
+    const setup = await coding.changeSetup(token, 'skills', (before) => withSkills(before, skills))
+    return c.json({ ...setup, skipped: skipped.slice(0, 200) })
+  })
+  api.post('/:token/setup/skills', async (c) => {
+    const { name, content } = pastedSkillSchema.parse(await c.req.json())
+    const skill = pastedSkill(content, name)
+    return c.json(
+      await coding.changeSetup(c.req.param('token'), 'skills', (before) => withSkills(before, [skill])),
+    )
+  })
+  api.delete('/:token/setup/skills/:name', async (c) => {
+    const name = skillNameSchema.parse(c.req.param('name'))
+    return c.json(
+      await coding.changeSetup(
+        c.req.param('token'),
+        'skills',
+        (before) => ({ ...before, skills: before.skills.filter((skill) => skill.name !== name) }),
+        false,
+      ),
+    )
+  })
+  api.put('/:token/setup/claude-md', async (c) => {
+    const { content } = fileSchema.parse(await c.req.json())
+    const claudeMd = checkClaudeMd(content)
+    return c.json(
+      await coding.changeSetup(
+        c.req.param('token'),
+        'claudeMd',
+        (before) => ({ ...before, claudeMd }),
+        claudeMd !== null,
+      ),
+    )
   })
   api.post('/:token/start', async (c) => c.json({ attempt: await coding.start(c.req.param('token')) }, 202))
   api.post('/:token/practice', async (c) =>
@@ -282,6 +341,10 @@ export function createCodingPeopleRoutes(coding: CodingService, store: CodingSto
       if (challenge?.status !== 'active') return c.json({ error: 'practice_challenge' }, 422)
     }
     return c.json({ kit: await store.savePrepKit(kit, c.get('viewer').personId) })
+  })
+  api.get('/sessions/:id/setup', async (c) => {
+    const id = z.uuid().parse(c.req.param('id'))
+    return c.json({ setup: await coding.broughtSetup(id, viewerReader(c.get('viewer'), 'trial_review')) })
   })
   api.get('/live', async (c) => c.json({ attempts: await coding.liveAttempts() }))
   api.get('/sessions/:id', async (c) => {

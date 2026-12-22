@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { bringSchema } from './setup.js'
 
 const httpUrl = z
   .string()
@@ -35,6 +36,7 @@ export const prepKitSchema = z.object({
       budgetUsd: z.number().min(0.5).max(10).default(1),
     })
     .default({ enabled: false, challengeId: null, minutes: 20, budgetUsd: 1 }),
+  bring: bringSchema.default({ skills: true, claudeMd: true }),
 })
 
 export type PrepKit = z.infer<typeof prepKitSchema>
@@ -50,7 +52,7 @@ export const DEFAULT_PREP_KIT: PrepKit = {
     },
     {
       title: 'Claude Code em cinco minutos',
-      body: 'No terminal, digite claude para abrir o agente. Peça uma coisa de cada vez, leia o que ele propõe e rode os testes antes de aceitar.',
+      body: 'O Claude Code já abre pronto para conversar. Peça uma coisa de cada vez, leia o que ele propõe e rode os testes antes de aceitar.',
       links: [
         {
           title: 'Guia rápido do Claude Code',
@@ -61,4 +63,5 @@ export const DEFAULT_PREP_KIT: PrepKit = {
     },
   ],
   practice: { enabled: false, challengeId: null, minutes: 20, budgetUsd: 1 },
+  bring: { skills: true, claudeMd: true },
 }

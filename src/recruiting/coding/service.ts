@@ -24,6 +24,16 @@ import {
 } from './grading.js'
 import type { PrepKit } from './prep.js'
 import { agentToken, type SandboxDriver, SandboxUnavailableError, type TaskRole } from './sandbox.js'
+import {
+  allowedSetup,
+  type BringPolicy,
+  type CandidateSetup,
+  checkSetup,
+  isEmptySetup,
+  SetupError,
+  type SetupView,
+  setupView,
+} from './setup.js'
 import type {
   CheckResult,
   CodingDecision,
@@ -283,6 +293,7 @@ export class CodingService {
           : null,
       },
       practice: practice ? attemptView(practice) : null,
+      installed: working ? await this.deps.store.setupInstall(trial.id) : null,
       canPractice:
         this.enabled && prep.challenge !== null && !current && !practice && trial.consentAt !== null,
       attempt: current ? attemptView(current) : null,
@@ -299,6 +310,41 @@ export class CodingService {
   async consent(token: string): Promise<void> {
     const trial = await this.open(token)
     await this.deps.trials.setConsent(trial.id, this.deps.now())
+  }
+
+  private async setupLocked(trialId: string): Promise<boolean> {
+    if ((await this.deps.store.sessionsOfTrial(trialId)).length) return true
+    const practice = await this.deps.store.practiceOf(trialId)
+    return practice !== undefined && LIVE_STATUSES.includes(practice.status)
+  }
+
+  async candidateSetup(token: string) {
+    const trial = await this.open(token)
+    const [{ setup }, kit, locked] = await Promise.all([
+      this.deps.store.readSetup(agentReader('coding_setup'), trial),
+      this.deps.store.prepKit(),
+      this.setupLocked(trial.id),
+    ])
+    return { ...setupView(setup), bring: kit.bring, locked }
+  }
+
+  async assertSetupOpen(token: string): Promise<TrialSession> {
+    const trial = await this.open(token)
+    if (await this.setupLocked(trial.id)) throw new RecruitingError('invalid_state', 'the setup is locked')
+    return trial
+  }
+
+  async changeSetup(
+    token: string,
+    part: keyof BringPolicy,
+    change: (setup: CandidateSetup) => CandidateSetup,
+    adding = true,
+  ) {
+    const trial = await this.assertSetupOpen(token)
+    if (adding && !(await this.deps.store.prepKit()).bring[part]) throw new SetupError('turned_off')
+    const { setup } = await this.deps.store.readSetup(agentReader('coding_setup'), trial)
+    await this.deps.store.saveSetup(trial, checkSetup(change(setup)))
+    return this.candidateSetup(token)
   }
 
   async start(token: string): Promise<AttemptView> {
@@ -531,6 +577,7 @@ export class CodingService {
     if (!challenge) return this.fail(session, 'o desafio não existe mais', new Error('challenge missing'))
     const agent = this.agentOf(session, 'main', state.host)
     await agent.writeFiles(challenge.starterFiles, true)
+    await this.installSetup(session, agent)
     if (challenge.setupCommand) await agent.exec(challenge.setupCommand, SETUP_TIMEOUT_MS)
     const baseline = await agent.exec(baselineCommand, 60_000)
     if (baseline.exitCode !== 0)
@@ -541,6 +588,29 @@ export class CodingService {
       deadlineAt: new Date(
         this.deps.now().getTime() + Date.parse(session.deadlineAt) - Date.parse(session.startedAt),
       ),
+    })
+  }
+
+  private async installSetup(session: CodingSession, agent: AgentClient): Promise<void> {
+    const trial = { id: session.trialId, candidateId: session.candidateId }
+    const [{ setup }, kit] = await Promise.all([
+      this.deps.store.readSetup(agentReader('coding_setup'), trial),
+      this.deps.store.prepKit(),
+    ])
+    const chosen = allowedSetup(setup, kit.bring)
+    if (isEmptySetup(chosen)) return this.deps.store.recordInstall(trial.id, null)
+    const failed = await agent.installSetup(chosen).then(
+      () => false,
+      (error: unknown) => {
+        logFailure('coding setup', session.id)(error)
+        return true
+      },
+    )
+    await this.deps.store.recordInstall(trial.id, {
+      at: this.deps.now().toISOString(),
+      skills: chosen.skills.map((skill) => skill.name),
+      claudeMd: chosen.claudeMd !== null,
+      failed,
     })
   }
 
@@ -704,7 +774,14 @@ export class CodingService {
       events: await this.deps.store.events(session.id),
       aiCalls: await this.deps.store.aiCalls(reader, session),
       remarks: await this.remarksOf(session, reader),
+      setup: await this.deps.store.setupInstall(session.trialId),
     }
+  }
+
+  async broughtSetup(sessionId: string, reader: Reader): Promise<SetupView> {
+    const session = await this.attemptOf(sessionId)
+    const trial = { id: session.trialId, candidateId: session.candidateId }
+    return setupView((await this.deps.store.readSetup(reader, trial)).setup)
   }
 
   private async remarksOf(
@@ -989,6 +1066,7 @@ export class CodingService {
           challengeTitle: challenge?.title ?? null,
           hasRecording: await this.deps.store.hasRecording(attempt.id),
           agents: await this.deps.store.agents(attempt.id),
+          setup: await this.deps.store.setupInstall(trialId),
           defense: await this.deps.store.readDefense(reader, attempt),
           pastes: (await this.deps.store.events(attempt.id)).filter((event) => event.kind === 'paste'),
           remarks: await this.remarksOf(attempt, reader),

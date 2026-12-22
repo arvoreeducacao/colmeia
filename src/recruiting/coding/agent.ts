@@ -1,4 +1,5 @@
 import { AGENT_PORT } from './sandbox.js'
+import type { CandidateSetup } from './setup.js'
 
 export type ExecResult = { exitCode: number; output: string; timedOut: boolean }
 export type SandboxFile = { path: string; content: string }
@@ -20,6 +21,7 @@ export class AgentError extends Error {
 export type AgentClient = {
   health(): Promise<boolean>
   writeFiles(files: SandboxFile[], clear?: boolean): Promise<void>
+  installSetup(setup: CandidateSetup): Promise<void>
   exec(command: string, timeoutMs: number): Promise<ExecResult>
   files(): Promise<WorkspaceEntry[]>
   readFile(path: string, raw?: boolean): Promise<FileBytes | null>
@@ -67,6 +69,12 @@ export function createAgentClient(host: string, token: string, fetcher: typeof f
       await ok(
         await call('/files', { method: 'POST', body: JSON.stringify({ files, clear }), timeoutMs: 60_000 }),
         'write files',
+      )
+    },
+    async installSetup(setup) {
+      await ok(
+        await call('/setup', { method: 'PUT', body: JSON.stringify(setup), timeoutMs: 60_000 }),
+        'install setup',
       )
     },
     async exec(command, timeoutMs) {

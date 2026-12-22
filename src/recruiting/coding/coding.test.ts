@@ -15,6 +15,7 @@ import {
   type TaskState,
 } from './sandbox.js'
 import { gatewayBaseUrl } from './service.js'
+import type { CandidateSetup } from './setup.js'
 
 const challengeInput = {
   title: 'Soma de pedidos',
@@ -70,7 +71,12 @@ function fakeSandbox() {
   return { tasks, driver, byRole }
 }
 
-type FakeAgent = { files: Map<string, string>; commands: string[]; tokens: Set<string> }
+type FakeAgent = {
+  files: Map<string, string>
+  commands: string[]
+  tokens: Set<string>
+  setup?: CandidateSetup
+}
 
 function fakeAgents() {
   const hosts = new Map<string, FakeAgent>()
@@ -109,6 +115,10 @@ function fakeAgents() {
       async writeFiles(files: SandboxFile[], clear = false) {
         if (clear) agent.files.clear()
         for (const file of files) agent.files.set(file.path, file.content)
+      },
+      async installSetup(setup) {
+        if (host === 'setup-fails') throw new Error('disk full')
+        agent.setup = setup
       },
       exec,
       files: async () =>
@@ -1116,6 +1126,90 @@ describe.skipIf(!testDatabaseUrl)('the coding interview inside Colmeia', () => {
       [application],
     )
     expect(rows).toEqual([{ practice: true, status: 'done', score: null }])
+  })
+
+  it('installs the skills and the CLAUDE.md the candidate brings, and locks them at the start', async () => {
+    const opening = await h.openOpening()
+    await h.call(people.manager, 'POST', `/openings/${opening.id}/trials`, { kind: 'coding', minScore: null })
+    await h.apply(opening.slug, candidate('Bia Rocha', 'bia@example.com', { phone: null }))
+    const application = await h.applicationIdOf('bia@example.com')
+    await h.recruiting.screening.screenPending()
+    await h.call(people.peopleTeam, 'POST', `/applications/${application}/move`, { stage: 'coding' })
+    const setupToken = h.messenger.sent.at(-1)?.body.match(/\/public\/trial\/(c_[\w-]+)/)?.[1] ?? ''
+    const call = (path: string, method = 'GET', body?: BodyInit) =>
+      h.app.request(`/public/recruiting/coding/${setupToken}${path}`, { method, body })
+    const json = (value: unknown) => JSON.stringify(value)
+
+    expect(await (await call('/setup')).json()).toEqual({
+      skills: [],
+      claudeMd: null,
+      bring: { skills: true, claudeMd: true },
+      locked: false,
+    })
+    const zip = buildZip([
+      { name: 'review/SKILL.md', data: '---\ndescription: Reads the diff\n---\nsecret way of working' },
+      { name: 'review/.env', data: 'A=1' },
+    ])
+    const sent = await call('/setup/zip?name=skills.zip', 'POST', new Uint8Array(zip))
+    expect(sent.status).toBe(200)
+    expect(await sent.json()).toMatchObject({
+      skills: [{ name: 'review', description: 'Reads the diff' }],
+      skipped: [{ path: 'review/.env', reason: 'hidden' }],
+    })
+    const broken = await call('/setup/zip', 'POST', 'this is no zip file at all, only text')
+    expect(broken.status).toBe(422)
+    expect((await broken.json()).error).toBe('zip_invalid')
+    await call('/setup/skills', 'POST', json({ name: 'extra', content: 'one more' }))
+    await call('/setup/skills', 'POST', json({ name: 'tests-first', content: 'write the test first' }))
+    expect((await call('/setup/skills/extra', 'DELETE')).status).toBe(200)
+    expect((await call('/setup/claude-md', 'PUT', json({ content: '- plan first' }))).status).toBe(200)
+    const { rows } = await h.pool.query<{ setup: string }>('SELECT setup FROM recruiting_coding_setups')
+    expect(rows).toHaveLength(1)
+    expect(rows[0]?.setup).not.toContain('secret way')
+
+    const kit = (await h.call(people.peopleTeam, 'GET', '/coding/prep')).body.kit
+    const bring = { skills: true, claudeMd: false }
+    await h.call(people.peopleTeam, 'PUT', '/coding/prep', { ...kit, bring })
+    expect((await call('/setup/claude-md', 'PUT', json({ content: 'x' }))).status).toBe(422)
+
+    await call('/consent', 'POST')
+    expect((await call('/start', 'POST')).status).toBe(202)
+    expect((await (await call('/setup')).json()).locked).toBe(true)
+    expect((await call('/setup/skills', 'POST', json({ name: 'late', content: 'x' }))).status).toBe(409)
+    expect((await call('/setup/zip', 'POST', new Uint8Array(zip))).status).toBe(409)
+    const task = sandbox.byRole('main')
+    if (task) task[1].state = { status: 'running', host: '10.0.7.1' }
+    await h.recruiting.coding.poll()
+    const { setup } = agents.agentAt('10.0.7.1')
+    expect(setup?.skills.map((skill) => skill.name)).toEqual(['review', 'tests-first'])
+    expect(setup?.claudeMd).toBeNull()
+    const installed = { skills: ['review', 'tests-first'], claudeMd: false, failed: false }
+    expect((await (await call('')).json()).installed).toMatchObject(installed)
+
+    const { attempts } = (await h.call(people.peopleTeam, 'GET', '/coding/live')).body as {
+      attempts: { id: string; candidateName: string }[]
+    }
+    const live = attempts.find((attempt) => attempt.candidateName === 'Bia Rocha')?.id
+    expect((await h.call(people.peopleTeam, 'GET', `/coding/sessions/${live}`)).body.setup).toMatchObject(
+      installed,
+    )
+    expect((await h.call(people.manager, 'GET', `/coding/sessions/${live}/setup`)).status).toBe(403)
+    const brought = await h.call(people.peopleTeam, 'GET', `/coding/sessions/${live}/setup`)
+    expect(brought.body.setup).toMatchObject({ claudeMd: '- plan first', skills: [{ name: 'review' }, {}] })
+    await h.call(people.peopleTeam, 'PUT', '/coding/prep', kit)
+  })
+
+  it('starts the attempt even when the setup does not install', async () => {
+    const { rows } = await h.pool.query<{ id: string }>(
+      `UPDATE recruiting_coding_sessions s SET status = 'starting'
+       FROM recruiting_coding_setups u WHERE u.trial_id = s.trial_id RETURNING s.id`,
+    )
+    const task = sandbox.byRole('main')
+    if (task) task[1].state = { status: 'running', host: 'setup-fails' }
+    await h.recruiting.coding.poll()
+    const session = (await h.call(people.peopleTeam, 'GET', `/coding/sessions/${rows[0]?.id}`)).body
+    expect(session.attempt.status).toBe('running')
+    expect(session.setup.failed).toBe(true)
   })
 
   async function sessionId() {
