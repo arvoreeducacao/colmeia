@@ -1,7 +1,7 @@
 import { GoogleLogo } from '@phosphor-icons/react'
 import { useEffect } from 'react'
-import { useSearchParams } from 'react-router'
-import { signInPath } from '../session/session.js'
+import { useLocation, useSearchParams } from 'react-router'
+import { signInHref } from '../session/session-end.js'
 import { BrandMark } from '../shell/brand-mark.js'
 import { pageTitle } from '../shell/page-header.js'
 import { messages, signInErrorMessage } from './messages.js'
@@ -10,6 +10,7 @@ export const authErrorParam = 'auth_error'
 
 export function SignInPage() {
   const [params] = useSearchParams()
+  const location = useLocation()
   const error = signInErrorMessage(params.get(authErrorParam))
   useEffect(() => {
     document.title = pageTitle(messages.title)
@@ -25,7 +26,7 @@ export function SignInPage() {
             {error}
           </p>
         ) : null}
-        <a className="e-btn e-btn-primary e-btn-lg sign-in-button" href={signInPath}>
+        <a className="e-btn e-btn-primary e-btn-lg sign-in-button" href={signInHref(location)}>
           <GoogleLogo weight="bold" aria-hidden="true" />
           {messages.button}
         </a>

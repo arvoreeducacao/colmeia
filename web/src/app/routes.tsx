@@ -1,4 +1,5 @@
 import { type RouteObject, redirect } from 'react-router'
+import { signInPageFor } from '../session/session-end.js'
 import { Home } from '../shell/home.js'
 import { NotFound } from '../shell/not-found.js'
 import { PageError } from '../shell/page-error.js'
@@ -34,6 +35,6 @@ export function signedOutRoutes(features: readonly Feature[] = []): RouteObject[
   return [
     { path: '/sign-in', element: <SignInPage /> },
     ...publicRoutes(features),
-    { path: '*', loader: ({ request }) => redirect(`/sign-in${new URL(request.url).search}`) },
+    { path: '*', loader: ({ request }) => redirect(signInPageFor(new URL(request.url))) },
   ]
 }

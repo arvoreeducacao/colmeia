@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { serveStatic } from '@hono/node-server/serve-static'
 import type { Hono } from 'hono'
+import { appPageHeaders } from './guards.js'
 
 const apiPrefixes = ['/api', '/auth', '/mcp', '/oauth', '/.well-known', '/public', '/hooks', '/assets']
 
@@ -24,6 +25,8 @@ export function mountWeb(app: Hono, webRoot: string): void {
       return c.json({ error: 'not_found' }, 404)
     }
     c.header('cache-control', 'no-cache')
+    if (path !== '/careers' && !path.startsWith('/careers/'))
+      for (const [name, value] of Object.entries(appPageHeaders)) c.header(name, value)
     return c.html(index)
   })
 }

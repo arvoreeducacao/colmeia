@@ -3,6 +3,11 @@ import type { Role, Viewer } from '../core/types.js'
 import type { Pool } from '../db/pool.js'
 
 export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000
+export const SENSITIVE_SESSION_TTL_MS = 12 * 60 * 60 * 1000
+
+const sensitiveRoles: ReadonlySet<Role> = new Set(['people_team', 'payroll', 'listening_recipient', 'admin'])
+
+export type SessionOptions = { sensitiveTtlMs?: number }
 
 const hashOf = (token: string) => createHash('sha256').update(token).digest('base64url')
 
@@ -10,7 +15,14 @@ export class SessionStore {
   constructor(
     private readonly pool: Pool,
     private readonly now: () => number = Date.now,
+    private readonly options: SessionOptions = {},
   ) {}
+
+  private outlivesRoles(expiresAt: Date, roles: readonly Role[]): boolean {
+    const limit = this.options.sensitiveTtlMs
+    if (limit === undefined || !roles.some((role) => sensitiveRoles.has(role))) return false
+    return this.now() - (expiresAt.getTime() - SESSION_TTL_MS) >= limit
+  }
 
   async create(personId: string): Promise<{ token: string; expiresAt: Date }> {
     const token = randomBytes(32).toString('base64url')
@@ -25,17 +37,17 @@ export class SessionStore {
 
   async viewer(token: string | undefined): Promise<Viewer | undefined> {
     if (!token) return undefined
-    const { rows } = await this.pool.query<{ person_id: string; roles: Role[] | null }>(
-      `SELECT s.person_id, array_remove(array_agg(r.role), NULL) AS roles
+    const { rows } = await this.pool.query<{ person_id: string; roles: Role[] | null; expires_at: Date }>(
+      `SELECT s.person_id, s.expires_at, array_remove(array_agg(r.role), NULL) AS roles
        FROM sessions s
        JOIN people p ON p.id = s.person_id AND p.status <> 'offboarded'
        LEFT JOIN person_roles r ON r.person_id = s.person_id
        WHERE s.token_hash = $1 AND s.expires_at > $2
-       GROUP BY s.person_id`,
+       GROUP BY s.person_id, s.expires_at`,
       [hashOf(token), new Date(this.now())],
     )
     const row = rows[0]
-    if (!row) return undefined
+    if (!row || this.outlivesRoles(row.expires_at, row.roles ?? [])) return undefined
     return { personId: row.person_id, roles: ['employee', ...(row.roles ?? [])] }
   }
 

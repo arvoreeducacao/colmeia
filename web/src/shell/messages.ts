@@ -88,6 +88,10 @@ export const messages = {
     text: 'Saiu uma versão nova da Colmeia. Recarregue a página para continuar.',
     reload: 'Recarregar',
   },
+  sessionEnded: {
+    text: 'Por segurança, sua sessão terminou. Entre de novo para continuar.',
+    signIn: 'Entrar',
+  },
   loadError: {
     title: 'Não conseguimos abrir a Colmeia',
     text: 'Confira a conexão e tente de novo.',
