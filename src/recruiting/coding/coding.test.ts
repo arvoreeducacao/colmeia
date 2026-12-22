@@ -229,7 +229,9 @@ describe('coding interview helpers', () => {
     )
     expect(
       lastUserText({
-        messages: [{ role: 'user', content: [{ type: 'tool_result' }, { type: 'text', text: 'Tool loaded.' }] }],
+        messages: [
+          { role: 'user', content: [{ type: 'tool_result' }, { type: 'text', text: 'Tool loaded.' }] },
+        ],
       }),
     ).toBe('[1 tool result(s)]')
   })
