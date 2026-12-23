@@ -54,10 +54,10 @@
 }
 
 .sv-score .sv-score-option.is-on {
-  border-color: var(--person);
+  border-color: var(--mark);
   font-weight: 600;
-  color: var(--person-ink);
-  background: var(--person);
+  color: var(--mark-ink);
+  background: var(--mark);
 }
 
 .sv-score .sv-score-option .e-radio-mark {

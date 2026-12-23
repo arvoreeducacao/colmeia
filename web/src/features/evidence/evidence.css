@@ -59,7 +59,7 @@
   align-items: center;
   gap: 8px;
   font-size: 13px;
-  color: var(--st-risk);
+  color: var(--st-risk-ink);
 }
 
 @media (max-width: 640px) {

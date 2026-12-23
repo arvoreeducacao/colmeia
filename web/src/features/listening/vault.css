@@ -149,7 +149,7 @@
 }
 
 .vt-notice .vt-notice-risk {
-  color: var(--st-risk);
+  color: var(--st-risk-ink);
 }
 
 .vt-confirm-with {
@@ -175,7 +175,7 @@
   flex: none;
   width: 18px;
   height: 18px;
-  color: var(--st-risk);
+  color: var(--st-risk-ink);
 }
 
 .vt-alert b {

@@ -757,6 +757,8 @@
   --anil-ink: var(--brand-on-action);
   --person: var(--brand-action);
   --person-ink: var(--brand-on-action);
+  --mark: var(--brand-action);
+  --mark-ink: var(--brand-on-action);
   --press: var(--brand-action-hover);
   --focus: var(--brand-action-text);
   --focus-ring: color-mix(in srgb, var(--brand-action) 18%, transparent);

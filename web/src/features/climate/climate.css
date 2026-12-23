@@ -299,11 +299,11 @@
 }
 
 .cl-part-answered {
-  background: var(--person);
+  background: var(--mark);
 }
 
 .cl-part-answering {
-  background: color-mix(in srgb, var(--person) 45%, var(--card));
+  background: color-mix(in srgb, var(--mark) 45%, var(--card));
 }
 
 .cl-part-waiting {
@@ -373,7 +373,7 @@
 }
 
 .cl-part-mini > i {
-  background: var(--person);
+  background: var(--mark);
 }
 
 .cl-part-state {
@@ -956,7 +956,7 @@
   flex: none;
   width: 16px;
   height: 16px;
-  fill: var(--anil);
+  fill: var(--mark);
 }
 
 .cs-card {

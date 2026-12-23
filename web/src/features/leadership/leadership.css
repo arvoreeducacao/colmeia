@@ -282,11 +282,11 @@
 }
 
 .ld-ai-draft {
-  border-color: color-mix(in srgb, var(--anil) 25%, var(--line));
+  border-color: color-mix(in srgb, var(--mark) 25%, var(--line));
 }
 
 .ld-ai-draft h2 {
-  color: var(--anil);
+  color: var(--mark);
 }
 
 .ld-note-text {
@@ -553,7 +553,7 @@
 }
 
 .ld-missed {
-  color: var(--st-risk);
+  color: var(--st-risk-ink);
 }
 
 .ld-meetings-wrap {

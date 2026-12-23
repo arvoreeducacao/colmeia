@@ -93,7 +93,7 @@
   align-items: center;
   gap: 6px;
   font-size: 13px;
-  color: var(--st-risk);
+  color: var(--st-risk-ink);
 }
 
 .fb-waiting-text .fb-problem {

@@ -65,7 +65,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  color: var(--anil);
+  color: var(--mark);
   font-weight: 550;
 }
 
@@ -169,7 +169,7 @@
 
 .adm-done .adm-step-icon {
   background: var(--ink);
-  color: var(--person-ink);
+  color: var(--card);
 }
 
 .adm-skipped .adm-step-icon,
@@ -221,7 +221,7 @@
 }
 
 .adm-step-approval {
-  color: var(--person);
+  color: var(--mark);
 }
 
 .adm-handoff {
@@ -297,7 +297,7 @@
   flex-direction: column;
   gap: 14px;
   padding: 16px;
-  border: 1px solid color-mix(in srgb, var(--anil) 25%, var(--line));
+  border: 1px solid color-mix(in srgb, var(--mark) 25%, var(--line));
   border-radius: var(--r-card);
   background: var(--card);
 }
@@ -483,7 +483,7 @@
 }
 
 .adm-meet.adm-moved {
-  border-color: #ecd9b0;
+  border-color: var(--st-warn-line);
 }
 
 .adm-meet time {
@@ -499,7 +499,7 @@
 
 .adm-by-ai,
 .adm-meet .adm-meet-moved {
-  color: var(--anil);
+  color: var(--mark);
 }
 
 .adm-meet small {

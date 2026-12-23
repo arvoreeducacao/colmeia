@@ -222,7 +222,7 @@
 }
 
 .dc-fact.is-risk svg {
-  color: var(--st-risk);
+  color: var(--st-risk-ink);
 }
 
 .dc-action {

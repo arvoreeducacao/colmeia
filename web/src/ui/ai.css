@@ -73,7 +73,7 @@
     90deg,
     var(--ai-soft) 0%,
     var(--ai-soft) 35%,
-    #aab0d4 50%,
+    color-mix(in srgb, var(--ai) 40%, var(--card)) 50%,
     var(--ai-soft) 65%,
     var(--ai-soft) 100%
   );
@@ -185,7 +185,7 @@
   background: var(--card);
   box-shadow:
     0 0 0 1px var(--ai-line),
-    0 1px 2px rgb(38 50 107 / 0.06);
+    0 1px 2px rgb(28 29 34 / 0.06);
   transition: box-shadow 0.6s var(--ease);
 }
 
@@ -224,7 +224,7 @@
 }
 
 .e-choice:hover {
-  border-color: rgb(28 29 34 / 0.28);
+  border-color: var(--line-hover);
 }
 
 .e-choice:active {
@@ -257,14 +257,14 @@
 }
 
 .e-choice.is-on {
-  border-color: var(--person);
-  background: var(--person);
-  color: var(--person-ink);
+  border-color: var(--mark);
+  background: var(--mark);
+  color: var(--mark-ink);
 }
 
 .e-choice.is-on .e-choice-why,
 .e-choice.is-on .e-choice-badge {
-  color: rgb(255 255 255 / 0.75);
+  color: color-mix(in srgb, var(--mark-ink) 75%, transparent);
 }
 
 .e-choice:disabled:not(.is-on) {
@@ -310,7 +310,7 @@
 
 @keyframes e-flash {
   0% {
-    background-color: rgb(38 50 107 / 0.16);
+    background-color: color-mix(in srgb, var(--mark) 16%, transparent);
   }
   100% {
     background-color: transparent;
@@ -342,7 +342,7 @@
   border-radius: var(--r-card);
   background: var(--ink);
   box-shadow: 0 12px 32px -10px rgb(28 29 34 / 0.45);
-  color: #fff;
+  color: var(--card);
   font-size: 13px;
   transform: translateX(-50%);
   animation: e-rise 0.28s var(--ease) both;
@@ -350,10 +350,10 @@
 
 .e-toast .e-btn {
   height: 26px;
-  border-color: rgb(255 255 255 / 0.22);
+  border-color: color-mix(in srgb, var(--card) 22%, transparent);
   background: transparent;
   box-shadow: none;
-  color: #fff;
+  color: var(--card);
 }
 
 .e-kbd {

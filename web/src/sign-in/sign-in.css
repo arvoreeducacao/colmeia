@@ -25,8 +25,8 @@
 .sign-in-error {
   padding: 10px 12px;
   border-radius: 8px;
-  background: #fdf1ef;
-  color: #8f2b1f;
+  background: var(--st-risk-wash);
+  color: var(--st-risk-ink);
   font-size: 13px;
 }
 

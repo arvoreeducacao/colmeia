@@ -269,7 +269,7 @@ export function ChartView({
           ariaLabelConfig={chartAriaLabels}
           attributionPosition="bottom-left"
         >
-          <Background variant={BackgroundVariant.Dots} gap={18} size={1} color="#e6e2dc" bgColor="#fbfaf8" />
+          <Background variant={BackgroundVariant.Dots} gap={18} size={1} color="var(--cera-empty)" bgColor="var(--hover)" />
           <ZoomControls />
           <MiniMap
             className="org-map"
@@ -279,7 +279,7 @@ export function ChartView({
             nodeClassName="org-map-node"
             nodeBorderRadius={6}
             style={{ width: 152, height: 104 }}
-            maskColor="rgb(251 250 248 / 0.72)"
+            maskColor="color-mix(in srgb, var(--canvas) 72%, transparent)"
           />
           <FocusMatch target={focus} />
           <FocusArea picked={picked} layout={layout} />
