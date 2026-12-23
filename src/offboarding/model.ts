@@ -122,6 +122,7 @@ export const exitApprovalSchema = z.object({
   askedAt: z.string(),
   approvedAt: z.string().nullable().default(null),
   lastDay: calendarDate.nullable().default(null),
+  suspendNow: z.boolean().default(false),
   renewals: z.number().int().default(0),
   stoppedAt: z.string().nullable().default(null),
 })
@@ -179,6 +180,9 @@ export const SLACK_AFTER_EMAIL_MS = 60 * 60 * 1000
 
 export const worksUntilLastDay = (exit: { notice: { kind: NoticeKind }; immediate?: boolean }) =>
   !exit.immediate && exit.notice.kind !== 'paid'
+
+export const suspendsNow = (exit: ExitOutput | null, approved: boolean) =>
+  exit !== null && approved && exit.approvedBy !== null && !worksUntilLastDay(exit)
 
 export function cutTimes(
   exit: { notice: { kind: NoticeKind }; immediate?: boolean },

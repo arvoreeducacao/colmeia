@@ -13,10 +13,13 @@ import {
   conversationOutputSchema,
   type ExitApproval,
   exitApprovalSchema,
+  exitOutputSchema,
   filesAreSettled,
+  suspendsNow,
 } from './model.js'
 
 const CONVERSATION = 'prepare_conversation'
+const EXIT = 'draft_exit'
 const TICK_MS = 60 * 1000
 const CHECK_MS = 50 * 1000
 const ASK_AFTER_MS = 10 * 60 * 1000
@@ -34,6 +37,7 @@ export type ExitAsk = {
   name: string
   lastDay: string
   mailTo: string | null
+  suspendNow: boolean
   again?: true
 }
 
@@ -99,7 +103,7 @@ const isFinal = (error: unknown): error is ExecutorFailure =>
 const reasonOf = (error: unknown) => (error instanceof ExecutorFailure ? error.message : exitText.failed)
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : error)
 
-type Found = { key: string; person: Person; output: ConversationOutput }
+type Found = { key: string; person: Person; output: ConversationOutput; suspendNow: boolean }
 
 export class ExitDesk implements ExitCuts {
   private readonly checkedAt = new Map<string, number>()
@@ -173,18 +177,21 @@ export class ExitDesk implements ExitCuts {
   ): Promise<ExitApproval | null> {
     const found = await this.find(requestId)
     if (!found?.output.cutoff) return null
-    const { output, person } = found
+    const { output, person, suspendNow } = found
     const { approval, mail, cutoff } = output
     if (approval?.status === 'refused' && !options.renew) return approval
     const now = this.now()
     const receiver = mail?.state === 'asked' ? mail.to : (approval?.mailTo ?? null)
     const changed =
       approval !== null &&
-      (approval.mailTo !== receiver || (approval.lastDay !== null && approval.lastDay !== output.lastDay))
+      (approval.mailTo !== receiver ||
+        approval.suspendNow !== suspendNow ||
+        (approval.lastDay !== null && approval.lastDay !== output.lastDay))
     if (changed && !options.renew) {
       if (missingOf(output).length === 0) return approval
       if (!options.due && !this.dayCame(output)) {
         this.lists.delete(requestId)
+        if (approval.suspendNow) await this.deps.exits.cancel(requestId)
         await this.save(requestId, found.key, null)
         return null
       }
@@ -208,6 +215,7 @@ export class ExitDesk implements ExitCuts {
       name: person.name,
       lastDay: output.lastDay,
       mailTo: to ? to.workEmail.trim().toLowerCase() : null,
+      suspendNow,
       ...(options.renew ? { again: true } : {}),
     })
     this.checkedAt.set(requestId, now.getTime())
@@ -223,6 +231,7 @@ export class ExitDesk implements ExitCuts {
             ? (approval?.approvedAt ?? null)
             : null,
       lastDay: output.lastDay,
+      suspendNow,
       renewals: answer.status === 'approved' || changed ? 0 : (options.renewals ?? approval?.renewals ?? 0),
     })
     if (changed || options.renew) this.lists.delete(requestId)
@@ -467,10 +476,13 @@ export class ExitDesk implements ExitCuts {
     const { engine, core } = this.deps
     const request = await engine.requestOf(requestId)
     if (request?.kind !== 'offboarding' || request.status !== 'running' || !request.personId) return null
-    const step = (await engine.stepsOf(requestId)).find((item) => item.definition.action === CONVERSATION)
+    const steps = await engine.stepsOf(requestId)
+    const step = steps.find((item) => item.definition.action === CONVERSATION)
+    const exit = steps.find((item) => item.definition.action === EXIT)
     const output = conversationOutputSchema.safeParse(step?.output).data
     const person = await core.getPerson(request.personId)
     if (!step || step.status !== 'done' || !output?.cutoff || !person) return null
-    return { key: step.key, person, output }
+    const approved = exitOutputSchema.safeParse(exit?.output).data ?? null
+    return { key: step.key, person, output, suspendNow: suspendsNow(approved, exit?.status === 'done') }
   }
 }

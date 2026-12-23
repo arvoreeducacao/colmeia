@@ -344,6 +344,7 @@ function departure(options: {
             askedAt: talkedAt.toISOString(),
             approvedAt: null,
             lastDay,
+            suspendNow: false,
             renewals: options.stopped ? 2 : 0,
             stoppedAt: options.stopped ? talkedAt.toISOString() : null,
           }
@@ -555,6 +556,7 @@ describe('who gets the mail of who left', () => {
       askedAt: talkedAt.toISOString(),
       approvedAt: null,
       lastDay: null,
+      suspendNow: false,
       renewals: 0,
       stoppedAt: null,
     }
