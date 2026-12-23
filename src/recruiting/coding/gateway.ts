@@ -12,6 +12,7 @@ export type Usage = {
   output_tokens?: number
   cache_read_input_tokens?: number
   cache_creation_input_tokens?: number
+  server_tool_use?: { web_search_requests?: number } | null
 }
 
 type Price = { input: number; output: number }
@@ -25,6 +26,8 @@ const FALLBACK_PRICE: Price = { input: 5, output: 25 }
 const MAX_OUTPUT_TOKENS = 32_000
 const MIN_OUTPUT_TOKENS = 1_024
 const MAX_INFLIGHT = 8
+const WEB_SEARCH_USD = 0.01
+const MAX_WEB_SEARCHES = 8
 const MAX_THINKING_TOKENS = 16_000
 const MIN_THINKING_TOKENS = 1_024
 const EFFORTS = ['low', 'medium', 'high']
@@ -45,7 +48,8 @@ export function costOf(model: string, usage: Usage): number {
     (usage.input_tokens ?? 0) +
     (usage.cache_read_input_tokens ?? 0) * 0.1 +
     (usage.cache_creation_input_tokens ?? 0) * 1.25
-  return (input * price.input + (usage.output_tokens ?? 0) * price.output) / 1_000_000
+  const searches = (usage.server_tool_use?.web_search_requests ?? 0) * WEB_SEARCH_USD
+  return (input * price.input + (usage.output_tokens ?? 0) * price.output) / 1_000_000 + searches
 }
 
 export function estimateInputTokens(raw: string): number {
@@ -97,6 +101,20 @@ export function boundReasoning(body: Body, maxTokens: number): Body {
   return next
 }
 
+export function boundWebSearches(body: Body, left: number): Body {
+  if (!Array.isArray(body.tools)) return body
+  const room = Math.max(1, Math.min(MAX_WEB_SEARCHES, Math.floor(left / WEB_SEARCH_USD)))
+  return {
+    ...body,
+    tools: body.tools.map((tool: unknown) => {
+      if (!isRecord(tool) || typeof tool.type !== 'string' || !tool.type.startsWith('web_search_'))
+        return tool
+      const asked = typeof tool.max_uses === 'number' && tool.max_uses >= 1 ? Math.floor(tool.max_uses) : room
+      return { ...tool, max_uses: Math.min(asked, room) }
+    }),
+  }
+}
+
 const TOOL_LOADED = 'Tool loaded.'
 
 const typedByPerson = (text: string) =>
@@ -127,7 +145,14 @@ export function lastUserText(body: Body): string | null {
   return results ? `[${results} tool result(s)]` : null
 }
 
-type Collected = { text: string; tools: string[]; usage: Usage; complete: boolean; streamedChars: number }
+type Collected = {
+  text: string
+  tools: string[]
+  usage: Usage
+  complete: boolean
+  streamedChars: number
+  searches?: number
+}
 
 export function meterStream(
   upstream: ReadableStream<Uint8Array>,
@@ -150,6 +175,12 @@ export function meterStream(
       if (event.type === 'message_start') collected.usage = { ...event.message?.usage }
       else if (event.type === 'content_block_start' && event.content_block?.type === 'tool_use') {
         collected.tools.push(String(event.content_block.name))
+      } else if (
+        event.type === 'content_block_start' &&
+        event.content_block?.type === 'server_tool_use' &&
+        event.content_block.name === 'web_search'
+      ) {
+        collected.searches = (collected.searches ?? 0) + 1
       } else if (event.type === 'content_block_delta') {
         const delta = event.delta ?? {}
         const piece = String(delta.text ?? delta.partial_json ?? delta.thinking ?? '')
@@ -359,7 +390,8 @@ export function createSandboxGatewayRoutes(deps: SandboxGatewayDeps): Hono {
         ),
       )
     }
-    const { service_tier: _tier, speed: _speed, ...rest } = body
+    const { service_tier: _tier, speed: _speed, ...asked } = body
+    const rest = boundWebSearches(asked, session.budgetUsd - session.spentUsd)
     const maxTokens = Math.max(1, Math.min(requested, MAX_OUTPUT_TOKENS, allowance))
     const forwarded = { ...boundReasoning(rest, maxTokens), model, max_tokens: maxTokens }
     inflight.set(session.id, running + 1)
@@ -379,7 +411,11 @@ export function createSandboxGatewayRoutes(deps: SandboxGatewayDeps): Hono {
     ) => {
       const usage = { ...collected.usage }
       if (usage.input_tokens === undefined) usage.input_tokens = inputTokens
-      if (!complete) usage.output_tokens = Math.max(usage.output_tokens ?? 0, Math.ceil(chars / 3))
+      if (!complete) {
+        usage.output_tokens = Math.max(usage.output_tokens ?? 0, Math.ceil(chars / 3))
+        const counted = usage.server_tool_use?.web_search_requests ?? 0
+        usage.server_tool_use = { web_search_requests: Math.max(counted, collected.searches ?? 0) }
+      }
       const call: AiCallInput = {
         agent: agentKeyOf(c.req.header(AGENT_HEADER)),
         model,

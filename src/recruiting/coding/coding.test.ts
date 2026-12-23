@@ -5,7 +5,16 @@ import { testDatabaseUrl } from '../../db/test-database.js'
 import { agentReader } from '../context.js'
 import { candidate, createHarness, type Harness, NOW } from '../test-harness.js'
 import type { AgentClient, ExecResult, SandboxFile } from './agent.js'
-import { boundReasoning, costOf, filterBetas, keyHash, lastUserText, outputAllowance } from './gateway.js'
+import {
+  boundReasoning,
+  boundWebSearches,
+  costOf,
+  filterBetas,
+  keyHash,
+  lastUserText,
+  meterStream,
+  outputAllowance,
+} from './gateway.js'
 import { checksScore, evaluationPrompt, finalScore } from './grading.js'
 import { RELAY_LIMITS, type RelayCall, RelayError } from './mcp-relay.js'
 import type { RemoteMcpServer } from './mcp-servers.js'
@@ -222,6 +231,38 @@ describe('coding interview helpers', () => {
     expect(costOf('anthropic/claude-haiku-5.5', { output_tokens: 1_000_000 })).toBe(5)
     expect(costOf('anthropic/claude-opus-5.5', { cache_read_input_tokens: 1_000_000 })).toBeCloseTo(0.5)
     expect(costOf('unknown-model', { cache_creation_input_tokens: 1_000_000 })).toBeCloseTo(6.25)
+  })
+
+  it('adds the price of each web search to the cost of a call', () => {
+    const usage = { output_tokens: 1_000_000, server_tool_use: { web_search_requests: 3 } }
+    expect(costOf('anthropic/claude-haiku-5.5', usage)).toBeCloseTo(5.03)
+    expect(costOf('anthropic/claude-haiku-5.5', { server_tool_use: null })).toBe(0)
+  })
+
+  it('bounds the web searches of a call by a fixed maximum and by what is left of the budget', () => {
+    const search = { type: 'web_search_20250305', name: 'web_search' }
+    const bash = { name: 'Bash', input_schema: {} }
+    expect(boundWebSearches({ tools: [bash, search] }, 5).tools).toEqual([bash, { ...search, max_uses: 8 }])
+    expect(boundWebSearches({ tools: [{ ...search, max_uses: 50 }] }, 5).tools).toEqual([
+      { ...search, max_uses: 8 },
+    ])
+    expect(boundWebSearches({ tools: [{ ...search, max_uses: 2 }] }, 5).tools).toEqual([
+      { ...search, max_uses: 2 },
+    ])
+    expect(boundWebSearches({ tools: [search] }, 0.035).tools).toEqual([{ ...search, max_uses: 3 }])
+    expect(boundWebSearches({ messages: [] }, 5)).toEqual({ messages: [] })
+  })
+
+  it('counts the web searches of an answer cut before its final usage', async () => {
+    const events = [
+      { type: 'message_start', message: { usage: { input_tokens: 10 } } },
+      { type: 'content_block_start', content_block: { type: 'server_tool_use', name: 'web_search' } },
+      { type: 'content_block_start', content_block: { type: 'server_tool_use', name: 'web_search' } },
+    ]
+    const source = new Response(events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join('')).body
+    const done = vi.fn(async () => {})
+    await new Response(meterStream(source as ReadableStream<Uint8Array>, done)).text()
+    expect(done).toHaveBeenCalledWith(expect.objectContaining({ complete: false, searches: 2 }))
   })
 
   it('caps the output by what is left of the budget', () => {
