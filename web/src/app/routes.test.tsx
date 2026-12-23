@@ -139,12 +139,18 @@ describe('before the company opening', () => {
     expect([...html.matchAll(/<li><a [^>]*href="([^"]+)"/g)].map((match) => match[1])).toEqual(['/me/tracks'])
   })
 
-  it.each(['/me/feedback', '/people', '/leadership', '/tracks', '/me/tracksx'])(
+  it.each(['/me/feedback', '/people', '/leadership', '/tracks', '/tracks/security/people', '/me/tracksx'])(
     'says that %s is not open yet',
     (path) => {
       expect(open(path)).toContain('A Colmeia ainda não abriu para toda a empresa')
     },
   )
+
+  it('takes the old training address to the track of the person', async () => {
+    expect(await landing(trainingOnlyRoutes(discovered), '/tracks/security')).toBe(
+      '/me/tracks?track=security',
+    )
+  })
 })
 
 describe('signed out', () => {

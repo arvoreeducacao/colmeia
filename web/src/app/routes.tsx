@@ -38,6 +38,16 @@ export function signedInRoutes(
 
 const trainingPath = 'me/tracks'
 
+const managedTrack: Feature = {
+  id: 'managed-track',
+  routes: [
+    {
+      path: 'tracks/:trackId',
+      loader: ({ params }) => redirect(`/${trainingPath}?track=${encodeURIComponent(params.trackId ?? '')}`),
+    },
+  ],
+}
+
 export function trainingOnlyRoutes(features: readonly Feature[]): RouteObject[] {
   const training = features.flatMap((feature) => {
     const routes = feature.routes.filter(
@@ -49,7 +59,7 @@ export function trainingOnlyRoutes(features: readonly Feature[]): RouteObject[] 
   const open = features.flatMap(({ id, publicRoutes }) =>
     publicRoutes ? [{ id, routes: [], publicRoutes }] : [],
   )
-  return signedInRoutes([...training, ...open], <NotOpenYet />)
+  return signedInRoutes([...training, managedTrack, ...open], <NotOpenYet />)
 }
 
 export function signedOutRoutes(features: readonly Feature[] = []): RouteObject[] {
