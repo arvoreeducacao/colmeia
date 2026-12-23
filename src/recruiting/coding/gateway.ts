@@ -99,19 +99,28 @@ export function boundReasoning(body: Body, maxTokens: number): Body {
 
 const TOOL_LOADED = 'Tool loaded.'
 
+const typedByPerson = (text: string) =>
+  text
+    .replace(/<command-message>([^<]*)<\/command-message>\s*(?=<command-name>\/?\1<\/command-name>)/g, '')
+    .replace(/<bash-input>\s*([\s\S]*?)\s*<\/bash-input>/g, '! $1\n')
+    .replace(/<command-name>\s*([\s\S]*?)\s*<\/command-name>/g, '$1 ')
+    .replace(/<\/?(?:command-args|command-message|bash-stdout|bash-stderr|local-command-stdout)>/g, '')
+    .trim()
+
 export function lastUserText(body: Body): string | null {
   const last = [...(Array.isArray(body.messages) ? body.messages : [])]
     .reverse()
     .find((m) => m?.role === 'user')
   if (!last) return null
-  if (typeof last.content === 'string') return last.content.slice(0, 20_000)
+  if (typeof last.content === 'string') return typedByPerson(last.content).slice(0, 20_000)
   if (!Array.isArray(last.content)) return null
   const texts = last.content
     .filter(
       (block): block is { type: 'text'; text: string } =>
         block?.type === 'text' && typeof block.text === 'string',
     )
-    .map((block) => block.text.replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, '').trim())
+    .map((block) => block.text.replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, ''))
+    .map(typedByPerson)
     .filter((text) => text && text !== TOOL_LOADED)
   if (texts.length) return texts.join('\n').slice(0, 20_000)
   const results = last.content.filter((block) => block?.type === 'tool_result').length
