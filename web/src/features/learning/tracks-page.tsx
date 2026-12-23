@@ -13,6 +13,7 @@ import { useState } from 'react'
 import { Link, Navigate, useNavigate, useParams, useSearchParams } from 'react-router'
 import { useResource } from '../../api/use-resource.js'
 import { interpolate, normalize, plural } from '../../i18n/format.js'
+import type { Session } from '../../session/session.js'
 import { useSession } from '../../session/session-context.js'
 import { PageHeader } from '../../shell/page-header.js'
 import { Button, ButtonLink } from '../../ui/button.js'
@@ -37,6 +38,7 @@ import { emailMessages } from './email-messages.js'
 import { type EmailBoard, loadEmailBoard } from './emails-api.js'
 import { KindIcon, UnitIcon } from './icons.js'
 import { messages } from './messages.js'
+import { trackRoute } from './my-tracks-page.js'
 import { surveyRoute } from './survey-api.js'
 import { surveyMessages } from './survey-messages.js'
 import { EmailsPanel, emailStepTitle, emailTiming } from './track-emails.js'
@@ -45,6 +47,8 @@ import { audienceLabel, audienceName, groupByType, securityTrackId, withDue } fr
 import { peopleRoute } from './training-page.js'
 import '../recruiting/my-openings.css'
 
+export const canManageTracks = (session: Session) =>
+  session.roles.some((role) => role === 'people_team' || role === 'admin')
 export const editTrackRoute = (trackId: string) => `/tracks/${encodeURIComponent(trackId)}/edit`
 export const tracksRoute = '/tracks'
 export const trackPageRoute = (trackId: string) => `${tracksRoute}/${encodeURIComponent(trackId)}`
@@ -470,6 +474,11 @@ export function TrackView({
 
 export function TrackPage() {
   const { trackId = '' } = useParams()
+  if (!canManageTracks(useSession())) return <Navigate to={trackRoute(trackId)} replace />
+  return <ManagedTrackPage trackId={trackId} />
+}
+
+function ManagedTrackPage({ trackId }: { trackId: string }) {
   const { resource, reload } = useReloadable(() => loadTracks)
   const board = useResource(loadEmailBoard)
   const search = useListSearch()

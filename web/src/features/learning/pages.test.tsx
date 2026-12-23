@@ -17,7 +17,7 @@ import {
 import { feature } from './feature.js'
 import { advance, judge, type LessonFlow, select, startFlow } from './lesson-flow.js'
 import { LessonRunner } from './lesson-page.js'
-import { MyTracksHome, MyTracksView } from './my-tracks-page.js'
+import { MyTracksHome, MyTracksView, trackRoute } from './my-tracks-page.js'
 import { overviewSummary, TracksOverview, TrackView } from './tracks-page.js'
 
 const inRouter = (node: React.ReactNode) => renderToStaticMarkup(<MemoryRouter>{node}</MemoryRouter>)
@@ -38,6 +38,14 @@ describe('learning pages', () => {
     const mine = renderSignedIn('/me/tracks', employee, [feature])
     expect(mine).not.toContain('href="/tracks"')
     expect(mine).toContain('href="/me/tracks"')
+  })
+
+  it('opens the managed page of a track only to who manages it, so an old link leads to the own track', () => {
+    const managed = renderSignedIn('/tracks/security', peopleTeam, [feature])
+    expect(managed).toContain('Voltar às trilhas')
+    const own = renderSignedIn('/tracks/security', employee, [feature])
+    expect(own).not.toContain('Voltar às trilhas')
+    expect(trackRoute('security')).toBe('/me/tracks?track=security')
   })
 
   it('groups the tracks by type, with who takes them and how many finished', () => {
