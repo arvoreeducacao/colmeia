@@ -7,6 +7,7 @@ export const sessionSchema = z.object({
   roles: z.array(roleSchema),
   journey: z.boolean().optional(),
   leads: z.boolean().optional(),
+  clock: z.boolean().optional(),
   trainingOnly: z.boolean().optional(),
 })
 export type Session = z.infer<typeof sessionSchema>
@@ -24,6 +25,8 @@ export const followsHiring = (session: Session) =>
   session.roles.includes('people_team') || session.roles.includes('admin')
 
 export const leadsSomeone = (session: Session) => session.leads === true
+
+export const usesTimeClock = (session: Session) => session.clock === true
 
 export function displayName(session: Session): string {
   return session.person.preferredName ?? session.person.name

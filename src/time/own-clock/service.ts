@@ -322,6 +322,14 @@ export class OwnClockService {
     if (closing?.status === 'closed') throw new OwnClockError('month_closed')
   }
 
+  async appliesTo(personId: string): Promise<boolean> {
+    if (this.source === 'external' && !(await this.externalEnabled())) return false
+    const ctx = await this.context()
+    const today = this.today()
+    if (!(await this.enabledNow(ctx, today))) return false
+    return this.requiredNow(ctx, { personId, purpose: 'time_clock' }, personId, today)
+  }
+
   async me(viewer: Viewer) {
     const ctx = await this.context()
     const today = this.today()

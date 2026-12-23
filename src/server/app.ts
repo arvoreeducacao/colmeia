@@ -141,11 +141,12 @@ function apiRoutes({
   api.use('*', requireViewer(sessions))
   api.get('/me', async (c) => {
     const viewer = c.get('viewer')
-    const [person, integrating, arriving, reports] = await Promise.all([
+    const [person, integrating, arriving, reports, clock] = await Promise.all([
       core.getPerson(viewer.personId),
       admission ? admission.journey.onJourney(viewer.personId) : false,
       journeys ? journeys.board.onJourney(viewer.personId) : false,
       core.directReports(viewer.personId),
+      time ? time.clock.appliesTo(viewer.personId) : false,
     ])
     const leads = reports.some((report) => leadingStatuses.has(report.status))
     return c.json({
@@ -153,6 +154,7 @@ function apiRoutes({
       roles: viewer.roles,
       journey: integrating || arriving,
       leads,
+      clock,
       trainingOnly: viewer.trainingOnly === true,
     })
   })

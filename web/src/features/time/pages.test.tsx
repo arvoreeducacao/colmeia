@@ -17,11 +17,12 @@ const peopleTeam: Session = { ...fixtureSession, roles: ['employee', 'people_tea
 describe('time pages', () => {
   it('registers the time clock and time off pages in the Eu menu', () => {
     const html = renderSignedIn('/me/time-clock', employee, [feature])
-    expect(html).toContain('<h1 class="e-visually-hidden">Ponto e escritório</h1>')
+    expect(html).toContain('<h1 class="e-visually-hidden">Ponto</h1>')
     expect(html).toContain('href="/me/time-clock/month"')
     expect(html).toContain('href="/me/time-off"')
     expect(html).not.toContain('href="/time-off"')
     expect(html).toContain('Carregando')
+    expect(html).not.toContain('planta')
   })
 
   it('shows the company calendar in the Gente e DP menu', () => {

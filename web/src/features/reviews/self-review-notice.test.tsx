@@ -69,8 +69,9 @@ describe('pending self review notice', () => {
 
   it('stays out of the screens that are not the first one', () => {
     const features = [timeFeature, { ...feature, homeNotice: () => <p>Aviso de teste</p> }]
-    expect(renderSignedIn('/me/time-clock', member, features)).toContain('Aviso de teste')
-    expect(renderSignedIn('/me/reviews', member, features)).not.toContain('Aviso de teste')
-    expect(renderSignedIn('/me/time-off', member, features)).not.toContain('Aviso de teste')
+    const punches: Session = { ...member, clock: true }
+    expect(renderSignedIn('/me/time-clock', punches, features)).toContain('Aviso de teste')
+    expect(renderSignedIn('/me/reviews', punches, features)).not.toContain('Aviso de teste')
+    expect(renderSignedIn('/me/time-off', punches, features)).not.toContain('Aviso de teste')
   })
 })

@@ -920,59 +920,6 @@
   }
 }
 
-.tc-page {
-  display: grid;
-  grid-template-columns: minmax(280px, 380px) minmax(0, 1fr);
-  gap: 20px;
-  align-items: start;
-}
-
-.tc-main .tc-panel {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.tc-desk {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  min-width: 0;
-}
-
-.tc-desk-head {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 4px 10px;
-}
-
-.tc-desk-title {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 600;
-}
-
-.tc-desk-floors {
-  margin: 0 0 0 auto;
-  border: none;
-}
-
-.tc-desk .office-plan {
-  min-height: clamp(260px, 46dvh, 440px);
-}
-
-.tc-desk-foot {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 8px;
-}
-
-@media (max-width: 1000px) {
-  .tc-page {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
 .tf-due {
   grid-column: 1 / -1;
   flex-direction: row;
@@ -1112,15 +1059,6 @@
   color: var(--muted);
 }
 
-.ck-h1 {
-  margin: 0;
-  font-size: var(--cera-text-32);
-  font-weight: 650;
-  line-height: 1.15;
-  letter-spacing: -0.02em;
-  color: var(--ink);
-}
-
 .ck-lead {
   font-size: var(--cera-text-16);
   color: var(--ink-2);
@@ -1256,11 +1194,6 @@
   display: grid;
   min-height: 360px;
   place-items: center;
-}
-
-.tc-main .ck-empty {
-  min-height: 0;
-  place-items: stretch;
 }
 
 .ck-receipt {

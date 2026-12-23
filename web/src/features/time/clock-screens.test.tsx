@@ -146,6 +146,15 @@ describe('own time clock for the person', () => {
     )
     expect(off).toContain('O ponto começa em 4 de janeiro')
     expect(off).not.toContain('Registrar entrada')
+    const elsewhere = inRouter(
+      <TimeClockPanel
+        me={{ ...meExample, enabled: false, startsOn: null, today: null }}
+        worker=""
+        onChanged={noop}
+      />,
+    )
+    expect(elsewhere).toContain('Continue registrando no sistema de ponto da empresa.')
+    expect(elsewhere).not.toContain('O ponto ainda não começou')
     const none = inRouter(
       <TimeClockPanel me={{ ...meExample, required: false, today: null }} worker="" onChanged={noop} />,
     )
