@@ -250,6 +250,9 @@ describe('coding interview helpers', () => {
       { ...search, max_uses: 2 },
     ])
     expect(boundWebSearches({ tools: [search] }, 0.035).tools).toEqual([{ ...search, max_uses: 3 }])
+    expect(boundWebSearches({ tools: [search, bash, { ...search, name: 'other_search' }] }, 5).tools).toEqual(
+      [{ ...search, max_uses: 8 }, bash],
+    )
     expect(boundWebSearches({ messages: [] }, 5)).toEqual({ messages: [] })
   })
 
