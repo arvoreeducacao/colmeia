@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { cutoffNotice, lineAfter } from './cutoff.js'
-import { type CutLine, cutLineSchema, cutTimes, lineIsDue, worksUntilLastDay } from './model.js'
+import { cutoffNotice, LATE_MS, lineAfter, lineWaiting, waitingNotice } from './cutoff.js'
+import {
+  type CutLine,
+  cutLineSchema,
+  cutTimes,
+  lineIsDue,
+  lineIsRefused,
+  worksUntilLastDay,
+} from './model.js'
 import { fallbackScript, scriptPrompt, withoutNotice } from './prompts.js'
 
 const now = new Date('2027-01-11T17:42:00Z')
@@ -71,6 +78,71 @@ describe('what happens to an account after each try', () => {
     )
     expect(text).toContain('*Encerre o Slack de &lt;!channel&gt; Nina*')
     expect(text).toContain('<https://people.example.com/offboardings/1|Abrir o desligamento>')
+  })
+})
+
+describe('an e-mail that waits for the confirmation of the people team', () => {
+  const later = (ms: number) => new Date(now.getTime() + ms)
+
+  it('tells once that it waits, once that it is late, and keeps waiting', () => {
+    const silent = lineWaiting(line(), false, now)
+    expect(silent).toMatchObject({ news: null, line: { state: 'pending', wait: { toldAt: null } } })
+    const first = lineWaiting(silent.line, true, now)
+    expect(first).toMatchObject({ news: 'waiting', line: { state: 'pending', reason: null, nextAt: null } })
+    expect(lineWaiting(first.line, true, later(LATE_MS - 1))).toEqual({ line: first.line, news: null })
+    expect(lineWaiting(first.line, false, later(LATE_MS)).news).toBeNull()
+    const late = lineWaiting(first.line, true, later(LATE_MS))
+    expect(late).toMatchObject({ news: 'late', line: { state: 'pending' } })
+    expect(lineWaiting(late.line, true, later(LATE_MS * 50))).toEqual({ line: late.line, news: null })
+  })
+
+  it('goes back to waiting after a failure, and a refusal starts the wait again', () => {
+    const told = lineWaiting(line(), true, now).line
+    const failed = lineAfter(told, { outcome: 'failed', reason: 'O serviço não respondeu.' }, now)
+    expect(lineWaiting(failed, true, now)).toMatchObject({
+      news: null,
+      line: { state: 'pending', reason: null },
+    })
+    const refused = lineAfter(told, { outcome: 'refused', reason: 'Recusado.' }, now)
+    expect(refused).toMatchObject({ state: 'failed', nextAt: null, wait: { toldAt: null, lateAt: null } })
+    expect([refused, failed].map(lineIsRefused)).toEqual([true, false])
+    expect(lineWaiting(refused, true, now).news).toBe('waiting')
+  })
+
+  it('never calls the wait a failure, and links the page to confirm', () => {
+    const input = {
+      line: line(),
+      name: '<!channel> Nina',
+      now,
+      timeZone: 'America/Sao_Paulo',
+      confirmLink: 'https://exits.example.com/exits/1',
+      link: 'https://people.example.com/offboardings/1',
+    }
+    const waiting = waitingNotice({ ...input, late: false })
+    expect(waiting).toBe(
+      [
+        '*A suspensão do e-mail de &lt;!channel&gt; Nina espera uma confirmação*',
+        'Era para acontecer às 14:42. Assim que alguém do time de Gente confirmar a saída, a Colmeia suspende o e-mail sozinha.',
+        '<https://exits.example.com/exits/1|Abrir a página para confirmar>',
+      ].join('\n'),
+    )
+    const late = waitingNotice({ ...input, now: later(24 * 60 * 60 * 1000), late: true, confirmLink: null })
+    expect(late).toContain('está atrasada*')
+    expect(late).toContain('às 14:42 de 11/1 e ainda espera a confirmação de alguém do time de Gente.')
+    expect(late).toContain('<https://people.example.com/offboardings/1|Abrir o desligamento>')
+    for (const text of [waiting, late]) expect(text).not.toMatch(/falh|erro|ainda está aberto/i)
+  })
+
+  it('says that a refusal keeps the e-mail open, without a promise to try again', () => {
+    const refused = lineAfter(
+      line(),
+      { outcome: 'refused', reason: 'O time de Gente recusou o pedido.' },
+      now,
+    )
+    const text = cutoffNotice(refused, 'Nina', 'America/Sao_Paulo', null)
+    expect(text).toContain('*O e-mail de Nina ainda está aberto*')
+    expect(text).toContain('recusou o pedido. Peça o ok de novo no desligamento')
+    expect(text).not.toContain('tenta de novo')
   })
 })
 

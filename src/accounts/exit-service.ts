@@ -10,6 +10,12 @@ const TEXT = 'O serviço de acessos respondeu de um jeito inesperado.'
 const stateSchema = z.object({
   status: z.enum(['waiting_ok', 'approved', 'refused', 'expired']),
   approvedAt: z.string().nullish(),
+  link: z
+    .string()
+    .max(500)
+    .regex(/^https:\/\/[^\s<>|]+$/)
+    .nullish()
+    .catch(null),
 })
 
 const outcomeSchema = z.object({
@@ -49,7 +55,7 @@ export function createExitService(send: ServiceSender): ExitPowers {
   return {
     async open(ask: ExitAsk): Promise<ExitAnswer> {
       const state = await call('POST', '', ask, stateSchema)
-      return { status: state.status, approvedAt: state.approvedAt ?? null }
+      return { status: state.status, approvedAt: state.approvedAt ?? null, link: state.link ?? null }
     },
     async files(requestId): Promise<UsedFile[]> {
       return (await call('GET', `/${encodeURIComponent(requestId)}/files`, undefined, filesSchema)).files

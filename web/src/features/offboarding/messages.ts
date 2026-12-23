@@ -258,7 +258,7 @@ export const messages = {
       googleLater: 'aberto até as {time} de {date}',
       googleDone: 'suspenso às {time}',
       slackPending: 'está sendo encerrado',
-      slackWaits: 'espera o ok do time de Gente',
+      waits: 'espera o ok do time de Gente',
       slackSoon: {
         zero: 'aberto até as {time}, menos de 1 minuto',
         one: 'aberto até as {time}, mais 1 minuto',
@@ -274,6 +274,7 @@ export const messages = {
       google: 'Se o erro continuar, suspenda no Google e marque aqui.',
       slack: 'Se o erro continuar, encerre no painel do Slack e marque aqui.',
     },
+    refusedHint: 'Peça o ok de novo, ou suspenda no Google e marque aqui.',
     peopleTold: 'O time de Gente já foi avisado.',
     manual: {
       google: 'Suspenda o e-mail de {name}',
@@ -308,6 +309,18 @@ export const messages = {
       'A Colmeia pede de novo sozinha, uma vez por dia. Enquanto isso, o Slack segue aberto e os e-mails não passam.',
     stoppedText:
       'A Colmeia pediu durante 3 dias e parou. Peça o ok de novo, ou encerre o Slack e passe os e-mails à mão.',
+    withMail: {
+      waitingText: {
+        people:
+          'O pedido de ok foi enviado ao canal do time no Slack. Depois do ok, a Colmeia suspende o e-mail, encerra o Slack, passa os e-mails e lê quais arquivos o time usa.',
+      },
+      closedText:
+        'Sem o ok, a Colmeia não suspende o e-mail, não encerra o Slack, não passa os e-mails e não lê os arquivos do Drive.',
+      expiredText:
+        'A Colmeia pede de novo sozinha, uma vez por dia. Enquanto isso, o e-mail e o Slack seguem abertos.',
+      stoppedText:
+        'A Colmeia pediu durante 3 dias e parou. Peça o ok de novo, ou suspenda o e-mail, encerre o Slack e passe os e-mails à mão.',
+    },
     again: 'Pedir o ok de novo',
     failed: 'Não conseguimos pedir agora. Tente de novo.',
   },

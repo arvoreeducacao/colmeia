@@ -1201,9 +1201,12 @@ describe.skipIf(!testDatabaseUrl)('offboarding flow', () => {
       answer: { status: 'waiting_ok', approvedAt: null } as ExitAnswer,
       fail: null as ExecutorFailure | null,
       closed: null as ExecutorFailure | null,
+      google: (() => ({ outcome: 'removed' })) as () => AccountCut,
+      suspensions: 0,
       asks,
       acts,
     }
+    let held: RevocationHold = async () => false
     const act = (key: string) => async () => {
       acts.push(key)
       if (state.fail) throw state.fail
@@ -1235,6 +1238,7 @@ describe.skipIf(!testDatabaseUrl)('offboarding flow', () => {
       now: () => clock,
       peopleTeam: async () => [people.peopleTeam],
       notify: async (personId: string, text: string) => void notices.push({ personId, text }),
+      linkTo: (requestId: string) => `https://people.example.com/offboardings/${requestId}`,
     }
     const mail = new MailRoutes({ ...shared, confirmedElsewhere: true })
     const desk = new ExitDesk({ ...shared, exits, mail, timeZone: 'America/Sao_Paulo' })
@@ -1244,9 +1248,14 @@ describe.skipIf(!testDatabaseUrl)('offboarding flow', () => {
       timeZone: 'America/Sao_Paulo',
       exits: desk,
       access: {
-        cutAccount: async () => ({ outcome: 'removed' }),
+        cutAccount: async () => {
+          state.suspensions += 1
+          return state.google()
+        },
         settleCut: async (personId, systemId, closedBy) => void closed.push({ personId, systemId, closedBy }),
-        holdRevocations: () => undefined,
+        holdRevocations: (next) => {
+          held = next
+        },
       },
     })
     const files = new LeaverFilesDesk({ ...shared, usage: desk.usage(), gateway, actions })
@@ -1257,8 +1266,15 @@ describe.skipIf(!testDatabaseUrl)('offboarding flow', () => {
         cutoff: { lines: { system: string; state: string; reason: string | null }[] }
       }
     const slackOf = async (id: string) => (await outputOf(id)).cutoff.lines[1]
-    return { state, notices, mail, desk, runner, files, closed, outputOf, slackOf }
+    const googleOf = async (id: string) => (await outputOf(id)).cutoff.lines[0]
+    const isHeld = (personId: string) => held(personId, 'google')
+    return { state, notices, mail, desk, runner, files, closed, outputOf, slackOf, googleOf, isHeld }
   }
+  const notApproved =
+    (reason = 'Falta o ok.') =>
+    () =>
+      ({ outcome: 'failed', reason, code: 'not_approved' }) as const
+  const confirmPage = 'https://exits.example.com/exits/1'
   const luana = viewer(people.peopleTeam, 'people_team')
   const at = (time: string) => {
     clock = new Date(time)
@@ -1597,6 +1613,147 @@ describe.skipIf(!testDatabaseUrl)('offboarding flow', () => {
     await exit.runner.tick()
     expect(await exit.slackOf(id)).toMatchObject(byHand)
     expect(exit.state.acts).toEqual([])
+    await flows.engine.cancel(luana, id, 'Teste do serviço')
+  })
+
+  it('waits for the confirmation to suspend the e-mail, tells who confirms and says once that it is late', async () => {
+    at('2027-02-09T15:00:00Z')
+    const leaving = '00000000-0000-4000-8000-0000000000f1'
+    const id = await confirmedExit(leaving, 'Iara', 'paid', '2027-02-09')
+    const exit = serviceOf(id)
+    exit.state.google = notApproved()
+    exit.state.answer = { status: 'waiting_ok', approvedAt: null, link: confirmPage }
+    await exit.runner.run(id)
+    expect(exit.state.asks).toHaveLength(0)
+    expect(exit.notices).toEqual([])
+    expect(await exit.googleOf(id)).toMatchObject({ state: 'pending', reason: null })
+    expect(await exit.isHeld(leaving)).toBe(true)
+    at('2027-02-09T15:10:00Z')
+    await exit.runner.tick()
+    await exit.runner.tick()
+    expect(exit.state.asks).toHaveLength(1)
+    expect(exit.notices).toEqual([
+      {
+        personId: people.peopleTeam,
+        text: expect.stringContaining('*A suspensão do e-mail de Iara espera uma confirmação*'),
+      },
+    ])
+    expect(exit.notices[0]?.text).toContain(`<${confirmPage}|Abrir a página para confirmar>`)
+    at('2027-02-09T15:41:00Z')
+    await exit.runner.tick()
+    await exit.runner.tick()
+    at('2027-02-09T17:00:00Z')
+    await exit.runner.tick()
+    expect(exit.notices).toHaveLength(2)
+    expect(exit.notices[1]?.text).toContain('*A suspensão do e-mail de Iara está atrasada*')
+    expect(exit.state.suspensions).toBe(1)
+    expect(await exit.googleOf(id)).toMatchObject({ state: 'pending', reason: null })
+    exit.state.google = () => ({ outcome: 'removed' })
+    exit.state.answer = { status: 'approved', approvedAt: '2027-02-09T17:01:00.000Z' }
+    at('2027-02-09T17:02:00Z')
+    await exit.runner.tick()
+    expect(await exit.googleOf(id)).toMatchObject({ state: 'done' })
+    expect(await exit.isHeld(leaving)).toBe(false)
+    expect(exit.notices).toHaveLength(2)
+    await flows.engine.cancel(luana, id, 'Teste do serviço')
+  })
+
+  it('still tells a failure when the service or Google fails, even while it waits', async () => {
+    at('2027-02-09T15:00:00Z')
+    const id = await confirmedExit('00000000-0000-4000-8000-0000000000f2', 'Davi', 'paid', '2027-02-09')
+    const exit = serviceOf(id)
+    exit.state.google = notApproved()
+    await exit.mail.choose(viewer(people.manager), id, null)
+    await exit.runner.run(id)
+    expect(exit.notices.map((notice) => notice.text)).toEqual([
+      expect.stringContaining('espera uma confirmação'),
+    ])
+    expect(exit.notices[0]?.text).toContain('O pedido está no canal do time.')
+    exit.state.closed = new ExecutorFailure(
+      'service_unreachable',
+      'Não deu para falar com o serviço de acessos.',
+    )
+    at('2027-02-09T15:01:00Z')
+    await exit.runner.tick()
+    expect(await exit.googleOf(id)).toMatchObject({ state: 'failed' })
+    expect(exit.notices[1]?.text).toContain('*O e-mail de Davi ainda está aberto*')
+    expect(exit.notices[1]?.text).toContain('Não deu para falar com o serviço de acessos.')
+    exit.state.closed = null
+    at('2027-02-09T15:06:00Z')
+    await exit.runner.tick()
+    expect(await exit.googleOf(id)).toMatchObject({ state: 'pending', reason: null })
+    expect(exit.notices).toHaveLength(2)
+    exit.state.answer = { status: 'approved', approvedAt: null }
+    exit.state.google = notApproved('O último dia desta pessoa ainda não chegou.')
+    at('2027-02-09T15:08:00Z')
+    await exit.runner.tick()
+    expect(await exit.googleOf(id)).toMatchObject({
+      state: 'failed',
+      reason: 'O último dia desta pessoa ainda não chegou.',
+    })
+    exit.state.google = () => ({ outcome: 'failed', reason: 'O Google recusou.', code: 'failed' })
+    at('2027-02-09T15:14:00Z')
+    await exit.runner.tick()
+    expect(await exit.googleOf(id)).toMatchObject({ state: 'failed', reason: 'O Google recusou.' })
+    await flows.engine.cancel(luana, id, 'Teste do serviço')
+  })
+
+  it('tells once that the confirmation was refused, and suspends after the ok asked again', async () => {
+    at('2027-02-09T15:00:00Z')
+    const id = await confirmedExit('00000000-0000-4000-8000-0000000000f3', 'Olga', 'paid', '2027-02-09')
+    const exit = serviceOf(id)
+    exit.state.google = notApproved()
+    exit.state.answer = { status: 'refused', approvedAt: null }
+    await exit.mail.choose(viewer(people.manager), id, null)
+    await exit.runner.run(id)
+    await exit.runner.tick()
+    await exit.runner.tick()
+    expect(exit.state.suspensions).toBe(1)
+    expect(exit.state.asks).toHaveLength(1)
+    expect(await exit.googleOf(id)).toMatchObject({ state: 'failed', attempts: 1 })
+    expect(exit.notices).toHaveLength(1)
+    expect(exit.notices[0]?.text).toContain('O time de Gente recusou o pedido de confirmação.')
+    exit.state.answer = { status: 'waiting_ok', approvedAt: null, link: confirmPage }
+    await exit.desk.renew(luana, id)
+    await exit.runner.tick()
+    expect(exit.notices).toHaveLength(2)
+    expect(exit.notices[1]?.text).toContain('espera uma confirmação')
+    exit.state.google = () => ({ outcome: 'removed' })
+    exit.state.answer = { status: 'approved', approvedAt: null }
+    at('2027-02-09T15:02:00Z')
+    await exit.runner.tick()
+    expect(await exit.googleOf(id)).toMatchObject({ state: 'done' })
+    await flows.engine.cancel(luana, id, 'Teste do serviço')
+  })
+
+  it('asks again for the e-mail when nobody answers, then leaves it by hand and takes it back with a new ask', async () => {
+    at('2027-02-09T15:00:00Z')
+    const id = await confirmedExit('00000000-0000-4000-8000-0000000000f4', 'Rui', 'paid', '2027-02-09')
+    const exit = serviceOf(id)
+    exit.state.google = notApproved()
+    await exit.mail.choose(viewer(people.manager), id, null)
+    await exit.runner.run(id)
+    exit.state.answer = { status: 'expired', approvedAt: null }
+    for (const day of ['10', '11', '12']) {
+      at(`2027-02-${day}T16:00:00Z`)
+      await exit.desk.tick()
+      await exit.runner.tick()
+    }
+    const texts = exit.notices.map((notice) => notice.text)
+    expect(texts.filter((text) => text.includes('ainda está aberto'))).toEqual([])
+    expect(texts[1]).toContain('Falta suspender o e-mail, encerrar o Slack')
+    expect(texts.some((text) => text.includes('parou de pedir o ok da saída de Rui'))).toBe(true)
+    expect(await exit.googleOf(id)).toMatchObject({
+      state: 'manual',
+      reason: expect.stringContaining('venceu sem resposta'),
+    })
+    expect(await exit.slackOf(id)).toMatchObject({ state: 'manual' })
+    exit.state.answer = { status: 'waiting_ok', approvedAt: null }
+    await exit.desk.renew(luana, id)
+    expect([await exit.googleOf(id), await exit.slackOf(id)]).toMatchObject([
+      { state: 'pending' },
+      { state: 'pending' },
+    ])
     await flows.engine.cancel(luana, id, 'Teste do serviço')
   })
 

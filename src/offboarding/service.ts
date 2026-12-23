@@ -1144,6 +1144,7 @@ export class OffboardingService {
                   at: times[line.system].toISOString(),
                   nextAt: null,
                   reason: null,
+                  wait: null,
                 }
               : line,
           ),
