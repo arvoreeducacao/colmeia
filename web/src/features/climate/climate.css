@@ -568,6 +568,7 @@
 
 .cl-group:hover,
 .cl-group.on {
+  --muted: var(--ink-2);
   background: var(--sel);
 }
 

@@ -8,6 +8,7 @@ export function BrandMark() {
         <line x1="12" y1="38.5" x2="52" y2="38.5" />
       </g>
       <path d="M27.5 49V46A4.5 4.5 0 0 1 36.5 46V49Z" fill="var(--cera-action)" />
+      <rect x="1" y="1" width="62" height="62" rx="14" fill="none" stroke="var(--person-edge)" strokeWidth="2" />
     </svg>
   )
 }

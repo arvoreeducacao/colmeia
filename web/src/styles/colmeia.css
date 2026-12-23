@@ -1,4 +1,5 @@
 :root {
+  color-scheme: light;
   --canvas: var(--cera-bg);
   --card: var(--cera-surface);
   --ink: var(--cera-ink);
@@ -28,6 +29,7 @@
   --st-idle: var(--cera-ink-3);
   --person: var(--cera-action);
   --person-ink: var(--cera-on-action);
+  --person-edge: var(--cera-action);
   --mark: var(--cera-action-text);
   --mark-ink: var(--cera-surface);
   --focus: var(--cera-action-text);
@@ -52,6 +54,18 @@
   --r-sheet: var(--cera-radius-sheet);
   --font: var(--cera-font);
   --mono: var(--cera-mono);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --st-ok-ink: #5fcabb;
+  --st-ok-wash: color-mix(in srgb, var(--st-ok) 18%, var(--card));
+  --st-warn-ink: #e0b36a;
+  --st-warn-wash: color-mix(in srgb, var(--st-warn) 16%, var(--card));
+  --st-risk-ink: #f0958b;
+  --st-risk-wash: color-mix(in srgb, var(--st-risk) 18%, var(--card));
+  --person-edge: color-mix(in srgb, white 16%, var(--cera-action));
+  --scrim: rgb(0 0 0 / 0.55);
 }
 
 *,

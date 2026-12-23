@@ -1,3 +1,15 @@
+:root {
+  --org-area-fill: var(--ink);
+  --org-area-hover: var(--ink-2);
+  --org-area-ink: var(--card);
+}
+
+:root[data-theme="dark"] {
+  --org-area-fill: var(--cera-empty);
+  --org-area-hover: color-mix(in srgb, var(--cera-empty) 85%, var(--ink));
+  --org-area-ink: var(--ink);
+}
+
 .org-search {
   display: flex;
   align-items: center;
@@ -106,8 +118,8 @@
   border-color: var(--muted);
 }
 .org-area.org-area-card:has(.org-area-open:hover) {
-  border-color: var(--ink);
-  background: var(--ink-2);
+  border-color: var(--org-area-fill);
+  background: var(--org-area-hover);
 }
 .org-area-open {
   display: block;
@@ -138,8 +150,8 @@
   background: var(--sel);
 }
 .org-area.org-area-card.is-picked {
-  background: var(--ink);
-  border-color: var(--ink);
+  background: var(--org-area-fill);
+  border-color: var(--org-area-fill);
   outline: 3px solid var(--focus-edge);
   outline-offset: 2px;
 }
@@ -178,25 +190,25 @@
   text-overflow: ellipsis;
 }
 .org-area {
-  background: var(--ink);
-  border-color: var(--ink);
-  color: var(--card);
+  background: var(--org-area-fill);
+  border-color: var(--org-area-fill);
+  color: var(--org-area-ink);
   padding-right: 34px;
 }
 .org-area small {
-  color: color-mix(in srgb, var(--card) 72%, transparent);
+  color: color-mix(in srgb, var(--org-area-ink) 72%, transparent);
 }
 .org-area .e-ini {
-  background: color-mix(in srgb, var(--card) 12%, transparent);
-  border-color: color-mix(in srgb, var(--card) 20%, transparent);
-  color: var(--card);
+  background: color-mix(in srgb, var(--org-area-ink) 12%, transparent);
+  border-color: color-mix(in srgb, var(--org-area-ink) 20%, transparent);
+  color: var(--org-area-ink);
 }
 .org-count {
   position: absolute;
   right: 10px;
   top: 10px;
   font-size: 11px;
-  color: color-mix(in srgb, var(--card) 72%, transparent);
+  color: color-mix(in srgb, var(--org-area-ink) 72%, transparent);
 }
 .org-toggle {
   display: inline-flex;
