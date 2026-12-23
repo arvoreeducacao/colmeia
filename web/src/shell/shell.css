@@ -36,22 +36,22 @@
 .sb-ws {
   display: flex;
   align-items: center;
-  gap: 9px;
-  padding: 4px 8px 12px;
-  font-weight: 650;
-  font-size: 15px;
+  gap: var(--cera-space-2);
+  padding: 4px var(--cera-space-2) var(--cera-space-3);
+  font-weight: 800;
+  font-size: var(--cera-text-18);
   letter-spacing: -0.015em;
 }
 
 .brand-mark {
-  width: 24px;
-  height: 24px;
+  width: 28px;
+  height: 28px;
   flex: none;
 }
 
 .sb-mode {
   display: flex;
-  margin: 0 2px 10px;
+  margin: 0 0 var(--cera-space-3);
   background: var(--line-2);
   border-radius: 8px;
   padding: 2px;
@@ -59,11 +59,11 @@
 
 .sb-mode button {
   flex: 1;
-  height: 26px;
+  height: 28px;
   border: none;
   border-radius: 6px;
   background: transparent;
-  font-size: 12.5px;
+  font-size: var(--cera-text-13);
   font-weight: 500;
   color: var(--ink-2);
   cursor: pointer;
@@ -90,30 +90,26 @@
 }
 
 .sb-grp {
-  font-size: 11.5px;
+  font-size: var(--cera-text-12);
   color: var(--muted);
-  font-weight: 550;
-  padding: 8px 10px 2px;
+  font-weight: 500;
+  padding: var(--cera-space-4) var(--cera-space-2) var(--cera-space-1);
+}
+
+.sb-section:first-child .sb-grp {
+  padding-top: var(--cera-space-1);
 }
 
 .sb-nav a {
   display: flex;
   align-items: center;
-  gap: 9px;
-  min-height: 27px;
-  padding: 0 10px;
-  border-radius: 7px;
-  color: var(--ink);
-  font-weight: 450;
-}
-
-.sb-nav.is-me a {
+  gap: var(--cera-space-3);
   min-height: 38px;
-  gap: 10px;
-}
-
-.sb-nav.is-me .sb-grp {
-  padding: 12px 10px 4px;
+  padding: 0 var(--cera-space-2);
+  border-radius: var(--cera-radius);
+  color: var(--ink);
+  font-size: var(--cera-text-15);
+  font-weight: 500;
 }
 
 .sb-nav a:hover {
@@ -121,20 +117,26 @@
 }
 
 .sb-nav a svg {
-  font-size: 16px;
-  color: var(--ink-2);
+  font-size: 18px;
+  color: var(--cera-ink-3);
   flex: none;
 }
 
 .sb-nav a.on {
   --muted: var(--ink-2);
   background: var(--sel);
-  font-weight: 600;
+  color: var(--cera-action-text);
+  font-weight: 650;
+}
+
+.sb-nav a.on svg {
+  color: inherit;
 }
 
 .sb-nav a .c {
   margin-left: auto;
-  font-size: 11.5px;
+  font-size: var(--cera-text-12);
+  font-weight: 500;
   color: var(--muted);
 }
 
@@ -158,16 +160,16 @@
 .sb-me {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--cera-space-2);
   flex: none;
   min-height: 46px;
   margin-top: 10px;
-  padding: 4px 10px 4px 8px;
+  padding: 4px var(--cera-space-2);
   border: none;
-  border-radius: 7px;
+  border-radius: var(--cera-radius);
   background: none;
   color: var(--ink);
-  font-size: 13px;
+  font-size: var(--cera-text-14);
   font-weight: 550;
   text-align: left;
   cursor: pointer;
@@ -392,7 +394,6 @@
   }
 
   .sb-nav a,
-  .sb-nav.is-me a,
   .sb-account .e-menu-item {
     min-height: 44px;
   }
