@@ -101,16 +101,20 @@ export function boundReasoning(body: Body, maxTokens: number): Body {
   return next
 }
 
+const isWebSearch = (tool: unknown): tool is Body =>
+  isRecord(tool) && typeof tool.type === 'string' && tool.type.startsWith('web_search_')
+
 export function boundWebSearches(body: Body, left: number): Body {
   if (!Array.isArray(body.tools)) return body
   const room = Math.max(1, Math.min(MAX_WEB_SEARCHES, Math.floor(left / WEB_SEARCH_USD)))
+  const first = body.tools.findIndex(isWebSearch)
   return {
     ...body,
-    tools: body.tools.map((tool: unknown) => {
-      if (!isRecord(tool) || typeof tool.type !== 'string' || !tool.type.startsWith('web_search_'))
-        return tool
+    tools: body.tools.flatMap((tool: unknown, index: number) => {
+      if (!isWebSearch(tool)) return [tool]
+      if (index !== first) return []
       const asked = typeof tool.max_uses === 'number' && tool.max_uses >= 1 ? Math.floor(tool.max_uses) : room
-      return { ...tool, max_uses: Math.min(asked, room) }
+      return [{ ...tool, max_uses: Math.min(asked, room) }]
     }),
   }
 }
