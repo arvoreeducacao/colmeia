@@ -5,6 +5,10 @@
   --plan-glass: color-mix(in srgb, var(--mark) 45%, var(--card));
 }
 
+:root[data-theme="dark"] {
+  --plan-wall: color-mix(in srgb, var(--ink) 45%, var(--card));
+}
+
 .office {
   flex: 1;
   min-height: 0;

@@ -47,7 +47,7 @@
 
 .e-btn-primary {
   background: var(--person);
-  border-color: var(--person);
+  border-color: var(--person-edge);
   color: var(--person-ink);
 }
 

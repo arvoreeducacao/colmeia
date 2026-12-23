@@ -1,16 +1,30 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+export type ThemeMode = 'light' | 'dark'
+
 const read = (file: string) => readFileSync(join(import.meta.dirname, file), 'utf8')
 
-const hexOf = (css: string, name: string) =>
-  css.match(new RegExp(`--${name}: (#[0-9A-Fa-f]{6});`))?.[1]?.toLowerCase() ?? ''
+const tokenIn = (css: string, name: string) => css.match(new RegExp(`--${name}: ([^;]+);`))?.[1]?.trim() ?? ''
 
-export function themeToken(name: string, palette = 'indigo'): string {
-  const value = read('colmeia.css').match(new RegExp(`--${name}: ([^;]+);`))?.[1]?.trim() ?? ''
-  const cera = value.match(/^var\(--(cera-[a-z0-9-]+)\)$/)?.[1]
-  if (!cera) return value.toLowerCase()
+function blockOf(css: string, opening: string): string {
+  const start = css.indexOf(opening)
+  return start === -1 ? '' : css.slice(start, css.indexOf('}', start))
+}
+
+function paletteToken(name: string, palette: string, mode: ThemeMode): string {
   const colors = read('cera-colors.css')
-  const block = colors.slice(colors.indexOf(`[data-cera-palette="${palette}"] {`))
-  return hexOf(block.slice(0, block.indexOf('}')), cera) || hexOf(colors, cera)
+  const opening =
+    mode === 'dark'
+      ? `[data-theme="dark"] [data-cera-palette="${palette}"]`
+      : `\n[data-cera-palette="${palette}"] {`
+  return (tokenIn(blockOf(colors, opening), name) || tokenIn(colors, name)).toLowerCase()
+}
+
+export function themeToken(name: string, palette = 'indigo', mode: ThemeMode = 'light'): string {
+  const css = read('colmeia.css')
+  const dark = mode === 'dark' ? tokenIn(blockOf(css, ':root[data-theme="dark"] {'), name) : ''
+  const value = dark || tokenIn(blockOf(css, ':root {'), name)
+  const cera = value.match(/^var\(--(cera-[a-z0-9-]+)\)$/)?.[1]
+  return cera ? paletteToken(cera, palette, mode) : value.toLowerCase()
 }

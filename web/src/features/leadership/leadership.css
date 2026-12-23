@@ -854,6 +854,7 @@
 }
 
 .ld-rubric-nav button.on {
+  --muted: var(--ink-2);
   background: var(--sel);
   color: var(--ink);
   font-weight: 550;

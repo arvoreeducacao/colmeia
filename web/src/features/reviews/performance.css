@@ -184,6 +184,7 @@
 
 .pf-row:hover:not(:disabled),
 .pf-row.on {
+  --muted: var(--ink-2);
   background: var(--sel);
 }
 
