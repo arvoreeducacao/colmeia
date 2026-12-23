@@ -32,7 +32,7 @@ function NavLink({ entry, active }: Rendered) {
   return (
     <li>
       <Link to={entry.to} className={active ? 'on' : undefined} aria-current={active ? 'page' : undefined}>
-        <Icon aria-hidden="true" />
+        <Icon weight="bold" aria-hidden="true" />
         <span>{entry.label}</span>
         <NavCount count={count} strong={strong} />
       </Link>
@@ -160,7 +160,7 @@ export function Sidebar({
           ))}
         </fieldset>
       ) : null}
-      <nav className={mode === 'me' ? 'sb-nav is-me' : 'sb-nav'} aria-label={messages.mainNav}>
+      <nav className="sb-nav" aria-label={messages.mainNav}>
         {groups.map((group) => (
           <div key={group.id} className={group.id === 'footer' ? 'sb-section sb-section-foot' : 'sb-section'}>
             {group.label ? (
