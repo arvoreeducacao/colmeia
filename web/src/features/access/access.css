@@ -40,7 +40,7 @@
 }
 
 .ac-todo-icon.is-remove {
-  color: var(--st-risk-ink);
+  color: var(--st-risk);
 }
 
 .ac-todo-icon.is-add {
@@ -212,7 +212,7 @@
 }
 
 .ac-pill.is-remove svg {
-  color: var(--st-risk-ink);
+  color: var(--st-risk);
 }
 
 .ac-task {
@@ -239,7 +239,7 @@
 }
 
 .ac-pill.is-error svg {
-  color: var(--st-risk-ink);
+  color: var(--st-risk);
 }
 
 @keyframes ac-spin {
