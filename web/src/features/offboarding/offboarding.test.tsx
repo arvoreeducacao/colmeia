@@ -576,6 +576,7 @@ describe('who gets the mail of who left', () => {
       suspendNow: false,
       renewals: 0,
       stoppedAt: null,
+      link: null,
     }
     const waits = 'espera o ok do time de Gente'
     expect(lineText(slack, minutes(61), { ...asked, status: 'waiting_ok' })).toBe(waits)
