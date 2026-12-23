@@ -114,6 +114,7 @@ export function audienceSummary(
   if (audience.kind === 'leaders') return text.audience.leaders
   if (audience.kind === 'security_trained') return text.audience.trainedLong
   if (audience.kind === 'people') return `${text.audience.people} (${audience.personIds.length})`
+  if (audience.kind === 'newcomers') return text.audience.newcomers
   const names =
     audience.kind === 'teams'
       ? audience.teamIds.map((id) => board.teams.find((team) => team.id === id)?.name ?? id)

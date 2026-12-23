@@ -152,6 +152,9 @@ describe('assessments list', () => {
     const html = renderSignedIn('/assessments', fixtureSession, [feature])
     expect(html).toContain('dados de exemplo')
     expect(html).toContain('<div class="rc-assessments-loading" role="status" aria-busy="true">')
+    for (const title of ['Prova', 'Vagas', 'Feitas em 30 dias', 'Nota média', 'Custo de IA']) {
+      expect(html).toContain(`<th scope="col">${title}</th>`)
+    }
     expect(html).toContain('<table class="e-tbl rc-assessments" aria-hidden="true">')
     expect(html.match(/<td data-label="Feitas em 30 dias">/g)).toHaveLength(4)
     expect(html).not.toContain('sk-table')

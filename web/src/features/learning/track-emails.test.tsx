@@ -314,6 +314,9 @@ describe('track editor', () => {
       'Quem concluiu a trilha de Segurança',
     )
     expect(audienceSummary({ kind: 'leaders' }, emailBoardExample)).toBe('Lideranças')
+    expect(audienceSummary({ kind: 'newcomers', since: '2027-01-04' }, emailBoardExample)).toBe(
+      'Quem chega à empresa',
+    )
     expect(audienceSummary({ kind: 'positions', positionIds: ['position-sdr'] }, emailBoardExample)).toBe(
       'Cargos: SDR',
     )
