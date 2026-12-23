@@ -1,7 +1,6 @@
 import { Navigate } from 'react-router'
 import { useResource } from '../../api/use-resource.js'
 import type { Feature } from '../../app/feature.js'
-import type { Session } from '../../session/session.js'
 import { loadMine } from './api.js'
 import { AssistantPage } from './assistant-page.js'
 import { BuildPage } from './build-page.js'
@@ -14,13 +13,10 @@ import { PreviewLessonPage, PreviewPage } from './preview-page.js'
 import { SecurityQuestionsPage } from './security-questions-page.js'
 import { SurveyPage } from './survey-page.js'
 import { TrackEditorPage } from './track-editor-page.js'
-import { TrackPage, TracksPage } from './tracks-page.js'
+import { canManageTracks, TrackPage, TracksPage } from './tracks-page.js'
 import { TrainingPage } from './training-page.js'
 import { PersonViewsPage } from './views-page.js'
 import './learning.css'
-
-export const canManageTracks = (session: Session) =>
-  session.roles.some((role) => role === 'people_team' || role === 'admin')
 
 function useWaitingTracksBadge(): number | undefined {
   const resource = useResource(loadMine)
