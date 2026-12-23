@@ -617,8 +617,7 @@
 }
 
 .desk-card [aria-disabled="true"],
-.office-mine [aria-disabled="true"],
-.tc-desk-foot [aria-disabled="true"] {
+.office-mine [aria-disabled="true"] {
   opacity: 0.7;
   cursor: progress;
 }

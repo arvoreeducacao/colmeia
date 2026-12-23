@@ -15,7 +15,9 @@ const gente = testPerson('00000000-0000-4000-8000-000000000004', 'Beatriz Noguei
 
 const as = (personId: string, roles: Viewer['roles'] = ['employee']): Viewer => ({ personId, roles })
 
-async function setup(options: { startsOn?: string | null; source?: 'colmeia' | 'external' } = {}) {
+async function setup(
+  options: { startsOn?: string | null; source?: 'colmeia' | 'external'; connected?: boolean } = {},
+) {
   let now = new Date('2027-03-10T09:02:00-03:00')
   const punches = new InMemoryTimeClockRepository()
   const repository = new InMemoryOwnClockRepository(punches)
@@ -44,7 +46,11 @@ async function setup(options: { startsOn?: string | null; source?: 'colmeia' | '
     external:
       options.source === 'external'
         ? {
-            status: async () => ({ configured: true, lastReadAt: '2027-03-10T11:55:00.000Z', error: null }),
+            status: async () => ({
+              configured: options.connected !== false,
+              lastReadAt: '2027-03-10T11:55:00.000Z',
+              error: null,
+            }),
             activePeople: () => new Set([lucia.id]),
           }
         : undefined,
@@ -85,6 +91,13 @@ describe('punching', () => {
     at('2027-03-10T12:43:00-03:00')
     expect((await service.punch(lucia.id, 'slack', 'working')).status).toBe('on_break')
     await expect(service.punch(rafael.id, 'web')).rejects.toThrow('not_required')
+  })
+
+  it('applies only to who punches, from the start date', async () => {
+    const { service } = await setup()
+    expect(await service.appliesTo(lucia.id)).toBe(true)
+    expect(await service.appliesTo(rafael.id)).toBe(false)
+    expect(await (await setup({ startsOn: null })).service.appliesTo(lucia.id)).toBe(false)
   })
 
   it('stays off until the start date', async () => {
@@ -292,6 +305,14 @@ describe('external time clock', () => {
       connection: { configured: true, lastReadAt: '2027-03-10T11:55:00.000Z', error: null },
       punchingCount: 1,
     })
+  })
+
+  it('applies only to who is in the provider, once it is connected', async () => {
+    const { service } = await setup({ source: 'external' })
+    expect(await service.appliesTo(lucia.id)).toBe(true)
+    expect(await service.appliesTo(rafael.id)).toBe(false)
+    const off = await setup({ source: 'external', connected: false })
+    expect(await off.service.appliesTo(lucia.id)).toBe(false)
   })
 
   it('shows only punches and worked hours until the schedule is read', async () => {

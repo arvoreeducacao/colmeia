@@ -37,14 +37,16 @@ export function ClockOff({ me }: { me: Me }) {
     )
   }
   const starts = me.startsOn && me.startsOn > me.date ? me.startsOn : null
+  const external = me.source === 'external'
+  const off = external
+    ? { title: t.off.offTitleExternal, text: t.off.offTextExternal }
+    : { title: t.off.offTitle, text: t.off.offText }
   return (
     <div className="ck-empty">
       <EmptyState
         icon={Clock}
-        title={starts ? interpolate(t.off.startsTitle, { date: dayAndMonth(starts) }) : t.off.offTitle}
-        text={
-          starts ? (me.source === 'external' ? t.off.startsTextExternal : t.off.startsText) : t.off.offText
-        }
+        title={starts ? interpolate(t.off.startsTitle, { date: dayAndMonth(starts) }) : off.title}
+        text={starts ? (external ? t.off.startsTextExternal : t.off.startsText) : off.text}
       />
     </div>
   )
@@ -139,7 +141,6 @@ export function TimeClockPanel({ me, worker, onChanged }: { me: Me; worker: stri
   return (
     <div className="ck-me">
       <p className="ck-eyebrow">{longDate(me.date)}</p>
-      <h2 className="ck-h1">{t.heading}</h2>
       <p className="ck-lead">{leadLine(today.status, times)}</p>
 
       <section className="ck-punch" aria-label={t.heading}>

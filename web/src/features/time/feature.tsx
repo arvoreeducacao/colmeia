@@ -1,7 +1,7 @@
 import { useCallback } from 'react'
 import { useResource } from '../../api/use-resource.js'
 import type { Feature } from '../../app/feature.js'
-import { leadsSomeone } from '../../session/session.js'
+import { leadsSomeone, usesTimeClock } from '../../session/session.js'
 import { AdjustmentsPage } from './adjustments-page.js'
 import { loadBoard } from './api.js'
 import { ClockSettingsPage } from './clock-settings-page.js'
@@ -36,7 +36,7 @@ export const feature: Feature = {
   nav: [
     { slot: 'time_off', to: '/time-off', visible: canSeeCompanyBoard },
     { slot: 'company_time_clock', to: '/time-clock', visible: seesCompanyClock },
-    { slot: 'time_clock', to: '/me/time-clock' },
+    { slot: 'time_clock', to: '/me/time-clock', visible: usesTimeClock },
     { slot: 'my_time_off', to: '/me/time-off' },
     {
       slot: 'team_time_off',

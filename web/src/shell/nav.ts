@@ -97,6 +97,7 @@ const slotDefinitions = {
   my_journey: { group: 'me', icon: Handshake },
   time_clock: { group: 'me', icon: Clock, bundle: 'my_time' },
   my_time_off: { group: 'me', icon: SunHorizon, bundle: 'my_time' },
+  my_office: { group: 'me', icon: MapTrifold },
   my_conversations: { group: 'me', icon: ChatsCircle, bundle: 'my_talks' },
   my_feedback: { group: 'me', icon: ChatCircleText, bundle: 'my_talks' },
   my_reviews: { group: 'me', icon: Target, bundle: 'my_growth' },

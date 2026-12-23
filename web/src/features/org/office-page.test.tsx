@@ -197,6 +197,13 @@ describe('office page', () => {
     expect(item('favo')).not.toContain('office-go')
   })
 
+  it('has a place of its own in the Eu menu, without the editor of the plan', () => {
+    expect(feature.nav).toContainEqual({ slot: 'my_office', to: '/me/office' })
+    expect(renderSignedIn('/me/office', fixtureSession, [feature])).toContain(
+      'aria-current="page" href="/me/office"',
+    )
+  })
+
   it('is in the menu at Escritório e salas', () => {
     expect(feature.nav).toContainEqual({ slot: 'office', to: '/office' })
     expect(renderSignedIn('/office', fixtureSession, [feature])).toContain(

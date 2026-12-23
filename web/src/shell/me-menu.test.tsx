@@ -24,6 +24,7 @@ const addressesBefore = [
   '/me/conversations',
   '/me/feedback',
   '/me/time-off',
+  '/me/office',
   '/me/requests',
   '/me/tracks',
   '/me/reviews',
@@ -49,6 +50,7 @@ describe('the Eu menu', () => {
     const mine = [
       'Minha jornada',
       'Ponto e férias',
+      'Escritório e salas',
       'Conversas e feedback',
       'Meu desenvolvimento',
       'Pedidos e benefícios',
@@ -59,6 +61,27 @@ describe('the Eu menu', () => {
     expect(labels(person, 'my_team')).toEqual([])
     expect(labels(person, 'me')).toEqual(mine)
     expect(labels(recipient, 'me')).toEqual([...mine, 'Canal de escuta'])
+  })
+
+  it('shows the time clock only to who punches it here', () => {
+    const withoutClock: Session = { ...person, clock: false }
+    expect(labels(withoutClock, 'me')).toEqual([
+      'Minha jornada',
+      'Férias e folgas',
+      'Escritório e salas',
+      'Conversas e feedback',
+      'Meu desenvolvimento',
+      'Pedidos e benefícios',
+      'Indicações',
+      'Regras e políticas',
+    ])
+    expect(tabsAt(withoutClock, '/me/time-off')).toBeUndefined()
+    expect(
+      matchRoutes(
+        features.flatMap((feature) => feature.routes),
+        '/me/time-clock',
+      ),
+    ).not.toBeNull()
   })
 
   it('keeps every screen of the old menu at its address and lit in the menu', () => {
@@ -94,7 +117,7 @@ describe('the Eu menu', () => {
       ['PDIs', '/me/team/development'],
     ])
     expect(tabsAt(person, '/me/time-clock')).toEqual([
-      ['Ponto e escritório', '/me/time-clock'],
+      ['Ponto', '/me/time-clock'],
       ['Férias e folgas', '/me/time-off'],
     ])
     expect(tabsAt(person, '/me/conversations')).toEqual([

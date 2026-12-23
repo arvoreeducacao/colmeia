@@ -15,4 +15,5 @@ export const fixtureSession: Session = {
   },
   roles: ['employee', 'people_team'],
   leads: true,
+  clock: true,
 }

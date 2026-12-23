@@ -7,7 +7,6 @@ import { ModelHead } from '../../ui/model-head.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { loadMe } from './clock-api.js'
 import { clockText } from './clock-messages.js'
-import { DeskPanel } from './desk-panel.js'
 import { TimeClockPanel } from './time-clock-panel.js'
 import { useReloadable } from './use-reloadable.js'
 
@@ -28,19 +27,16 @@ export function TimeClockPage() {
           </ButtonLink>
         }
       />
-      <div className="e-body tc-page">
+      <div className="e-body">
         <ModelHead eyebrow={shellMessages.modes.me} title={t.pageTitle} />
-        <div className="tc-main">
-          <ResourceView
-            resource={resource}
-            loading={clockText.loading}
-            shape="detail"
-            error={{ ...clockText.failure, title: t.loadError }}
-          >
-            {(me) => <TimeClockPanel me={me} worker={session.person.name} onChanged={reload} />}
-          </ResourceView>
-        </div>
-        <DeskPanel />
+        <ResourceView
+          resource={resource}
+          loading={clockText.loading}
+          shape="detail"
+          error={{ ...clockText.failure, title: t.loadError }}
+        >
+          {(me) => <TimeClockPanel me={me} worker={session.person.name} onChanged={reload} />}
+        </ResourceView>
       </div>
     </>
   )

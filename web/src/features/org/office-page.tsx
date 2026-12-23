@@ -317,11 +317,17 @@ export function OfficeContent({
 }
 
 export function OfficePage() {
-  const session = useSession()
+  return <OfficeScreen canEdit={canEditPlan(useSession())} />
+}
+
+export function MyOfficePage() {
+  return <OfficeScreen canEdit={false} />
+}
+
+function OfficeScreen({ canEdit }: { canEdit: boolean }) {
   const viewer = useOfficeViewer()
   const map = useResource(loadOfficeMap)
-  if (map.status === 'ready')
-    return <OfficeContent map={map.data} viewer={viewer} canEdit={canEditPlan(session)} />
+  if (map.status === 'ready') return <OfficeContent map={map.data} viewer={viewer} canEdit={canEdit} />
   return (
     <>
       <PageHeader title={text.title} />

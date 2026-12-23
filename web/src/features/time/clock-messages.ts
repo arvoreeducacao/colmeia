@@ -2,7 +2,7 @@ export const clockText = {
   loading: 'Carregando o ponto',
   failure: { text: 'Confira a conexão e tente de novo.', retry: 'Tentar de novo' },
   me: {
-    pageTitle: 'Ponto e escritório',
+    pageTitle: 'Ponto',
     heading: 'Ponto',
     mirror: 'Espelho do mês',
     loadError: 'Não conseguimos carregar o seu ponto.',
@@ -70,6 +70,8 @@ export const clockText = {
       startsTextExternal: 'A partir desse dia as suas batidas aparecem aqui.',
       offTitle: 'O ponto ainda não começou',
       offText: 'Gente avisa quando o ponto começar.',
+      offTitleExternal: 'O ponto ainda não aparece aqui',
+      offTextExternal: 'Continue registrando no sistema de ponto da empresa.',
       notRequiredTitle: 'Você não bate ponto',
       notRequiredText: 'O seu contrato não pede registro de jornada. Se isso mudou, fale com Gente.',
       notRequiredTextExternal: 'Você não está ativo no sistema de ponto. Se isso mudou, fale com Gente.',
@@ -222,7 +224,7 @@ export const clockText = {
     title: 'Ponto',
     companyOnly: {
       title: 'Só Gente e DP veem o ponto da empresa',
-      text: 'O ponto de cada pessoa é dado pessoal. O seu está na visão Eu, em Ponto e escritório.',
+      text: 'O ponto de cada pessoa é dado pessoal. O seu está na visão Eu, em Ponto.',
       mine: 'Ver o meu ponto',
     },
     loadError: 'Não conseguimos carregar o ponto da empresa.',
