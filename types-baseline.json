@@ -1,0 +1,509 @@
+{
+  "candidate/src/workspace/test-lines.ts": {
+    "TS2322": 3,
+    "TS2532": 1
+  },
+  "src/access/service.ts": {
+    "TS2339": 2
+  },
+  "src/accounts/arvore-executor.test.ts": {
+    "TS2722": 4
+  },
+  "src/accounts/aws.ts": {
+    "TS2322": 1
+  },
+  "src/accounts/caller-identity.ts": {
+    "TS18048": 4,
+    "TS2322": 1
+  },
+  "src/accounts/github.ts": {
+    "TS7022": 2
+  },
+  "src/accounts/google-creator.test.ts": {
+    "TS2339": 2
+  },
+  "src/accounts/photos.ts": {
+    "TS2345": 1
+  },
+  "src/accounts/posthog.ts": {
+    "TS7022": 1
+  },
+  "src/accounts/readers.test.ts": {
+    "TS2739": 1
+  },
+  "src/accounts/readings.test.ts": {
+    "TS2739": 1
+  },
+  "src/admission/admission.test.ts": {
+    "TS2353": 1
+  },
+  "src/admission/cpf.test.ts": {
+    "TS2345": 1
+  },
+  "src/admission/journey-delivery.test.ts": {
+    "TS2345": 2
+  },
+  "src/admission/journey.test.ts": {
+    "TS5097": 2
+  },
+  "src/admission/journey.ts": {
+    "TS2677": 1
+  },
+  "src/admission/model.test.ts": {
+    "TS2741": 1
+  },
+  "src/admission/page.ts": {
+    "TS2345": 1
+  },
+  "src/admission/service.ts": {
+    "TS2719": 1
+  },
+  "src/auth/google.ts": {
+    "TS2345": 1
+  },
+  "src/careers/pages/routes.test.ts": {
+    "TS2322": 1
+  },
+  "src/conversations/calendar.test.ts": {
+    "TS2322": 1,
+    "TS2353": 2
+  },
+  "src/conversations/feedbacks.test.ts": {
+    "TS2345": 3
+  },
+  "src/conversations/ingest.test.ts": {
+    "TS2353": 2
+  },
+  "src/conversations/nudges.test.ts": {
+    "TS2353": 1
+  },
+  "src/conversations/service.ts": {
+    "TS2304": 2
+  },
+  "src/development/service.ts": {
+    "TS18048": 1,
+    "TS2769": 1
+  },
+  "src/directory/push-now.ts": {
+    "TS2345": 1
+  },
+  "src/flows/engine.test.ts": {
+    "TS2352": 14
+  },
+  "src/flows/handoff.test.ts": {
+    "TS2345": 5
+  },
+  "src/flows/model.test.ts": {
+    "TS2345": 1
+  },
+  "src/gupy/gupy.test.ts": {
+    "TS2322": 1
+  },
+  "src/insights/insights.test.ts": {
+    "TS2322": 1,
+    "TS2493": 3,
+    "TS2532": 3
+  },
+  "src/insights/model.ts": {
+    "TS2345": 5
+  },
+  "src/learning/curriculum/org.ts": {
+    "TS18048": 2,
+    "TS2322": 3,
+    "TS2345": 1
+  },
+  "src/learning/emails/service.test.ts": {
+    "TS2532": 4
+  },
+  "src/learning/files.ts": {
+    "TS2345": 1
+  },
+  "src/learning/model.test.ts": {
+    "TS18048": 1,
+    "TS2322": 1,
+    "TS2345": 5,
+    "TS2532": 5
+  },
+  "src/learning/service.test.ts": {
+    "TS2322": 6,
+    "TS2345": 5,
+    "TS2532": 7
+  },
+  "src/learning/service.ts": {
+    "TS2345": 2
+  },
+  "src/listening/e2e.test.ts": {
+    "TS2345": 1
+  },
+  "src/listening/service.ts": {
+    "TS2345": 2
+  },
+  "src/main.ts": {
+    "TS2353": 1
+  },
+  "src/memory/memory.test.ts": {
+    "TS7006": 2
+  },
+  "src/offboarding/talk.test.ts": {
+    "TS2322": 1
+  },
+  "src/offboarding/testing.ts": {
+    "TS2345": 1
+  },
+  "src/past-reviews/past-reviews.test.ts": {
+    "TS2322": 1
+  },
+  "src/policies/policies.test.ts": {
+    "TS2322": 1
+  },
+  "src/profile/api.ts": {
+    "TS2339": 1
+  },
+  "src/profile/profile.test.ts": {
+    "TS2532": 1
+  },
+  "src/pulse/conversation.test.ts": {
+    "TS7006": 1
+  },
+  "src/pulse/pulse.test.ts": {
+    "TS7006": 1
+  },
+  "src/pulse/service.ts": {
+    "TS2322": 2
+  },
+  "src/pulse/signals.test.ts": {
+    "TS2339": 1,
+    "TS2352": 1
+  },
+  "src/pulse/slack-climate.test.ts": {
+    "TS2322": 2,
+    "TS2345": 5
+  },
+  "src/recruiting/channels/gmail.ts": {
+    "TS2532": 1
+  },
+  "src/recruiting/coding/agent.test.ts": {
+    "TS2345": 1
+  },
+  "src/recruiting/coding/agents.test.ts": {
+    "TS2741": 1
+  },
+  "src/recruiting/coding/coding.test.ts": {
+    "TS2322": 1,
+    "TS2345": 8
+  },
+  "src/recruiting/coding/mcp-relay.test.ts": {
+    "TS2345": 1
+  },
+  "src/recruiting/coding/service.ts": {
+    "TS18047": 1
+  },
+  "src/recruiting/coding/setup.ts": {
+    "TS2304": 1
+  },
+  "src/recruiting/inbound.test.ts": {
+    "TS2345": 6
+  },
+  "src/recruiting/index.ts": {
+    "TS2345": 1,
+    "TS2552": 1
+  },
+  "src/recruiting/leader-news.ts": {
+    "TS18049": 1,
+    "TS2339": 1
+  },
+  "src/recruiting/openings.test.ts": {
+    "TS7006": 1
+  },
+  "src/recruiting/setup.test.ts": {
+    "TS2345": 2
+  },
+  "src/recruiting/setup.ts": {
+    "TS2322": 3
+  },
+  "src/recruiting/slack-approval.test.ts": {
+    "TS2741": 1
+  },
+  "src/recruiting/sourcing/profile-lock.test.ts": {
+    "TS18048": 4
+  },
+  "src/recruiting/store.ts": {
+    "TS2322": 1
+  },
+  "src/recruiting/test-harness.ts": {
+    "TS2322": 1
+  },
+  "src/recruiting/trials/invites.test.ts": {
+    "TS2345": 1
+  },
+  "src/recruiting/views.ts": {
+    "TS2322": 1
+  },
+  "src/reviews/probation/service.ts": {
+    "TS18048": 1,
+    "TS2769": 1
+  },
+  "src/security/audit-copy.test.ts": {
+    "TS2322": 1
+  },
+  "src/time/own-clock/service.test.ts": {
+    "TS2339": 1
+  },
+  "src/time/own-clock/service.ts": {
+    "TS2345": 1
+  },
+  "src/time/own-clock/slack.ts": {
+    "TS18048": 2,
+    "TS2345": 1,
+    "TS2532": 1
+  },
+  "web/src/features/admission/admission.test.tsx": {
+    "TS2322": 6,
+    "TS2345": 7
+  },
+  "web/src/features/admission/admissions-page.tsx": {
+    "TS2322": 1,
+    "TS2339": 1,
+    "TS2740": 1
+  },
+  "web/src/features/admission/journey-step.tsx": {
+    "TS2345": 4
+  },
+  "web/src/features/admission/journeys.test.tsx": {
+    "TS2741": 1
+  },
+  "web/src/features/admission/new-admission.test.tsx": {
+    "TS2741": 1
+  },
+  "web/src/features/admission/view.ts": {
+    "TS2322": 1,
+    "TS2345": 1
+  },
+  "web/src/features/careers/careers-client.test.ts": {
+    "TS2740": 2
+  },
+  "web/src/features/careers/pages-client.test.ts": {
+    "TS2322": 7
+  },
+  "web/src/features/decide/decide.test.tsx": {
+    "TS2322": 1,
+    "TS2554": 2,
+    "TS2741": 1
+  },
+  "web/src/features/indicators/indicators-page.tsx": {
+    "TS2304": 1
+  },
+  "web/src/features/indicators/indicators.test.tsx": {
+    "TS2322": 1
+  },
+  "web/src/features/leadership/leadership.test.tsx": {
+    "TS18048": 1,
+    "TS2322": 1
+  },
+  "web/src/features/learning/assistant.test.tsx": {
+    "TS2322": 1
+  },
+  "web/src/features/learning/build-example.ts": {
+    "TS2322": 1,
+    "TS2741": 1
+  },
+  "web/src/features/learning/cards.tsx": {
+    "TS2322": 1
+  },
+  "web/src/features/learning/email-plan.ts": {
+    "TS2339": 1,
+    "TS7006": 1
+  },
+  "web/src/features/learning/example-data.ts": {
+    "TS2322": 1,
+    "TS2345": 1,
+    "TS2741": 2
+  },
+  "web/src/features/learning/feedback.test.ts": {
+    "TS2345": 1,
+    "TS2532": 4
+  },
+  "web/src/features/learning/pages.test.tsx": {
+    "TS18048": 1,
+    "TS2322": 1
+  },
+  "web/src/features/learning/proof.test.tsx": {
+    "TS2322": 1
+  },
+  "web/src/features/learning/track-emails.test.tsx": {
+    "TS2741": 1
+  },
+  "web/src/features/learning/track-view.test.ts": {
+    "TS18048": 1,
+    "TS2322": 2,
+    "TS2345": 6
+  },
+  "web/src/features/learning/track-view.ts": {
+    "TS2322": 1
+  },
+  "web/src/features/learning/video-lesson.test.tsx": {
+    "TS2741": 1
+  },
+  "web/src/features/listening/report-page.tsx": {
+    "TS2345": 1
+  },
+  "web/src/features/offboarding/exit-emails.test.tsx": {
+    "TS2741": 1
+  },
+  "web/src/features/offboarding/files-line.tsx": {
+    "TS2741": 2
+  },
+  "web/src/features/offboarding/files-page.tsx": {
+    "TS2741": 4
+  },
+  "web/src/features/offboarding/offboarding.test.tsx": {
+    "TS2741": 1
+  },
+  "web/src/features/org/chart-view.tsx": {
+    "TS2345": 2
+  },
+  "web/src/features/org/plan-editor.test.tsx": {
+    "TS2322": 1
+  },
+  "web/src/features/past-reviews/history-page.tsx": {
+    "TS2741": 1
+  },
+  "web/src/features/past-reviews/parts.tsx": {
+    "TS2322": 1
+  },
+  "web/src/features/people-requests/people-requests.test.tsx": {
+    "TS2741": 1
+  },
+  "web/src/features/people/leader-view.test.tsx": {
+    "TS2322": 2
+  },
+  "web/src/features/people/people-table.tsx": {
+    "TS2322": 1
+  },
+  "web/src/features/people/person-page.test.tsx": {
+    "TS2741": 12
+  },
+  "web/src/features/people/team-offboarding.test.tsx": {
+    "TS2322": 1
+  },
+  "web/src/features/recruiting/api/client.test.ts": {
+    "TS2345": 1
+  },
+  "web/src/features/recruiting/api/example-data.ts": {
+    "TS2739": 1,
+    "TS2741": 9
+  },
+  "web/src/features/recruiting/api/example-live.ts": {
+    "TS2741": 3
+  },
+  "web/src/features/recruiting/api/mock.ts": {
+    "TS2304": 2,
+    "TS2322": 3,
+    "TS2740": 1,
+    "TS2741": 3
+  },
+  "web/src/features/recruiting/api/sales-call-client.test.ts": {
+    "TS2345": 1
+  },
+  "web/src/features/recruiting/application-page.test.tsx": {
+    "TS2741": 13
+  },
+  "web/src/features/recruiting/application-page.tsx": {
+    "TS2304": 1
+  },
+  "web/src/features/recruiting/assessments-page.tsx": {
+    "TS2322": 1,
+    "TS2367": 1,
+    "TS2538": 1
+  },
+  "web/src/features/recruiting/candidate-answers.test.tsx": {
+    "TS2741": 1
+  },
+  "web/src/features/recruiting/challenges-page.tsx": {
+    "TS2322": 1
+  },
+  "web/src/features/recruiting/coding-defense.test.tsx": {
+    "TS2339": 1,
+    "TS2493": 2
+  },
+  "web/src/features/recruiting/coding-page.tsx": {
+    "TS2741": 1
+  },
+  "web/src/features/recruiting/coding-plan-form.tsx": {
+    "TS2345": 1
+  },
+  "web/src/features/recruiting/coding-review.test.tsx": {
+    "TS2339": 3,
+    "TS2493": 3
+  },
+  "web/src/features/recruiting/feedback-review.test.tsx": {
+    "TS2322": 1
+  },
+  "web/src/features/recruiting/guidance.test.tsx": {
+    "TS2322": 1
+  },
+  "web/src/features/recruiting/inbox-page.test.tsx": {
+    "TS2345": 6
+  },
+  "web/src/features/recruiting/mailbox.test.tsx": {
+    "TS2345": 1
+  },
+  "web/src/features/recruiting/my-openings.test.tsx": {
+    "TS2741": 1
+  },
+  "web/src/features/recruiting/opening-request.test.tsx": {
+    "TS2353": 4
+  },
+  "web/src/features/recruiting/opening-request.tsx": {
+    "TS2322": 1,
+    "TS2339": 1
+  },
+  "web/src/features/recruiting/openings-page.test.tsx": {
+    "TS2532": 1
+  },
+  "web/src/features/recruiting/parallel.test.ts": {
+    "TS2352": 2
+  },
+  "web/src/features/recruiting/prep-kit-page.tsx": {
+    "TS2322": 1
+  },
+  "web/src/features/recruiting/rejections-page.test.tsx": {
+    "TS2322": 1
+  },
+  "web/src/features/recruiting/talent-pool-page.tsx": {
+    "TS2741": 1
+  },
+  "web/src/features/settings/example-data.ts": {
+    "TS2741": 3
+  },
+  "web/src/features/standout/settings-page.tsx": {
+    "TS2322": 1
+  },
+  "web/src/features/time/pages.test.tsx": {
+    "TS2322": 4,
+    "TS2719": 2,
+    "TS2741": 1
+  },
+  "web/src/features/time/payroll-panel.test.tsx": {
+    "TS2322": 1
+  },
+  "web/src/features/time/time-off-board.test.tsx": {
+    "TS2322": 2
+  },
+  "web/src/shell/nav-counts.tsx": {
+    "TS2739": 1,
+    "TS2769": 1
+  },
+  "web/src/ui/file-drop.tsx": {
+    "TS2322": 2
+  },
+  "web/src/ui/radio-group.tsx": {
+    "TS2345": 1
+  },
+  "web/src/ui/risk-ink.test.ts": {
+    "TS18048": 5
+  },
+  "web/src/ui/warn-ink.test.ts": {
+    "TS18048": 5
+  }
+}
