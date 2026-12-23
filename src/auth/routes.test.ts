@@ -59,9 +59,10 @@ describe.skipIf(!testDatabaseUrl)('google sign-in', () => {
   let core: CoreStore
   let sessions: SessionStore
   let close: () => Promise<void>
+  let db: Awaited<ReturnType<typeof openTestDatabase>>
 
   beforeAll(async () => {
-    const db = await openTestDatabase()
+    db = await openTestDatabase()
     close = db.close
     core = new CoreStore(db.pool)
     sessions = new SessionStore(db.pool, () => NOW_MS)
@@ -74,12 +75,12 @@ describe.skipIf(!testDatabaseUrl)('google sign-in', () => {
     await close()
   })
 
-  async function signIn(email: string, start = '/auth/google/start') {
+  async function signIn(email: string, start = '/auth/google/start', store = sessions) {
     let nonce = ''
     const app = createApp({
       config,
       core,
-      sessions,
+      sessions: store,
       fetch: googleFetch(email, () => nonce),
       now: () => NOW_MS,
     })
@@ -100,6 +101,18 @@ describe.skipIf(!testDatabaseUrl)('google sign-in', () => {
     })
     return { app, callback, session: cookieFrom(callback, 'colmeia_session') }
   }
+
+  it('lets in only the early access list and the people team before the opening', async () => {
+    const early = new SessionStore(db.pool, () => NOW_MS, { earlyAccess: new Set(['tia@example.com']) })
+    const start = '/auth/google/start'
+    const refused = await signIn('nina@example.com', start, early)
+    expect(refused.callback.headers.get('location')).toBe('/?auth_error=not_open_yet')
+    expect(refused.session).toBeUndefined()
+    expect((await core.listPeople()).some((found) => found.workEmail === 'nina@example.com')).toBe(false)
+    expect((await signIn('tia@example.com', start, early)).session).toBeDefined()
+    expect((await signIn('ana@example.com', start, early)).session).toBeDefined()
+    expect((await signIn('lia@example.com', start, early)).session).toBeDefined()
+  })
 
   it('sends people to Google restricted to the company domain', async () => {
     const app = createApp({ config, core, sessions, now: () => NOW_MS })

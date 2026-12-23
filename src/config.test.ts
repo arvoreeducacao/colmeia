@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest'
-import { parseRoleGrants } from './config.js'
+import { parseEarlyAccess, parseRoleGrants } from './config.js'
+
+describe('early access', () => {
+  it('is off without a list and reads the e-mails of a list', () => {
+    expect(parseEarlyAccess(undefined)).toBeUndefined()
+    expect(parseEarlyAccess(' ')).toBeUndefined()
+    expect(parseEarlyAccess(' Ana@Example.com, bo@example.com,')).toEqual(
+      new Set(['ana@example.com', 'bo@example.com']),
+    )
+  })
+})
 
 describe('role grants', () => {
   it('reads email and role pairs and ignores unknown roles', () => {

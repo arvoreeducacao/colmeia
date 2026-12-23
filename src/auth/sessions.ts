@@ -7,7 +7,7 @@ export const SENSITIVE_SESSION_TTL_MS = 12 * 60 * 60 * 1000
 
 const sensitiveRoles: ReadonlySet<Role> = new Set(['people_team', 'payroll', 'listening_recipient', 'admin'])
 
-export type SessionOptions = { sensitiveTtlMs?: number }
+export type SessionOptions = { sensitiveTtlMs?: number; earlyAccess?: ReadonlySet<string> }
 
 const hashOf = (token: string) => createHash('sha256').update(token).digest('base64url')
 
@@ -24,6 +24,11 @@ export class SessionStore {
     return this.now() - (expiresAt.getTime() - SESSION_TTL_MS) >= limit
   }
 
+  admits(email: string, roles: readonly Role[]): boolean {
+    const early = this.options.earlyAccess
+    return !early || early.has(email.toLowerCase()) || roles.some((role) => sensitiveRoles.has(role))
+  }
+
   async create(personId: string): Promise<{ token: string; expiresAt: Date }> {
     const token = randomBytes(32).toString('base64url')
     const expiresAt = new Date(this.now() + SESSION_TTL_MS)
@@ -37,17 +42,23 @@ export class SessionStore {
 
   async viewer(token: string | undefined): Promise<Viewer | undefined> {
     if (!token) return undefined
-    const { rows } = await this.pool.query<{ person_id: string; roles: Role[] | null; expires_at: Date }>(
-      `SELECT s.person_id, s.expires_at, array_remove(array_agg(r.role), NULL) AS roles
+    const { rows } = await this.pool.query<{
+      person_id: string
+      work_email: string
+      roles: Role[] | null
+      expires_at: Date
+    }>(
+      `SELECT s.person_id, s.expires_at, p.work_email, array_remove(array_agg(r.role), NULL) AS roles
        FROM sessions s
        JOIN people p ON p.id = s.person_id AND p.status <> 'offboarded'
        LEFT JOIN person_roles r ON r.person_id = s.person_id
        WHERE s.token_hash = $1 AND s.expires_at > $2
-       GROUP BY s.person_id, s.expires_at`,
+       GROUP BY s.person_id, s.expires_at, p.work_email`,
       [hashOf(token), new Date(this.now())],
     )
     const row = rows[0]
     if (!row || this.outlivesRoles(row.expires_at, row.roles ?? [])) return undefined
+    if (!this.admits(row.work_email, row.roles ?? [])) return undefined
     return { personId: row.person_id, roles: ['employee', ...(row.roles ?? [])] }
   }
 
@@ -62,6 +73,16 @@ export class SessionStore {
     const row = rows[0]
     if (!row) return undefined
     return { personId: row.person_id, roles: ['employee', ...(row.roles ?? [])] }
+  }
+
+  async admittedViewerOf(personId: string): Promise<Viewer | undefined> {
+    const viewer = await this.viewerOf(personId)
+    if (!viewer || !this.options.earlyAccess) return viewer
+    const { rows } = await this.pool.query<{ work_email: string }>(
+      'SELECT work_email FROM people WHERE id = $1',
+      [personId],
+    )
+    return rows[0] && this.admits(rows[0].work_email, viewer.roles) ? viewer : undefined
   }
 
   async revoke(token: string | undefined): Promise<void> {
