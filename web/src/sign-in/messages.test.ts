@@ -8,9 +8,6 @@ describe('signInErrorMessage', () => {
 
   it('explains each refusal the auth module sends', () => {
     expect(signInErrorMessage('domain_not_allowed')).toBe('Use a conta Google de trabalho para entrar.')
-    expect(signInErrorMessage('not_open_yet')).toBe(
-      'A Colmeia ainda não abriu para toda a empresa. O time de Gente avisa quando a sua entrada for liberada.',
-    )
     expect(signInErrorMessage('access_denied')).toBe('A entrada foi cancelada no Google. Tente de novo.')
   })
 

@@ -7,6 +7,7 @@ export const sessionSchema = z.object({
   roles: z.array(roleSchema),
   journey: z.boolean().optional(),
   leads: z.boolean().optional(),
+  trainingOnly: z.boolean().optional(),
 })
 export type Session = z.infer<typeof sessionSchema>
 

@@ -52,8 +52,6 @@ export function authRoutes({
     const email = (claims.email as string).toLowerCase()
     const known = (await core.listPeople()).find((candidate) => candidate.workEmail.toLowerCase() === email)
     if (known?.status === 'offboarded') return 'not_registered'
-    const roles = known ? ((await sessions.viewerOf(known.id))?.roles ?? []) : []
-    if (!sessions.admits(email, [...roles, ...(config.roleGrants[email] ?? [])])) return 'not_open_yet'
     const person =
       known ??
       (await core.upsertPerson({

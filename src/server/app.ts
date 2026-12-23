@@ -148,7 +148,13 @@ function apiRoutes({
       core.directReports(viewer.personId),
     ])
     const leads = reports.some((report) => leadingStatuses.has(report.status))
-    return c.json({ person, roles: viewer.roles, journey: integrating || arriving, leads })
+    return c.json({
+      person,
+      roles: viewer.roles,
+      journey: integrating || arriving,
+      leads,
+      trainingOnly: viewer.trainingOnly === true,
+    })
   })
   api.route('/profile', createProfileApi({ source: core }))
   if (recruiting) api.route('/recruiting', recruiting.routes)

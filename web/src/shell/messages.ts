@@ -105,6 +105,11 @@ export const messages = {
     text: 'O endereço pode ter mudado ou a página ainda não existe.',
     back: 'Voltar ao início',
   },
+  notOpenYet: {
+    title: 'A Colmeia ainda não abriu para toda a empresa',
+    text: 'O time de Gente avisa quando esta parte for liberada. Os seus treinamentos já estão disponíveis.',
+    action: 'Ver meus treinamentos',
+  },
   loading: 'Carregando a Colmeia',
   newVersion: {
     text: 'Saiu uma versão nova da Colmeia. Recarregue a página para continuar.',

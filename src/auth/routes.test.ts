@@ -102,16 +102,22 @@ describe.skipIf(!testDatabaseUrl)('google sign-in', () => {
     return { app, callback, session: cookieFrom(callback, 'colmeia_session') }
   }
 
-  it('lets in only the early access list and the people team before the opening', async () => {
+  it('opens only the training to who is not on the early access list', async () => {
     const early = new SessionStore(db.pool, () => NOW_MS, { earlyAccess: new Set(['tia@example.com']) })
-    const start = '/auth/google/start'
-    const refused = await signIn('nina@example.com', start, early)
-    expect(refused.callback.headers.get('location')).toBe('/?auth_error=not_open_yet')
-    expect(refused.session).toBeUndefined()
-    expect((await core.listPeople()).some((found) => found.workEmail === 'nina@example.com')).toBe(false)
-    expect((await signIn('tia@example.com', start, early)).session).toBeDefined()
-    expect((await signIn('ana@example.com', start, early)).session).toBeDefined()
-    expect((await signIn('lia@example.com', start, early)).session).toBeDefined()
+    const statusOf = async (email: string, path: string) => {
+      const { app, session } = await signIn(email, '/auth/google/start', early)
+      const answer = await app.request(path, { headers: { cookie: `colmeia_session=${session}` } })
+      return { status: answer.status, body: await answer.json().catch(() => null) }
+    }
+    expect(await statusOf('nina@example.com', '/api/me')).toMatchObject({
+      status: 200,
+      body: { trainingOnly: true },
+    })
+    expect((await statusOf('nina@example.com', '/api/learning/me')).status).toBe(404)
+    for (const path of ['/api/profile/x', '/api/people/x', '/api/feedback', '/api/learningx', '/api/me/x'])
+      expect((await statusOf('nina@example.com', path)).status).toBe(401)
+    for (const email of ['tia@example.com', 'ana@example.com', 'lia@example.com'])
+      expect(await statusOf(email, '/api/me')).toMatchObject({ status: 200, body: { trainingOnly: false } })
   })
 
   it('sends people to Google restricted to the company domain', async () => {
