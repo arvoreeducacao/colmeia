@@ -142,7 +142,7 @@ export function promotionSlack(deps: PromotionSlackDeps) {
     },
   }
 
-  const kind: FlowSlackKind = { kind: 'position_change', detail, reply }
+  const kind: FlowSlackKind = { kind: 'position_change', detail, reply, notifiesPhone: true }
   const handler = createFlowRequestSlackHandler({
     engine: deps.engine,
     core: deps.core,

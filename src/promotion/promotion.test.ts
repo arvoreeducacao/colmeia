@@ -12,6 +12,7 @@ import { openTestDatabase, testDatabaseUrl } from '../db/test-database.js'
 import { FlowError, requestRef } from '../flows/engine.js'
 import { createFlowsModule, type FlowsModule } from '../flows/index.js'
 import { FlowSlack, flowSlackText } from '../flows/slack.js'
+import type { PhoneNotice } from '../phone/notices.js'
 import { createTestVault } from '../security/testing.js'
 import { createApp } from '../server/app.js'
 import { SlackThreads } from '../slack/threads.js'
@@ -373,7 +374,11 @@ describe.skipIf(!testDatabaseUrl)('promotion flow', () => {
       actions,
       viewerOf: (personId) => sessions.viewerOf(personId),
     })
+    const notices: PhoneNotice[] = []
     const flowSlack = new FlowSlack({
+      phone: async (notice) => {
+        notices.push(notice)
+      },
       engine: flows.engine,
       core,
       direct: {
@@ -436,6 +441,8 @@ describe.skipIf(!testDatabaseUrl)('promotion flow', () => {
     expect(await flowSlack.dispatch()).toBe(1)
     const payMessage = direct[4]
     expect(payMessage?.userId).toBe('U-paula@example.com')
+    expect(notices.map((notice) => `U-${notice.email}`)).toEqual(direct.map((item) => item.userId))
+    expect(notices.map((notice) => notice.path)).toEqual(['/decide', '/decide', '/', '/', '/decide'])
     expect(payMessage?.message.text).toContain('Salário atual: R$ 6.800,00')
     expect(payMessage?.message.text).toContain('No cargo novo hoje: R$ 9.000,00 a R$ 11.000,00')
     expect(JSON.stringify(direct.slice(0, 4))).not.toContain('R$')

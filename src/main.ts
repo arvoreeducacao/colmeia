@@ -54,6 +54,7 @@ import { createOrgModule } from './org/module.js'
 import { createPastReviewsModule } from './past-reviews/index.js'
 import { createPeopleImportRoutes, localDay } from './people-import/routes.js'
 import { createPeopleRequestsApi, peopleRequestsReaderOf } from './people-requests/index.js'
+import { phoneNotifierOf } from './phone/notices.js'
 import { createPoliciesModule } from './policies/index.js'
 import { createPositionsModule } from './positions/index.js'
 import { createPromotionModule } from './promotion/index.js'
@@ -425,12 +426,14 @@ async function notifyPerson(personId: string, text: string): Promise<boolean> {
   return true
 }
 recruiting.conversation.onCandidateNotice(notifyPerson)
+const phone = phoneNotifierOf(process.env, config.baseUrl)
 if (slackConfig) {
   const timeOffNotices = {
     core,
     direct: createSlackDirect(slackConfig.botToken),
     baseUrl: config.baseUrl,
     roles: { holders: (role) => sessions.holders(role) } satisfies RoleHolders,
+    phone,
   }
   const notifyTimeOff = createTimeOffNotice(timeOffNotices)
   const notifyTimeOffDecision = createTimeOffDecisionNotice(timeOffNotices)
@@ -758,6 +761,7 @@ if (slackConfig) {
     threads: new SlackThreads(pool),
     roles: sessions,
     kinds: [offboardingDoor.kind, promotionDoor.kind],
+    phone,
   })
   sendFlowMessages = () => flowSlack.soon()
   backgroundLoops.push(() => flowSlack.start())
@@ -767,6 +771,7 @@ if (slackConfig) {
     threads: new SlackThreads(pool),
     roles: sessions,
     baseUrl: config.baseUrl,
+    phone,
   })
   backgroundLoops.push(() => openingApproval.start())
   const socketConfig = slackSocketConfig(slackConfig)

@@ -1,5 +1,6 @@
 import type { CoreStore } from '../core/store.js'
 import type { Person, Role } from '../core/types.js'
+import { PENDING_PAGE, type PhoneNotifier, TEAM_TIME_OFF_PAGE } from '../phone/notices.js'
 import type { SlackDirect } from './web-api.js'
 
 export type TimeOffRequested = {
@@ -77,12 +78,14 @@ async function sendTo(
   direct: SlackDirect,
   people: readonly Pick<Person, 'workEmail'>[],
   text: string,
+  told?: (person: Pick<Person, 'workEmail'>) => void,
 ): Promise<number> {
   let sent = 0
   for (const person of people) {
     const userId = await direct.userByEmail(person.workEmail.toLowerCase())
     if (!userId) continue
     await direct.direct(userId, { text })
+    told?.(person)
     sent += 1
   }
   return sent
@@ -105,10 +108,12 @@ export function createTimeOffNotice(deps: {
   direct: SlackDirect
   baseUrl: string
   roles?: RoleHolders
+  phone?: PhoneNotifier
 }) {
   return async (request: TimeOffRequested): Promise<TimeOffNoticeResult> => {
     const person = await deps.core.getPerson(request.personId)
     if (!person) return 'no_leader'
+    const ref = `time-off:${request.id}`
     const leader = person.leaderId ? await deps.core.getPerson(person.leaderId) : undefined
     if (leader && leader.status !== 'offboarded') {
       const userId = await deps.direct.userByEmail(leader.workEmail.toLowerCase())
@@ -116,12 +121,16 @@ export function createTimeOffNotice(deps: {
         await deps.direct.direct(userId, {
           text: timeOffText.requested(nameOf(person), request, `${deps.baseUrl}/time-off`),
         })
+        void deps.phone?.({ ref, email: leader.workEmail, path: TEAM_TIME_OFF_PAGE })
         return 'sent'
       }
     }
     const team = await holdersOf(deps.core, deps.roles, 'people_team', [person.id])
     const text = timeOffText.requestedWithoutLeader(nameOf(person), request, `${deps.baseUrl}/time-off`)
-    if ((await sendTo(deps.direct, team, text)) > 0) return 'sent_to_people_team'
+    const sent = await sendTo(deps.direct, team, text, (to) => {
+      void deps.phone?.({ ref, email: to.workEmail, path: PENDING_PAGE })
+    })
+    if (sent > 0) return 'sent_to_people_team'
     return leader && leader.status !== 'offboarded' ? 'unreachable' : 'no_leader'
   }
 }
@@ -131,6 +140,7 @@ export function createTimeOffDecisionNotice(deps: {
   direct: SlackDirect
   baseUrl: string
   roles?: RoleHolders
+  phone?: PhoneNotifier
 }) {
   return async (decision: TimeOffDecided): Promise<{ person: boolean; payroll: number }> => {
     const person = await deps.core.getPerson(decision.personId)
@@ -147,6 +157,9 @@ export function createTimeOffDecisionNotice(deps: {
       deps.direct,
       payroll,
       timeOffText.payroll(nameOf(person), decision, `${deps.baseUrl}/time-off`),
+      (to) => {
+        void deps.phone?.({ ref: `time-off-payroll:${decision.id}`, email: to.workEmail, path: PENDING_PAGE })
+      },
     )
     return { person: told, payroll: sent }
   }

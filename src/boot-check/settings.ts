@@ -16,6 +16,7 @@ export function fictionalSettings(databaseUrl: string, port: number): Record<str
     DATABASE_URL: databaseUrl,
     PORT: String(port),
     BASE_URL: `http://localhost:${port}`,
+    PHONE_NOTICES_URL: 'https://notices.fictional.example/notices',
     SESSION_SECRET: fakeKey(),
     FIELD_KEY_LOCAL: fakeKey(),
     ORG_NAME: 'Fictional Company',

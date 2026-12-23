@@ -3,6 +3,7 @@ import { AgentActionLog } from '../agents/actions.js'
 import { SessionStore } from '../auth/sessions.js'
 import { people } from '../core/fixtures.js'
 import { testDatabaseUrl } from '../db/test-database.js'
+import type { PhoneNotice } from '../phone/notices.js'
 import { SlackDoor } from '../slack/door.js'
 import { SlackThreads } from '../slack/threads.js'
 import type { SlackDirect, SlackMessage, SlackWebApi } from '../slack/web-api.js'
@@ -64,6 +65,7 @@ describe.skipIf(!testDatabaseUrl)('People approves an opening from Slack', () =>
   let door: SlackDoor
   let approval: OpeningApprovalSlack
   let openingId = ''
+  const notices: PhoneNotice[] = []
 
   const draft = async () => {
     const requested = await h.call(people.manager, 'POST', '/requests', { text: 'Preciso de um SDR júnior.' })
@@ -84,6 +86,9 @@ describe.skipIf(!testDatabaseUrl)('People approves an opening from Slack', () =>
       threads,
       roles: sessions,
       baseUrl: 'https://people.example.com',
+      phone: async (notice) => {
+        notices.push(notice)
+      },
     })
     await h.pool.query("DELETE FROM recruiting_settings WHERE key = 'opening_approval_delivery'")
     door = new SlackDoor({
@@ -111,6 +116,13 @@ describe.skipIf(!testDatabaseUrl)('People approves an opening from Slack', () =>
     expect(card?.message.text).toContain('o rascunho está pronto para você aprovar')
     expect(card?.message.text).toContain('*SDR Júnior*')
     expect(buttonsOf(card?.message).map((button) => button.text.text)).toEqual(['Aprovar', 'Pedir ajuste'])
+    expect(notices).toEqual([
+      {
+        ref: `opening-approval:${openingId}:${people.peopleTeam}:0`,
+        email: 'thaliny@example.com',
+        path: '/decide',
+      },
+    ])
   })
 
   it('asks what to change, takes the next message as the reason and sends a new card for the new draft', async () => {
@@ -158,6 +170,7 @@ describe.skipIf(!testDatabaseUrl)('People approves an opening from a Slack chann
   let approval: OpeningApprovalSlack
   let openingId = ''
   const channel = 'C0GENTE01'
+  const notices: PhoneNotice[] = []
 
   const draft = async () => {
     const requested = await h.call(people.manager, 'POST', '/requests', { text: 'Preciso de um SDR júnior.' })
@@ -185,6 +198,9 @@ describe.skipIf(!testDatabaseUrl)('People approves an opening from a Slack chann
       threads,
       roles: sessions,
       baseUrl: 'https://people.example.com',
+      phone: async (notice) => {
+        notices.push(notice)
+      },
     })
     door = new SlackDoor({
       api: slack.api,
@@ -227,6 +243,7 @@ describe.skipIf(!testDatabaseUrl)('People approves an opening from a Slack chann
     const card = slack.directs[0]
     expect(card?.user).toBe(channel)
     expect(card?.message.text).toContain('pronto para o time de Gente aprovar')
+    expect(notices).toEqual([])
     expect(JSON.stringify(card?.message.blocks)).toContain('Quem for cuidar da vaga avisa aqui na conversa.')
   })
 
