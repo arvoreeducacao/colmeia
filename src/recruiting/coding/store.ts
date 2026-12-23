@@ -770,6 +770,7 @@ export class CodingStore {
     reader: Reader,
     trial: { id: string; candidateId: string },
     change: (setup: CandidateSetup) => CandidateSetup,
+    hasKeys = (setup: CandidateSetup) => hasRemote(setup.mcpServers),
   ): Promise<CandidateSetup> {
     const ref = setupRef(trial.candidateId, trial.id)
     const client = await this.pool.connect()
@@ -788,7 +789,7 @@ export class CodingStore {
       const next = change(text ? setupSchema.parse(JSON.parse(text)) : EMPTY_SETUP)
       await client.query(
         'UPDATE recruiting_coding_setups SET setup = $2, has_keys = $3, updated_at = now() WHERE trial_id = $1',
-        [trial.id, await this.vault.seal(ref, JSON.stringify(next)), hasRemote(next.mcpServers)],
+        [trial.id, await this.vault.seal(ref, JSON.stringify(next)), hasKeys(next)],
       )
       await client.query('COMMIT')
       return next
@@ -824,20 +825,12 @@ export class CodingStore {
          )`,
       [now, new Date(now.getTime() - NEXT_CHALLENGE_MS)],
     )
-    for (const { id, candidateId } of rows) {
-      const ref = setupRef(candidateId, id)
-      const { rows: found } = await this.pool.query<{ setup: string }>(
-        'SELECT setup FROM recruiting_coding_setups WHERE trial_id = $1',
-        [id],
-      )
-      const text = await this.vault.readOne(reader, { ...ref, sealed: found[0]?.setup ?? null })
-      const setup = text ? setupSchema.parse(JSON.parse(text)) : EMPTY_SETUP
-      await this.pool.query(
-        'UPDATE recruiting_coding_setups SET setup = $2, has_keys = false WHERE trial_id = $1',
-        [
-          id,
-          await this.vault.seal(ref, JSON.stringify({ ...setup, mcpServers: withoutKeys(setup.mcpServers) })),
-        ],
+    for (const trial of rows) {
+      await this.changeSetup(
+        reader,
+        trial,
+        (setup) => ({ ...setup, mcpServers: withoutKeys(setup.mcpServers) }),
+        () => false,
       )
     }
   }
