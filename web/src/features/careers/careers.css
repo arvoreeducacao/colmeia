@@ -399,6 +399,15 @@
   list-style: none;
 }
 
+.cp-apply-chips .e-chip + .e-chip::before {
+  content: none;
+}
+
+.cp-apply-chips .e-chip:not(:last-child)::after {
+  content: "·";
+  color: var(--ink-3);
+}
+
 .cp-steps {
   display: flex;
   flex-direction: column;
