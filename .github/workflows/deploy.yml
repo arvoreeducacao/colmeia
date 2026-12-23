@@ -158,12 +158,20 @@ jobs:
         name: Roll the app service
         env:
           IMAGE: ${{ steps.ecr.outputs.registry }}/colmeia:${{ env.COMMIT }}
+          PHONE_CLIENTS: ${{ secrets.GOOGLE_APP_CLIENT_IDS }}
         run: |
           aws ecs describe-task-definition --task-definition colmeia-app-template --query taskDefinition > template.json
-          jq --arg image "$IMAGE" '{
+          jq --arg image "$IMAGE" --arg phone "$PHONE_CLIENTS" '
+            def phone_clients:
+              if $phone == "" or any(.environment[]?; .name == "GOOGLE_APP_CLIENT_IDS") then .
+              else .environment += [{ name: "GOOGLE_APP_CLIENT_IDS", value: $phone }]
+              end;
+            {
               family: "colmeia-app",
               taskRoleArn, executionRoleArn, networkMode, requiresCompatibilities, cpu, memory, runtimePlatform,
-              containerDefinitions: (.containerDefinitions | map(if .name == "app" then .image = $image else . end))
+              containerDefinitions: (.containerDefinitions | map(
+                if .name == "app" then .image = $image | phone_clients else . end
+              ))
             }' template.json > task.json
           revision=$(aws ecs register-task-definition --cli-input-json file://task.json --query taskDefinition.taskDefinitionArn --output text)
           aws ecs update-service --cluster colmeia --service colmeia-app --task-definition "$revision" --desired-count "$TASK_COUNT" >/dev/null
