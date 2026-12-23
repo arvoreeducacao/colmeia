@@ -450,7 +450,10 @@ if (slackConfig) {
   const notifyReferrer = createReferralNotice(timeOffNotices)
   recruiting.onReferralNews((news) => notifyReferrer(news))
 }
-const sessions = new SessionStore(pool, Date.now, { sensitiveTtlMs: SENSITIVE_SESSION_TTL_MS })
+const sessions = new SessionStore(pool, Date.now, {
+  sensitiveTtlMs: SENSITIVE_SESSION_TTL_MS,
+  earlyAccess: config.earlyAccess,
+})
 const handoff = {
   core,
   steps: (requestId: string) => flows.engine.stepsOf(requestId),

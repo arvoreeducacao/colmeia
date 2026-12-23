@@ -14,6 +14,7 @@ const configSchema = z.object({
 export type Config = z.infer<typeof configSchema> & {
   google: GoogleConfig
   roleGrants: Record<string, GrantedRole[]>
+  earlyAccess?: ReadonlySet<string>
 }
 
 export function parseRoleGrants(value: string | undefined): Record<string, GrantedRole[]> {
@@ -27,6 +28,16 @@ export function parseRoleGrants(value: string | undefined): Record<string, Grant
   return grants
 }
 
+export function parseEarlyAccess(value: string | undefined): ReadonlySet<string> | undefined {
+  if (!value?.trim()) return undefined
+  return new Set(
+    value
+      .split(',')
+      .map((email) => email.trim().toLowerCase())
+      .filter(Boolean),
+  )
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const base = configSchema.parse({
     port: env.PORT,
@@ -34,5 +45,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     baseUrl: env.BASE_URL,
     sessionSecret: env.SESSION_SECRET,
   })
-  return { ...base, google: loadGoogleConfig(env), roleGrants: parseRoleGrants(env.ROLE_GRANTS) }
+  return {
+    ...base,
+    google: loadGoogleConfig(env),
+    roleGrants: parseRoleGrants(env.ROLE_GRANTS),
+    earlyAccess: parseEarlyAccess(env.EARLY_ACCESS_EMAILS),
+  }
 }

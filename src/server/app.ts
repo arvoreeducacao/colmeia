@@ -233,7 +233,10 @@ export function createApp(deps?: AppDeps, ready: () => boolean = () => true): Ho
           baseUrl: deps.config.baseUrl,
           secret,
           store: deps.mcp.store,
-          sessions: deps.sessions,
+          sessions: {
+            viewer: (token) => deps.sessions.viewer(token),
+            viewerOf: (personId) => deps.sessions.admittedViewerOf(personId),
+          },
           people: deps.core,
           api,
           now: deps.now,

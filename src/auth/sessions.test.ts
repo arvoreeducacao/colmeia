@@ -67,4 +67,19 @@ describe.skipIf(!testDatabaseUrl)('session length', () => {
     expect(await sessions.viewer(token)).toBeUndefined()
     await sessions.revokeRole(people.analyst, 'people_team')
   })
+
+  it('closes open sessions of who is not on the early access list', async () => {
+    clock = START
+    const { token } = await sessions.create(people.analyst)
+    const { token: payrollToken } = await sessions.create(people.payroll)
+    const listed = (...emails: string[]) =>
+      new SessionStore(pool, () => clock, { earlyAccess: new Set(emails) })
+    expect(await listed('other@example.com').viewer(token)).toBeUndefined()
+    expect(await listed('other@example.com').admittedViewerOf(people.analyst)).toBeUndefined()
+    expect(await listed('other@example.com').viewerOf(people.analyst)).toMatchObject({ roles: ['employee'] })
+    expect(await listed('other@example.com').viewer(payrollToken)).toMatchObject({ personId: people.payroll })
+    expect(await listed('ana@example.com').viewer(token)).toMatchObject({ personId: people.analyst })
+    expect(await listed('ana@example.com').admittedViewerOf(people.analyst)).toBeDefined()
+    expect(await sessions.viewer(token)).toMatchObject({ personId: people.analyst })
+  })
 })
