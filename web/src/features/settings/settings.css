@@ -307,7 +307,7 @@
 .tp-suggestion > svg {
   flex: none;
   font-size: 16px;
-  color: var(--anil);
+  color: var(--mark);
 }
 
 .tp-suggestion p {
@@ -327,13 +327,13 @@
 .tp-suggestion b {
   margin-right: 6px;
   font-weight: 600;
-  color: var(--anil);
+  color: var(--mark);
 }
 
 .tp-more {
   font-size: 12px;
   font-weight: 550;
-  color: var(--anil);
+  color: var(--mark);
 }
 
 .tp-test {
@@ -509,7 +509,7 @@
 .st-icon.is-invalid {
   box-shadow: none;
   font-size: 18px;
-  color: var(--st-risk);
+  color: var(--st-risk-ink);
 }
 
 .st-body {
@@ -547,7 +547,7 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  color: var(--person);
+  color: var(--mark);
 }
 
 .st-form {
@@ -786,7 +786,7 @@
   align-items: center;
   gap: 6px;
   font-size: 12.5px;
-  color: var(--st-risk);
+  color: var(--st-risk-ink);
 }
 
 .sg-agent-switch {
@@ -926,7 +926,7 @@
 }
 
 .sg-agent-reads a {
-  color: var(--cera-action);
+  color: var(--mark);
   text-decoration: underline;
   white-space: nowrap;
 }

@@ -220,7 +220,7 @@
 
 .pln-remove {
   align-self: flex-start;
-  color: var(--st-risk);
+  color: var(--st-risk-ink);
 }
 
 .pln-confirm {
@@ -290,7 +290,7 @@
 }
 
 .plan-edit-island:hover {
-  background: rgb(38 50 107 / 4%);
+  background: color-mix(in srgb, var(--mark) 4%, transparent);
 }
 
 .plan-edit-desk {
@@ -299,11 +299,11 @@
 }
 
 .plan-edit-desk:hover {
-  background: rgb(38 50 107 / 8%);
+  background: color-mix(in srgb, var(--mark) 8%, transparent);
 }
 
 .plan-edit-target.is-selected {
-  outline: 2px dashed var(--person);
+  outline: 2px dashed var(--mark);
   outline-offset: -2px;
 }
 
@@ -348,7 +348,7 @@
 }
 
 .pln-save.is-failed {
-  color: var(--st-risk);
+  color: var(--st-risk-ink);
 }
 
 .pln-tabs {
@@ -370,8 +370,8 @@
 }
 
 .plan-edit-desk.is-drop {
-  background: rgb(59 79 216 / 18%);
-  outline: 2px solid var(--person);
+  background: color-mix(in srgb, var(--mark) 18%, transparent);
+  outline: 2px solid var(--mark);
   outline-offset: -2px;
 }
 
@@ -388,7 +388,7 @@
   padding: 0;
   border: 1.5px dashed var(--faint);
   border-radius: 3px;
-  background: rgb(255 255 255 / 70%);
+  background: color-mix(in srgb, var(--card) 70%, transparent);
   color: var(--muted);
   font-size: 14px;
   cursor: pointer;
@@ -396,8 +396,8 @@
 
 .plan-edit-ghost:hover,
 .plan-edit-ghost:focus-visible {
-  border-color: var(--person);
-  color: var(--person);
+  border-color: var(--mark);
+  color: var(--mark);
   outline: none;
 }
 
@@ -445,7 +445,7 @@
   width: 100%;
   height: 100%;
   padding: 0 8px;
-  border: 1.5px solid var(--person);
+  border: 1.5px solid var(--mark);
   border-radius: 6px;
   background: var(--card);
   color: var(--ink);

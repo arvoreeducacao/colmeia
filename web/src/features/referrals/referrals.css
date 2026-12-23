@@ -16,7 +16,7 @@
 }
 
 .ref-progress i.is-done {
-  background: var(--cera-action);
+  background: var(--mark);
 }
 
 .ref-note {

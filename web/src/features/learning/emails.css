@@ -18,7 +18,7 @@
 }
 
 .ph-sending-off svg {
-  color: var(--st-risk);
+  color: var(--st-risk-ink);
 }
 
 .ph-sending svg {
@@ -407,7 +407,7 @@
 }
 
 .pe-step-email .pe-step-icon {
-  color: var(--person);
+  color: var(--mark);
 }
 
 .pe-step-kind {

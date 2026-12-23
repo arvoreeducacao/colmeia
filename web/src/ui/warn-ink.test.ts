@@ -33,13 +33,13 @@ describe('warning ink, AI wash and hover', () => {
     expect(read('../features/settings/settings.css')).toContain('background: var(--ai-wash);')
   })
 
-  it('marks the approval of people in graphite and the unsaved note in warning ink', () => {
+  it('marks the approval of people in the action colour and the unsaved note in warning ink', () => {
     const css = read('../features/settings/settings.css')
     expect(css).not.toMatch(/#8a5d0b/i)
-    expect(css.slice(css.indexOf('\n.st-approval {'))).toMatch(/^[^}]*color: var\(--person\);/)
+    expect(css.slice(css.indexOf('\n.st-approval {'))).toMatch(/^[^}]*color: var\(--mark\);/)
     const admission = read('../features/admission/admission.css')
     expect(admission.slice(admission.indexOf('\n.adm-step-approval {'))).toMatch(
-      /^[^}]*color: var\(--person\);/,
+      /^[^}]*color: var\(--mark\);/,
     )
   })
 

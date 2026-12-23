@@ -73,7 +73,7 @@
 
 .vw-person-link {
   font-weight: 550;
-  color: var(--person);
+  color: var(--mark);
   text-decoration: none;
 }
 
@@ -84,7 +84,7 @@
 .vw-own-link {
   font-size: var(--cera-text-14);
   font-weight: 600;
-  color: var(--person);
+  color: var(--mark);
 }
 
 @media (max-width: 720px) {

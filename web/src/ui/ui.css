@@ -136,7 +136,7 @@
 }
 
 .e-dot.person {
-  background: var(--person);
+  background: var(--mark);
 }
 
 .e-dot.ok {
@@ -333,7 +333,7 @@
   padding: 8px 10px;
   border-radius: 8px;
   background: var(--ink);
-  color: #fff;
+  color: var(--card);
   font-size: 12px;
   font-weight: 450;
   line-height: 1.4;
@@ -388,7 +388,7 @@
 }
 
 .e-error-icon {
-  color: var(--st-risk);
+  color: var(--st-risk-ink);
 }
 
 .e-empty-title {
@@ -650,7 +650,7 @@
   position: fixed;
   inset: 0;
   z-index: 40;
-  background: rgb(28 29 34 / 0.28);
+  background: var(--scrim);
 }
 
 .e-dialog {
