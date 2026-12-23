@@ -99,6 +99,7 @@ export const messages = {
       resumeDrop: 'Arraste o currículo para cá',
       resumeFileHint: 'PDF ou Word (.docx) de até 5 MB. A IA lê o arquivo na triagem.',
       resumeRemove: 'Tirar',
+      resumeAgain: 'O que você escreveu continua aqui. Só falta escolher o arquivo do currículo outra vez.',
       resumeText: 'Ou cole o texto do currículo',
       resumeTextHint: 'Só se você não tiver o arquivo.',
       heardFrom: 'Como soube da vaga (opcional)',

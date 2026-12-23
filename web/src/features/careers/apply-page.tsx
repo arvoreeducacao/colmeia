@@ -29,6 +29,7 @@ import { RadioGroup } from '../../ui/radio-group.js'
 import { Select } from '../../ui/select.js'
 import { formatPay } from '../recruiting/format.js'
 import { useLoader } from '../recruiting/use-loader.js'
+import { type ApplicationDraft, clearDraft, readDraft, saveDraft } from './application-draft.js'
 import { applicationSource } from './application-source.js'
 import {
   type ApplicationInput,
@@ -189,16 +190,15 @@ export function formatClock(seconds: number): string {
   return `${String(minutes).padStart(2, '0')}:${String(safe % 60).padStart(2, '0')}`
 }
 
-function useElapsedSeconds(running: boolean): number {
-  const [elapsed, setElapsed] = useState(0)
+function useElapsedSeconds(startedAt: number | null): number {
+  const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
-    if (!running) return
-    const started = Date.now()
-    setElapsed(0)
-    const timer = window.setInterval(() => setElapsed((Date.now() - started) / 1000), 1000)
+    if (startedAt === null) return
+    setNow(Date.now())
+    const timer = window.setInterval(() => setNow(Date.now()), 1000)
     return () => window.clearInterval(timer)
-  }, [running])
-  return elapsed
+  }, [startedAt])
+  return startedAt === null ? 0 : (now - startedAt) / 1000
 }
 
 function StepIcon({ state }: { state: 'done' | 'current' | 'pending' }) {
@@ -298,7 +298,10 @@ export function ApplyView({
   initialAnswer = '',
   initialErrors = {},
   initialFailure = null,
+  initialStartedAt = null,
+  resumeFileLost = false,
   invitation = null,
+  onDraft,
   onSubmit,
 }: {
   opening: PublishedOpening
@@ -311,7 +314,10 @@ export function ApplyView({
   initialAnswer?: string
   initialErrors?: DetailErrors
   initialFailure?: string | null
+  initialStartedAt?: number | null
+  resumeFileLost?: boolean
   invitation?: Invitation | null
+  onDraft?: (draft: ApplicationDraft) => void
   onSubmit: (input: ApplicationInput) => Promise<void>
 }) {
   const [step, setStep] = useState<ApplyStep>(initialStep)
@@ -326,7 +332,8 @@ export function ApplyView({
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<string | null>(initialFailure)
   const firstRender = useRef(true)
-  const elapsed = useElapsedSeconds(step === 'case')
+  const [startedAt, setStartedAt] = useState<number | null>(initialStartedAt)
+  const elapsed = useElapsedSeconds(startedAt)
   const answerId = useId()
   const counterId = useId()
   const answerErrorId = useId()
@@ -339,6 +346,19 @@ export function ApplyView({
     }
     node.focus()
   }, [])
+
+  useEffect(() => {
+    if (!onDraft || step === 'done') return
+    const { resumeFile, ...typed } = details
+    onDraft({
+      case: assessment.case,
+      step,
+      startedAt,
+      answer,
+      resumeFileLost: resumeFile !== null || (resumeFileLost && !details.resume.trim()),
+      details: typed,
+    })
+  }, [onDraft, step, details, startedAt, answer, assessment.case, resumeFileLost])
 
   const update = (field: TextField) => (value: string) => {
     setDetails((prev) => ({ ...prev, [field]: value }))
@@ -372,6 +392,7 @@ export function ApplyView({
     const found = validateDetails(details, assessment.questions)
     setErrors(found)
     if (!hasErrors(found)) {
+      setStartedAt((current) => current ?? Date.now())
       setStep('case')
       return
     }
@@ -446,6 +467,11 @@ export function ApplyView({
                 {text.details.title}
               </h1>
               {invitation ? <InvitationNote invitation={invitation} /> : null}
+              {resumeFileLost && !details.resumeFile ? (
+                <p className="cp-hint" role="status">
+                  {text.details.resumeAgain}
+                </p>
+              ) : null}
               <Field label={text.details.name} error={errors.name}>
                 {(props) => (
                   <Input
@@ -740,7 +766,9 @@ export function ApplyPage() {
   }
   const [data, assessment, page, invitation] = state.data
   return (
-    <ApplyView
+    <ApplyDraftView
+      key={slug}
+      slug={slug}
       invitation={invitation}
       opening={data.opening}
       companyName={data.companyName}
@@ -748,6 +776,25 @@ export function ApplyPage() {
       responseDays={page.content.responseDays}
       example={example}
       onSubmit={(input) => client.apply(slug, input, source)}
+    />
+  )
+}
+
+type ApplyViewProps = Parameters<typeof ApplyView>[0]
+
+function ApplyDraftView({ slug, onSubmit, ...props }: ApplyViewProps & { slug: string }) {
+  const [draft] = useState(() => readDraft(slug, props.assessment.case))
+  const keep = useCallback((next: ApplicationDraft) => saveDraft(slug, next), [slug])
+  return (
+    <ApplyView
+      {...props}
+      initialStep={draft?.step}
+      initialDetails={draft ? { ...draft.details, resumeFile: null } : undefined}
+      initialAnswer={draft?.answer}
+      initialStartedAt={draft?.startedAt}
+      resumeFileLost={draft?.resumeFileLost}
+      onDraft={keep}
+      onSubmit={(input) => onSubmit(input).then(() => clearDraft(slug))}
     />
   )
 }

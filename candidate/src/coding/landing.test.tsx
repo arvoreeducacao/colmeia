@@ -5,7 +5,7 @@ import { Landing } from './landing.js'
 
 const overview: CodingOverview = {
   kind: 'coding',
-  locale: 'pt-BR',
+  locale: 'pt',
   firstName: 'Marina',
   openingTitle: 'Pessoa Engenheira de Software',
   expiresAt: '2027-01-15T18:00:00.000Z',
