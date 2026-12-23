@@ -10,6 +10,7 @@ import {
   type ExitApproval,
   exitOutputSchema,
   type LeaverFiles,
+  lineIsRefused,
   type MailRoute,
   worksUntilLastDay,
 } from '../../../../src/offboarding/model.js'
@@ -84,8 +85,10 @@ function useMinute(): Date {
   return now
 }
 
-const slackWaits = (approval: ExitApproval) =>
-  approval.status === 'waiting_ok' || (approval.status === 'expired' && !approval.stoppedAt)
+const waitsForOk = (line: CutLine, approval: ExitApproval | null) =>
+  approval !== null &&
+  (line.system === 'slack' || line.wait !== null) &&
+  (approval.status === 'waiting_ok' || (approval.status === 'expired' && !approval.stoppedAt))
 
 export function lineText(line: CutLine, now: Date, approval: ExitApproval | null = null): string {
   const lines = text.lines
@@ -100,7 +103,7 @@ export function lineText(line: CutLine, now: Date, approval: ExitApproval | null
     return day === localDate(now) ? done : interpolate(lines.doneOn, { done, date: formatCalendarDate(day) })
   }
   const left = at.getTime() - now.getTime()
-  if (left <= 0 && line.system === 'slack' && approval && slackWaits(approval)) return lines.slackWaits
+  if (left <= 0 && waitsForOk(line, approval)) return lines.waits
   if (left <= 0) return line.system === 'google' ? lines.googlePending : lines.slackPending
   if (left > HOUR) return interpolate(line.system === 'google' ? lines.googleLater : lines.slackLater, values)
   if (line.system === 'google') return interpolate(lines.googleLater, values)
@@ -149,6 +152,7 @@ function CutRow({
     }
   }
   const manual = line.state === 'manual'
+  const refused = lineIsRefused(line)
   const title = !manual
     ? text.openStill[system]
     : peopleTeam
@@ -161,7 +165,7 @@ function CutRow({
     : [
         line.reason,
         line.nextAt ? interpolate(text.retryAt, { time: clock(line.nextAt) }) : null,
-        peopleTeam ? text.byHandHint[system] : text.peopleTold,
+        peopleTeam ? (refused ? text.refusedHint : text.byHandHint[system]) : text.peopleTold,
       ]
   return (
     <li className="of-cut is-open">
@@ -171,7 +175,7 @@ function CutRow({
         {why.length > 0 ? <p>{why.filter(Boolean).join(' ')}</p> : null}
         {peopleTeam ? (
           <div className="of-actions">
-            {manual ? (
+            {manual || refused ? (
               <a
                 className="e-btn e-btn-default e-btn-sm"
                 href={panels[system]}
@@ -200,22 +204,26 @@ function CutRow({
   )
 }
 
-function approvalText(approval: ExitApproval, peopleTeam: boolean): string {
+function approvalText(approval: ExitApproval, peopleTeam: boolean, mail: boolean): string {
   const words = messages.approval
-  if (approval.status === 'waiting_ok') return words.waitingText[peopleTeam ? 'people' : 'leader']
-  if (approval.status === 'refused') return words.closedText
-  return approval.stoppedAt ? words.stoppedText : words.expiredText
+  if (approval.status === 'waiting_ok' && !peopleTeam) return words.waitingText.leader
+  const { waitingText, closedText, stoppedText, expiredText } = mail ? { ...words, ...words.withMail } : words
+  if (approval.status === 'waiting_ok') return waitingText.people
+  if (approval.status === 'refused') return closedText
+  return approval.stoppedAt ? stoppedText : expiredText
 }
 
 function ApprovalRow({
   requestId,
   approval,
   peopleTeam,
+  mail,
   onChanged,
 }: {
   requestId: string
   approval: ExitApproval
   peopleTeam: boolean
+  mail: boolean
   onChanged: () => void
 }) {
   const [busy, setBusy] = useState(false)
@@ -240,7 +248,7 @@ function ApprovalRow({
       <CheckCircle aria-hidden="true" />
       <div>
         <b>{words[approval.status === 'waiting_ok' ? 'waiting' : approval.status]}</b>
-        <p>{approvalText(approval, peopleTeam)}</p>
+        <p>{approvalText(approval, peopleTeam, mail)}</p>
         {closed && peopleTeam ? (
           <div className="of-actions">
             <Button size="sm" disabled={busy} onClick={() => void again()}>
@@ -306,6 +314,7 @@ export function CutoffLines({
             requestId={requestId}
             approval={approval}
             peopleTeam={peopleTeam}
+            mail={cutoff.lines.some((line) => line.wait !== null && line.state !== 'done')}
             onChanged={onChanged}
           />
         ) : null}

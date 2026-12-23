@@ -272,7 +272,18 @@ const minutes = (count: number) => new Date(talkedAt.getTime() + count * 60_000)
 
 function line(system: CutLine['system'], state: CutLine['state'], patch: Partial<CutLine> = {}): CutLine {
   const at = (system === 'google' ? talkedAt : minutes(60)).toISOString()
-  return { system, at, state, attempts: 0, nextAt: null, reason: null, doneAt: null, doneBy: null, ...patch }
+  return {
+    system,
+    at,
+    state,
+    attempts: 0,
+    nextAt: null,
+    reason: null,
+    doneAt: null,
+    doneBy: null,
+    wait: null,
+    ...patch,
+  }
 }
 
 function stepOf(action: string, patch: Partial<StepView> = {}): StepView {
@@ -552,6 +563,34 @@ describe('who gets the mail of who left', () => {
     expect(lineText(slack, minutes(61), { ...asked, status: 'expired' })).toBe(waits)
     const over = { ...asked, status: 'expired' as const, stoppedAt: talkedAt.toISOString() }
     expect(lineText(slack, minutes(61), over)).not.toBe(waits)
+    const mail = (wait: CutLine['wait']) =>
+      lineText(line('google', 'pending', { wait }), minutes(1), { ...asked, status: 'waiting_ok' })
+    expect(mail({ toldAt: null, lateAt: null })).toBe(waits)
+    expect(mail(null)).toBe('está sendo suspenso')
+  })
+
+  it('says that the e-mail waits for the ok, and how to go on after a refusal', () => {
+    vi.useFakeTimers({ now: minutes(1), toFake: ['Date'] })
+    const wait = { toldAt: talkedAt.toISOString(), lateAt: null }
+    const shown = (patch: Partial<CutLine>, approval: ExitApproval['status']) =>
+      page(
+        departure({
+          lines: [line('google', patch.state ?? 'pending', { wait, ...patch }), line('slack', 'pending')],
+          approval,
+        }),
+        true,
+      )
+    const waiting = shown({}, 'waiting_ok')
+    expect(waiting).toContain('espera o ok do time de Gente')
+    expect(waiting).toContain('Depois do ok, a Colmeia suspende o e-mail, encerra o Slack')
+    expect(waiting).not.toContain('O e-mail ainda está aberto')
+    const refused = shown({ state: 'failed', reason: 'O time de Gente recusou o pedido.' }, 'refused')
+    expect(refused).toContain('O e-mail ainda está aberto')
+    expect(refused).toContain('Peça o ok de novo, ou suspenda no Google e marque aqui.')
+    expect(refused).toContain('Abrir o Google')
+    expect(refused).toContain('Pedir o ok de novo')
+    expect(refused).not.toContain('Tentar agora')
+    vi.useRealTimers()
   })
 
   it('offers everyone but who left, with the viewer first', () => {

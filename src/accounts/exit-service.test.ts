@@ -47,11 +47,23 @@ describe('exit service', () => {
       ],
     })
     const ask = { requestId: 'r1', email: 'a@example.com', name: 'A', lastDay: '2026-12-29', mailTo: null }
-    expect(await service.open(ask)).toEqual({ status: 'waiting_ok', approvedAt: null })
-    expect(await service.open(ask)).toEqual(answer)
+    expect(await service.open(ask)).toEqual({ status: 'waiting_ok', approvedAt: null, link: null })
+    expect(await service.open(ask)).toEqual({ ...answer, link: null })
     expect(calls[0]?.init?.body).toBe(JSON.stringify(ask))
     const [first, second] = calls.map((call) => headerOf(call, 'x-colmeia-identity'))
     expect(first).not.toBe(second)
+  })
+
+  it('takes the page to confirm from the service only when it is a plain https address', async () => {
+    const page = 'https://exits.example.com/exits/r1'
+    const links = [page, 'http://exits.example.com/exits/r1', `${page}|Clique>`, 7]
+    const { service } = serviceWith({
+      [exits]: links.map((link) => ({ status: 200, body: { status: 'waiting_ok', link } })),
+    })
+    const ask = { requestId: 'r1', email: 'a@example.com', name: 'A', lastDay: '2026-12-29', mailTo: null }
+    const read: unknown[] = []
+    for (const _ of links) read.push((await service.open(ask)).link)
+    expect(read).toEqual([page, null, null, null])
   })
 
   it('acts without a body and reads the reason of a refusal', async () => {

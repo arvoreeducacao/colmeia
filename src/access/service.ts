@@ -71,7 +71,7 @@ export type RevocationHold = (personId: string, systemId: string) => Promise<boo
 export type AccountCut =
   | { outcome: 'removed' | 'absent' }
   | { outcome: 'by_hand'; reason: string | null }
-  | { outcome: 'failed'; reason: string }
+  | { outcome: 'failed'; reason: string; code?: string }
 
 export type RevocationRun = { done: number; failed: number }
 
@@ -458,7 +458,8 @@ export class AccessService {
         outcome = (await executor.revoke(person, grant, { leaving: true })).outcome
       } catch (error) {
         if (!(error instanceof ExecutorFailure)) return { outcome: 'failed', reason: genericFailure }
-        return { outcome: byHandCodes.has(error.code) ? 'by_hand' : 'failed', reason: error.message }
+        if (byHandCodes.has(error.code)) return { outcome: 'by_hand', reason: error.message }
+        return { outcome: 'failed', reason: error.message, code: error.code }
       }
       await this.closeCutTask(personId, systemId, closedBy)
       return { outcome }

@@ -79,6 +79,13 @@ export const cutLineSchema = z.object({
   reason: z.string().nullable().default(null),
   doneAt: z.string().nullable().default(null),
   doneBy: z.uuid().nullable().default(null),
+  wait: z
+    .object({
+      toldAt: z.string().nullable().default(null),
+      lateAt: z.string().nullable().default(null),
+    })
+    .nullable()
+    .default(null),
 })
 export type CutLine = z.infer<typeof cutLineSchema>
 
@@ -205,6 +212,8 @@ export function lineIsDue(line: CutLine, now: Date): boolean {
   if (line.state === 'pending') return Date.parse(line.at) <= now.getTime()
   return line.state === 'failed' && (line.nextAt === null || Date.parse(line.nextAt) <= now.getTime())
 }
+
+export const lineIsRefused = (line: CutLine) => line.state === 'failed' && line.nextAt === null
 
 export const severanceAdjustSchema = z.object({ text: z.string(), corrected: z.boolean() })
 export type SeveranceAdjust = z.infer<typeof severanceAdjustSchema>

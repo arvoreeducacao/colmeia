@@ -4,10 +4,12 @@ import { localDate, zonedTime } from '../admission/time.js'
 import type { CoreStore } from '../core/store.js'
 import type { Person, Viewer } from '../core/types.js'
 import { type FlowEngine, FlowError } from '../flows/engine.js'
+import type { ExitCuts, RefusedCut, WaitingCut } from './cutoff.js'
 import type { FilesUsage, UsedFile } from './files.js'
 import type { MailRoutes } from './mail-route.js'
 import {
   type ConversationOutput,
+  type CutLine,
   conversationOutputSchema,
   type ExitApproval,
   exitApprovalSchema,
@@ -35,7 +37,7 @@ export type ExitAsk = {
   again?: true
 }
 
-export type ExitAnswer = { status: ExitApproval['status']; approvedAt: string | null }
+export type ExitAnswer = { status: ExitApproval['status']; approvedAt: string | null; link?: string | null }
 
 export type ExitOutcome = { outcome: 'done' | 'absent' | 'needs_person'; detail: string | null }
 
@@ -62,6 +64,8 @@ export type ExitDeskDeps = {
 export const exitText = {
   refused: 'O time de Gente não deu o ok para a remoção automática. Encerre a conta no painel do Slack.',
   expired: 'O ok do time de Gente venceu. Encerre a conta no painel do Slack ou peça o ok de novo.',
+  mailRefused: 'O time de Gente recusou o pedido de confirmação.',
+  mailExpired: 'O pedido de ok venceu sem resposta. Suspenda a conta no Google ou peça o ok de novo.',
   failed: 'Não deu para concluir agora.',
   askedAgain: (name: string, missing: string) =>
     `*O ok da saída de ${name} venceu*\nA Colmeia pediu de novo no canal do time. Falta ${missing}.`,
@@ -72,10 +76,15 @@ export const exitText = {
 
 const escapeText = (text: string) => text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 
+const withoutOk: readonly (string | null)[] = [exitText.refused, exitText.expired, exitText.mailExpired]
+const stillOpen = (line: CutLine | undefined) => line?.state === 'pending' || line?.state === 'failed'
+
 export function missingOf({ cutoff, mail, files, approval }: ConversationOutput): string[] {
-  const slack = cutoff?.lines.find((line) => line.system === 'slack')?.state
+  const google = cutoff?.lines.find((line) => line.system === 'google')
+  const slack = cutoff?.lines.find((line) => line.system === 'slack')
   return [
-    ...(slack === 'pending' || slack === 'failed' ? ['encerrar o Slack'] : []),
+    ...(google?.wait && stillOpen(google) ? ['suspender o e-mail'] : []),
+    ...(stillOpen(slack) ? ['encerrar o Slack'] : []),
     ...(mail?.to && mail.state === 'asked' ? ['passar os e-mails'] : []),
     ...(!files && !approval?.approvedAt ? ['ler os arquivos do Drive'] : []),
   ]
@@ -92,10 +101,11 @@ const messageOf = (error: unknown) => (error instanceof Error ? error.message : 
 
 type Found = { key: string; person: Person; output: ConversationOutput }
 
-export class ExitDesk {
+export class ExitDesk implements ExitCuts {
   private readonly checkedAt = new Map<string, number>()
   private readonly toCancel = new Set<string>()
   private readonly askAfter = new Map<string, number>()
+  private readonly links = new Map<string, string>()
   private readonly lists = new Map<string, { at: number; files: UsedFile[] }>()
   private timer: NodeJS.Timeout | null = null
   private ticking = false
@@ -201,6 +211,7 @@ export class ExitDesk {
       ...(options.renew ? { again: true } : {}),
     })
     this.checkedAt.set(requestId, now.getTime())
+    if (answer.link) this.links.set(requestId, answer.link)
     const next = exitApprovalSchema.parse({
       status: answer.status,
       mailTo: receiver,
@@ -281,9 +292,65 @@ export class ExitDesk {
       if (!(error instanceof ExecutorFailure)) throw error
       throw new FlowError('agents_off', error.message)
     })
+    await this.takeBack(requestId)
   }
 
-  async closeSlack(requestId: string): Promise<AccountCut | 'waiting'> {
+  private async takeBack(requestId: string): Promise<void> {
+    const found = await this.find(requestId)
+    if (!found) return
+    await this.deps.engine.patchStep(requestId, found.key, (step) => {
+      const parsed = conversationOutputSchema.safeParse(step.output)
+      if (!parsed.success || !parsed.data.cutoff) return undefined
+      const { cutoff } = parsed.data
+      const lines = cutoff.lines.map((line) =>
+        line.state === 'manual' && withoutOk.includes(line.reason)
+          ? { ...line, state: 'pending' as const, reason: null, wait: null }
+          : line,
+      )
+      if (lines.every((line, index) => line === cutoff.lines[index])) return undefined
+      return { output: { ...parsed.data, cutoff: { ...cutoff, lines } } }
+    })
+  }
+
+  async suspendGoogle(
+    requestId: string,
+    suspend: () => Promise<AccountCut>,
+    waited: boolean,
+  ): Promise<AccountCut | WaitingCut | RefusedCut> {
+    try {
+      if (waited) {
+        const approval = await this.sync(requestId)
+        if (approval?.status !== 'approved') return this.suspensionWaits(requestId, approval)
+      }
+      const cut = await suspend()
+      if (cut.outcome !== 'failed' || cut.code !== 'not_approved') return cut
+      const known = (await this.find(requestId))?.output.approval?.status === 'approved'
+      const approval = known ? await this.recheck(requestId) : await this.sync(requestId)
+      if (approval?.status === 'approved') return known ? cut : { outcome: 'waiting', ask: null }
+      return this.suspensionWaits(requestId, approval)
+    } catch (error) {
+      return this.notCut(error)
+    }
+  }
+
+  private suspensionWaits(
+    requestId: string,
+    approval: ExitApproval | null,
+  ): AccountCut | WaitingCut | RefusedCut {
+    if (approval?.status === 'refused') return { outcome: 'refused', reason: exitText.mailRefused }
+    if (approval?.status === 'expired' && approval.stoppedAt)
+      return { outcome: 'by_hand', reason: exitText.mailExpired }
+    const asked = approval?.status === 'waiting_ok'
+    return { outcome: 'waiting', ask: asked ? { link: this.links.get(requestId) ?? null } : null }
+  }
+
+  private notCut(error: unknown): AccountCut {
+    if (isFinal(error)) return { outcome: 'by_hand', reason: error.message }
+    if (!(error instanceof ExecutorFailure)) console.error('exit account not closed', messageOf(error))
+    return { outcome: 'failed', reason: reasonOf(error) }
+  }
+
+  async closeSlack(requestId: string): Promise<AccountCut | WaitingCut> {
     try {
       const approval = await this.sync(requestId, { due: true })
       if (approval?.status !== 'approved') return this.withoutApproval(approval)
@@ -292,9 +359,7 @@ export class ExitDesk {
       return { outcome: outcome === 'done' ? 'removed' : 'absent' }
     } catch (error) {
       if (isRefusal(error, 'not_approved')) return this.withoutApproval(await this.recheck(requestId))
-      if (isFinal(error)) return { outcome: 'by_hand', reason: error.message }
-      if (!(error instanceof ExecutorFailure)) console.error('exit slack not closed', messageOf(error))
-      return { outcome: 'failed', reason: reasonOf(error) }
+      return this.notCut(error)
     }
   }
 
@@ -329,6 +394,7 @@ export class ExitDesk {
     )
     const output = conversationOutputSchema.safeParse(step?.output).data
     this.lists.delete(requestId)
+    this.links.delete(requestId)
     if (output?.cutoff) await this.cancel(requestId)
   }
 
@@ -369,11 +435,11 @@ export class ExitDesk {
     }
   }
 
-  private withoutApproval(approval: ExitApproval | null): AccountCut | 'waiting' {
+  private withoutApproval(approval: ExitApproval | null): AccountCut | WaitingCut {
     if (approval?.status === 'refused') return { outcome: 'by_hand', reason: exitText.refused }
     if (approval?.status === 'expired' && approval.stoppedAt)
       return { outcome: 'by_hand', reason: exitText.expired }
-    return 'waiting'
+    return { outcome: 'waiting', ask: null }
   }
 
   private async recheck(requestId: string, forget = false): Promise<ExitApproval | null> {

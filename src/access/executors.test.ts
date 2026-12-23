@@ -407,6 +407,14 @@ describe('closing one account when the exit talk is confirmed', () => {
       reason: 'Confira à mão.',
     })
     google.executor.revoke = async () => {
+      throw new ExecutorFailure('not_approved', 'Falta o ok.')
+    }
+    expect(await ctx.service.cutAccount(ids.bruno, 'arvore', ids.peopleLead)).toEqual({
+      outcome: 'failed',
+      reason: 'Falta o ok.',
+      code: 'not_approved',
+    })
+    google.executor.revoke = async () => {
       throw new Error('socket hang up with secret details')
     }
     const failed = await ctx.service.cutAccount(ids.bruno, 'arvore', ids.peopleLead)
