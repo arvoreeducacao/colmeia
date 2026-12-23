@@ -570,6 +570,7 @@ describe('who gets the mail of who left', () => {
   })
 
   it('says that the e-mail waits for the ok, and how to go on after a refusal', () => {
+    vi.useFakeTimers({ now: minutes(1), toFake: ['Date'] })
     const wait = { toldAt: talkedAt.toISOString(), lateAt: null }
     const shown = (patch: Partial<CutLine>, approval: ExitApproval['status']) =>
       page(
@@ -589,6 +590,7 @@ describe('who gets the mail of who left', () => {
     expect(refused).toContain('Abrir o Google')
     expect(refused).toContain('Pedir o ok de novo')
     expect(refused).not.toContain('Tentar agora')
+    vi.useRealTimers()
   })
 
   it('offers everyone but who left, with the viewer first', () => {

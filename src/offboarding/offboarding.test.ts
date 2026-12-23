@@ -26,6 +26,7 @@ import { type ExitAnswer, type ExitAsk, ExitDesk, type ExitPowers } from './exit
 import { LeaverFilesDesk, type UsedFile } from './files.js'
 import { createOffboardingModule, type OffboardingModule } from './index.js'
 import { MailRoutes } from './mail-route.js'
+import { conversationOutputSchema, cutLineSchema } from './model.js'
 import type { AccessTaskState } from './service.js'
 import { offboardingSlack } from './slack.js'
 
@@ -1275,6 +1276,22 @@ describe.skipIf(!testDatabaseUrl)('offboarding flow', () => {
     () =>
       ({ outcome: 'failed', reason, code: 'not_approved' }) as const
   const confirmPage = 'https://exits.example.com/exits/1'
+  const openExit = async (personId: string, name: string): Promise<string> => {
+    at('2027-02-09T15:00:00Z')
+    const id = await confirmedExit(personId, name, 'paid', '2027-02-09')
+    await offboarding.cutoff?.run(id)
+    const key = (await stepsOf(id)).conversation?.key as string
+    await flows.engine.patchStep(id, key, (step) => {
+      const output = conversationOutputSchema.parse(step.output)
+      const lines = output.cutoff?.lines.map((line) =>
+        line.system === 'google'
+          ? cutLineSchema.parse({ system: 'google', at: line.at, state: 'pending' })
+          : line,
+      )
+      return { output: { ...output, cutoff: { ...output.cutoff, lines } } }
+    })
+    return id
+  }
   const luana = viewer(people.peopleTeam, 'people_team')
   const at = (time: string) => {
     clock = new Date(time)
@@ -1617,9 +1634,8 @@ describe.skipIf(!testDatabaseUrl)('offboarding flow', () => {
   })
 
   it('waits for the confirmation to suspend the e-mail, tells who confirms and says once that it is late', async () => {
-    at('2027-02-09T15:00:00Z')
     const leaving = '00000000-0000-4000-8000-0000000000f1'
-    const id = await confirmedExit(leaving, 'Iara', 'paid', '2027-02-09')
+    const id = await openExit(leaving, 'Jurema')
     const exit = serviceOf(id)
     exit.state.google = notApproved()
     exit.state.answer = { status: 'waiting_ok', approvedAt: null, link: confirmPage }
@@ -1635,7 +1651,7 @@ describe.skipIf(!testDatabaseUrl)('offboarding flow', () => {
     expect(exit.notices).toEqual([
       {
         personId: people.peopleTeam,
-        text: expect.stringContaining('*A suspensão do e-mail de Iara espera uma confirmação*'),
+        text: expect.stringContaining('*A suspensão do e-mail de Jurema espera uma confirmação*'),
       },
     ])
     expect(exit.notices[0]?.text).toContain(`<${confirmPage}|Abrir a página para confirmar>`)
@@ -1645,7 +1661,7 @@ describe.skipIf(!testDatabaseUrl)('offboarding flow', () => {
     at('2027-02-09T17:00:00Z')
     await exit.runner.tick()
     expect(exit.notices).toHaveLength(2)
-    expect(exit.notices[1]?.text).toContain('*A suspensão do e-mail de Iara está atrasada*')
+    expect(exit.notices[1]?.text).toContain('*A suspensão do e-mail de Jurema está atrasada*')
     expect(exit.state.suspensions).toBe(1)
     expect(await exit.googleOf(id)).toMatchObject({ state: 'pending', reason: null })
     exit.state.google = () => ({ outcome: 'removed' })
@@ -1659,8 +1675,7 @@ describe.skipIf(!testDatabaseUrl)('offboarding flow', () => {
   })
 
   it('still tells a failure when the service or Google fails, even while it waits', async () => {
-    at('2027-02-09T15:00:00Z')
-    const id = await confirmedExit('00000000-0000-4000-8000-0000000000f2', 'Davi', 'paid', '2027-02-09')
+    const id = await openExit('00000000-0000-4000-8000-0000000000f2', 'Teodoro')
     const exit = serviceOf(id)
     exit.state.google = notApproved()
     await exit.mail.choose(viewer(people.manager), id, null)
@@ -1676,7 +1691,7 @@ describe.skipIf(!testDatabaseUrl)('offboarding flow', () => {
     at('2027-02-09T15:01:00Z')
     await exit.runner.tick()
     expect(await exit.googleOf(id)).toMatchObject({ state: 'failed' })
-    expect(exit.notices[1]?.text).toContain('*O e-mail de Davi ainda está aberto*')
+    expect(exit.notices[1]?.text).toContain('*O e-mail de Teodoro ainda está aberto*')
     expect(exit.notices[1]?.text).toContain('Não deu para falar com o serviço de acessos.')
     exit.state.closed = null
     at('2027-02-09T15:06:00Z')
@@ -1699,8 +1714,7 @@ describe.skipIf(!testDatabaseUrl)('offboarding flow', () => {
   })
 
   it('tells once that the confirmation was refused, and suspends after the ok asked again', async () => {
-    at('2027-02-09T15:00:00Z')
-    const id = await confirmedExit('00000000-0000-4000-8000-0000000000f3', 'Olga', 'paid', '2027-02-09')
+    const id = await openExit('00000000-0000-4000-8000-0000000000f3', 'Olga')
     const exit = serviceOf(id)
     exit.state.google = notApproved()
     exit.state.answer = { status: 'refused', approvedAt: null }
@@ -1727,8 +1741,7 @@ describe.skipIf(!testDatabaseUrl)('offboarding flow', () => {
   })
 
   it('asks again for the e-mail when nobody answers, then leaves it by hand and takes it back with a new ask', async () => {
-    at('2027-02-09T15:00:00Z')
-    const id = await confirmedExit('00000000-0000-4000-8000-0000000000f4', 'Rui', 'paid', '2027-02-09')
+    const id = await openExit('00000000-0000-4000-8000-0000000000f4', 'Valdir')
     const exit = serviceOf(id)
     exit.state.google = notApproved()
     await exit.mail.choose(viewer(people.manager), id, null)
@@ -1742,7 +1755,7 @@ describe.skipIf(!testDatabaseUrl)('offboarding flow', () => {
     const texts = exit.notices.map((notice) => notice.text)
     expect(texts.filter((text) => text.includes('ainda está aberto'))).toEqual([])
     expect(texts[1]).toContain('Falta suspender o e-mail, encerrar o Slack')
-    expect(texts.some((text) => text.includes('parou de pedir o ok da saída de Rui'))).toBe(true)
+    expect(texts.some((text) => text.includes('parou de pedir o ok da saída de Valdir'))).toBe(true)
     expect(await exit.googleOf(id)).toMatchObject({
       state: 'manual',
       reason: expect.stringContaining('venceu sem resposta'),
