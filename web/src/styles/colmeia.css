@@ -30,6 +30,10 @@
   --person: var(--cera-action);
   --person-ink: var(--cera-on-action);
   --person-edge: var(--cera-action);
+  --seal-ground: #1f1d18;
+  --seal-line: #fefefc;
+  --seal-dot: #afc1fe;
+  --seal-edge: transparent;
   --mark: var(--cera-action-text);
   --mark-ink: var(--cera-surface);
   --focus: var(--cera-action-text);
@@ -65,6 +69,7 @@
   --st-risk-ink: #f0958b;
   --st-risk-wash: color-mix(in srgb, var(--st-risk) 18%, var(--card));
   --person-edge: color-mix(in srgb, white 16%, var(--cera-action));
+  --seal-edge: color-mix(in srgb, white 16%, var(--seal-ground));
   --scrim: rgb(0 0 0 / 0.55);
 }
 
