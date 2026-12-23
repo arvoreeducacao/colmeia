@@ -30,8 +30,7 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: node scripts/check-types.mjs --write
-      - run: cat types-baseline.json; for p in tsconfig.json web/tsconfig.json candidate/tsconfig.json; do pnpm exec tsc --noEmit --pretty false -p $p; done || true
+      - run: node scripts/check-types.mjs
 
   postgres:
     runs-on: ubuntu-latest
