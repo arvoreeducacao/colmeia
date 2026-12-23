@@ -321,6 +321,7 @@ export const messages = {
       stoppedText:
         'A Colmeia pediu durante 3 dias e parou. Peça o ok de novo, ou suspenda o e-mail, encerre o Slack e passe os e-mails à mão.',
     },
+    open: 'Abrir o pedido',
     again: 'Pedir o ok de novo',
     failed: 'Não conseguimos pedir agora. Tente de novo.',
   },

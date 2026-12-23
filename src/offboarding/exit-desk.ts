@@ -109,7 +109,6 @@ export class ExitDesk implements ExitCuts {
   private readonly checkedAt = new Map<string, number>()
   private readonly toCancel = new Set<string>()
   private readonly askAfter = new Map<string, number>()
-  private readonly links = new Map<string, string>()
   private readonly lists = new Map<string, { at: number; files: UsedFile[] }>()
   private timer: NodeJS.Timeout | null = null
   private ticking = false
@@ -219,7 +218,6 @@ export class ExitDesk implements ExitCuts {
       ...(options.renew ? { again: true } : {}),
     })
     this.checkedAt.set(requestId, now.getTime())
-    if (answer.link) this.links.set(requestId, answer.link)
     const next = exitApprovalSchema.parse({
       status: answer.status,
       mailTo: receiver,
@@ -233,9 +231,11 @@ export class ExitDesk implements ExitCuts {
       lastDay: output.lastDay,
       suspendNow,
       renewals: answer.status === 'approved' || changed ? 0 : (options.renewals ?? approval?.renewals ?? 0),
+      link: answer.link ?? approval?.link ?? null,
     })
     if (changed || options.renew) this.lists.delete(requestId)
-    if (approval?.status === next.status && !changed && !options.renew) return approval
+    if (approval?.status === next.status && approval.link === next.link && !changed && !options.renew)
+      return approval
     await this.save(requestId, found.key, next)
     if (next.status === 'refused') await this.deps.mail.askByHand(requestId)
     return next
@@ -329,28 +329,24 @@ export class ExitDesk implements ExitCuts {
     try {
       if (waited) {
         const approval = await this.sync(requestId)
-        if (approval?.status !== 'approved') return this.suspensionWaits(requestId, approval)
+        if (approval?.status !== 'approved') return this.suspensionWaits(approval)
       }
       const cut = await suspend()
       if (cut.outcome !== 'failed' || cut.code !== 'not_approved') return cut
       const known = (await this.find(requestId))?.output.approval?.status === 'approved'
       const approval = known ? await this.recheck(requestId) : await this.sync(requestId)
       if (approval?.status === 'approved') return known ? cut : { outcome: 'waiting', ask: null }
-      return this.suspensionWaits(requestId, approval)
+      return this.suspensionWaits(approval)
     } catch (error) {
       return this.notCut(error)
     }
   }
 
-  private suspensionWaits(
-    requestId: string,
-    approval: ExitApproval | null,
-  ): AccountCut | WaitingCut | RefusedCut {
+  private suspensionWaits(approval: ExitApproval | null): AccountCut | WaitingCut | RefusedCut {
     if (approval?.status === 'refused') return { outcome: 'refused', reason: exitText.mailRefused }
     if (approval?.status === 'expired' && approval.stoppedAt)
       return { outcome: 'by_hand', reason: exitText.mailExpired }
-    const asked = approval?.status === 'waiting_ok'
-    return { outcome: 'waiting', ask: asked ? { link: this.links.get(requestId) ?? null } : null }
+    return { outcome: 'waiting', ask: approval?.status === 'waiting_ok' ? { link: approval.link } : null }
   }
 
   private notCut(error: unknown): AccountCut {
@@ -403,7 +399,6 @@ export class ExitDesk implements ExitCuts {
     )
     const output = conversationOutputSchema.safeParse(step?.output).data
     this.lists.delete(requestId)
-    this.links.delete(requestId)
     if (output?.cutoff) await this.cancel(requestId)
   }
 

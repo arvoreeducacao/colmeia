@@ -1723,6 +1723,10 @@ describe.skipIf(!testDatabaseUrl)('offboarding flow', () => {
       },
     ])
     expect(exit.notices[0]?.text).toContain(`<${confirmPage}|Abrir a página para confirmar>`)
+    expect(conversationOutputSchema.parse((await stepsOf(id)).conversation?.output).approval).toMatchObject({
+      status: 'waiting_ok',
+      link: confirmPage,
+    })
     at('2027-02-09T15:41:00Z')
     await exit.runner.tick()
     await exit.runner.tick()

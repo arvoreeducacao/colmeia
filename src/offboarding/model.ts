@@ -125,6 +125,7 @@ export const exitApprovalSchema = z.object({
   suspendNow: z.boolean().default(false),
   renewals: z.number().int().default(0),
   stoppedAt: z.string().nullable().default(null),
+  link: z.string().nullable().default(null),
 })
 export type ExitApproval = z.infer<typeof exitApprovalSchema>
 

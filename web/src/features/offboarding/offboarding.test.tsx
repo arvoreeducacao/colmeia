@@ -308,6 +308,7 @@ function departure(options: {
   files?: LeaverFiles
   approval?: ExitApproval['status']
   stopped?: boolean
+  link?: string
 }): OffboardingData {
   const lastDay = options.lastDay ?? today
   const exit = stepOf('draft_exit', {
@@ -347,6 +348,7 @@ function departure(options: {
             suspendNow: false,
             renewals: options.stopped ? 2 : 0,
             stoppedAt: options.stopped ? talkedAt.toISOString() : null,
+            link: options.link ?? null,
           }
         : null,
     },
@@ -473,6 +475,7 @@ describe('who gets the mail of who left', () => {
     mail?: MailRoute
     approval?: ExitApproval['status']
     stopped?: boolean
+    link?: string
     status?: StepView['status']
     people?: boolean
     canAct?: boolean
@@ -483,6 +486,7 @@ describe('who gets the mail of who left', () => {
         mail: options.mail,
         approval: options.approval,
         stopped: options.stopped,
+        link: options.link,
         canAct: options.canAct ?? true,
         extra: [access(options.status ?? 'awaiting_approval')],
       }),
@@ -525,6 +529,19 @@ describe('who gets the mail of who left', () => {
     })
     expect(done).toContain('Desde 12 de jan')
     expect(done).not.toContain('Mudar')
+  })
+
+  it('takes the people team to the page that confirms, only while the ok is missing', () => {
+    const link = 'https://exits.example.com/exits/1'
+    const ask = (approval: ExitApproval['status'], people: boolean) =>
+      screen({ mail: route(), people, status: 'done', approval, link })
+    expect(ask('waiting_ok', true)).toContain(`href="${link}"`)
+    expect(ask('waiting_ok', true)).toContain('Abrir o pedido')
+    expect(ask('waiting_ok', false)).not.toContain(link)
+    for (const status of ['approved', 'refused', 'expired'] as const)
+      expect(ask(status, true)).not.toContain(link)
+    const old = screen({ mail: route(), people: true, status: 'done', approval: 'waiting_ok' })
+    expect(old).not.toContain('Abrir o pedido')
   })
 
   it('leaves the confirmation to the ask in Slack while the exit service is on', () => {

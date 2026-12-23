@@ -249,6 +249,13 @@ function ApprovalRow({
       <div>
         <b>{words[approval.status === 'waiting_ok' ? 'waiting' : approval.status]}</b>
         <p>{approvalText(approval, peopleTeam, mail)}</p>
+        {approval.status === 'waiting_ok' && peopleTeam && approval.link ? (
+          <div className="of-actions">
+            <a className="e-btn e-btn-default e-btn-sm" href={approval.link} target="_blank" rel="noreferrer">
+              {words.open}
+            </a>
+          </div>
+        ) : null}
         {closed && peopleTeam ? (
           <div className="of-actions">
             <Button size="sm" disabled={busy} onClick={() => void again()}>
