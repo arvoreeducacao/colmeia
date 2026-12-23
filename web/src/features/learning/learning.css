@@ -859,8 +859,7 @@
   cursor: pointer;
 }
 
-.lr-attach-on,
-.lr-zone-on {
+.lr-attach-on {
   border-color: var(--mark);
   border-style: solid;
   background: var(--sel);
@@ -985,6 +984,7 @@
   border-radius: 6px;
   background: var(--sel);
   font: inherit;
+  text-align: left;
   color: inherit;
   cursor: pointer;
   overflow-wrap: anywhere;
@@ -994,6 +994,13 @@
 
 .lr-zone:hover {
   border-color: var(--focus-edge);
+}
+
+.lr-zone-on,
+.lr-zone-on:hover {
+  border-color: var(--mark);
+  border-style: solid;
+  background: color-mix(in srgb, var(--mark) 16%, var(--sel));
 }
 
 .lr-mark {
