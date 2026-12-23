@@ -1,4 +1,5 @@
 import type { CoreStore } from '../core/store.js'
+import { PENDING_PAGE, type PhoneNotifier } from '../phone/notices.js'
 import type { HandlerResult, SlackRequestHandler } from '../slack/door.js'
 import type { SlackThreads } from '../slack/threads.js'
 import type { SlackBlock, SlackDirect, SlackMessage } from '../slack/web-api.js'
@@ -94,6 +95,7 @@ export type OpeningApprovalDeps = {
   roles: { holders(role: 'people_team'): Promise<string[]> }
   baseUrl: string
   delivery: ApprovalDeliveryStore
+  phone?: PhoneNotifier
 }
 
 export class OpeningApprovalSlack {
@@ -224,6 +226,7 @@ export class OpeningApprovalSlack {
         if (!claimed) continue
         try {
           const posted = await this.deps.direct.direct(slackUser, await this.card(opening, subjectRef))
+          void this.deps.phone?.({ ref: subjectRef, email: person.workEmail, path: PENDING_PAGE })
           await this.deps.threads.place(subjectRef, posted.channel, posted.ts)
           sent += 1
         } catch (error) {

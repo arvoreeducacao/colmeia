@@ -4,6 +4,7 @@ import { runAgentStep } from '../agents/actions.js'
 import type { ModelGateway } from '../agents/gateway.js'
 import type { CoreStore } from '../core/store.js'
 import type { Person, Viewer } from '../core/types.js'
+import { HOME_PAGE, PENDING_PAGE, type PhoneNotifier } from '../phone/notices.js'
 import type { HandlerResult, RequestKind, SlackRequestHandler } from '../slack/door.js'
 import type { SlackThreads } from '../slack/threads.js'
 import type { SlackBlock, SlackDirect, SlackMessage } from '../slack/web-api.js'
@@ -76,6 +77,7 @@ export type FlowSlackKind = {
   confirm?(request: FlowRequest, step: FlowStep): Promise<StepConfirmation | null>
   followUp?: StepFollowUps
   review?(request: FlowRequest, step: FlowStep): { text: string; url: string } | null
+  notifiesPhone?: boolean
 }
 
 const FOLLOW_UP = 'after_'
@@ -87,6 +89,7 @@ export type FlowSlackDeps = {
   threads: SlackThreads
   roles: { holders(role: 'people_team' | 'payroll'): Promise<string[]> }
   kinds: readonly FlowSlackKind[]
+  phone?: PhoneNotifier
 }
 
 type StepRef = { requestId: string; key: string; attempt: number; personId: string }
@@ -301,7 +304,7 @@ export class FlowSlack {
 
   async dispatch(): Promise<number> {
     let sent = 0
-    for (const { kind, detail } of this.deps.kinds) {
+    for (const { kind, detail, notifiesPhone } of this.deps.kinds) {
       for (const request of await this.deps.engine.openRequests(kind)) {
         if (isImported(request)) continue
         const steps = await this.deps.engine.stepsOf(request.id)
@@ -325,6 +328,7 @@ export class FlowSlack {
                 userId,
                 this.message(request, pending, ref, extra, confirm),
               )
+              if (notifiesPhone) this.notifyPhone(ref, person, pending)
               await this.deps.threads.link({
                 subjectRef: ref,
                 channel: posted.channel,
@@ -345,6 +349,11 @@ export class FlowSlack {
       }
     }
     return sent
+  }
+
+  private notifyPhone(ref: string, person: Person, pending: Pending): void {
+    const listed = pending.to === 'people_team' || pending.to === 'payroll'
+    void this.deps.phone?.({ ref, email: person.workEmail, path: listed ? PENDING_PAGE : HOME_PAGE })
   }
 
   private async confirmationOf(request: FlowRequest, pending: Pending): Promise<StepConfirmation | null> {

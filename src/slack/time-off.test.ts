@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Person } from '../core/types.js'
+import { type PhoneNotice, type PhoneNotifier, phoneNotifierOf } from '../phone/notices.js'
 import { createTimeModule, loadTimeConfig } from '../time/index.js'
 import { asViewer, memoryPeople, memoryTimeline } from '../time/testing.js'
 import { createFakeSlackDirect } from './testing.js'
@@ -34,15 +35,21 @@ const people = new Map(
 
 const holders: Record<string, string[]> = { people_team: ['gente', 'alone'], payroll: ['dp', 'gente'] }
 
-const setup = (options: { roles?: boolean } = {}) => {
+const setup = (options: { roles?: boolean; phone?: PhoneNotifier } = {}) => {
   const direct = createFakeSlackDirect()
+  const notices: PhoneNotice[] = []
   const deps = {
     core: { getPerson: async (id: string) => people.get(id) },
     direct,
     baseUrl: 'https://people.example.com',
     roles: options.roles ? { holders: async (role: string) => holders[role] ?? [] } : undefined,
+    phone:
+      options.phone ??
+      (async (notice: PhoneNotice) => {
+        notices.push(notice)
+      }),
   }
-  return { direct, notify: createTimeOffNotice(deps), decided: createTimeOffDecisionNotice(deps) }
+  return { direct, notices, notify: createTimeOffNotice(deps), decided: createTimeOffDecisionNotice(deps) }
 }
 
 const decision = (overrides: Partial<TimeOffDecided> = {}): TimeOffDecided => ({
@@ -216,5 +223,70 @@ describe('time off notice', () => {
     const response = await marcos.request(`/time-off/requests/${id}/decline`, { method: 'POST' })
     expect(response.status).toBe(200)
     expect(direct.sent.map((item) => item.email)).toEqual(['marcos@example.com', 'bruna@example.com'])
+  })
+})
+
+describe('time off phone notice', () => {
+  const request = {
+    id: 'request-1',
+    personId: 'analyst',
+    kind: 'vacation',
+    startDate: '2027-01-05',
+    endDate: '2027-01-19',
+  } as const
+
+  it('goes to the leader once, pointing at the team page', async () => {
+    const { notify, notices } = setup({ roles: true })
+    await notify(request)
+    expect(notices).toEqual([
+      { ref: 'time-off:request-1', email: 'marcos@example.com', path: '/me/team/time-off' },
+    ])
+  })
+
+  it('goes to who got the Slack message when there is no leader', async () => {
+    const { notify, notices, direct } = setup({ roles: true })
+    direct.unknown.add('caio@example.com')
+    await notify({ ...request, personId: 'orphan' })
+    expect(notices).toEqual([{ ref: 'time-off:request-1', email: 'gabriela@example.com', path: '/decide' }])
+  })
+
+  it('tells the payroll that an approved request waits, and not the person who asked', async () => {
+    const { decided, notices } = setup({ roles: true })
+    await decided(decision())
+    expect(notices).toEqual([
+      { ref: 'time-off-payroll:request-1', email: 'thalita@example.com', path: '/decide' },
+      { ref: 'time-off-payroll:request-1', email: 'gabriela@example.com', path: '/decide' },
+    ])
+  })
+
+  it('says nothing about a declined request', async () => {
+    const { decided, notices } = setup({ roles: true })
+    await decided(decision({ status: 'declined' }))
+    expect(notices).toEqual([])
+  })
+
+  it('does not hold back or break the Slack message when the notice service is down', async () => {
+    const logs: string[] = []
+    const phone = phoneNotifierOf(
+      { PHONE_NOTICES_URL: 'https://notices.example.com/notices' },
+      'https://people.example.com',
+      {
+        fetcher: (async () => {
+          throw new TypeError('fetch failed')
+        }) as typeof fetch,
+        credentials: async () => ({ accessKeyId: 'AKIDEXAMPLE', secretAccessKey: 'secret' }),
+        pause: async () => {},
+        log: (message) => logs.push(message),
+      },
+    )
+    const { notify, direct } = setup({ phone })
+    expect(await notify(request)).toBe('sent')
+    expect(direct.sent).toHaveLength(1)
+    await expect.poll(() => logs).toEqual(['phone notice not sent: TypeError'])
+  })
+
+  it('does not wait for a slow notice service', async () => {
+    const { notify } = setup({ phone: () => new Promise<void>(() => {}) })
+    expect(await notify(request)).toBe('sent')
   })
 })
