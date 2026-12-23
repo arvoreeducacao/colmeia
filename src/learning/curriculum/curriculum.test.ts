@@ -34,6 +34,19 @@ describe('security curriculum', () => {
     expect(orgFrom({ domain: 'acme.com.br' }).lookalike.typo()).toBe('acrne.com.br')
   })
 
+  it('lets the person tap every clue that a question counts', () => {
+    const counted = lessonsOf(track)
+      .flatMap((lesson) => lesson.questions)
+      .filter((question) => question.kind === 'spot')
+      .filter((question) => /\b\d+ (pistas|coisas)\b/.test(question.prompt))
+    expect(counted.map((question) => question.id)).toContain('colega-numero-provisorio')
+    for (const question of counted) {
+      const asked = Number(question.prompt.match(/(\d+) (?:pistas|coisas)/)?.[1])
+      const marked = [...JSON.stringify(question.card).matchAll(/"clue":\d+/g)]
+      expect([question.id, question.answer.length, marked.length]).toEqual([question.id, asked, asked])
+    }
+  })
+
   it('never shows the answers before the person answers', () => {
     for (const lesson of lessonsOf(track)) {
       const shown = JSON.stringify(publicLesson(lesson))

@@ -704,7 +704,7 @@ export function whatsappLessons(org: Org): LessonContent[] {
         {
           id: 'colega-numero-provisorio',
           kind: 'spot',
-          prompt: 'Esta conversa tem 2 pistas. Toque nas duas.',
+          prompt: 'Esta conversa tem 3 pistas. Toque nas três.',
           card: {
             channel: 'whatsapp',
             contactName: z('name', 'Caio Mendes'),
@@ -716,21 +716,21 @@ export function whatsappLessons(org: Org): LessonContent[] {
                 text: [
                   z('hello', 'Oi, tudo bem?'),
                   ' ',
-                  s('Meu celular quebrou e estou usando este número por uns dias.', 3),
+                  z('story', 'Meu celular quebrou e estou usando este número por uns dias.', 2),
                 ],
                 time: '13:10',
               },
               {
                 from: 'them',
                 text: [
-                  z('ask', 'Vai chegar um código de 6 números no seu celular. Me passa?', 2),
+                  z('ask', 'Vai chegar um código de 6 números no seu celular. Me passa?', 3),
                   ' É para eu voltar para o grupo do time.',
                 ],
                 time: '13:11',
               },
             ],
           },
-          answer: ['notice', 'ask'],
+          answer: ['notice', 'story', 'ask'],
           clues: [
             danger(
               1,
@@ -738,16 +738,18 @@ export function whatsappLessons(org: Org): LessonContent[] {
             ),
             danger(
               2,
-              'Pede o código que vai chegar no seu celular. Com ele, a pessoa entra no seu WhatsApp.',
+              'A história do celular quebrado serve para explicar o número novo. Confirme com o Caio por outro canal.',
             ),
             danger(
               3,
-              'A história do celular quebrado serve para explicar o número novo. Confirme com o Caio por outro canal.',
+              'Pede o código que vai chegar no seu celular. Com ele, a pessoa entra no seu WhatsApp.',
             ),
           ],
           hint: {
-            ask: 'Quais são as duas?',
-            reply: ['Uma está em quem mandou. A outra está no que a pessoa pede para você fazer.'],
+            ask: 'Quais são as três?',
+            reply: [
+              'Uma está em quem mandou, outra na história que a pessoa conta e a última no que ela pede para você fazer.',
+            ],
           },
         },
         {

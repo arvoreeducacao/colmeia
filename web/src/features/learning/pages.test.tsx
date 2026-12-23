@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router'
 import { describe, expect, it } from 'vitest'
@@ -231,6 +232,14 @@ describe('learning pages', () => {
     expect(right).toContain('class="lr-foot lr-foot-right"')
     expect(right).toContain('Isso! Achou a pista.')
     expect(right).toContain('>Continuar</button>')
+  })
+
+  it('shows which parts of the message are picked', () => {
+    const css = readFileSync(new URL('./learning.css', import.meta.url), 'utf8')
+    const picked = css.indexOf('\n.lr-zone-on,')
+    expect(picked).toBeGreaterThan(css.indexOf('\n.lr-zone {'))
+    expect(picked).toBeGreaterThan(css.indexOf('\n.lr-zone:hover {'))
+    expect(css.slice(picked, css.indexOf('}', picked))).toContain('border-style: solid;')
   })
 
   it('shows the right option when the person picks a wrong one', () => {
