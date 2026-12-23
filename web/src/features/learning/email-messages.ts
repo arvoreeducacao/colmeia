@@ -103,7 +103,6 @@ export const emailMessages = {
       positions: 'Cargos',
       people: 'Pessoas escolhidas',
       security_trained: 'Concluíram Segurança',
-      trainedLong: 'Quem concluiu a trilha de Segurança',
       trained: {
         zero: 'Ninguém ativo concluiu a trilha de Segurança ainda.',
         one: 'Hoje, {count} pessoa ativa concluiu a trilha de Segurança.',
