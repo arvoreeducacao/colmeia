@@ -1,6 +1,6 @@
 import { interpolate, plural } from '../../i18n/format.js'
 import { emailMessages } from './email-messages.js'
-import type { EmailBoard, EmailPlan, EmailStep, SettingsStep, TrackAudience } from './emails-api.js'
+import type { EmailPlan, EmailStep, SettingsStep, TrackAudience } from './emails-api.js'
 
 const text = emailMessages.editor
 
@@ -104,22 +104,6 @@ export function planShort(plan: EmailPlan, emails: number): string {
   ]
   if (plan.everyMonths > 0) parts.push((text.recurrence[plan.everyMonths] ?? '').toLowerCase())
   return parts.join(' · ')
-}
-
-export function audienceSummary(
-  audience: TrackAudience,
-  board: Pick<EmailBoard, 'teams' | 'positions'>,
-): string {
-  if (audience.kind === 'everyone') return text.audience.everyone
-  if (audience.kind === 'leaders') return text.audience.leaders
-  if (audience.kind === 'security_trained') return text.audience.trainedLong
-  if (audience.kind === 'people') return `${text.audience.people} (${audience.personIds.length})`
-  const names =
-    audience.kind === 'teams'
-      ? audience.teamIds.map((id) => board.teams.find((team) => team.id === id)?.name ?? id)
-      : audience.positionIds.map((id) => board.positions.find((item) => item.id === id)?.title ?? id)
-  const label = audience.kind === 'teams' ? text.audience.teams : text.audience.positions
-  return `${label}: ${joinWords(names)}`
 }
 
 export function moveStep(units: EditorUnit[], unitId: string, stepId: string, by: -1 | 1): EditorUnit[] {

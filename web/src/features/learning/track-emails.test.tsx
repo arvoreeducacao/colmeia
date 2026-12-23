@@ -5,7 +5,6 @@ import { renderSignedIn } from '../../app/test-render.js'
 import { fixtureSession } from '../../session/fixture-session.js'
 import { overviewSchema } from './api.js'
 import {
-  audienceSummary,
   daysPhrase,
   editorProblem,
   moveStep,
@@ -299,7 +298,7 @@ describe('track editor', () => {
     ])
   })
 
-  it('describes the plan in one sentence and names the audience', () => {
+  it('describes the plan in one sentence', () => {
     expect(planSummary(defaultEmailPlan, 1)).toBe(
       'Cada pessoa recebe 1 e-mail, de segunda a sexta, das 9h às 18h. O primeiro sai em até 10 dias. Os envios não se repetem.',
     )
@@ -310,16 +309,6 @@ describe('track editor', () => {
     expect(daysPhrase([6, 2, 4])).toBe('em terça, quinta e sábado')
     expect(planShort({ ...defaultEmailPlan, gapDays: 1 }, 2)).toBe('2 e-mails, 1 dia entre eles')
     expect(withOption([1, 3], 2)).toEqual([1, 2, 3])
-    expect(audienceSummary({ kind: 'security_trained' }, emailBoardExample)).toBe(
-      'Quem concluiu a trilha de Segurança',
-    )
-    expect(audienceSummary({ kind: 'leaders' }, emailBoardExample)).toBe('Lideranças')
-    expect(audienceSummary({ kind: 'positions', positionIds: ['position-sdr'] }, emailBoardExample)).toBe(
-      'Cargos: SDR',
-    )
-    expect(audienceSummary({ kind: 'people', personIds: ['a', 'b'] }, emailBoardExample)).toBe(
-      'Pessoas escolhidas (2)',
-    )
   })
 
   it('offers the people who completed the Security track as an audience, with today count', () => {
