@@ -194,6 +194,7 @@ function AssessmentsToolbar({
   )
 }
 
+const boneColumns = ['assessment', 'openings', 'taken', 'averageScore', 'aiCost', 'check'] as const
 const assessmentBoneRows = ['first', 'second', 'third', 'fourth'] as const
 
 export function AssessmentsTableBones() {
@@ -206,7 +207,7 @@ export function AssessmentsTableBones() {
         <table className="e-tbl rc-assessments" aria-hidden="true">
           <thead>
             <tr>
-              {assessmentColumns.map((column) => (
+              {boneColumns.map((column) => (
                 <th key={column} scope="col">
                   {column === 'check' ? (
                     <span className="rc-th-help">
