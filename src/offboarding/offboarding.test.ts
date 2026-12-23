@@ -1314,6 +1314,7 @@ describe.skipIf(!testDatabaseUrl)('offboarding flow', () => {
         name: 'Kaio',
         lastDay: '2027-02-17',
         mailTo: 'pedro@example.com',
+        suspendNow: true,
       },
     ])
     expect(exit.notices).toHaveLength(0)
@@ -1337,6 +1338,73 @@ describe.skipIf(!testDatabaseUrl)('offboarding flow', () => {
     expect(exit.state.acts).toEqual(['mail', 'slack', 'files'])
     await exit.desk.cancelled(id)
     expect(exit.state.acts.at(-1)).toBe('cancel')
+    await flows.engine.cancel(luana, id, 'Teste do serviço')
+  })
+
+  const changeNotice = async (id: string, kind: 'worked' | 'paid' | 'none', immediate = false) => {
+    const exitStep = (await stepsOf(id)).exit
+    const talk = (await stepsOf(id)).conversation
+    await flows.engine.patchStep(id, exitStep?.key as string, (step) => ({
+      output: { ...(step.output as object), notice: { kind, days: 30 }, immediate },
+    }))
+    await flows.engine.patchStep(id, talk?.key as string, (step) => {
+      const output = conversationOutputSchema.parse(step.output)
+      const lastHour = '2027-02-17T21:00:00.000Z'
+      const waits = kind !== 'paid' && !immediate
+      const lines = output.cutoff?.lines.map((line) =>
+        line.state === 'done' ? line : { ...line, at: waits ? lastHour : (output.cutoff?.confirmedAt ?? '') },
+      )
+      return { output: { ...output, cutoff: { ...output.cutoff, lines } } }
+    })
+  }
+
+  it('asks to suspend before the last day only for a notice the people team approved as not worked', async () => {
+    at('2027-02-09T15:00:00Z')
+    const id = await confirmedExit('00000000-0000-4000-8000-0000000000f4', 'Zuleica', 'worked', '2027-02-17')
+    const exit = serviceOf(id)
+    for (const [kind, immediate, suspendNow] of [
+      ['worked', false, false],
+      ['none', false, false],
+      ['paid', false, true],
+      ['worked', true, true],
+    ] as const) {
+      await changeNotice(id, kind, immediate)
+      await exit.desk.sync(id, { due: true })
+      expect(exit.state.asks.at(-1)).toMatchObject({ suspendNow, lastDay: '2027-02-17' })
+    }
+    const exitKey = (await stepsOf(id)).exit?.key as string
+    await flows.engine.patchStep(id, exitKey, (step) => ({
+      output: { ...(step.output as object), approvedBy: null },
+    }))
+    await exit.desk.sync(id, { due: true })
+    expect(exit.state.asks.at(-1)).toMatchObject({ suspendNow: false, lastDay: '2027-02-17' })
+    await flows.engine.cancel(luana, id, 'Teste do serviço')
+  })
+
+  it('asks for a new approval when the exit changes between now and the last day', async () => {
+    const id = await openExit('00000000-0000-4000-8000-0000000000f5', 'Olavo')
+    const exit = serviceOf(id)
+    await changeNotice(id, 'worked')
+    exit.state.answer = { status: 'approved', approvedAt: '2027-02-09T15:00:00.000Z' }
+    await exit.desk.sync(id, { due: true })
+    expect((await exit.outputOf(id)).approval).toMatchObject({ status: 'approved', suspendNow: false })
+    exit.state.answer = { status: 'waiting_ok', approvedAt: null }
+    await changeNotice(id, 'paid')
+    await exit.desk.tick()
+    expect(exit.state.asks).toHaveLength(2)
+    expect(exit.state.asks.at(-1)).toMatchObject({ suspendNow: true })
+    expect((await exit.outputOf(id)).approval).toMatchObject({ status: 'waiting_ok', suspendNow: true })
+    exit.state.answer = { status: 'approved', approvedAt: '2027-02-09T15:05:00.000Z' }
+    at('2027-02-09T15:06:00Z')
+    await exit.desk.tick()
+    expect((await exit.outputOf(id)).approval).toMatchObject({ status: 'approved', suspendNow: true })
+    expect(exit.state.acts).not.toContain('cancel')
+    await changeNotice(id, 'worked')
+    const asked = exit.state.asks.length
+    await exit.desk.tick()
+    expect(exit.state.acts.at(-1)).toBe('cancel')
+    expect(exit.state.asks).toHaveLength(asked)
+    expect((await exit.outputOf(id)).approval).toBeNull()
     await flows.engine.cancel(luana, id, 'Teste do serviço')
   })
 

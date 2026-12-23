@@ -46,7 +46,14 @@ describe('exit service', () => {
         { status: 200, body: answer },
       ],
     })
-    const ask = { requestId: 'r1', email: 'a@example.com', name: 'A', lastDay: '2026-12-29', mailTo: null }
+    const ask = {
+      requestId: 'r1',
+      email: 'a@example.com',
+      name: 'A',
+      lastDay: '2026-12-29',
+      mailTo: null,
+      suspendNow: false,
+    }
     expect(await service.open(ask)).toEqual({ status: 'waiting_ok', approvedAt: null, link: null })
     expect(await service.open(ask)).toEqual({ ...answer, link: null })
     expect(calls[0]?.init?.body).toBe(JSON.stringify(ask))
@@ -60,7 +67,14 @@ describe('exit service', () => {
     const { service } = serviceWith({
       [exits]: links.map((link) => ({ status: 200, body: { status: 'waiting_ok', link } })),
     })
-    const ask = { requestId: 'r1', email: 'a@example.com', name: 'A', lastDay: '2026-12-29', mailTo: null }
+    const ask = {
+      requestId: 'r1',
+      email: 'a@example.com',
+      name: 'A',
+      lastDay: '2026-12-29',
+      mailTo: null,
+      suspendNow: false,
+    }
     const read: unknown[] = []
     for (const _ of links) read.push((await service.open(ask)).link)
     expect(read).toEqual([page, null, null, null])
