@@ -298,7 +298,7 @@ export const messages = {
     waiting: 'Falta o ok do time de Gente',
     waitingText: {
       people:
-        'O pedido de ok foi enviado ao canal do time no Slack. Depois do ok, a Colmeia encerra o Slack, passa os e-mails e lê quais arquivos o time usa.',
+        'O pedido foi enviado ao canal do time no Slack. Depois do ok, a Colmeia continua a saída. O que for preciso fazer à mão aparece aqui.',
       leader: 'O time de Gente recebeu o pedido no Slack.',
     },
     refused: 'O time de Gente não deu o ok',
@@ -312,7 +312,7 @@ export const messages = {
     withMail: {
       waitingText: {
         people:
-          'O pedido de ok foi enviado ao canal do time no Slack. Depois do ok, a Colmeia suspende o e-mail, encerra o Slack, passa os e-mails e lê quais arquivos o time usa.',
+          'O pedido foi enviado ao canal do time no Slack. Depois do ok, a Colmeia suspende o e-mail. O que for preciso fazer à mão aparece aqui.',
       },
       closedText:
         'Sem o ok, a Colmeia não suspende o e-mail, não encerra o Slack, não passa os e-mails e não lê os arquivos do Drive.',
@@ -321,6 +321,7 @@ export const messages = {
       stoppedText:
         'A Colmeia pediu durante 3 dias e parou. Peça o ok de novo, ou suspenda o e-mail, encerre o Slack e passe os e-mails à mão.',
     },
+    open: 'Abrir o pedido',
     again: 'Pedir o ok de novo',
     failed: 'Não conseguimos pedir agora. Tente de novo.',
   },
