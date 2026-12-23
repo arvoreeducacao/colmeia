@@ -602,7 +602,9 @@ describe('who gets the mail of who left', () => {
       )
     const waiting = shown({}, 'waiting_ok')
     expect(waiting).toContain('espera o ok do time de Gente')
-    expect(waiting).toContain('Depois do ok, a Colmeia suspende o e-mail, encerra o Slack')
+    expect(waiting).toContain(
+      'Depois do ok, a Colmeia suspende o e-mail. O que for preciso fazer à mão aparece aqui.',
+    )
     expect(waiting).not.toContain('O e-mail ainda está aberto')
     const refused = shown({ state: 'failed', reason: 'O time de Gente recusou o pedido.' }, 'refused')
     expect(refused).toContain('O e-mail ainda está aberto')
