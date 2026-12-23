@@ -111,4 +111,5 @@ export type TimelineEvent = z.infer<typeof timelineEventSchema>
 export type Viewer = {
   personId: string
   roles: readonly Role[]
+  trainingOnly?: true
 }

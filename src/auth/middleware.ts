@@ -45,9 +45,15 @@ function viewerOnBehalf(env: unknown): Viewer | undefined {
   return (env as OnBehalfEnv)[onBehalf]
 }
 
+export function isTrainingPath(path: string): boolean {
+  return path === '/api/me' || path === '/api/client-events' || path.startsWith('/api/learning/')
+}
+
 export function requireViewer(sessions: SessionStore): MiddlewareHandler<AuthEnv> {
   return async (c, next) => {
-    const viewer = viewerOnBehalf(c.env) ?? (await sessions.viewer(sessionToken(c)))
+    const viewer =
+      viewerOnBehalf(c.env) ??
+      (await sessions.viewer(sessionToken(c), { training: isTrainingPath(c.req.path) }))
     if (!viewer) return c.json({ error: 'unauthenticated' }, 401)
     c.set('viewer', viewer)
     await next()

@@ -9,10 +9,13 @@ import { Button } from '../ui/button.js'
 import { EmptyState } from '../ui/empty-state.js'
 import { Skeleton } from '../ui/skeleton.js'
 import type { Feature } from './feature.js'
-import { signedInRoutes, signedOutRoutes } from './routes.js'
+import { signedInRoutes, signedOutRoutes, trainingOnlyRoutes } from './routes.js'
 
 function SignedIn({ session, features }: { session: Session; features: readonly Feature[] }) {
-  const router = useMemo(() => createBrowserRouter(signedInRoutes(features)), [features])
+  const router = useMemo(
+    () => createBrowserRouter(session.trainingOnly ? trainingOnlyRoutes(features) : signedInRoutes(features)),
+    [features, session.trainingOnly],
+  )
   return (
     <SessionProvider session={session}>
       <RouterProvider router={router} />

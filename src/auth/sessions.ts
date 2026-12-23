@@ -40,7 +40,7 @@ export class SessionStore {
     return { token, expiresAt }
   }
 
-  async viewer(token: string | undefined): Promise<Viewer | undefined> {
+  async viewer(token: string | undefined, options: { training?: boolean } = {}): Promise<Viewer | undefined> {
     if (!token) return undefined
     const { rows } = await this.pool.query<{
       person_id: string
@@ -58,8 +58,9 @@ export class SessionStore {
     )
     const row = rows[0]
     if (!row || this.outlivesRoles(row.expires_at, row.roles ?? [])) return undefined
-    if (!this.admits(row.work_email, row.roles ?? [])) return undefined
-    return { personId: row.person_id, roles: ['employee', ...(row.roles ?? [])] }
+    const viewer: Viewer = { personId: row.person_id, roles: ['employee', ...(row.roles ?? [])] }
+    if (this.admits(row.work_email, viewer.roles)) return viewer
+    return options.training ? { ...viewer, trainingOnly: true } : undefined
   }
 
   async viewerOf(personId: string): Promise<Viewer | undefined> {

@@ -75,6 +75,13 @@ describe.skipIf(!testDatabaseUrl)('session length', () => {
     const listed = (...emails: string[]) =>
       new SessionStore(pool, () => clock, { earlyAccess: new Set(emails) })
     expect(await listed('other@example.com').viewer(token)).toBeUndefined()
+    expect(await listed('other@example.com').viewer(token, { training: true })).toMatchObject({
+      personId: people.analyst,
+      trainingOnly: true,
+    })
+    expect(await listed('ana@example.com').viewer(token, { training: true })).not.toHaveProperty(
+      'trainingOnly',
+    )
     expect(await listed('other@example.com').admittedViewerOf(people.analyst)).toBeUndefined()
     expect(await listed('other@example.com').viewerOf(people.analyst)).toMatchObject({ roles: ['employee'] })
     expect(await listed('other@example.com').viewer(payrollToken)).toMatchObject({ personId: people.payroll })

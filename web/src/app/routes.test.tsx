@@ -7,7 +7,7 @@ import { SessionProvider } from '../session/session-context.js'
 import { PageHeader } from '../shell/page-header.js'
 import type { Feature } from './feature.js'
 import { collectFeatures, features as discovered } from './features.js'
-import { signedInRoutes, signedOutRoutes } from './routes.js'
+import { signedInRoutes, signedOutRoutes, trainingOnlyRoutes } from './routes.js'
 import { renderSignedIn, renderSignedOut } from './test-render.js'
 
 async function landing(routes: ReturnType<typeof signedOutRoutes>, path: string): Promise<string> {
@@ -120,6 +120,31 @@ describe('signed in shell', () => {
     expect(html).toContain('>Recarregar</button>')
     expect(html).not.toContain('Nunca aparece')
   })
+})
+
+describe('before the company opening', () => {
+  const open = (path: string) => {
+    const router = createMemoryRouter(trainingOnlyRoutes(discovered), { initialEntries: [path] })
+    return renderToStaticMarkup(
+      <SessionProvider session={{ ...employee, leads: true, trainingOnly: true }}>
+        <RouterProvider router={router} />
+      </SessionProvider>,
+    )
+  }
+
+  it('shows the training and no other item in the menu', () => {
+    const html = open('/me/tracks')
+    expect(html).toContain('href="/me/tracks"')
+    expect(html).not.toContain('Não achamos esta página')
+    expect([...html.matchAll(/<li><a [^>]*href="([^"]+)"/g)].map((match) => match[1])).toEqual(['/me/tracks'])
+  })
+
+  it.each(['/me/feedback', '/people', '/leadership', '/tracks', '/me/tracksx'])(
+    'says that %s is not open yet',
+    (path) => {
+      expect(open(path)).toContain('A Colmeia ainda não abriu para toda a empresa')
+    },
+  )
 })
 
 describe('signed out', () => {
