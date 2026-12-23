@@ -203,8 +203,8 @@ export function Landing({
     {
       title: say('Pode usar.', 'Allowed.'),
       text: say(
-        'Claude Code, documentação e busca na internet. Use o agente o quanto quiser.',
-        'Claude Code, documentation and web search. Use the agent as much as you want.',
+        'Claude Code, documentação e busca na internet. Use o agente o quanto quiser. O ambiente acessa sites e pacotes pelas portas 80 e 443. Outras conexões, como SSH, não funcionam.',
+        'Claude Code, documentation and web search. Use the agent as much as you want. The environment reaches sites and packages through ports 80 and 443. Other connections, such as SSH, do not work.',
       ),
     },
     {
