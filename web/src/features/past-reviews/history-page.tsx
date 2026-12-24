@@ -1,4 +1,4 @@
-import { ClockCounterClockwise, MagnifyingGlass } from '@phosphor-icons/react'
+import { ClockCounterClockwise } from '@phosphor-icons/react'
 import { useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { formatCalendarDate, interpolate, plural } from '../../i18n/format.js'
@@ -7,6 +7,7 @@ import { byNumber, byText, DataTable, dataColumns } from '../../ui/data-table.js
 import { EmptyState } from '../../ui/empty-state.js'
 import { FilterBar } from '../../ui/filter-bar.js'
 import { FilterTabs } from '../../ui/filter-tabs.js'
+import { ListEmpty } from '../../ui/list-empty.js'
 import { matches } from '../../ui/listbox.js'
 import { ModelHead } from '../../ui/model-head.js'
 import { ResourceView } from '../../ui/resource-view.js'
@@ -84,6 +85,10 @@ export function ReviewsTab({ reviews, area }: { reviews: PastReview[]; area: Pas
       ),
     [reviews, cycle, query, onlyOwn],
   )
+  const clear = () => {
+    setQuery('')
+    setCycle(everything)
+  }
   return (
     <>
       {onlyOwn ? null : (
@@ -91,10 +96,7 @@ export function ReviewsTab({ reviews, area }: { reviews: PastReview[]; area: Pas
           label={f.reviews}
           count={plural(rows.length, messages.count.reviews)}
           filtering={Boolean(query || cycle)}
-          onClear={() => {
-            setQuery('')
-            setCycle(everything)
-          }}
+          onClear={clear}
         >
           <SearchField label={f.person} value={query} onChange={setQuery} />
           <Select
@@ -116,7 +118,7 @@ export function ReviewsTab({ reviews, area }: { reviews: PastReview[]; area: Pas
           pageSize={50}
         />
       ) : (
-        <EmptyState icon={MagnifyingGlass} {...messages.empty.noMatch} />
+        <ListEmpty title={messages.empty.noMatch} onClear={clear} />
       )}
     </>
   )
@@ -207,16 +209,17 @@ export function FeedbacksTab({
     [feedbacks, kind, query],
   )
   const kinds = [...new Set(feedbacks.map((feedback) => feedback.kind))]
+  const clear = () => {
+    setQuery('')
+    setKind(everything)
+  }
   return (
     <>
       <FilterBar
         label={f.feedbacks}
         count={plural(rows.length, messages.count.feedbacks)}
         filtering={Boolean(query || kind)}
-        onClear={() => {
-          setQuery('')
-          setKind(everything)
-        }}
+        onClear={clear}
       >
         {area === 'mine' ? null : <SearchField label={f.person} value={query} onChange={setQuery} />}
         <Select
@@ -240,7 +243,7 @@ export function FeedbacksTab({
           pageSize={50}
         />
       ) : (
-        <EmptyState icon={MagnifyingGlass} {...messages.empty.noMatch} />
+        <ListEmpty title={messages.empty.noMatch} onClear={clear} />
       )}
     </>
   )

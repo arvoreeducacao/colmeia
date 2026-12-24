@@ -5,6 +5,7 @@ import { byNumber, byText, DataTable, dataColumns } from '../../ui/data-table.js
 import { EmptyState } from '../../ui/empty-state.js'
 import { FilterBar } from '../../ui/filter-bar.js'
 import { FilterTabs } from '../../ui/filter-tabs.js'
+import { ListEmpty } from '../../ui/list-empty.js'
 import { ListLink, useUrlFilters } from '../../ui/list-link.js'
 import { matches } from '../../ui/listbox.js'
 import { ModelHead } from '../../ui/model-head.js'
@@ -146,7 +147,11 @@ export function CodingSessionsView({
             <SearchField label={text.search} value={query} onChange={(q) => onChange({ q })} />
           </FilterBar>
           {shown.length === 0 ? (
-            <p className="e-muted">{text.none}</p>
+            <ListEmpty
+              title={text.none}
+              clears="search"
+              onClear={query.trim() ? () => onChange({ q: '' }) : undefined}
+            />
           ) : (
             <DataTable
               className="e-stack"

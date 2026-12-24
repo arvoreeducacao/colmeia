@@ -7,6 +7,7 @@ import { Chip } from '../../ui/chip.js'
 import { byNumber, byText, DataTable, dataColumns } from '../../ui/data-table.js'
 import { FilterTabs } from '../../ui/filter-tabs.js'
 import { HelpTip } from '../../ui/help-tip.js'
+import { ListEmpty } from '../../ui/list-empty.js'
 import { StatusDot } from '../../ui/status-dot.js'
 import { approveTimeOff, type Board, declineTimeOff, type PendingCard } from './api.js'
 import {
@@ -181,7 +182,7 @@ export function TeamCalendar({
   today?: string
   vacationOnly?: boolean
 }) {
-  if (board.people.length === 0) return <p className="e-muted">{t.calendar.empty}</p>
+  if (board.people.length === 0) return <ListEmpty title={t.calendar.empty} />
   if (!hasAnyItem(board.people)) return <EmptyCalendar board={board} vacationOnly={vacationOnly} />
   const caption = interpolate(t.calendar.caption, { from: shortDate(board.from), to: shortDate(board.to) })
   const width: CSSProperties = { minWidth: nameWidth + board.dates.length * dayWidth }
@@ -519,7 +520,7 @@ export function BoardPanel({
   const people = board.people.filter((person) => matchesName(person.name, query))
   const balances = board.balancesDue.filter((balance) => matchesName(balance.name, query))
   const found = view === 'calendar' ? people.length : balances.length
-  const noMatch = <p className="tf-note">{interpolate(t.noMatch, { query: query.trim() })}</p>
+  const noMatch = <ListEmpty title={interpolate(t.noMatch, { query: query.trim() })} />
   const showCalendar = view === 'calendar'
   return (
     <div className="tf-panel">
@@ -547,7 +548,7 @@ export function BoardPanel({
           <TeamCalendar board={board} people={people} today={today} vacationOnly={vacationOnly} />
         )
       ) : board.balancesDue.length === 0 ? (
-        <p className="e-muted tf-note">{t.noBalances}</p>
+        <ListEmpty title={t.noBalances} />
       ) : balances.length === 0 ? (
         noMatch
       ) : (

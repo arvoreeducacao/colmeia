@@ -7,6 +7,7 @@ import { byNumber, byText, DataTable, dataColumns } from '../../ui/data-table.js
 import { EmptyState } from '../../ui/empty-state.js'
 import { FilterBar } from '../../ui/filter-bar.js'
 import { FilterTabs } from '../../ui/filter-tabs.js'
+import { ListEmpty } from '../../ui/list-empty.js'
 import { ListLink, pageOf, useUrlFilters } from '../../ui/list-link.js'
 import { matches } from '../../ui/listbox.js'
 import { ModelHead } from '../../ui/model-head.js'
@@ -146,7 +147,7 @@ export function JobsTab({ jobs }: { jobs: HistoryJob[] }) {
           pageSize={50}
         />
       ) : (
-        <EmptyState icon={MagnifyingGlass} {...messages.empty.noMatch} />
+        <ListEmpty title={messages.empty.noMatch} onClear={() => change(noFilters)} />
       )}
     </>
   )

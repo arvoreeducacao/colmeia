@@ -82,7 +82,7 @@ export const messages = {
       title: 'Nada por aqui',
       text: 'As avaliações do seu time no sistema anterior aparecem aqui.',
     },
-    noMatch: { title: 'Nada encontrado', text: 'Mude a busca ou os filtros.' },
+    noMatch: 'Nada com esses filtros.',
   },
   missing: {
     title: 'Não encontramos este registro',

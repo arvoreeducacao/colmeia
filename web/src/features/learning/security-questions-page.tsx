@@ -6,6 +6,7 @@ import { PageHeader } from '../../shell/page-header.js'
 import { Button } from '../../ui/button.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { FilterTabs } from '../../ui/filter-tabs.js'
+import { ListEmpty } from '../../ui/list-empty.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { type AssistantVerdict, loadSecurityQuestions, type SecurityQuestions } from './assistant-api.js'
 import { assistantMessages } from './assistant-messages.js'
@@ -55,7 +56,7 @@ export function SecurityQuestionsView({ questions }: { questions: SecurityQuesti
         }))}
       />
       {rows.length === 0 ? (
-        <p className="lr-proof-note">{t.none}</p>
+        <ListEmpty title={t.none} />
       ) : (
         <table className="e-tbl as-questions">
           <thead>

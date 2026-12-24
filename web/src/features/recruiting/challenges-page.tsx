@@ -10,6 +10,7 @@ import { EmptyState } from '../../ui/empty-state.js'
 import { FieldLabel, FieldNotes, useFieldIds } from '../../ui/field.js'
 import { HelpTip } from '../../ui/help-tip.js'
 import { Input, Textarea } from '../../ui/input.js'
+import { ListEmpty } from '../../ui/list-empty.js'
 import { ModelHead } from '../../ui/model-head.js'
 import { StatusDot } from '../../ui/status-dot.js'
 import { type Challenge, type ChallengeInput, codingLimits, type LiveAttempt } from './api/schemas.js'
@@ -444,7 +445,7 @@ export function LiveNowList({ attempts, now }: { attempts: readonly LiveAttempt[
     <section className="rc-live-now" aria-labelledby={titleId}>
       <LiveHeading titleId={titleId} attempts={attempts} />
       {attempts.length === 0 ? (
-        <p className="e-muted">{live.listEmpty}</p>
+        <ListEmpty title={live.listEmpty} />
       ) : (
         <ul className="rc-live-list">
           {attempts.map((attempt) => (

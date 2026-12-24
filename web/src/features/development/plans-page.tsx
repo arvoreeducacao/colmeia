@@ -11,6 +11,7 @@ import { Button, ButtonLink } from '../../ui/button.js'
 import { byNumber, byText, DataTable, dataColumns, TableEmpty } from '../../ui/data-table.js'
 import { FilterTabs } from '../../ui/filter-tabs.js'
 import { HelpTip } from '../../ui/help-tip.js'
+import { ListEmpty } from '../../ui/list-empty.js'
 import { matches } from '../../ui/listbox.js'
 import { ModelHead } from '../../ui/model-head.js'
 import { ResourceView } from '../../ui/resource-view.js'
@@ -238,6 +239,10 @@ export function PlansTable({
     )
   const f = text.filters
   const filtering = query.trim() !== '' || state !== firstState(plans)
+  const clear = () => {
+    setQuery('')
+    setState(firstState(plans))
+  }
   return (
     <section className="dv-list" aria-label={text.caption}>
       <fieldset className="e-toolbar dv-list-toolbar">
@@ -254,14 +259,7 @@ export function PlansTable({
           }))}
         />
         {filtering ? (
-          <button
-            type="button"
-            className="e-toolbar-clear"
-            onClick={() => {
-              setQuery('')
-              setState(firstState(plans))
-            }}
-          >
+          <button type="button" className="e-toolbar-clear" onClick={clear}>
             <X aria-hidden="true" />
             {f.clear}
           </button>
@@ -271,7 +269,7 @@ export function PlansTable({
         </span>
       </fieldset>
       {shown.length === 0 ? (
-        <p className="e-muted dv-list-none">{f.none}</p>
+        <ListEmpty title={f.none} onClear={clear} />
       ) : (
         <DataTable
           className="e-stack"

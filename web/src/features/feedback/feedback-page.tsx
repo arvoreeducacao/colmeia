@@ -9,6 +9,7 @@ import { Avatar } from '../../ui/avatar.js'
 import { Button } from '../../ui/button.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { FilterTabs } from '../../ui/filter-tabs.js'
+import { ListEmpty } from '../../ui/list-empty.js'
 import { ListLink, useUrlChoice, useUrlValue } from '../../ui/list-link.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { SearchField } from '../../ui/search-field.js'
@@ -189,6 +190,7 @@ export function FeedbackBody({ data, onSaved }: { data: Mine; onSaved: (mine: Mi
   const [query, setQuery] = useUrlValue('q')
   const [personId, setPersonId] = useUrlValue('person')
   const tab = chosen === 'team' && !data.leads ? 'received' : chosen
+  const filtered = query !== '' || (tab === 'team' && personId !== '')
   const items = shownItems(data[tab], { query, personId: tab === 'team' ? personId : '' })
   const settle = (mine: Mine) => {
     onSaved(mine)
@@ -269,9 +271,17 @@ export function FeedbackBody({ data, onSaved }: { data: Mine; onSaved: (mine: Mi
                 </div>
               </div>
               {items.length === 0 ? (
-                <p className="fb-none">
-                  {query || (tab === 'team' && personId) ? t.empty.search : t.empty[tab]}
-                </p>
+                <ListEmpty
+                  title={filtered ? t.empty.search : t.empty[tab]}
+                  onClear={
+                    filtered
+                      ? () => {
+                          setQuery('')
+                          setPersonId('')
+                        }
+                      : undefined
+                  }
+                />
               ) : (
                 <ul className="fb-rows fb-list">
                   {items.map((item) => (

@@ -9,6 +9,7 @@ import { PageHeader } from '../../shell/page-header.js'
 import { Button } from '../../ui/button.js'
 import { Chip } from '../../ui/chip.js'
 import { HelpTip } from '../../ui/help-tip.js'
+import { ListEmpty } from '../../ui/list-empty.js'
 import { ModelHead } from '../../ui/model-head.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { type Board, cancelTimeOff, loadBoard, loadMine, type MyTimeOff } from './api.js'
@@ -95,7 +96,7 @@ export function MyRequests({ mine, onChanged }: { mine: MyTimeOff; onChanged: ()
           <h2 id="tm-requests">{t.yours}</h2>
         </div>
         {mine.requests.length === 0 ? (
-          <p className="e-muted">{t.none}</p>
+          <ListEmpty title={t.none} />
         ) : (
           <ul className="tm-list">
             {mine.requests.map((request) => (

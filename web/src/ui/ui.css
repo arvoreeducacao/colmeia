@@ -867,6 +867,15 @@
   text-wrap: pretty;
 }
 
+.e-list-empty {
+  display: grid;
+  place-items: center;
+  min-height: 160px;
+  padding: var(--cera-space-8) var(--cera-space-4);
+  border-top: 1px solid var(--line);
+  text-align: center;
+}
+
 .e-data-empty-title {
   color: var(--ink);
   font-size: 14px;

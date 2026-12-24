@@ -240,10 +240,6 @@
   max-width: 72ch;
 }
 
-.ls-none {
-  font-size: 13px;
-}
-
 .ls-thread {
   display: flex;
   flex-direction: column;

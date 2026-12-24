@@ -10,6 +10,7 @@ import { byNumber, byText, DataTable, dataColumns } from '../../ui/data-table.js
 import { EmptyState } from '../../ui/empty-state.js'
 import { FilterBar } from '../../ui/filter-bar.js'
 import { FilterTabs } from '../../ui/filter-tabs.js'
+import { ListEmpty } from '../../ui/list-empty.js'
 import { matches } from '../../ui/listbox.js'
 import { BusyBar } from '../../ui/resource-view.js'
 import { SearchField } from '../../ui/search-field.js'
@@ -540,7 +541,7 @@ export function OpeningsView({
             {rows.length === 0 ? (
               <EmptyState icon={Briefcase} title={empty.title} text={empty.text} />
             ) : shown.length === 0 ? (
-              <p className="e-muted rc-openings-none">{text.searchNone}</p>
+              <ListEmpty title={text.searchNone} onClear={clearFilters} />
             ) : (
               <DataTable className="rc-openings" columns={columns} rows={shown} rowId={(row) => row.id} />
             )}

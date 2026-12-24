@@ -10,6 +10,7 @@ import { Button } from '../../ui/button.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { FilterTabs } from '../../ui/filter-tabs.js'
 import { HelpTip } from '../../ui/help-tip.js'
+import { ListEmpty } from '../../ui/list-empty.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { StatusDot } from '../../ui/status-dot.js'
 import { loadTrackPeople, type TrackPeople, type TrainingRecord, type TrainingStage } from './api.js'
@@ -321,11 +322,13 @@ export function TrainingProof({
         {people.length === 0 ? (
           <EmptyState icon={UsersThree} title={messages.proof.emptyFilter} text={messages.proof.help} />
         ) : rows.length === 0 ? (
-          <p className="lr-proof-note">
-            {searching
-              ? interpolate(messages.proof.noMatch, { query: query.trim() })
-              : messages.proof.emptyFilter}
-          </p>
+          <ListEmpty
+            title={
+              searching
+                ? interpolate(messages.proof.noMatch, { query: query.trim() })
+                : messages.proof.emptyFilter
+            }
+          />
         ) : (
           <table className="e-tbl lr-proof-table">
             <thead>

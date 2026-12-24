@@ -2799,7 +2799,7 @@ export const messages = {
     help: 'Aqui entra quem aceitou ser chamado para outras vagas, se candidatou nos últimos {months} meses, não foi contratado e foi longe no processo ou tirou nota {score} ou mais na triagem. Quando abre uma vaga parecida, a IA sugere essas pessoas.',
     sub: 'Ninguém recebe mensagem sem o seu ok.',
     search: 'Buscar nome, cidade ou vaga',
-    count: { one: '1 pessoa', other: '{count} pessoas' },
+    count: { zero: 'Ninguém', one: '1 pessoa', other: '{count} pessoas' },
     columns: {
       who: 'Pessoa',
       opening: 'Vaga em que se candidatou',

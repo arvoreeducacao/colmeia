@@ -190,12 +190,6 @@
   white-space: nowrap;
 }
 
-.fb-none {
-  padding: 28px 0;
-  font-size: var(--cera-text-14);
-  color: var(--muted);
-}
-
 .fb-start {
   display: flex;
   flex-direction: column;

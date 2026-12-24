@@ -2336,12 +2336,6 @@
   width: min(190px, 100%);
 }
 
-.rc-rj-empty {
-  margin: 0;
-  padding: 24px 0;
-  text-align: center;
-}
-
 .rc-rj-who {
   display: flex;
   flex-direction: column;
@@ -7913,12 +7907,6 @@ button.rc-journey-row:hover .rc-journey-name.is-link,
   font-size: 12px;
 }
 
-.ib-list-empty {
-  padding: 24px 16px;
-  color: var(--muted);
-  font-size: 13px;
-}
-
 .ib-open,
 .ib-pick {
   display: flex;
@@ -9321,10 +9309,6 @@ ol.rc-msg-list {
 .rc-board-more {
   color: var(--ink-2);
   font-size: 13px;
-}
-
-.rc-board-none {
-  margin: 0;
 }
 
 .rc-board-rows {

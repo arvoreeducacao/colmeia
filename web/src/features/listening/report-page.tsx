@@ -9,6 +9,7 @@ import { pageTitle } from '../../shell/page-header.js'
 import { Button, ButtonLink } from '../../ui/button.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { HelpTip } from '../../ui/help-tip.js'
+import { ListEmpty } from '../../ui/list-empty.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { StatusDot } from '../../ui/status-dot.js'
 import { loadPeople } from '../people/load.js'
@@ -116,7 +117,7 @@ function Conversation({ report, opened }: { report: ReportDetail; opened: Opened
         {text.conversationTitle}
       </h2>
       {report.messages.length === 0 ? (
-        <p className="e-muted ls-none">{text.noMessages}</p>
+        <ListEmpty title={text.noMessages} />
       ) : (
         <ol className="ls-thread">
           {report.messages.map((message) => (

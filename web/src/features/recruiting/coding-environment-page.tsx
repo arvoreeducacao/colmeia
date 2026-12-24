@@ -8,6 +8,7 @@ import { DataTable, dataColumns } from '../../ui/data-table.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { FilterBar } from '../../ui/filter-bar.js'
 import { HelpTip } from '../../ui/help-tip.js'
+import { ListEmpty } from '../../ui/list-empty.js'
 import { ListLink, useUrlFilters } from '../../ui/list-link.js'
 import { matches } from '../../ui/listbox.js'
 import { ModelHead } from '../../ui/model-head.js'
@@ -69,7 +70,7 @@ function ActivityLog({ rows }: { rows: readonly Row[] }) {
       matches(`${row.who} ${row.target ?? ''}`, filters.q) &&
       (filters.kind === ALL || kindOf(row.action) === filters.kind),
   )
-  if (rows.length === 0) return <p className="e-muted">{log.empty}</p>
+  if (rows.length === 0) return <ListEmpty title={log.empty} />
   return (
     <>
       <FilterBar
@@ -91,7 +92,7 @@ function ActivityLog({ rows }: { rows: readonly Row[] }) {
         />
       </FilterBar>
       {shown.length === 0 ? (
-        <p className="e-muted">{log.none}</p>
+        <ListEmpty title={log.none} onClear={() => change({ q: '', kind: ALL })} />
       ) : (
         <DataTable
           className="e-stack"

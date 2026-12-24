@@ -8,6 +8,7 @@ import { Avatar } from '../../ui/avatar.js'
 import { Button } from '../../ui/button.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { HelpTip } from '../../ui/help-tip.js'
+import { ListEmpty } from '../../ui/list-empty.js'
 import { SearchField } from '../../ui/search-field.js'
 import { Sheet } from '../../ui/sheet.js'
 import { Bone } from '../../ui/skeleton.js'
@@ -799,9 +800,11 @@ export function InboxView({
             ))}
           </ul>
         ) : (
-          <p className="ib-list-empty">
-            {query.trim() ? interpolate(text.empty.search, { query: query.trim() }) : text.empty[tab]}
-          </p>
+          <ListEmpty
+            title={query.trim() ? interpolate(text.empty.search, { query: query.trim() }) : text.empty[tab]}
+            clears="search"
+            onClear={query.trim() ? () => onQuery('') : undefined}
+          />
         )}
       </section>
       {selected ? (

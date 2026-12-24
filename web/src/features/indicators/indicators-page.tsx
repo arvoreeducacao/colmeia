@@ -6,6 +6,7 @@ import { AiMark, AiTag } from '../../ui/ai.js'
 import { useAutoGrow } from '../../ui/auto-grow.js'
 import { Button } from '../../ui/button.js'
 import { HelpTip } from '../../ui/help-tip.js'
+import { ListEmpty } from '../../ui/list-empty.js'
 import { ModelHead } from '../../ui/model-head.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { StatusDot } from '../../ui/status-dot.js'
@@ -414,7 +415,7 @@ export function Teams({ indicators }: { indicators: Indicators }) {
         <HelpTip label={t.teams.title} text={t.teams.help} />
       </h2>
       {rows.length === 0 ? (
-        <p className="e-muted">{t.teams.none}</p>
+        <ListEmpty title={t.teams.none} />
       ) : (
         <div className="in-scroll">
           <table className="e-tbl in-tbl in-teams">
@@ -591,7 +592,7 @@ export function Recruiting({ indicators }: { indicators: Indicators }) {
         <HelpTip label={t.recruiting.title} text={t.recruiting.help} />
       </h2>
       {openings.length === 0 ? (
-        <p className="e-muted">{t.recruiting.none}</p>
+        <ListEmpty title={t.recruiting.none} />
       ) : (
         openings.map((opening) => <OpeningFunnelTable key={opening.id} opening={opening} />)
       )}

@@ -8,6 +8,7 @@ import { AiMarkIcon } from '../../ui/ai.js'
 import { byNumber, byText, DataTable, dataColumns } from '../../ui/data-table.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { FilterBar } from '../../ui/filter-bar.js'
+import { ListEmpty } from '../../ui/list-empty.js'
 import { matches } from '../../ui/listbox.js'
 import { ModelHead } from '../../ui/model-head.js'
 import { SearchField, SearchFieldBone } from '../../ui/search-field.js'
@@ -307,7 +308,7 @@ export function AssessmentsView({
           <>
             <AssessmentsToolbar rows={rows} filter={filter} onFilter={setFilter} count={shown.length} />
             {shown.length === 0 ? (
-              <p className="e-muted rc-assessments-none">{text.filters.none}</p>
+              <ListEmpty title={text.filters.none} onClear={() => setFilter(noAssessmentFilter)} />
             ) : (
               <DataTable
                 className="rc-assessments"

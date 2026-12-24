@@ -168,7 +168,7 @@ export const messages = {
   loading: 'Carregando o histórico',
   empty: {
     noJobs: { title: 'O histórico ainda não chegou', text: 'As vagas aparecem aqui depois da importação.' },
-    noMatch: { title: 'Nenhuma vaga com esses filtros', text: 'Mude a busca ou limpe os filtros.' },
+    noMatch: 'Nenhuma vaga com esses filtros.',
     start: { title: 'Busque uma pessoa', text: 'Escreva o nome ou o e-mail de quem já se candidatou.' },
     nobody: {
       title: 'Ninguém com esse nome ou e-mail',

@@ -9,6 +9,7 @@ import { Checkbox } from '../../ui/checkbox.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { FilterTabs } from '../../ui/filter-tabs.js'
 import { Input } from '../../ui/input.js'
+import { ListEmpty } from '../../ui/list-empty.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { clock, localDate } from '../admission/view.js'
 import { useReloadable } from '../time/use-reloadable.js'
@@ -171,7 +172,11 @@ export function LeaverFilesView({
           </span>
         </div>
         {shown.length === 0 ? (
-          <p className="of-files-none">{query ? text.noMatch : text.noneMarked}</p>
+          <ListEmpty
+            title={query ? text.noMatch : text.noneMarked}
+            clears="search"
+            onClear={query ? () => setQuery('') : undefined}
+          />
         ) : (
           <ul className="of-files-list">
             {shown.map((row) => (

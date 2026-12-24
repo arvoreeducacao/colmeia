@@ -2,6 +2,7 @@ export const messages = {
   allSaved: 'Tudo salvo',
   filters: {
     clear: 'Limpar filtros',
+    clearSearch: 'Limpar busca',
   },
   fileDrop: {
     prompt: 'Arraste o arquivo para cá',
