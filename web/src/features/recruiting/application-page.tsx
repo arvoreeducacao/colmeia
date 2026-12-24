@@ -138,6 +138,7 @@ export function ApplicationActions({
   busy,
   confirming,
   outcome,
+  leads = true,
   onConfirming,
   onApprove,
   onReject,
@@ -147,6 +148,7 @@ export function ApplicationActions({
   busy: boolean
   confirming: Confirming
   outcome: Outcome | null
+  leads?: boolean
   onConfirming: (next: Confirming) => void
   onApprove: () => void
   onReject: () => void
@@ -182,7 +184,7 @@ export function ApplicationActions({
         <Button onClick={() => onConfirming('reject')}>{text.reject}</Button>
       ) : null}
       {allowed.includes('approve_for_offer') ? (
-        <Button variant="primary" onClick={() => onConfirming('approve')}>
+        <Button variant={leads ? 'primary' : 'default'} onClick={() => onConfirming('approve')}>
           {text.approve}
         </Button>
       ) : null}
@@ -1278,6 +1280,7 @@ export function ApplicationView({
           busy={busy}
           confirming={confirming}
           outcome={outcome}
+          leads={!(application.stageDecision && onDecideStage)}
           onConfirming={setConfirming}
           onApprove={onApprove}
           onReject={onReject}

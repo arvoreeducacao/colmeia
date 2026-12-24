@@ -99,6 +99,11 @@ export const messages = {
   leader: {
     crumb: 'Lideranças',
     own: '1:1 e feedback',
+    ownPeople: {
+      zero: 'Ninguém no seu time ainda',
+      one: '1 pessoa no seu time',
+      other: '{count} pessoas no seu time',
+    },
     loading: 'Carregando a liderança',
     position: '{position} · {people}',
     lastContact: '{channel} · {when}',

@@ -224,9 +224,9 @@ function Group({ title, count, children }: { title: string; count: number; child
 
 const groups = ['open', 'with_people_team', 'closed'] as const
 
-function AskButton() {
+function AskButton({ leads }: { leads: boolean }) {
   return (
-    <ButtonLink to={`${base}/new`} variant="primary">
+    <ButtonLink to={`${base}/new`} variant={leads ? 'primary' : 'default'}>
       <Plus aria-hidden="true" />
       {text.ask}
     </ButtonLink>
@@ -235,7 +235,7 @@ function AskButton() {
 
 export function MyOpeningsView({ data, now }: { data: LeaderOpenings; now: Date }) {
   const open = data.openings.filter((row) => row.group === 'open').length
-  const ask = <AskButton />
+  const ask = <AskButton leads={!data.latest || data.openings.length === 0} />
   return (
     <div className="mo">
       <ReadingMemory shown={data.openings.length > 0 && data.latest !== null && data.latest !== undefined} />
@@ -252,7 +252,7 @@ export function MyOpeningsView({ data, now }: { data: LeaderOpenings; now: Date 
             ) : null}
             {data.newReadings > 0 ? plural(open, text.open) : sentenceStart(plural(open, text.open))}
           </p>
-          {ask}
+          {data.openings.length > 0 ? ask : null}
         </div>
       </header>
       {data.openings.length === 0 ? (
@@ -295,7 +295,7 @@ export function MyOpeningsPage() {
             eyebrow={text.eyebrow}
             title={text.title}
             label={text.loading}
-            action={<AskButton />}
+            action={<AskButton leads={!lastHadReading()} />}
             hero={lastHadReading()}
           />
         ) : (

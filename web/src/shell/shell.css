@@ -434,10 +434,28 @@
     padding: 12px 16px;
   }
 
+  .main:has(.e-model-head, .dc-head) .e-top:not(:has(> :not(h1))) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    min-height: 0;
+    padding: 0;
+    overflow: hidden;
+    border: 0;
+    clip-path: inset(50%);
+  }
+
   .e-top-actions {
     margin-left: 0;
-    width: 100%;
     flex-wrap: wrap;
+  }
+
+  .e-top > :not(.e-top-tabs):has(+ .e-top-actions) {
+    flex: 1 1 auto;
+  }
+
+  .e-top:has(> .e-top-tabs) .e-top-actions {
+    width: 100%;
   }
 
   .e-body {

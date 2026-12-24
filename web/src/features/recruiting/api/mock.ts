@@ -1989,7 +1989,17 @@ export function createMockRecruitingClient(
     },
     async getLiveSession(sessionId) {
       const { attempt, events, aiCalls, remarks, setup, agents, traps } = liveSession(sessionId)
-      return clone({ attempt, events, aiCalls, remarks, setup, agents, traps })
+      return clone({
+        attempt,
+        events,
+        aiCalls,
+        remarks,
+        setup,
+        agents,
+        traps,
+        readOnly: false,
+        interviewers: [],
+      })
     },
     async getBroughtSetup() {
       return clone(exampleBroughtSetup)

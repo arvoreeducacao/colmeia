@@ -5,11 +5,13 @@ import { ApiError } from '../../api/fetch-json.js'
 import { useResource } from '../../api/use-resource.js'
 import { interpolate, plural } from '../../i18n/format.js'
 import { useSession } from '../../session/session-context.js'
+import { messages as shellMessages } from '../../shell/messages.js'
 import { AiMark } from '../../ui/ai.js'
 import { Avatar } from '../../ui/avatar.js'
 import { Button, ButtonLink } from '../../ui/button.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { HelpTip } from '../../ui/help-tip.js'
+import { ModelHead } from '../../ui/model-head.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { type Status, StatusDot } from '../../ui/status-dot.js'
 import { EvidenceSources } from '../evidence/evidence-sources.js'
@@ -742,6 +744,16 @@ export function LeaderPage({ leaderId: given, own = false }: { leaderId?: string
         actions={<PeriodSwitch value={period} onChange={setPeriod} />}
       />
       <div className="e-body ld-body">
+        {own ? (
+          <ModelHead
+            eyebrow={shellMessages.nav.groups.my_team}
+            title={t.own}
+            pending={resource.status === 'loading'}
+            summary={
+              resource.status === 'ready' ? plural(resource.data.summary.people, t.ownPeople) : undefined
+            }
+          />
+        ) : null}
         {forbidden ? (
           <EmptyState icon={WarningCircle} title={messages.forbidden.title} text={messages.forbidden.text} />
         ) : resource.status === 'loading' ? (
