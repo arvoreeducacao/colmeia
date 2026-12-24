@@ -252,7 +252,10 @@ export function OfficeContent({
           ) : (
             plan
           )}
-          <ul className="office-legend" aria-label={text.legend.label}>
+          <ul
+            className={view === 'scene' ? 'office-legend is-scene' : 'office-legend'}
+            aria-label={text.legend.label}
+          >
             <li>
               <span className="office-key" aria-hidden="true" />
               {text.legend.free}
