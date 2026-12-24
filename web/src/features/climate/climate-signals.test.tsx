@@ -3,11 +3,13 @@ import { MemoryRouter } from 'react-router'
 import { describe, expect, it } from 'vitest'
 import {
   byAttention,
+  comparedWith,
   decidedLine,
+  fellCount,
   foldable,
-  repeatedNames,
+  noteColumns,
   SignalsView,
-  signalLine,
+  shiftOf,
   sourcesLine,
 } from './climate-signals.js'
 import { signalsSchema } from './signals-api.js'
@@ -26,31 +28,40 @@ describe('climate reading by other signals', () => {
     expect(signalsSchema.safeParse(exampleSignals()).success).toBe(true)
   })
 
-  it('says how each signal compares', () => {
-    expect(
-      signalLine({ source: 'checkin', topic: 'Bem-estar', current: 2.74, previous: 3.6, answers: 8 }),
-    ).toBe('Check-in · Bem-estar 2,7 (antes 3,6)')
-    expect(signalLine({ source: 'survey', topic: 'Clima', current: 3.4, previous: 3.9, answers: 9 })).toBe(
-      'Clima · 3,4 (empresa 3,9)',
-    )
-    expect(signalLine({ source: 'survey', topic: 'Clima', current: 3.7, previous: null, answers: 40 })).toBe(
-      'Clima · 3,7',
-    )
-    expect(
-      signalLine({ source: 'conversations', topic: 'Conversas', current: 2.6, previous: 3.5, answers: 8 }),
-    ).toBe('Conversas · clima 2,6 (antes 3,5)')
-    expect(
-      signalLine({ source: 'conversations', topic: 'Conversas', current: 4, previous: null, answers: 8 }),
-    ).toBe('Conversas · clima 4,0')
-    expect(signalLine({ source: 'slack', topic: 'Slack', current: 2.8, previous: 3.4, answers: 7 })).toBe(
-      'Slack · clima 2,8 (antes 3,4)',
-    )
-    expect(signalLine({ source: 'slack', topic: 'Slack', current: 3, previous: null, answers: 7 })).toBe(
-      'Slack · clima 3,0',
-    )
+  it('marks a signal only when it moves by half a point or more', () => {
+    expect(shiftOf({ current: 2.6, previous: 3.5 })).toBe('down')
+    expect(shiftOf({ current: 3.5, previous: 3 })).toBe('up')
+    expect(shiftOf({ current: 3.4, previous: 3.6 })).toBe('same')
+    expect(shiftOf({ current: 2, previous: null })).toBe('same')
   })
 
-  it('opens with the company, then what asks for attention, and names the leader when two teams share a name', () => {
+  it('compares the survey with the company and every other signal with the weeks before', () => {
+    const signal = { topic: 'Clima', current: 3.4, previous: 3.9, answers: 9 }
+    expect(comparedWith({ ...signal, source: 'survey' })).toBe('empresa 3,9')
+    expect(comparedWith({ ...signal, source: 'slack' })).toBe('antes 3,9')
+    expect(comparedWith({ ...signal, source: 'survey', previous: null })).toBeNull()
+  })
+
+  it('lines up one column per signal, in the same order for every team', () => {
+    const groups = exampleSignals().reading?.groups ?? []
+    const labels = ['Pesquisa', 'Carga de trabalho', 'Bem-estar', 'Conversas', 'Slack']
+    expect(noteColumns(groups).map((column) => column.label)).toEqual(labels)
+    expect(noteColumns([...groups].reverse())).toHaveLength(labels.length)
+    const html = render()
+    expect(html.match(/sem nota/g)).toHaveLength(2)
+  })
+
+  it('opens the reading with how many teams fell, without counting the company', () => {
+    const [sales, care, company] = exampleSignals().reading?.groups ?? []
+    if (!sales || !care || !company) throw new Error('example changed')
+    expect(fellCount([sales, care, { ...company, direction: 'worse' }])).toBe(1)
+    expect(render()).toContain('1 time piorou nesta semana')
+    expect(
+      render({ ...exampleSignals(), reading: { id: 'r', week: '2026-12-14', groups: [care, company] } }),
+    ).toContain('Nenhum time piorou nesta semana')
+  })
+
+  it('opens with the company, then what asks for attention, and always names who leads the team', () => {
     const [sales, care, company] = exampleSignals().reading?.groups ?? []
     if (!sales || !care || !company) throw new Error('example changed')
     const careInner = {
@@ -63,14 +74,13 @@ describe('climate reading by other signals', () => {
     }
     const ordered = byAttention([care, careInner, sales, company])
     expect(ordered.map((group) => group.id)).toEqual([company.id, sales.id, careInner.id, care.id])
-    expect([...repeatedNames(ordered)]).toEqual(['Atendimento'])
     const html = render({
       ...exampleSignals(),
       reading: { id: 'r', week: '2026-12-14', groups: [care, careInner, sales, company] },
     })
     expect(html).toContain('Mostrar os 2 estáveis ou melhorando')
     expect(html).not.toContain('time de Lia Prado')
-    expect(html).not.toContain('time de Ícaro Nogueira')
+    expect(html).toContain('time de Ícaro Nogueira')
     expect(html).toContain('Vendas')
     expect(html).not.toContain('Atendimento')
     expect([care, careInner, sales, company].filter(foldable).map((group) => group.id)).toEqual([
@@ -88,7 +98,7 @@ describe('climate reading by other signals', () => {
 
   it('lists only the connected sources and keeps only the number rule in the help', () => {
     expect(sourcesLine(exampleSignals().sources)).toBe(
-      'Com base em: pesquisa, check-in semanal, conversas e Slack',
+      'com base em pesquisa, check-in semanal, conversas e Slack',
     )
     expect(t.help).toBe(
       'Notas de 1 a 5. Compara as últimas 3 semanas com as 3 anteriores. Piora ou melhora com diferença de 0,5 ou mais. Só times com 5 pessoas ou mais.',
@@ -96,16 +106,16 @@ describe('climate reading by other signals', () => {
     const sources = exampleSignals().sources.map((item) =>
       item.source === 'slack' ? { ...item, connected: false } : item,
     )
-    expect(sourcesLine(sources)).toBe('Com base em: pesquisa, check-in semanal e conversas')
+    expect(sourcesLine(sources)).toBe('com base em pesquisa, check-in semanal e conversas')
     const withoutConversations = sources.map((item) =>
       item.source === 'conversations' ? { ...item, connected: false } : item,
     )
-    expect(sourcesLine(withoutConversations)).toBe('Com base em: pesquisa e check-in semanal')
+    expect(sourcesLine(withoutConversations)).toBe('com base em pesquisa e check-in semanal')
     expect(sourcesLine(sources.map((item) => ({ ...item, connected: item.source === 'checkin' })))).toBe(
-      'Com base em: check-in semanal',
+      'com base em check-in semanal',
     )
     expect(sourcesLine(sources.map((item) => ({ ...item, connected: false })))).toBe(
-      'Nenhum sinal conectado ainda.',
+      'nenhum sinal conectado ainda',
     )
     const html = render()
     expect(html).not.toContain('não conectado')
@@ -116,7 +126,17 @@ describe('climate reading by other signals', () => {
     const html = render()
     expect(html.match(/e-btn-primary/g)).toHaveLength(1)
     expect(html).toContain('Mensagem para Ícaro Nogueira')
-    expect(html).toContain('Sugestão: Nenhuma ação nesta semana')
+    expect(html.match(/aria-expanded="true"/g)).toHaveLength(1)
+    expect(html).toContain('Sugestão da IA')
+  })
+
+  it('says what will appear while there is no reading or nobody answered', () => {
+    expect(render({ ...exampleSignals(), reading: null })).toContain(
+      'A primeira leitura sai na próxima segunda.',
+    )
+    expect(render({ ...exampleSignals(), reading: { id: 'r', week: '2026-12-14', groups: [] } })).toContain(
+      'Nenhum time com 5 pessoas ou mais respondeu nas últimas semanas.',
+    )
   })
 
   it('says when the message went out', () => {

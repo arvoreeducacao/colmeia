@@ -229,7 +229,7 @@ export function ClimatePage() {
   const resource = useResource(load)
   const title = manager ? text.title : text.leaderTitle
   const create = manager ? (
-    <ButtonLink variant="primary" size="sm" to="/climate/surveys/new">
+    <ButtonLink size="sm" to="/climate/surveys/new">
       <Plus aria-hidden="true" />
       {text.newSurvey}
     </ButtonLink>
@@ -248,7 +248,12 @@ export function ClimatePage() {
           pending={resource.status === 'loading'}
           summary={resource.status === 'ready' ? surveysSummary(resource.data.surveys) : undefined}
         />
-        {manager ? <ClimateSignalsSection /> : null}
+        {manager ? (
+          <>
+            <ClimateSignalsSection />
+            <h2 className="cl-heading">{text.surveys}</h2>
+          </>
+        ) : null}
         <ResourceView
           resource={resource}
           loading={text.loading}

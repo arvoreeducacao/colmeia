@@ -24,6 +24,7 @@ export const climateMessages = {
     },
     title: 'Clima',
     leaderTitle: 'Clima do meu time',
+    surveys: 'Pesquisas',
     help: 'O time de Gente faz uma pesquisa longa duas vezes por ano e pulsos curtos. O agente pergunta a cada pessoa no Slack, e o resultado só mostra grupos com 5 respostas ou mais.',
     leaderHelp:
       'Aqui ficam as pesquisas que já abriram. Você vê a empresa toda e os times que lidera, sempre em grupos com 5 respostas ou mais.',

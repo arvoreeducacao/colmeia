@@ -1,12 +1,14 @@
-import { useEffect, useRef, useState } from 'react'
+import { ArrowDown, ArrowUp, CaretDown, Pulse } from '@phosphor-icons/react'
+import { type CSSProperties, useEffect, useId, useRef, useState } from 'react'
 import { useResource } from '../../api/use-resource.js'
 import { formatCalendarDate, interpolate, plural } from '../../i18n/format.js'
 import { AiMark } from '../../ui/ai.js'
 import { useAutoGrow } from '../../ui/auto-grow.js'
 import { Button, ButtonLink } from '../../ui/button.js'
+import { EmptyState, ErrorState } from '../../ui/empty-state.js'
 import { HelpTip } from '../../ui/help-tip.js'
+import { BusyBar } from '../../ui/resource-view.js'
 import { Bone } from '../../ui/skeleton.js'
-import { ResourceView } from '../../ui/resource-view.js'
 import { type Status, StatusDot } from '../../ui/status-dot.js'
 import {
   type ClimateSignals,
@@ -15,6 +17,7 @@ import {
   type GroupReading,
   loadSignals,
   type Signal,
+  signalSources,
 } from './signals-api.js'
 import { signalsMessages as t } from './signals-messages.js'
 
@@ -35,20 +38,47 @@ const directionDot: Record<GroupReading['direction'], Status> = {
   steady: 'idle',
 }
 
-export function signalLine(signal: Signal): string {
-  const values = {
-    topic: signal.topic,
-    current: decimal(signal.current),
-    previous: signal.previous === null ? '' : decimal(signal.previous),
-  }
-  if (signal.source === 'checkin')
-    return interpolate(signal.previous === null ? t.signal.checkinNew : t.signal.checkin, values)
-  if (signal.source === 'conversations')
-    return interpolate(signal.previous === null ? t.signal.conversationsNew : t.signal.conversations, values)
-  if (signal.source === 'slack')
-    return interpolate(signal.previous === null ? t.signal.slackNew : t.signal.slack, values)
-  return interpolate(signal.previous === null ? t.signal.surveyCompany : t.signal.survey, values)
+export const SHIFT = 0.5
+
+export type Shift = 'up' | 'down' | 'same'
+
+export function shiftOf(signal: Pick<Signal, 'current' | 'previous'>): Shift {
+  if (signal.previous === null) return 'same'
+  const change = signal.current - signal.previous
+  if (change <= -SHIFT) return 'down'
+  if (change >= SHIFT) return 'up'
+  return 'same'
 }
+
+export function comparedWith(signal: Signal): string | null {
+  if (signal.previous === null) return null
+  return interpolate(signal.source === 'survey' ? t.versusCompany : t.versusBefore, {
+    value: decimal(signal.previous),
+  })
+}
+
+export type NoteColumn = { id: string; label: string }
+
+const columnId = (signal: Pick<Signal, 'source' | 'topic'>) => `${signal.source}:${signal.topic}`
+
+export function noteColumns(groups: readonly GroupReading[]): NoteColumn[] {
+  const found = new Map<string, NoteColumn & { source: Signal['source'] }>()
+  for (const signal of groups.flatMap((group) => group.signals)) {
+    const id = columnId(signal)
+    if (!found.has(id))
+      found.set(id, {
+        id,
+        source: signal.source,
+        label: signal.source === 'checkin' ? signal.topic : t.columns[signal.source],
+      })
+  }
+  return [...found.values()]
+    .sort((a, b) => signalSources.indexOf(a.source) - signalSources.indexOf(b.source))
+    .map(({ id, label }) => ({ id, label }))
+}
+
+export const fellCount = (groups: readonly GroupReading[]) =>
+  groups.filter((group) => group.teamName !== null && group.direction === 'worse').length
 
 export function decidedLine(group: GroupReading): string {
   const leader = group.leader?.name ?? ''
@@ -76,14 +106,6 @@ export function byAttention(groups: readonly GroupReading[]): GroupReading[] {
   })
 }
 
-export function repeatedNames(groups: readonly GroupReading[]): Set<string> {
-  const seen = new Map<string, number>()
-  for (const group of groups) {
-    if (group.teamName) seen.set(group.teamName, (seen.get(group.teamName) ?? 0) + 1)
-  }
-  return new Set([...seen].filter(([, count]) => count > 1).map(([name]) => name))
-}
-
 type Phase = 'shown' | 'leaving' | 'undo' | 'gone'
 type Row = { group: GroupReading; phase: Phase; fresh: boolean }
 
@@ -97,39 +119,38 @@ export function sourcesLine(sources: ClimateSignals['sources']): string {
   return interpolate(t.sources.based, { list: list ?? '' })
 }
 
-function Message({
-  group,
-  value,
-  edited,
-  onChange,
-}: {
-  group: GroupReading
-  value: string
-  edited: boolean
-  onChange: (value: string) => void
-}) {
-  const ref = useAutoGrow(value)
+const shiftIcon = { up: ArrowUp, down: ArrowDown } as const
+
+function Note({ label, signal }: { label: string; signal: Signal | undefined }) {
+  if (!signal)
+    return (
+      <div className="cs-note is-same">
+        <dt>{label}</dt>
+        <dd className="cs-note-none">
+          <span aria-hidden="true">–</span>
+          <span className="e-visually-hidden">{t.noNote}</span>
+        </dd>
+      </div>
+    )
+  const shift = shiftOf(signal)
+  const compared = comparedWith(signal)
+  const Icon = shift === 'same' ? null : shiftIcon[shift]
   return (
-    <>
-      <textarea
-        ref={ref}
-        className={edited ? 'cs-message' : 'cs-message is-ai'}
-        aria-label={interpolate(t.messageLabel, { leader: group.leader?.name ?? '' })}
-        value={value}
-        rows={2}
-        onChange={(event) => onChange(event.target.value)}
-      />
-      {edited ? null : (
-        <span className="cs-written">
-          <AiMark />
-          {t.tag}
-        </span>
-      )}
-    </>
+    <div className={`cs-note is-${shift}`}>
+      <dt>{label}</dt>
+      <dd>
+        <b className="cs-note-value">
+          {decimal(signal.current)}
+          {Icon ? <Icon weight="bold" aria-hidden="true" /> : null}
+          {shift === 'same' ? null : <span className="e-visually-hidden">{t.shift[shift]}</span>}
+        </b>
+        {compared ? <span className="cs-note-before">{compared}</span> : null}
+      </dd>
+    </div>
   )
 }
 
-function Proposal({
+function Message({
   group,
   primary,
   busy,
@@ -144,39 +165,47 @@ function Proposal({
   onApprove: (message: string | undefined) => void
   onDismiss: () => void
 }) {
-  const [open, setOpen] = useState(primary)
   const [text, setText] = useState(group.message ?? '')
   const edited = text !== (group.message ?? '')
+  const ref = useAutoGrow(text)
+  const id = useId()
   return (
-    <div className="cs-proposal">
-      <p className="cs-nudge">
-        <AiMark />
-        {interpolate(t.nudge, { leader: group.leader?.name ?? '' })}
+    <div className="cs-message">
+      <label className="cs-label" htmlFor={id}>
+        {interpolate(t.messageLabel, { leader: group.leader?.name ?? '' })}
+      </label>
+      <textarea
+        ref={ref}
+        id={id}
+        className={edited ? 'cs-text' : 'cs-text is-ai'}
+        value={text}
+        rows={3}
+        onChange={(event) => setText(event.target.value)}
+      />
+      <p className="cs-written">
+        {edited ? null : (
+          <span className="cs-tag">
+            <AiMark />
+            {t.tag}
+          </span>
+        )}
+        <span>{t.delivery}</span>
       </p>
-      <button
-        type="button"
-        className="cs-link"
-        aria-expanded={open}
-        onClick={() => setOpen((value) => !value)}
-      >
-        {open ? t.hideMessage : t.showMessage}
-      </button>
-      {open ? <Message group={group} value={text} edited={edited} onChange={setText} /> : null}
       {error ? (
-        <p className="e-field-error" role="alert">
+        <p className="cs-failed" role="alert">
+          <StatusDot status="risk" />
           {t.failed}
         </p>
       ) : null}
       <div className="cs-actions">
         <Button
           variant={primary ? 'primary' : 'default'}
-          size="sm"
           disabled={busy}
           onClick={() => onApprove(edited && text.trim() ? text : undefined)}
         >
           {busy ? t.working : t.approve}
         </Button>
-        <Button variant="quiet" size="sm" disabled={busy} onClick={onDismiss}>
+        <Button variant="tertiary" disabled={busy} onClick={onDismiss}>
           {t.dismiss}
         </Button>
       </div>
@@ -184,67 +213,109 @@ function Proposal({
   )
 }
 
+function Themes({ themes }: { themes: readonly string[] }) {
+  if (themes.length === 0) return null
+  return (
+    <div>
+      <p className="cs-label">{t.themes}</p>
+      <ul className="cs-themes">
+        {themes.map((theme) => (
+          <li key={theme}>{theme}</li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+function teamMeta(group: GroupReading): string {
+  return [
+    t.direction[group.direction],
+    group.teamName !== null && group.leader ? interpolate(t.ledBy, { leader: group.leader.name }) : null,
+    plural(group.people, t.people),
+  ]
+    .filter(Boolean)
+    .join(' · ')
+}
+
+function rowState(group: GroupReading, open: boolean): string | null {
+  if (group.status === 'proposed') return open ? null : t.ready
+  if (group.status === 'approved') return decidedLine(group)
+  return null
+}
+
 function GroupRow({
   row,
-  repeated,
+  columns,
+  open,
   primary,
   busy,
   error,
+  onToggle,
   onMove,
 }: {
   row: Row
-  repeated: boolean
+  columns: readonly NoteColumn[]
+  open: boolean
   primary: boolean
   busy: boolean
   error: boolean
+  onToggle: () => void
   onMove: (move: GroupMove, message?: string) => void
 }) {
   const { group, phase } = row
+  const id = useId()
+  const name = group.teamName ?? t.company
   if (phase === 'gone') return null
   if (phase === 'undo')
     return (
-      <li className="cs-group is-quiet">
+      <li className="cs-team is-quiet">
         <p className="cs-line" role="status">
-          {t.dismissed}
-          <button type="button" className="cs-link" disabled={busy} onClick={() => onMove('undo')}>
+          {interpolate(t.dismissed, { team: name })}
+          <Button variant="tertiary" size="sm" disabled={busy} onClick={() => onMove('undo')}>
             {t.undo}
-          </button>
+          </Button>
         </p>
       </li>
     )
-  const name = group.teamName ?? t.company
+  const state = rowState(group, open)
+  const names = ['cs-team', open ? 'is-open' : '', phase === 'leaving' ? 'is-leaving' : '']
   return (
-    <li className={`cs-group${phase === 'leaving' ? ' is-leaving' : ''}`}>
-      <StatusDot status={directionDot[group.direction]} />
-      <div className="cs-body">
-        <p className="cs-head">
-          <b>{name}</b>
-          <span className="cs-meta">
-            {repeated && group.leader ? `${interpolate(t.ledBy, { leader: group.leader.name })} · ` : ''}
-            {t.direction[group.direction]} · {plural(group.people, t.people)}
-          </span>
-        </p>
-        <p className="cs-summary">{group.summary}</p>
-        {group.themes.length > 0 ? (
-          <ul className="cs-themes">
-            {group.themes.map((theme) => (
-              <li key={theme} className="e-chip">
-                {theme}
-              </li>
-            ))}
-          </ul>
-        ) : null}
-        <ul className="cs-signals">
-          {group.signals.map((signal) => (
-            <li key={`${signal.source}-${signal.topic}`}>{signalLine(signal)}</li>
+    <li className={names.filter(Boolean).join(' ')}>
+      <div className="cs-row">
+        <div className="cs-who">
+          <h3 className="cs-name">
+            <StatusDot status={directionDot[group.direction]} />
+            <button type="button" aria-expanded={open} aria-controls={id} onClick={onToggle}>
+              {name}
+            </button>
+          </h3>
+          <p className="cs-meta">{teamMeta(group)}</p>
+        </div>
+        <dl className="cs-notes">
+          {columns.map((column) => (
+            <Note
+              key={column.id}
+              label={column.label}
+              signal={group.signals.find((signal) => columnId(signal) === column.id)}
+            />
           ))}
-        </ul>
-        {group.status === 'approved' ? (
-          <p className={`cs-line${row.fresh ? ' e-fresh' : ''}`} role="status">
-            {decidedLine(group)}
-          </p>
-        ) : group.status === 'proposed' ? (
-          <Proposal
+        </dl>
+        <span className="cs-state">
+          {state ? (
+            <span className={row.fresh ? 'e-fresh' : undefined} role={row.fresh ? 'status' : undefined}>
+              {state}
+            </span>
+          ) : null}
+          <CaretDown aria-hidden="true" />
+        </span>
+      </div>
+      <div className="cs-detail" id={id} hidden={!open}>
+        <div className="cs-reading-text">
+          <p className="cs-summary">{group.summary}</p>
+          <Themes themes={group.themes} />
+        </div>
+        {group.status === 'proposed' ? (
+          <Message
             group={group}
             primary={primary}
             busy={busy}
@@ -253,7 +324,10 @@ function GroupRow({
             onDismiss={() => onMove('dismiss')}
           />
         ) : (
-          <p className="cs-action">{interpolate(t.suggestion, { action: group.action })}</p>
+          <div>
+            <p className="cs-label">{t.suggestion}</p>
+            <p className="cs-summary">{group.action}</p>
+          </div>
         )}
       </div>
     </li>
@@ -265,7 +339,7 @@ export const foldable = (group: GroupReading) =>
 
 export function GroupList({ groups }: { groups: readonly GroupReading[] }) {
   const [folded] = useState(() => new Set(groups.filter(foldable).map((group) => group.id)))
-  const [open, setOpen] = useState(false)
+  const [all, setAll] = useState(false)
   const [rows, setRows] = useState<Row[]>(() =>
     byAttention(groups).map((group) => ({
       group,
@@ -273,6 +347,10 @@ export function GroupList({ groups }: { groups: readonly GroupReading[] }) {
       fresh: false,
     })),
   )
+  const [opened, setOpened] = useState<ReadonlySet<string>>(() => {
+    const first = firstProposed(rows)
+    return new Set(first ? [first] : [])
+  })
   const [busy, setBusy] = useState<string | null>(null)
   const [failed, setFailed] = useState<string | null>(null)
   const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>())
@@ -289,6 +367,12 @@ export function GroupList({ groups }: { groups: readonly GroupReading[] }) {
     if (previous) clearTimeout(previous)
     timers.current.set(id, setTimeout(run, ms))
   }
+  const toggle = (id: string) =>
+    setOpened((current) => {
+      const next = new Set(current)
+      if (!next.delete(id)) next.add(id)
+      return next
+    })
   const move = async (id: string, kind: GroupMove, message?: string) => {
     setBusy(id)
     setFailed(null)
@@ -313,108 +397,176 @@ export function GroupList({ groups }: { groups: readonly GroupReading[] }) {
     }
   }
   const primary = firstProposed(rows)
-  const repeated = repeatedNames(rows.map((row) => row.group))
-  const hidden = rows.filter((row) => folded.has(row.group.id) && row.phase !== 'gone').length
-  const visible = open ? rows : rows.filter((row) => !folded.has(row.group.id))
+  const columns = noteColumns(groups)
+  const foldedCount = rows.filter((row) => folded.has(row.group.id) && row.phase !== 'gone').length
+  const visible = all ? rows : rows.filter((row) => !folded.has(row.group.id))
   return (
-    <ul className="cs-groups">
-      {visible.map((row) => (
-        <GroupRow
-          key={row.group.id}
-          row={row}
-          repeated={row.group.teamName !== null && repeated.has(row.group.teamName)}
-          primary={row.group.id === primary}
-          busy={busy === row.group.id}
-          error={failed === row.group.id}
-          onMove={(kind, message) => void move(row.group.id, kind, message)}
-        />
-      ))}
-      {!open && hidden > 0 ? (
-        <li className="cs-fold">
-          <Button variant="tertiary" size="sm" onClick={() => setOpen(true)}>
-            {plural(hidden, t.showSteady)}
-          </Button>
-        </li>
+    <div className="cs-board" style={{ '--cs-columns': columns.length } as CSSProperties}>
+      <div className="cs-row cs-columns" aria-hidden="true">
+        <span>{t.columns.team}</span>
+        <span className="cs-notes">
+          {columns.map((column) => (
+            <span key={column.id}>{column.label}</span>
+          ))}
+        </span>
+        <span />
+      </div>
+      <ul className="cs-teams">
+        {visible.map((row) => (
+          <GroupRow
+            key={row.group.id}
+            row={row}
+            columns={columns}
+            open={opened.has(row.group.id)}
+            primary={row.group.id === primary}
+            busy={busy === row.group.id}
+            error={failed === row.group.id}
+            onToggle={() => toggle(row.group.id)}
+            onMove={(kind, message) => void move(row.group.id, kind, message)}
+          />
+        ))}
+      </ul>
+      {foldedCount > 0 ? (
+        <Button variant="tertiary" className="cs-fold" onClick={() => setAll((value) => !value)}>
+          {all ? t.hideSteady : plural(foldedCount, t.showSteady)}
+        </Button>
       ) : null}
-    </ul>
+    </div>
   )
 }
 
-export function SignalsView({ data }: { data: ClimateSignals }) {
+function ReadingHead({ title, meta, help = false }: { title: string; meta?: string; help?: boolean }) {
   return (
-    <section className="cs-card" aria-labelledby="cs-title">
-      <header className="cs-card-head">
-        <h2 className="cs-title" id="cs-title">
+    <header className="cs-head">
+      <h2 className="cs-title" id="cs-title">
+        {title}
+        {help ? <HelpTip label={t.title} text={t.help} /> : null}
+      </h2>
+      {meta ? (
+        <p className="cs-meta cs-source">
           <AiMark />
-          {t.title}
-          <HelpTip label={t.title} text={t.help} />
-        </h2>
-      </header>
-      <p className="cs-sources">{sourcesLine(data.sources)}</p>
-      {!data.enabled ? (
-        <div className="cs-off">
-          <p className="cs-off-title">{t.off.title}</p>
-          <p className="cs-muted">{t.off.text}</p>
-          <ButtonLink to="/settings/agents" size="sm">
-            {t.off.link}
-          </ButtonLink>
-        </div>
-      ) : !data.reading ? (
-        <p className="cs-muted">{t.waiting}</p>
-      ) : (
-        <>
-          <p className="cs-muted">{interpolate(t.week, { date: formatCalendarDate(data.reading.week) })}</p>
-          {data.reading.groups.length > 0 ? (
-            <GroupList groups={data.reading.groups} />
-          ) : (
-            <p className="cs-muted">{t.empty}</p>
-          )}
-        </>
-      )}
+          {meta}
+        </p>
+      ) : null}
+    </header>
+  )
+}
+
+function readingMeta(data: ClimateSignals): string {
+  const week = data.reading ? interpolate(t.week, { date: formatCalendarDate(data.reading.week) }) : t.weekly
+  return `${week} · ${sourcesLine(data.sources)}`
+}
+
+function ReadingBody({ data }: { data: ClimateSignals }) {
+  if (!data.enabled)
+    return (
+      <EmptyState
+        icon={Pulse}
+        title={t.off.title}
+        text={t.off.text}
+        action={<ButtonLink to="/settings/agents">{t.off.link}</ButtonLink>}
+      />
+    )
+  if (!data.reading) return <EmptyState icon={Pulse} title={t.waiting.title} text={t.waiting.text} />
+  if (data.reading.groups.length === 0)
+    return <EmptyState icon={Pulse} title={t.empty.title} text={t.empty.text} />
+  return <GroupList groups={data.reading.groups} />
+}
+
+export function SignalsView({ data }: { data: ClimateSignals }) {
+  const groups = data.enabled ? (data.reading?.groups ?? []) : []
+  return (
+    <section className="cs-reading" aria-labelledby="cs-title">
+      <ReadingHead
+        title={groups.length > 0 ? plural(fellCount(groups), t.headline) : t.title}
+        meta={data.enabled ? readingMeta(data) : undefined}
+        help={groups.length > 0}
+      />
+      <ReadingBody data={data} />
     </section>
   )
 }
 
+const boneRows = [
+  { name: '96px', meta: '148px' },
+  { name: '132px', meta: '212px', open: true },
+  { name: '108px', meta: '196px' },
+]
+
 function SignalsBones() {
   return (
-    <section className="cs-card" aria-labelledby="cs-title" aria-busy="true">
-      <header className="cs-card-head">
+    <section className="cs-reading" aria-labelledby="cs-title" aria-busy="true">
+      <header className="cs-head">
         <h2 className="cs-title" id="cs-title">
-          <AiMark />
           {t.title}
         </h2>
+        <Bone className="cs-meta-bone" />
       </header>
-      <span className="cs-bones sk" role="status" aria-label={t.loading}>
-        <Bone width="46%" />
-        <Bone width="28%" />
-        <span className="cs-bone-row">
-          <Bone width="34%" height={12} />
-          <Bone width="72%" />
-        </span>
-        <span className="cs-bone-row">
-          <Bone width="30%" height={12} />
-          <Bone width="64%" />
-        </span>
-        <Bone width="22%" height={12} />
-      </span>
+      <div
+        className="cs-board sk"
+        role="status"
+        aria-label={t.loading}
+        style={{ '--cs-columns': 3 } as CSSProperties}
+      >
+        <span className="cs-row cs-columns" />
+        <div className="cs-teams">
+          {boneRows.map((row) => (
+            <div key={row.name} className={row.open ? 'cs-team is-open' : 'cs-team'}>
+              <div className="cs-row">
+                <div className="cs-who">
+                  <Bone width={row.name} height={14} />
+                  <Bone width={row.meta} />
+                </div>
+                <div className="cs-notes">
+                  {['first', 'second', 'third'].map((key) => (
+                    <div key={key} className="cs-note">
+                      <Bone width="28px" height={14} />
+                      <Bone width="56px" />
+                    </div>
+                  ))}
+                </div>
+              </div>
+              {row.open ? (
+                <div className="cs-detail">
+                  <div className="cs-reading-text">
+                    <Bone width="92%" />
+                    <Bone width="64%" />
+                    <Bone width="38%" />
+                  </div>
+                  <div className="cs-message">
+                    <Bone width="44%" />
+                    <Bone height={92} className="cs-text-bone" />
+                    <Bone width="148px" height={36} className="cs-text-bone" />
+                  </div>
+                </div>
+              ) : null}
+            </div>
+          ))}
+        </div>
+      </div>
     </section>
   )
 }
 
 export function ClimateSignalsSection() {
   const resource = useResource(loadSignals)
-  if (resource.status === 'loading') {
+  if (resource.status === 'loading') return <SignalsBones />
+  if (resource.status === 'error')
     return (
-      <div className="cs-wrap">
-        <SignalsBones />
-      </div>
+      <section className="cs-reading" aria-labelledby="cs-title">
+        <ReadingHead title={t.title} />
+        <ErrorState
+          title={t.failure.title}
+          text={t.failure.text}
+          retry={t.failure.retry}
+          onRetry={resource.retry ?? (() => window.location.reload())}
+        />
+      </section>
     )
-  }
   return (
-    <div className="cs-wrap">
-      <ResourceView resource={resource} loading={t.loading} shape="list" rows={3} error={t.failure}>
-        {(data) => <SignalsView data={data} />}
-      </ResourceView>
-    </div>
+    <>
+      <SignalsView data={resource.data} />
+      {resource.refreshing ? <BusyBar /> : null}
+    </>
   )
 }
