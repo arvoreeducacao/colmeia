@@ -454,6 +454,8 @@ const sessions = new SessionStore(pool, Date.now, {
   sensitiveTtlMs: SENSITIVE_SESSION_TTL_MS,
   earlyAccess: config.earlyAccess,
 })
+const endedRoles = await sessions.endUnlistedRoles(config.roleGrants)
+if (endedRoles > 0) console.log(`roles ended because they left ROLE_GRANTS: ${endedRoles}`)
 const handoff = {
   core,
   steps: (requestId: string) => flows.engine.stepsOf(requestId),
