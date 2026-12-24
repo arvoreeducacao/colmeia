@@ -227,7 +227,7 @@ function SuggestionItem({
       ) : null}
       <div className="pf-suggestion-actions">
         {suggestion.kind === 'leader_skew' || suggestion.kind === 'self_gap' ? null : (
-          <Button size="sm" variant="primary" disabled={busy} onClick={() => void apply()}>
+          <Button size="sm" disabled={busy} onClick={() => void apply()}>
             {busy ? text.working : text.calibration.apply}
           </Button>
         )}

@@ -5152,6 +5152,13 @@
   border: 1px solid var(--line);
 }
 
+:root[data-theme="dark"] .rc-live-term {
+  --term-bg: var(--canvas);
+  --term-line: var(--line);
+  --term-ink: var(--ink);
+  --term-ink-2: var(--muted);
+}
+
 .rc-live-term-head {
   display: flex;
   align-items: center;

@@ -221,7 +221,7 @@ function Conversations({ own }: { own: OwnJourney }) {
   ))
 }
 
-function OwnContents({ own, today }: { own: OwnJourney; today: string }) {
+function OwnContents({ own, today, leads }: { own: OwnJourney; today: string; leads: boolean }) {
   const groups = ownGroups(own, today)
   const { next } = groups
   const start = own.startDate
@@ -236,7 +236,7 @@ function OwnContents({ own, today }: { own: OwnJourney; today: string }) {
             </h3>
             <p className="mo-muted">{contentFacts(next)}</p>
           </div>
-          <ButtonLink variant="primary" to={lessonHref(next)}>
+          <ButtonLink variant={leads ? 'primary' : 'default'} to={lessonHref(next)}>
             {mine.start}
           </ButtonLink>
         </section>
@@ -340,7 +340,7 @@ export function JourneyScreen({
             fetcher={fetcher}
           />
         ))}
-        {own && hasOwn ? <OwnContents own={own} today={today} /> : null}
+        {own && hasOwn ? <OwnContents own={own} today={today} leads={journey.checkins.length === 0} /> : null}
         {journey.messages.length > 0 ? (
           <section aria-labelledby="jr-messages" className="jr-messages">
             <h2 className="jr-h" id="jr-messages">

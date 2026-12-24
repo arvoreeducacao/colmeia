@@ -171,7 +171,6 @@ function columnsOf(busy: string | null, onPublish: Act, onCheck: Act) {
           return (
             <Button
               size="sm"
-              variant="primary"
               disabled={working}
               data-publish={challenge.id}
               aria-label={interpolate(text.publishFor, { title: challenge.title })}

@@ -1,9 +1,3 @@
-.ls-meta {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
 .ls-search {
   display: flex;
   align-items: center;
@@ -49,10 +43,11 @@
   flex: none;
 }
 
+.ls-body > .e-model-head {
+  margin-bottom: var(--cera-space-6);
+}
+
 .ls-table-wrap {
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: var(--r-card);
   overflow-x: auto;
 }
 

@@ -229,7 +229,7 @@ export function ChallengeSettingsForm({
       <div className="rc-plan-foot">
         <Button
           type="submit"
-          variant="primary"
+          variant={challenge.status === 'active' || canPublish(challenge) ? 'default' : 'primary'}
           disabled={state === 'saving' || challenge.status === 'checking' || challenge.status === 'archived'}
         >
           {state === 'saving' ? page.saving : page.save}

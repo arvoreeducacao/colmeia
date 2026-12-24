@@ -1,9 +1,11 @@
 import { Checks } from '@phosphor-icons/react'
 import { useState } from 'react'
 import { interpolate, plural } from '../../i18n/format.js'
+import { messages as shellMessages } from '../../shell/messages.js'
 import { PageHeader } from '../../shell/page-header.js'
 import { Button } from '../../ui/button.js'
 import { EmptyState } from '../../ui/empty-state.js'
+import { ModelHead } from '../../ui/model-head.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { decideAdjustment, loadPending, type PendingAdjustment } from './clock-api.js'
 import { clockText } from './clock-messages.js'
@@ -70,7 +72,11 @@ export function PendingList({ items, onChanged }: { items: PendingAdjustment[]; 
   const shown = items.filter((item) => !gone.has(item.id))
   return (
     <div className="ck-adjustments">
-      <p className="ck-lead">{plural(shown.length, t.lead)}</p>
+      <ModelHead
+        eyebrow={shellMessages.nav.bundles.time}
+        title={t.title}
+        summary={plural(shown.length, t.lead)}
+      />
       {shown.length === 0 ? (
         <div className="ck-empty">
           <EmptyState icon={Checks} title={t.empty.title} text={t.empty.text} />
@@ -104,6 +110,7 @@ export function AdjustmentsPage() {
           loading={clockText.loading}
           shape="rows"
           rows={3}
+          heading
           error={{ ...clockText.failure, title: t.loadError }}
         >
           {(data) => <PendingList items={data.items} onChanged={reload} />}

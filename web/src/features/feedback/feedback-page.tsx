@@ -28,9 +28,11 @@ export const problemText = (error: unknown) =>
 
 function WaitingRow({
   item,
+  leads,
   onDecide,
 }: {
   item: FeedbackItem
+  leads: boolean
   onDecide: (item: FeedbackItem, choice: 'confirm' | 'refuse') => Promise<void>
 }) {
   const [busy, setBusy] = useState(false)
@@ -62,7 +64,7 @@ function WaitingRow({
         ) : null}
       </div>
       <div className="fb-waiting-actions">
-        <Button variant="primary" aria-busy={busy} onClick={() => void run('confirm')}>
+        <Button variant={leads ? 'primary' : 'default'} aria-busy={busy} onClick={() => void run('confirm')}>
           {t.waiting.confirm}
           <span className="e-visually-hidden"> {name}</span>
         </Button>
@@ -125,8 +127,8 @@ export function WaitingSection({
         </>
       ) : null}
       <ul className="fb-rows">
-        {waiting.map((item) => (
-          <WaitingRow key={item.id} item={item} onDecide={onDecide} />
+        {waiting.map((item, index) => (
+          <WaitingRow key={item.id} item={item} leads={index === 0} onDecide={onDecide} />
         ))}
         {outcomes.map((outcome) => (
           <OutcomeRow key={outcome.item.id} outcome={outcome} onUndo={() => onUndo(outcome)} />

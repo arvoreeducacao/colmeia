@@ -217,7 +217,6 @@ export function MatchCard({
           <div className="rc-int-actions">
             <Button
               size="sm"
-              variant="primary"
               disabled={busy || !ready}
               onClick={() => onInvite(match, message.trim(), tellLeader && leader ? note.trim() : null)}
             >

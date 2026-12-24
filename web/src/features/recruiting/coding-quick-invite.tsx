@@ -101,7 +101,7 @@ export function QuickInviteForm({
       />
       <ChoiceGroup label={plan.format} choices={formatChoices} value={format} onChange={setFormat} />
       <WayPicker state={way} />
-      <Button type="submit" variant="primary" disabled={!person || !setup || sending}>
+      <Button type="submit" disabled={!person || !setup || sending}>
         {sending ? text.sending : text.quick.send}
       </Button>
       {setup ? (

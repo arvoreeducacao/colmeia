@@ -10,6 +10,7 @@ import { ButtonLink } from '../../ui/button.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { FilterTabs } from '../../ui/filter-tabs.js'
 import { HelpTip } from '../../ui/help-tip.js'
+import { ModelHead } from '../../ui/model-head.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { StatusDot } from '../../ui/status-dot.js'
 import { loadReports, type ReportSummary } from './api.js'
@@ -196,14 +197,7 @@ export function InboxPage() {
     <>
       <PageHeader
         title={text.title}
-        meta={
-          waiting === null ? undefined : (
-            <span className="ls-meta">
-              {plural(waiting, text.waiting)}
-              <HelpTip label={text.title} text={text.help} side="below" />
-            </span>
-          )
-        }
+        meta={waiting === null ? undefined : <HelpTip label={text.title} text={text.help} side="below" />}
         actions={
           forbidden(resource) ? undefined : (
             <label className="ls-search">
@@ -229,6 +223,11 @@ export function InboxPage() {
           </>
         ) : (
           <>
+            <ModelHead
+              title={text.title}
+              pending={resource.status === 'loading'}
+              summary={waiting === null ? undefined : plural(waiting, text.waiting)}
+            />
             <VaultSection />
             <FilterTabs
               label={text.filter.label}

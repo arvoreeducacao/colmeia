@@ -436,6 +436,7 @@ export function AdmissionsPage() {
   const payroll = session.roles.includes('payroll') && !runs
   const resource = useResource(loadBoard)
   const meta = resource.status === 'ready' ? boardSummary(resource.data.journeys) : undefined
+  const emailWaits = resource.status === 'ready' && firstEmail(resource.data.journeys) !== null
   return (
     <>
       <PageHeader title={text.title} />
@@ -447,7 +448,7 @@ export function AdmissionsPage() {
             summary={meta}
             actions={
               runs ? (
-                <Button variant="primary" onClick={() => setCreating(true)}>
+                <Button variant={emailWaits ? 'default' : 'primary'} onClick={() => setCreating(true)}>
                   <Plus aria-hidden="true" />
                   {text.create.open}
                 </Button>

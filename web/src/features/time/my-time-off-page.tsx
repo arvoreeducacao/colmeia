@@ -156,6 +156,7 @@ export function MyTeam({
     setView('balances')
     globalThis.document?.getElementById('tm-board')?.scrollIntoView({ behavior: 'smooth' })
   }
+  const leadIndex = board.pending.findIndex((card) => card.canDecide)
   return (
     <section className="tm-team" aria-labelledby="tm-team">
       <div className="tm-team-head">
@@ -166,8 +167,8 @@ export function MyTeam({
       </div>
       {board.pending.length > 0 || due ? (
         <div className="tm-decisions">
-          {board.pending.map((card) => (
-            <PendingRequest key={card.id} card={card} onDecided={onDecided} />
+          {board.pending.map((card, index) => (
+            <PendingRequest key={card.id} card={card} onDecided={onDecided} lead={index === leadIndex} />
           ))}
           <BalancesDue board={board} primary={!waiting} onShow={showBalances} />
         </div>

@@ -73,13 +73,14 @@ describe('internal matches', () => {
     expect(talentPoolSchema.shape.entries.parse(exampleTalentPool(now))).toHaveLength(4)
   })
 
-  it('shows each name with the reasons, the evidence and one primary action', () => {
+  it('shows each name with the reasons and the evidence, and leaves the primary action to the decision', () => {
     const html = renderMatches()
     expect(html).toContain('Gente da casa')
     expect(html).toContain('Marina Teles')
     expect(html).toContain('Analista de Atendimento · Sucesso do Cliente · 26 meses de casa')
     expect(html).toContain('Meta do PDI: conduzir a primeira conversa com escolas novas')
-    expect(html.match(/e-btn-primary/g)).toHaveLength(2)
+    expect(html).not.toContain('e-btn-primary')
+    expect(html.match(/Aprovar e mandar/g)).toHaveLength(2)
     expect(html).toContain('Mensagem para Marina')
     expect(html).not.toContain('Mensagem para Rafael')
     expect(html).toContain('Ver mensagem')

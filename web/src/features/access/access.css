@@ -759,6 +759,12 @@
   color: var(--ink-2);
 }
 
+@media (max-width: 900px) {
+  .ac-sys-state {
+    min-width: 0;
+  }
+}
+
 .ac-sys-detail {
   display: flex;
   flex-direction: column;

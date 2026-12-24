@@ -20,7 +20,7 @@ import { balanceSentence, canAskOn, dayStatus, leadLine, punchActions, punchLabe
 import { CompanyView, closeIsPrimary, filterRows } from './company-clock-page.js'
 import { feature } from './feature.js'
 import { formatDuration, formatSignedDuration, lastWorkingDay } from './format.js'
-import { lookDays, MirrorView } from './month-mirror.js'
+import { lookDays, MirrorView, monthSummary } from './month-mirror.js'
 import { ReceiptBody } from './receipt-dialog.js'
 import { TimeClockPanel } from './time-clock-panel.js'
 
@@ -203,7 +203,7 @@ describe('month mirror and adjustments', () => {
 
   it('keeps a negative balance in ink and asks for an adjustment with a tertiary button', () => {
     const html = inRouter(<MirrorView data={ownMonth} self onChanged={noop} />)
-    expect(html).toContain('Você trabalhou 98 h 12 min de 104 h previstas até hoje.')
+    expect(monthSummary(ownMonth, true)).toBe('Você trabalhou 98 h 12 min de 104 h previstas até hoje.')
     expect(html).toContain('−8 h')
     expect(html).not.toContain('class="e-num ck-r neg"')
     expect(html).toContain('e-btn e-btn-tertiary e-btn-sm">Pedir ajuste')
@@ -218,7 +218,7 @@ describe('month mirror and adjustments', () => {
     )
     expect(html).toContain('>Aprovar<')
     expect(html).not.toContain('Pedir ajuste')
-    expect(html).toContain('Trabalhou 98 h 12 min')
+    expect(monthSummary(ownMonth, false)).toContain('Trabalhou 98 h 12 min')
     expect(html.indexOf('>Aprovar<')).toBeLessThan(html.indexOf('ck-mirror'))
     expect(html).toContain('Dias para olhar')
   })
@@ -354,8 +354,9 @@ describe('external time clock', () => {
   it('reads the mirror without asking adjustments in the Colmeia', () => {
     const html = inRouter(<MirrorView data={personMonthExample} self onChanged={noop} />)
     expect(html).toContain('Para corrigir uma batida, peça o ajuste no sistema de ponto.')
-    expect(html).toContain('Você trabalhou')
-    expect(html).not.toContain('previstas')
+    const summary = monthSummary(personMonthExample, true)
+    expect(summary).toContain('Você trabalhou')
+    expect(summary).not.toContain('previstas')
     expect(html).not.toContain('>Saldo<')
     expect(html).not.toContain('Pedir ajuste')
   })

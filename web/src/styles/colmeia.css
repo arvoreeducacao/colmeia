@@ -305,6 +305,7 @@ kbd,
 
 .e-model {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--cera-space-10);
 }
 
@@ -368,5 +369,14 @@ kbd,
 @media (max-width: 640px) {
   .e-model {
     gap: var(--cera-space-8);
+  }
+
+  .e-model-actions:has(input[type="search"]),
+  .e-model-actions > :has(> input[type="search"]) {
+    width: 100%;
+  }
+
+  .e-model-actions > :has(> input[type="search"]) {
+    min-height: 44px;
   }
 }

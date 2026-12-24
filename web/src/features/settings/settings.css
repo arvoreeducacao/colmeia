@@ -947,6 +947,10 @@
   min-height: 0;
 }
 
+.pp-page-body > .sk-editor-wrap {
+  padding: 24px 32px;
+}
+
 .pp .pp-form {
   display: flex;
   flex-direction: column;
@@ -1425,6 +1429,10 @@
 
   .pp-page-body {
     overflow-y: auto;
+  }
+
+  .pp-page-body > .sk-editor-wrap {
+    padding: 16px;
   }
 
   .pp .pp-form {

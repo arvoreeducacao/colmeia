@@ -8,6 +8,7 @@ import { Button, ButtonLink } from '../../ui/button.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { FilterTabs } from '../../ui/filter-tabs.js'
 import { useListSearch } from '../../ui/list-link.js'
+import { ModelHead } from '../../ui/model-head.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { StatusDot } from '../../ui/status-dot.js'
 import { AdjustmentDialog } from './adjustment-dialog.js'
@@ -312,6 +313,17 @@ function OtherDays({ data }: { data: PersonMonth }) {
   )
 }
 
+const hasNothing = (data: PersonMonth) => !data.required && data.days.every((day) => day.punches.length === 0)
+
+export function monthSummary(data: PersonMonth, self: boolean): string | undefined {
+  if (hasNothing(data)) return undefined
+  const line = data.balance ? (self ? t.lead : t.leadOther) : self ? t.leadWorked : t.leadOtherWorked
+  return interpolate(line, {
+    worked: formatDurationLong(data.totals.workedMinutes),
+    expected: formatDurationLong(data.totals.expectedMinutes),
+  })
+}
+
 export function MirrorView({
   data,
   self,
@@ -322,7 +334,7 @@ export function MirrorView({
   onChanged: () => void
 }) {
   const [asking, setAsking] = useState<MirrorDay | null>(null)
-  if (!data.required && data.days.every((day) => day.punches.length === 0)) {
+  if (hasNothing(data)) {
     return (
       <div className="ck-empty">
         <EmptyState
@@ -341,12 +353,6 @@ export function MirrorView({
   }
   return (
     <div className="ck-month">
-      <p className="ck-lead">
-        {interpolate(data.balance ? (self ? t.lead : t.leadOther) : self ? t.leadWorked : t.leadOtherWorked, {
-          worked: formatDurationLong(data.totals.workedMinutes),
-          expected: formatDurationLong(data.totals.expectedMinutes),
-        })}
-      </p>
       <MirrorFacts data={data} />
       {data.source === 'external' ? <p className="ck-muted">{t.externalNote}</p> : null}
       {self ? (
@@ -387,7 +393,6 @@ function PersonMirror({ personId, month }: { personId: string; month: string }) 
     <>
       <PageHeader
         title={name ? interpolate(t.personTitle, { name }) : t.title}
-        meta={monthLabel(month)}
         actions={
           <>
             <ButtonLink to={`?month=${shiftMonth(month, -1)}`} aria-label={t.previous} title={t.previous}>
@@ -403,6 +408,12 @@ function PersonMirror({ personId, month }: { personId: string; month: string }) 
         }
       />
       <div className="e-body">
+        <ModelHead
+          eyebrow={name ?? t.title}
+          title={monthLabel(month)}
+          pending={resource.status === 'loading'}
+          summary={resource.status === 'ready' ? monthSummary(resource.data, self) : undefined}
+        />
         <ResourceView
           resource={resource}
           loading={clockText.loading}

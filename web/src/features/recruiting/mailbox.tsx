@@ -251,7 +251,7 @@ export function MailboxPromptView({ mailbox, onConnect }: { mailbox: Mailbox; on
           {mailbox.needsReconnect ? text.prompt.reconnect : text.prompt.text}
         </span>
       </p>
-      <Button size="sm" variant="primary" onClick={onConnect}>
+      <Button size="sm" onClick={onConnect}>
         {mailbox.needsReconnect ? text.reconnect : text.connect}
       </Button>
     </aside>
