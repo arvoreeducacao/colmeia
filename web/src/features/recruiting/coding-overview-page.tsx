@@ -342,6 +342,7 @@ export function CodingBoardPage({
           eyebrow={messages.assessments.title}
           title={title}
           shape="table"
+          columns={place === 'overview' ? 6 : 5}
           tabs
           stats={place === 'overview' ? 4 : 0}
         />

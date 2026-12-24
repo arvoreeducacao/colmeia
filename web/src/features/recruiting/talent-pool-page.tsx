@@ -392,7 +392,7 @@ export function TalentPoolPage() {
         <Header />
         <div className="e-body">
           <ModelHead eyebrow={text.eyebrow} title={text.title} pending />
-          <Skeleton shape="table" label={messages.loading} rows={4} />
+          <Skeleton shape="table" filters avatar columns={5} label={messages.loading} rows={4} />
         </div>
       </>
     )

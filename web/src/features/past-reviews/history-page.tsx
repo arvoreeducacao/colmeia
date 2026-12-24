@@ -352,6 +352,7 @@ export function PastReviewsPage({ area }: { area: PastArea }) {
           shape="table"
           tabs
           filters
+          columns={3}
           rows={8}
           error={messages.error}
         >

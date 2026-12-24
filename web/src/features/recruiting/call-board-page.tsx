@@ -251,6 +251,7 @@ export function CallBoardPage() {
           eyebrow={messages.assessments.title}
           title={text.nav.title}
           shape="table"
+          columns={8}
           tabs
           stats={3}
         />

@@ -355,7 +355,7 @@ export function LeadersPage() {
           shape="table"
           stats={3}
           filters
-          columns={5}
+          columns={6}
           error={messages.failure}
         >
           {(data) => (

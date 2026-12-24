@@ -313,6 +313,7 @@ export function CleanupPage() {
           shape="table"
           heading
           filters
+          columns={3}
           error={positionsMessages.failure}
         >
           {([groups, options]) => (

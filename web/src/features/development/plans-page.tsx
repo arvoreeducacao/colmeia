@@ -323,7 +323,7 @@ export function PlansPage() {
           loading={text.loading}
           shape="table"
           filters
-          columns={3}
+          columns={5}
           rows={4}
           error={developmentMessages.failure}
         >

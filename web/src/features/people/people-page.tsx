@@ -224,7 +224,7 @@ export function PeopleContent({
               {list && (searching || filtering) ? plural(rows.length, text.results) : ''}
             </p>
             {!list ? (
-              <Skeleton shape="table" avatar columns={6} rows={10} label={text.loading} />
+              <Skeleton shape="table" avatar columns={5} rows={10} label={text.loading} />
             ) : rows.length === 0 ? (
               searching ? (
                 <ListEmpty
@@ -267,7 +267,7 @@ export function PeoplePage() {
                 loading={text.loading}
                 shape="table"
                 avatar
-                columns={6}
+                columns={5}
                 rows={10}
                 error={text.error}
               >

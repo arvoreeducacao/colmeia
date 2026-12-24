@@ -407,6 +407,7 @@ function PersonMirror({ personId, month }: { personId: string; month: string }) 
           resource={resource}
           loading={clockText.loading}
           shape="table"
+          columns={5}
           rows={12}
           error={{ ...clockText.failure, title: t.loadError }}
         >

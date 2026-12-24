@@ -169,6 +169,7 @@ function FoundPeople({
       resource={resource}
       loading={messages.loading}
       shape="table"
+      columns={5}
       rows={5}
       error={messages.error}
     >
@@ -255,7 +256,7 @@ export function HistoryPage() {
             ) : jobs ? (
               <JobsTab jobs={jobs} />
             ) : (
-              <Skeleton shape="table" tabs filters rows={8} label={messages.loading} />
+              <Skeleton shape="table" tabs filters columns={5} rows={8} label={messages.loading} />
             )}
           </div>
         )}
