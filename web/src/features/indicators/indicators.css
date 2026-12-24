@@ -494,6 +494,15 @@
     display: table;
     overflow: visible;
   }
+
+  .in-tbl th,
+  .in-tbl td {
+    padding-inline: 4px;
+  }
+
+  .in-tbl .in-size .in-bar {
+    display: none;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

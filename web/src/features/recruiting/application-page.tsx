@@ -1109,32 +1109,8 @@ function EvidencePanel({
     if (request) setChosen(request.tab)
   }, [request])
   const tab = chosen && tabs.includes(chosen) ? chosen : tabs[0]
-  const panel = useRef<HTMLElement>(null)
-  const [clipped, setClipped] = useState(false)
-  useEffect(() => {
-    const strip = panel.current?.querySelector<HTMLElement>('.e-tabs')
-    if (!strip) return
-    const active = strip.querySelector<HTMLElement>('button.on')
-    if (active && active.offsetLeft + active.offsetWidth > strip.clientWidth) {
-      strip.scrollLeft = active.offsetLeft + active.offsetWidth - strip.clientWidth + 16
-    }
-    const measure = () => setClipped(strip.scrollLeft + strip.clientWidth < strip.scrollWidth - 1)
-    measure()
-    strip.addEventListener('scroll', measure, { passive: true })
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(measure)
-    observer?.observe(strip)
-    return () => {
-      strip.removeEventListener('scroll', measure)
-      observer?.disconnect()
-    }
-  }, [])
   return (
-    <section
-      ref={panel}
-      id="rc-evidence"
-      className={clipped ? 'rc-evidence is-clipped' : 'rc-evidence'}
-      aria-labelledby={titleId}
-    >
+    <section id="rc-evidence" className="rc-evidence" aria-labelledby={titleId}>
       <h2 id={titleId} className="e-visually-hidden">
         {text.evidenceLabel}
       </h2>

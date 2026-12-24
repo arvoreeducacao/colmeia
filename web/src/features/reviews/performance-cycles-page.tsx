@@ -11,13 +11,14 @@ import { Button, ButtonLink } from '../../ui/button.js'
 import { Checkbox } from '../../ui/checkbox.js'
 import { DatePicker } from '../../ui/date-picker.js'
 import { EmptyState } from '../../ui/empty-state.js'
+import { FormSection } from '../../ui/form-section.js'
 import { HelpTip } from '../../ui/help-tip.js'
 import { ModelHead } from '../../ui/model-head.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { type Status, StatusDot } from '../../ui/status-dot.js'
 import { PastReviewsLink } from '../past-reviews/parts.js'
 import { localToday } from '../people/format.js'
-import { CriteriaEditor, modelProblem } from './cycle-criteria.js'
+import { CriteriaEditor, criteriaLimit, modelProblem } from './cycle-criteria.js'
 import { ProposalSlot } from './performance-agent.js'
 import {
   type Cycle,
@@ -299,8 +300,8 @@ export function CycleForm({ cycle, model }: { cycle: Cycle | null; model: Review
         void submit()
       }}
     >
-      <div className="e-field">
-        <label className="e-label" htmlFor={nameId}>
+      <FormSection title={formText.name.label} text={formText.name.hint}>
+        <label className="e-visually-hidden" htmlFor={nameId}>
           {formText.name.label}
         </label>
         <input
@@ -310,75 +311,83 @@ export function CycleForm({ cycle, model }: { cycle: Cycle | null; model: Review
           maxLength={80}
           value={form.name}
           placeholder={formText.name.placeholder}
-          aria-describedby={`${nameId}-hint`}
+          aria-description={formText.name.hint}
           onChange={(event) => set('name', event.target.value)}
         />
-        <span className="e-field-hint" id={`${nameId}-hint`}>
-          {formText.name.hint}
-        </span>
-      </div>
-      <div className="pf-form-row">
-        <DatePicker
-          label={formText.periodStart}
-          value={form.periodStart}
-          onChange={(value) => set('periodStart', value)}
-        />
-        <DatePicker
-          label={formText.periodEnd}
-          value={form.periodEnd}
-          onChange={(value) => set('periodEnd', value)}
-        />
-      </div>
-      <div className="pf-form-row">
-        <DatePicker label={formText.signBy} value={form.signBy} onChange={(value) => set('signBy', value)} />
-        <DatePicker
-          label={formText.calibrationOn}
-          value={form.calibrationOn}
-          onChange={(value) => set('calibrationOn', value)}
-        />
-        <DatePicker
-          label={formText.conversationsBy}
-          value={form.conversationsBy}
-          onChange={(value) => set('conversationsBy', value)}
-        />
-      </div>
-      <p className="e-field-hint">{formText.datesHint}</p>
-      <div className="e-field pf-tenure">
-        <label className="e-label" htmlFor={tenureId}>
-          {formText.minTenure.label}
-        </label>
-        <input
-          id={tenureId}
-          className="pf-input"
-          type="text"
-          inputMode="numeric"
-          value={form.minTenureDays}
-          aria-describedby={`${tenureId}-hint`}
-          onChange={(event) => set('minTenureDays', event.target.value.replace(/\D/g, '').slice(0, 3))}
-        />
-        <span className="e-field-hint" id={`${tenureId}-hint`}>
-          {formText.minTenure.hint}
-        </span>
-      </div>
-      <div className="e-field">
-        <Checkbox
-          checked={form.selfReview}
-          aria-describedby={`${selfId}-hint`}
-          onChange={(checked) => set('selfReview', checked)}
-        >
-          {formText.selfReview.label}
-        </Checkbox>
-        <span className="e-field-hint" id={`${selfId}-hint`}>
-          {formText.selfReview.hint}
-        </span>
-      </div>
-      <section className="pf-model" aria-labelledby="pf-model-title">
-        <h2 className="pf-side-h" id="pf-model-title">
-          {formText.model}
-          <HelpTip label={formText.model} text={formText.modelHelp} />
-        </h2>
+      </FormSection>
+      <FormSection title={formText.dates} text={formText.datesHint}>
+        <div className="pf-form-row">
+          <DatePicker
+            label={formText.periodStart}
+            value={form.periodStart}
+            onChange={(value) => set('periodStart', value)}
+          />
+          <DatePicker
+            label={formText.periodEnd}
+            value={form.periodEnd}
+            onChange={(value) => set('periodEnd', value)}
+          />
+        </div>
+        <div className="pf-form-row">
+          <DatePicker
+            label={formText.signBy}
+            value={form.signBy}
+            onChange={(value) => set('signBy', value)}
+          />
+          <DatePicker
+            label={formText.calibrationOn}
+            value={form.calibrationOn}
+            onChange={(value) => set('calibrationOn', value)}
+          />
+          <DatePicker
+            label={formText.conversationsBy}
+            value={form.conversationsBy}
+            onChange={(value) => set('conversationsBy', value)}
+          />
+        </div>
+      </FormSection>
+      <FormSection title={formText.people}>
+        <div className="e-field pf-tenure">
+          <label className="e-label" htmlFor={tenureId}>
+            {formText.minTenure.label}
+          </label>
+          <input
+            id={tenureId}
+            className="pf-input"
+            type="text"
+            inputMode="numeric"
+            value={form.minTenureDays}
+            aria-describedby={`${tenureId}-hint`}
+            onChange={(event) => set('minTenureDays', event.target.value.replace(/\D/g, '').slice(0, 3))}
+          />
+          <span className="e-field-hint" id={`${tenureId}-hint`}>
+            {formText.minTenure.hint}
+          </span>
+        </div>
+        <div className="e-field">
+          <Checkbox
+            checked={form.selfReview}
+            aria-describedby={`${selfId}-hint`}
+            onChange={(checked) => set('selfReview', checked)}
+          >
+            {formText.selfReview.label}
+          </Checkbox>
+          <span className="e-field-hint" id={`${selfId}-hint`}>
+            {formText.selfReview.hint}
+          </span>
+        </div>
+      </FormSection>
+      <FormSection
+        title={
+          <>
+            {formText.model}
+            <HelpTip label={formText.model} text={formText.modelHelp} />
+          </>
+        }
+        text={interpolate(formText.criteria.limits, { max: criteriaLimit.max })}
+      >
         <CriteriaEditor model={criteria} onChange={setCriteria} />
-      </section>
+      </FormSection>
       {(tried && problem) || error ? (
         <p className="e-field-error" role="alert">
           {error ?? problem}

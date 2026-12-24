@@ -31,7 +31,7 @@
   outline: none;
   background: transparent;
   font: inherit;
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--ink);
 }
 
@@ -87,7 +87,7 @@
 
 .ls-row-link {
   font-family: var(--mono);
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 600;
   letter-spacing: 0.02em;
   color: var(--ink);
@@ -222,7 +222,7 @@
 
 .ls-report-meta {
   margin-top: 4px;
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--muted);
 }
 
@@ -293,7 +293,7 @@
 
 .ls-reply-hint,
 .ls-side-hint {
-  font-size: 12.5px;
+  font-size: 13px;
   line-height: 1.45;
   color: var(--muted);
 }
@@ -339,7 +339,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--st-risk-ink);
 }
 
@@ -399,7 +399,7 @@
 
 .ls-mono {
   font-family: var(--mono);
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 600;
 }
 
@@ -547,7 +547,7 @@
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--ink);
 }
 
@@ -586,6 +586,12 @@
 
 .ls-history {
   min-width: 520px;
+}
+
+@media (max-width: 640px) {
+  .ls-history {
+    min-width: 0;
+  }
 }
 
 @media (min-width: 901px) {
@@ -637,7 +643,7 @@
     display: block;
     padding: 0;
     border: none;
-    font-size: 12.5px;
+    font-size: 13px;
   }
 
   .ls-table td:nth-child(1) {

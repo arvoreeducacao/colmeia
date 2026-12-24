@@ -187,37 +187,39 @@ export function CallPlanForm({
         error={state === 'invalid' ? callsError : null}
         onChange={change(setIds)}
       />
-      <Select
-        label={text.exercise}
-        value={exerciseId}
-        className="rc-plan-add"
-        options={[
-          { value: '', label: text.noExercise },
-          ...exercises.map((exercise) => ({ value: exercise.id, label: exercise.title })),
-        ]}
-        onChange={change(setExerciseId)}
-      />
-      <Field
-        label={text.pitch}
-        name="pitch"
-        hint={text.pitchHint}
-        value={pitch}
-        multiline
-        rows={4}
-        maxLength={MAX_PITCH}
-        onChange={change(setPitch)}
-      />
-      <div className="rc-call-plan-days">
-        <Field
-          label={text.days}
-          name="inviteDays"
-          hint={text.daysHint}
-          value={days}
-          inputMode="numeric"
-          maxLength={2}
-          error={state === 'invalid' ? daysError : undefined}
-          onChange={change(setDays)}
+      <div className="rc-call-plan-rest">
+        <Select
+          label={text.exercise}
+          value={exerciseId}
+          className="rc-plan-add"
+          options={[
+            { value: '', label: text.noExercise },
+            ...exercises.map((exercise) => ({ value: exercise.id, label: exercise.title })),
+          ]}
+          onChange={change(setExerciseId)}
         />
+        <Field
+          label={text.pitch}
+          name="pitch"
+          hint={text.pitchHint}
+          value={pitch}
+          multiline
+          rows={4}
+          maxLength={MAX_PITCH}
+          onChange={change(setPitch)}
+        />
+        <div className="rc-call-plan-days">
+          <Field
+            label={text.days}
+            name="inviteDays"
+            hint={text.daysHint}
+            value={days}
+            inputMode="numeric"
+            maxLength={2}
+            error={state === 'invalid' ? daysError : undefined}
+            onChange={change(setDays)}
+          />
+        </div>
       </div>
       <div className="rc-guidance-actions">
         <Button type="submit" variant="primary" disabled={state === 'saving'}>

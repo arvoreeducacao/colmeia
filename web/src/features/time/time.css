@@ -29,14 +29,14 @@
 }
 
 .tc-time {
-  font-size: 34px;
+  font-size: 32px;
   font-weight: 560;
   letter-spacing: -0.03em;
   line-height: 1;
 }
 
 .tc-since {
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--muted);
 }
 
@@ -91,7 +91,7 @@
 
 .tc-hits time {
   font-family: var(--mono);
-  font-size: 12.5px;
+  font-size: 13px;
   min-width: 44px;
 }
 
@@ -281,7 +281,7 @@
   padding: 0 12px 8px;
   vertical-align: bottom;
   text-align: left;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 500;
   color: var(--muted);
 }
@@ -291,7 +291,7 @@
   padding: 8px 6px 0;
   text-align: left;
   vertical-align: bottom;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--ink-2);
   white-space: nowrap;
@@ -309,7 +309,7 @@
 
 .tf-wd {
   display: block;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 500;
   line-height: 14px;
   color: var(--faint);
@@ -322,7 +322,7 @@
   height: 18px;
   padding: 0 3px;
   border-radius: 5px;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
   color: var(--ink-2);
@@ -342,7 +342,7 @@
   padding: 0 12px;
   height: 34px;
   text-align: left;
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 450;
   border-top: 1px solid var(--line-2);
   background: var(--card);
@@ -383,7 +383,7 @@
   margin: 0 2px;
   padding: 0 8px;
   border-radius: var(--r-tag);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 550;
   white-space: nowrap;
   overflow: hidden;
@@ -430,7 +430,7 @@
 .tf-cov-h {
   padding: 0 12px;
   text-align: left;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 550;
   color: var(--muted);
   background: var(--card);
@@ -444,7 +444,7 @@
 
 .tf-cov {
   text-align: center;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
   color: var(--ink-2);
@@ -551,7 +551,7 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 .tf-stack {
@@ -626,7 +626,7 @@
   outline: none;
   background: transparent;
   font: inherit;
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--ink);
 }
 
@@ -733,7 +733,7 @@
 }
 
 .tf-error {
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--st-risk-ink);
 }
 
@@ -799,7 +799,7 @@
 }
 
 .tm-label h2 {
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 550;
   color: var(--muted);
 }
@@ -943,7 +943,7 @@
 }
 
 .tf-due-title {
-  font-size: 13.5px;
+  font-size: 14px;
   font-weight: 550;
   color: var(--ink);
 }
@@ -987,7 +987,7 @@
 
 .tf-payroll-hint {
   margin: 0;
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--muted);
 }
 
@@ -1027,7 +1027,7 @@
 
 .tf-payroll-done {
   margin: 0 0 16px;
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--muted);
 }
 
@@ -1334,6 +1334,51 @@
   text-align: right;
 }
 
+@media (max-width: 640px) {
+  .ck-mirror thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .ck-mirror,
+  .ck-mirror tbody {
+    display: block;
+  }
+
+  .ck-mirror tr {
+    display: grid;
+    grid-template-columns: 52px minmax(0, 1fr) auto;
+    align-items: baseline;
+    gap: 2px var(--cera-space-3);
+    padding: var(--cera-space-3) var(--cera-space-1);
+    border-bottom: 1px solid var(--line-2);
+  }
+
+  .ck-mirror th,
+  .ck-mirror td {
+    height: auto;
+    padding: 0;
+    border: 0;
+  }
+
+  .ck-mirror td:nth-child(n + 4) {
+    grid-column: 2 / -1;
+    text-align: left;
+  }
+
+  .ck-mirror td:empty,
+  .ck-mirror .ck-future:not(:has(.ck-status)) {
+    display: none;
+  }
+
+  .ck-mirror .ck-times-line {
+    gap: 2px var(--cera-space-2);
+  }
+}
+
 .ck-day {
   font-weight: 500;
   white-space: nowrap;
@@ -1493,29 +1538,7 @@
   margin-top: var(--cera-space-6);
 }
 
-.ck-set {
-  display: grid;
-  grid-template-columns: minmax(0, 260px) minmax(0, 1fr);
-  gap: var(--cera-space-8);
-  padding: var(--cera-space-6) 0;
-  border-bottom: 1px solid var(--line);
-}
-
-.ck-set-about h3 {
-  margin: 0 0 var(--cera-space-1);
-  font-size: var(--cera-text-16);
-  font-weight: 600;
-  color: var(--ink);
-}
-
-.ck-set-about p {
-  font-size: var(--cera-text-14);
-}
-
-.ck-set-fields {
-  display: grid;
-  gap: var(--cera-space-4);
-  align-content: start;
+.ck-settings .e-form-section-fields {
   justify-items: start;
 }
 
@@ -1620,11 +1643,6 @@
 
   .ck-punch-actions {
     display: grid;
-  }
-
-  .ck-set {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--cera-space-3);
   }
 
   .ck-row2,

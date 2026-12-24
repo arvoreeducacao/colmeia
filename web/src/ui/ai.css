@@ -147,7 +147,7 @@
   display: flex;
   align-items: center;
   gap: 9px;
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--ink-2);
 }
 
@@ -246,7 +246,7 @@
 
 .e-choice-badge {
   margin-left: auto;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--ai);
 }
@@ -366,7 +366,7 @@
   border-radius: 5px;
   background: var(--canvas);
   color: var(--muted);
-  font: 500 11px / 1 var(--mono);
+  font: 500 12px / 1 var(--mono);
 }
 
 .e-roll {
@@ -415,7 +415,7 @@
   gap: 8px;
   min-height: 36px;
   color: var(--ink-2);
-  font-size: 13.5px;
+  font-size: 14px;
 }
 
 .e-ai-build-sections {

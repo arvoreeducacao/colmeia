@@ -226,7 +226,7 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 .ld-alerts li {
@@ -241,7 +241,7 @@
 
 .ld-problem {
   color: var(--st-risk-ink);
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 .ld-problems {
@@ -291,7 +291,7 @@
 
 .ld-note-text {
   margin-top: 2px;
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 .ld-note-grid {
@@ -621,7 +621,7 @@
 }
 
 .ld-feedback-meta {
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 .ld-suggestion {
@@ -692,7 +692,7 @@
 
 .ld-criteria-part li .e-num {
   text-align: right;
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 .ld-line {
@@ -711,7 +711,7 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--muted);
 }
 
@@ -870,7 +870,6 @@
   flex-direction: column;
   gap: 14px;
   min-width: 0;
-  max-width: 820px;
 }
 
 .ld-rubric-bar {
@@ -932,7 +931,7 @@
 
 .ld-input-name {
   font-weight: 550;
-  font-size: 13.5px;
+  font-size: 14px;
 }
 
 .ld-input-detail {
@@ -943,7 +942,7 @@
   overflow: hidden;
   resize: none;
   color: var(--muted);
-  font-size: 12.5px;
+  font-size: 13px;
   line-height: 1.4;
 }
 
@@ -958,7 +957,7 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 .ld-weight-bar {
@@ -970,7 +969,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 .ld-minimum-row {
@@ -1072,11 +1071,13 @@
   .ld-tbl td,
   .ld-tbl td:first-child,
   .ld-tbl td:nth-child(4),
+  .ld-tbl td:nth-child(5),
   .ld-tbl td:last-child {
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
     gap: 12px;
+    width: 100%;
     min-width: 0;
     padding: 4px 0;
     border-bottom: none;
@@ -1088,7 +1089,7 @@
     flex: none;
     max-width: 45%;
     color: var(--muted);
-    font-size: 11.5px;
+    font-size: 12px;
     font-weight: 550;
   }
 

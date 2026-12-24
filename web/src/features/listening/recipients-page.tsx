@@ -171,13 +171,15 @@ function RecipientRow({
           <b>{person.name}</b>
         </span>
       </td>
-      <td>
+      <td data-label={text.columns.key}>
         <span className="ls-key-state">
           <StatusDot status={person.key ? 'ok' : 'warn'} />
           {person.key ? text.key.created : text.key.missing}
         </span>
       </td>
-      <td className="e-num">{since ? formatCalendarDate(dayOf(since), 'long') : text.noDate}</td>
+      <td className="e-num" data-label={text.columns.since}>
+        {since ? formatCalendarDate(dayOf(since), 'long') : text.noDate}
+      </td>
       {canManage ? (
         <td className="ls-row-actions">
           {confirming ? (
@@ -470,7 +472,7 @@ function History({ changes }: { changes: readonly RecipientChange[] }) {
         <p className="ls-side-hint">{text.noHistory}</p>
       ) : (
         <div className="ls-history-wrap">
-          <table className="e-tbl ls-history">
+          <table className="e-tbl ls-history e-stack">
             <caption className="e-visually-hidden">{text.historyCaption}</caption>
             <thead>
               <tr>
@@ -484,11 +486,13 @@ function History({ changes }: { changes: readonly RecipientChange[] }) {
             <tbody>
               {changes.map((change) => (
                 <tr key={`${change.person?.id ?? 'unknown'}-${change.change}-${change.changedAt}`}>
-                  <td className="e-num">{relativeDay(change.changedAt)}</td>
-                  <td>{text.change[change.change]}</td>
-                  <td>{change.person?.name ?? text.unknownPerson}</td>
-                  <td>{change.changedBy?.name ?? text.unknownPerson}</td>
-                  <td>
+                  <td className="e-num" data-label={text.historyColumns.when}>
+                    {relativeDay(change.changedAt)}
+                  </td>
+                  <td data-label={text.historyColumns.change}>{text.change[change.change]}</td>
+                  <td data-label={text.historyColumns.person}>{change.person?.name ?? text.unknownPerson}</td>
+                  <td data-label={text.historyColumns.by}>{change.changedBy?.name ?? text.unknownPerson}</td>
+                  <td data-label={text.historyColumns.approvedBy}>
                     {change.approvedBy.map((person) => person?.name ?? text.unknownPerson).join(', ') ||
                       text.noApproval}
                   </td>
@@ -539,7 +543,7 @@ export function RecipientsBody({
             </span>
           </div>
         ) : (
-          <table className="e-tbl ls-recipients">
+          <table className="e-tbl ls-recipients e-stack">
             <caption className="e-visually-hidden">{text.caption}</caption>
             <thead>
               <tr>

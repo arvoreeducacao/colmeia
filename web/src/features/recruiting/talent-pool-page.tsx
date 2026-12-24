@@ -357,7 +357,7 @@ export function TalentPoolView({
               <p className="e-muted rc-rj-empty">{text.emptyFilter}</p>
             ) : (
               <DataTable
-                className="rc-tp-tbl"
+                className="rc-tp-tbl e-stack"
                 columns={columns}
                 rows={rows}
                 rowId={(row) => row.applicationId}

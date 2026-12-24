@@ -8,8 +8,9 @@ import {
   Medal,
   Sparkle,
 } from '@phosphor-icons/react'
-import { NavLink } from 'react-router'
+import { NavLink, useLocation } from 'react-router'
 import { useSession } from '../../session/session-context.js'
+import { useStrip } from '../../ui/strip.js'
 import { readsStandout } from '../standout/api.js'
 import { messages } from './messages.js'
 
@@ -17,8 +18,9 @@ const tabClass = ({ isActive }: { isActive: boolean }) => (isActive ? 'on' : und
 
 export function SettingsTabs() {
   const session = useSession()
+  const strip = useStrip<HTMLElement>(useLocation().pathname)
   return (
-    <nav className="sg-tabs" aria-label={messages.tabs.label}>
+    <nav ref={strip} className="sg-tabs" aria-label={messages.tabs.label}>
       <NavLink to="/settings/flows" className={tabClass}>
         <FlowArrow aria-hidden="true" />
         {messages.tabs.flows}

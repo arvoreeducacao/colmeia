@@ -6,6 +6,7 @@ import { pageTitle } from '../../shell/page-header.js'
 import { Button, ButtonLink } from '../../ui/button.js'
 import { byText, DataTable, dataColumns, TableEmpty } from '../../ui/data-table.js'
 import { FieldLabel, FieldNotes, useFieldIds } from '../../ui/field.js'
+import { FormSection } from '../../ui/form-section.js'
 import { Input } from '../../ui/input.js'
 import { ModelHead } from '../../ui/model-head.js'
 import { RadioGroup } from '../../ui/radio-group.js'
@@ -162,8 +163,7 @@ export function MergeForm({
         summary={interpolate(plural(moving, t.summary), { title: draft.title.trim() })}
       />
       {several ? (
-        <section className="pos-block">
-          <h3>{t.keep}</h3>
+        <FormSection title={t.keep}>
           <RadioGroup
             className="pos-choices"
             label={t.keep}
@@ -186,11 +186,11 @@ export function MergeForm({
               ),
             }))}
           />
-        </section>
+        </FormSection>
       ) : null}
-      <section className="pos-block">
+      <FormSection title={t.name}>
         <div className="pos-field pos-name-field">
-          <FieldLabel ids={ids} label={t.name} />
+          <FieldLabel ids={ids} label={t.name} hideLabel />
           <Input
             id={ids.controlId}
             value={draft.title}
@@ -205,10 +205,8 @@ export function MergeForm({
           />
           <FieldNotes ids={ids} error={problems.title} />
         </div>
-      </section>
-      <section className="pos-block">
-        <h3>{t.seniority}</h3>
-        <p className="e-muted pos-note">{t.seniorityHint}</p>
+      </FormSection>
+      <FormSection title={t.seniority} text={t.seniorityHint}>
         <ul className="pos-rows">
           {members.map((member) => (
             <li key={member.id}>
@@ -228,11 +226,9 @@ export function MergeForm({
             </li>
           ))}
         </ul>
-      </section>
+      </FormSection>
       {preview.packages.length > 0 ? (
-        <section className="pos-block">
-          <h3>{t.packages}</h3>
-          <p className="e-muted pos-note">{t.accessNote}</p>
+        <FormSection title={t.packages} text={t.accessNote}>
           <RadioGroup
             className="pos-choices"
             label={t.packages}
@@ -265,11 +261,10 @@ export function MergeForm({
               ),
             }))}
           />
-        </section>
+        </FormSection>
       ) : null}
       {preview.tracks.length > 0 ? (
-        <section className="pos-block">
-          <h3>{plural(preview.tracks.length, t.tracks)}</h3>
+        <FormSection title={plural(preview.tracks.length, t.tracks)}>
           <ul className="pos-rows">
             {preview.tracks.map((track) => (
               <li key={track.id}>
@@ -300,10 +295,9 @@ export function MergeForm({
               </li>
             ))}
           </ul>
-        </section>
+        </FormSection>
       ) : null}
-      <section className="pos-block">
-        <h3>{t.movers}</h3>
+      <FormSection title={t.movers}>
         <DataTable
           className="e-stack"
           columns={changeColumns}
@@ -313,7 +307,7 @@ export function MergeForm({
           empty={<TableEmpty title={t.noMovers} />}
         />
         {preview.requests > 0 ? <p className="pos-note">{plural(preview.requests, t.requests)}</p> : null}
-      </section>
+      </FormSection>
       <footer className="pos-merge-foot">
         <p className="e-muted pos-note">{t.note}</p>
         {waiting.package || waiting.tracks ? (

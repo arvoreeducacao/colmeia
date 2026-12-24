@@ -1,5 +1,6 @@
 import { Tabs as TabsPrimitive } from 'radix-ui'
 import type { ComponentProps } from 'react'
+import { useStrip } from './strip.js'
 
 function classes(...names: (string | undefined)[]): string {
   return names.filter(Boolean).join(' ')
@@ -10,7 +11,8 @@ export function Tabs({ className, ...props }: ComponentProps<typeof TabsPrimitiv
 }
 
 export function TabsList({ className, ...props }: ComponentProps<typeof TabsPrimitive.List>) {
-  return <TabsPrimitive.List className={classes('e-tabs', className)} {...props} />
+  const strip = useStrip<HTMLDivElement>('opened')
+  return <TabsPrimitive.List ref={strip} className={classes('e-tabs', className)} {...props} />
 }
 
 export function TabsTrigger({

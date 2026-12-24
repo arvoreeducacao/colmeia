@@ -293,7 +293,7 @@
 }
 
 .office-note {
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--muted);
 }
 
@@ -600,12 +600,12 @@
 
 .desk-card-hint {
   margin: 0;
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--muted);
 }
 
 .desk-card-link {
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 550;
   color: var(--mark);
 }
@@ -703,7 +703,7 @@
   border-radius: 6px;
   background: var(--card);
   font-family: var(--mono);
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--ink);
   cursor: pointer;
 }
@@ -822,7 +822,7 @@
     border-radius: 6px;
     background: var(--card);
     font-family: var(--mono);
-    font-size: 12.5px;
+    font-size: 13px;
     color: var(--ink);
     cursor: pointer;
   }

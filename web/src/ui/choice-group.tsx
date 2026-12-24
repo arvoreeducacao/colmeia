@@ -1,5 +1,6 @@
 import { ToggleGroup } from 'radix-ui'
 import type { ReactNode } from 'react'
+import { useStrip } from './strip.js'
 
 export type Choice<Id extends string> = { id: Id; label: string; count?: number; mark?: ReactNode }
 
@@ -25,8 +26,10 @@ export function ChoiceGroup<Id extends string>({
   disabled?: boolean
 }) {
   const base = look === 'tabs' ? 'e-tabs' : 'e-seg'
+  const strip = useStrip<HTMLDivElement>(value)
   return (
     <ToggleGroup.Root
+      ref={strip}
       type="single"
       aria-label={label}
       className={className ? `${base} ${className}` : base}

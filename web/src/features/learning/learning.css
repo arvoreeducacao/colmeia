@@ -157,7 +157,7 @@
 }
 
 .lr-kind {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--ink-2);
   background: var(--canvas);
   border-radius: var(--r-tag);
@@ -243,7 +243,7 @@
 }
 
 .lr-band-unit {
-  font-size: 12.5px;
+  font-size: 13px;
   margin: 2px 0 0;
   color: color-mix(in srgb, var(--person-ink) 80%, transparent);
 }
@@ -402,7 +402,7 @@
 
 .lr-big {
   margin: 0;
-  font-size: 26px;
+  font-size: 22px;
   font-weight: 600;
   letter-spacing: -0.02em;
 }
@@ -538,7 +538,7 @@
   border-radius: 12px;
   background: var(--card);
   box-shadow: 0 3px 0 var(--line);
-  font-size: 14.5px;
+  font-size: 15px;
   line-height: 1.45;
   cursor: pointer;
 }
@@ -551,7 +551,7 @@
   height: 26px;
   border: 2px solid var(--line);
   border-radius: 8px;
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 600;
   color: var(--muted);
 }
@@ -652,7 +652,7 @@
 
 .lr-verdict-text {
   margin: 0;
-  font-size: 13.5px;
+  font-size: 14px;
   line-height: 1.45;
 }
 
@@ -680,14 +680,14 @@
 
 .lr-finished-title {
   margin: 0;
-  font-size: 24px;
+  font-size: 20px;
   font-weight: 600;
   letter-spacing: -0.02em;
 }
 
 .lr-finished-text {
   margin: 0;
-  font-size: 14.5px;
+  font-size: 15px;
   color: var(--ink-2);
 }
 
@@ -798,13 +798,13 @@
 
 .lr-mail-name {
   margin: 0;
-  font-size: 14.5px;
+  font-size: 15px;
   font-weight: 600;
 }
 
 .lr-mail-address {
   margin: 1px 0 0;
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--muted);
   overflow-wrap: anywhere;
 }
@@ -828,13 +828,13 @@
 
 .lr-mail-subject {
   margin: 0;
-  font-size: 15.5px;
+  font-size: 16px;
   font-weight: 600;
 }
 
 .lr-mail-text {
   margin: 0;
-  font-size: 14.5px;
+  font-size: 15px;
   line-height: 1.55;
   color: var(--ink-2);
 }
@@ -850,7 +850,7 @@
   border-radius: var(--r-control);
   background: var(--canvas);
   font: inherit;
-  font-size: 13.5px;
+  font-size: 14px;
   color: var(--ink);
 }
 
@@ -901,7 +901,7 @@
   gap: 6px;
   margin: 0;
   font-family: var(--mono);
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--muted);
 }
 
@@ -924,7 +924,7 @@
   padding: 6px 12px;
   border-radius: 8px;
   background: var(--st-warn-wash);
-  font-size: 12.5px;
+  font-size: 13px;
   text-align: center;
   color: var(--st-warn-ink);
 }
@@ -938,7 +938,7 @@
   border-radius: 4px 14px 14px;
   background: var(--card);
   box-shadow: 0 1px 1px rgb(28 29 34 / 8%);
-  font-size: 14.5px;
+  font-size: 15px;
   line-height: 1.5;
 }
 
@@ -952,14 +952,14 @@
   display: block;
   margin-top: 2px;
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: 12px;
   text-align: right;
   color: var(--muted);
 }
 
 .lr-call-said {
   margin: 0;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.06em;
   text-transform: uppercase;
@@ -970,7 +970,7 @@
   margin: 0;
   padding-left: 12px;
   border-left: 0;
-  font-size: 14.5px;
+  font-size: 15px;
   line-height: 1.55;
   font-style: italic;
   color: var(--ink-2);
@@ -1030,7 +1030,7 @@
   padding: 0 5px;
   border-radius: var(--r-tag);
   font-family: var(--mono);
-  font-size: 11.5px;
+  font-size: 12px;
   font-style: normal;
   font-weight: 600;
   line-height: 1;
@@ -1127,7 +1127,7 @@
 
 .lr-inbox-preview {
   margin-top: 2px;
-  font-size: 13.5px;
+  font-size: 14px;
   line-height: 1.45;
   color: var(--ink-2);
 }
@@ -1268,7 +1268,7 @@
 
 .lr-verdict-answer {
   margin: 4px 0 0;
-  font-size: 14.5px;
+  font-size: 15px;
   font-weight: 600;
 }
 
@@ -1380,7 +1380,7 @@
   align-items: center;
   gap: 5px;
   text-align: center;
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--muted);
 }
 
@@ -1419,7 +1419,7 @@
 
 .lr-review-prompt {
   margin: 0;
-  font-size: 14.5px;
+  font-size: 15px;
   font-weight: 600;
 }
 
@@ -1514,7 +1514,7 @@
   outline: none;
   background: transparent;
   font: inherit;
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--ink);
 }
 
@@ -2159,13 +2159,21 @@
 
   .lr-proof-table td::before {
     content: attr(data-label);
-    font-size: 11.5px;
+    font-size: 12px;
     font-weight: 550;
     color: var(--muted);
   }
 
   .lr-proof-table td:first-child::before {
     content: none;
+  }
+
+  .lr-cert-page {
+    padding-inline: 16px;
+  }
+
+  .lr-cert-bar {
+    flex-wrap: wrap;
   }
 
   .lr-cert {
