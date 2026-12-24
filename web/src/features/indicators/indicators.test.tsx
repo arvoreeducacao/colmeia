@@ -33,7 +33,7 @@ describe('people indicators', () => {
     const [exits, stuck] = insights.note?.findings ?? []
     if (!exits || !stuck) throw new Error('example findings missing')
     expect(findingTitle(exits)).toBe('Novos Negócios teve 3 saídas em 90 dias')
-    expect(findingWhy(exits)).toContain('No período anterior foram 1.')
+    expect(findingWhy(exits)).toContain('No período anterior foi 1.')
     expect(findingTitle(stuck)).toBe('4 candidaturas paradas em Conversa com líder')
     const due = {
       ...exits,
@@ -46,6 +46,26 @@ describe('people indicators', () => {
     expect(
       findingWhy({ ...due, params: { leader: 'Lia', count: 3, first: '2027-01-20', days: 30 } }),
     ).not.toContain('estimado')
+  })
+
+  it('writes a finding about one person or one application in the singular', () => {
+    const [base] = insights.note?.findings ?? []
+    if (!base) throw new Error('example finding missing')
+    const finding = (kind: Finding['kind'], params: Finding['params']): Finding => ({ ...base, kind, params })
+    const due = { leader: 'Lia', count: 1, first: '2027-02-01', days: 60 }
+    expect(findingWhy(finding('vacation_due', due))).toBe(
+      '1 pessoa tem saldo vencendo nos próximos 60 dias, em 1 de fev, e ainda sem data.',
+    )
+    expect(findingWhy(finding('vacation_due', { ...due, estimated: 1 }))).toContain('O saldo dela é estimado')
+    const stuck = finding('opening_stuck', { opening: 'SDR', stage: 'Triagem', count: 1, days: 7 })
+    expect(findingTitle(stuck)).toBe('1 candidatura parada em Triagem')
+    expect(findingWhy(stuck)).toContain('está há mais de 7 dias')
+    const late = finding('leaders_late', { leaders: 1, people: 1, days: 30 })
+    expect(findingTitle(late)).toBe('1 liderança sem conversa de desenvolvimento')
+    expect(findingWhy(late)).toContain('1 pessoa está há mais de 30 dias')
+    const exits = { team: 'Vendas', exits: 3, before: 0, days: 90 }
+    expect(findingWhy(finding('exits_up', exits))).toContain('No período anterior não houve nenhuma.')
+    expect(findingWhy(finding('exits_up', { ...exits, before: 1 }))).toContain('No período anterior foi 1.')
   })
 
   it('counts the change and the conversion', () => {

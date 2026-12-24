@@ -6,6 +6,7 @@ import type { Person, Team, Viewer } from '../core/types.js'
 import { createInsightsApi } from './api.js'
 import {
   computeIndicators,
+  type Finding,
   type FunnelOpening,
   findFindings,
   type HiringPaceFacts,
@@ -324,6 +325,29 @@ describe('weekly findings', () => {
     expect(nudgeText(single as NonNullable<typeof single>, 'https://x')).toContain(
       'Um desses saldos é estimado',
     )
+  })
+
+  it('writes the message about one person or one application in the singular', () => {
+    const finding = (kind: Finding['kind'], params: Finding['params']): Finding => ({
+      id: `${kind}:x`,
+      kind,
+      params,
+      action: { kind: 'nudge_leader', leader: { id: 'l', name: 'Lia Moura' } },
+      status: 'proposed',
+      decidedBy: null,
+      decidedAt: null,
+      sent: null,
+      message: null,
+    })
+    const due = nudgeText(finding('vacation_due', { count: 1, days: 60, estimated: 1 }), 'https://x')
+    expect(due).toContain('1 pessoa do seu time tem férias vencendo')
+    expect(due).toContain('O saldo dela é estimado')
+    expect(
+      nudgeText(
+        finding('opening_stuck', { count: 1, opening: 'SDR', stage: 'Triagem', days: 7 }),
+        'https://x',
+      ),
+    ).toContain('1 candidatura da vaga SDR está parada em Triagem')
   })
 
   it('only informs when there is nothing to approve', () => {
@@ -684,6 +708,15 @@ describe('the weekly note against the current numbers', () => {
         },
         {
           ...base,
+          id: 'vacation_due:waiting',
+          kind: 'vacation_due',
+          params: { count: 1, days: 60 },
+          action: { kind: 'nudge_leader', leader: { id: 'l', name: 'Lia Moura' } },
+          message: 'texto antigo',
+          status: 'proposed',
+        },
+        {
+          ...base,
           id: 'exits_up:sent-before',
           kind: 'exits_up',
           params: { team: 'Antigo', exits: 4, before: 1, days: 90 },
@@ -692,15 +725,22 @@ describe('the weekly note against the current numbers', () => {
         },
       ],
     }
-    const result = reconcileNote(note, indicators, teams, (finding) => `novo ${finding.params.exits}`)
+    const result = reconcileNote(
+      note,
+      indicators,
+      teams,
+      (finding) => `novo ${finding.params.exits ?? finding.params.count}`,
+    )
     expect(result.findings.map((finding) => finding.id)).toEqual([
       `exits_up:${sales.id}`,
+      'vacation_due:waiting',
       'exits_up:sent-before',
     ])
+    expect(result.findings[1]?.message).toBe('novo 1')
     expect(result.findings[0]).toMatchObject({
       params: { team: 'Vendas', scope: 'team', exits: 3, before: 0 },
       message: 'novo 3',
     })
-    expect(result.findings[1]?.message).toBe('mandado')
+    expect(result.findings[2]?.message).toBe('mandado')
   })
 })

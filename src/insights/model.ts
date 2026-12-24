@@ -672,9 +672,13 @@ export function nudgeText(finding: Finding, url: string): string | null {
     case 'exits_up':
       return `Oi! O time de Gente notou ${p.exits} saídas ${p.scope === 'company' ? 'na empresa' : `no ${p.team}`} nos últimos ${p.days} dias, mais que no período anterior. Podemos marcar 30 minutos para entender o que está acontecendo? <${url}|Ver na Colmeia>`
     case 'opening_stuck':
-      return `Oi! ${p.count} candidaturas da vaga ${p.opening} estão paradas em ${p.stage} há mais de ${p.days} dias. Consegue dar um retorno a elas nesta semana? <${url}|Abrir a vaga na Colmeia>`
+      return p.count === 1
+        ? `Oi! 1 candidatura da vaga ${p.opening} está parada em ${p.stage} há mais de ${p.days} dias. Consegue dar um retorno a ela nesta semana? <${url}|Abrir a vaga na Colmeia>`
+        : `Oi! ${p.count} candidaturas da vaga ${p.opening} estão paradas em ${p.stage} há mais de ${p.days} dias. Consegue dar um retorno a elas nesta semana? <${url}|Abrir a vaga na Colmeia>`
     case 'vacation_due':
-      return `Oi! ${p.count} pessoas do seu time têm férias vencendo nos próximos ${p.days} dias e ainda sem data marcada.${estimatedNote(Number(p.estimated ?? 0))} Vale combinar as datas com elas nesta semana. <${url}|Ver férias na Colmeia>`
+      return p.count === 1
+        ? `Oi! 1 pessoa do seu time tem férias vencendo nos próximos ${p.days} dias e ainda sem data marcada.${p.estimated === 1 ? ' O saldo dela é estimado: não veio da folha e pode mudar.' : ''} Vale combinar a data com ela nesta semana. <${url}|Ver férias na Colmeia>`
+        : `Oi! ${p.count} pessoas do seu time têm férias vencendo nos próximos ${p.days} dias e ainda sem data marcada.${estimatedNote(Number(p.estimated ?? 0))} Vale combinar as datas com elas nesta semana. <${url}|Ver férias na Colmeia>`
     default:
       return null
   }
@@ -690,7 +694,9 @@ export function reconcileNote(
 ): Note {
   const byId = new Map(teams.map((team) => [team.id, team]))
   const findings = note.findings.flatMap((finding): Finding[] => {
-    if (finding.kind !== 'exits_up' || !openStatuses.has(finding.status)) return [finding]
+    if (!openStatuses.has(finding.status)) return [finding]
+    if (finding.kind !== 'exits_up')
+      return [finding.action ? { ...finding, message: message(finding) } : finding]
     const team = byId.get(finding.id.slice('exits_up:'.length))
     if (!team || !exitsRising(team)) return []
     const params = { ...exitsParams(team), days: indicators.windowDays }
