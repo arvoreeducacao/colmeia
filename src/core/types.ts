@@ -97,7 +97,7 @@ export const timelineEventTypeSchema = z.enum(timelineEventTypes)
 export type TimelineEventType = z.infer<typeof timelineEventTypeSchema>
 
 export const timelineEventSchema = z.object({
-  id: z.uuid(),
+  id: z.guid(),
   personId: z.uuid(),
   type: timelineEventTypeSchema,
   occurredAt: z.iso.datetime(),
