@@ -1,5 +1,5 @@
 import { CaretRight, Door, MagnifyingGlass, MapTrifold, PencilSimple } from '@phosphor-icons/react'
-import { useMemo, useState } from 'react'
+import { lazy, Suspense, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import type { OfficeMap } from '../../../../src/org/office.js'
 import { useResource } from '../../api/use-resource.js'
@@ -23,9 +23,12 @@ import {
   type OfficeSelection,
   searchOffice,
 } from './office-search.js'
+import { type OfficeView, readOfficeView, rememberOfficeView } from './office-view.js'
 import { canEditPlan, planEditorPath } from './plan-access.js'
 import { PlanViewport } from './plan-viewport.js'
 import { type MyDeskDeps, useMyDesk, useOfficeViewer } from './use-my-desk.js'
+
+const Office3D = lazy(() => import('./office-3d.js'))
 
 const text = messages.office
 
@@ -102,6 +105,16 @@ function EditPlanLink() {
   )
 }
 
+function SceneLoading() {
+  return (
+    <div className="plan-viewport office-3d-frame">
+      <p className="office-3d is-loading" role="status">
+        {text.scene.loading}
+      </p>
+    </div>
+  )
+}
+
 export function OfficeContent({
   map: loaded,
   viewer,
@@ -122,6 +135,8 @@ export function OfficeContent({
   const [query, setQuery] = useState('')
   const [selection, setSelection] = useState<OfficeSelection | null>(null)
   const [fromList, setFromList] = useState(false)
+  const main = useRef<HTMLDivElement>(null)
+  const [view, setView] = useState<OfficeView>(readOfficeView)
   const picking = useMemo<DeskPicking>(
     () => ({
       viewerId,
@@ -152,9 +167,11 @@ export function OfficeContent({
     )
   }
 
+  const showMap = () => main.current?.scrollIntoView({ block: 'nearest' })
   const pick = (result: OfficeResult) => {
     setFloorId(result.floor.id)
     setSelection(resultSelection(result))
+    showMap()
   }
   const isPressed = (result: OfficeResult) => {
     const target = resultSelection(result)
@@ -170,7 +187,24 @@ export function OfficeContent({
   const showDesk = (deskId: string, nextFloorId: string) => {
     setFloorId(nextFloorId)
     setSelection({ kind: 'desk', id: deskId })
+    showMap()
   }
+
+  const deskCard = selectedDeskId ? (
+    <DeskCard
+      key={selectedDeskId}
+      deskId={selectedDeskId}
+      viewer={viewer}
+      desk={desk}
+      focusOnOpen={fromList}
+      onClose={() => setSelection(null)}
+    />
+  ) : null
+  const plan = (
+    <PlanViewport key={floor.id} label={text.planPick} fill pannable overlay={deskCard}>
+      <FloorPlan floor={floor} selection={selection} picking={picking} />
+    </PlanViewport>
+  )
 
   return (
     <>
@@ -178,20 +212,82 @@ export function OfficeContent({
         title={text.title}
         actions={canEdit ? <EditPlanLink /> : null}
         tools={
-          map.floors.length > 1 ? (
+          <>
+            {map.floors.length > 1 ? (
+              <ChoiceGroup
+                label={text.floors}
+                choices={map.floors.map((option) => ({ id: option.id, label: option.name }))}
+                value={floor.id}
+                onChange={(id) => {
+                  setFloorId(id)
+                  setSelection(null)
+                }}
+              />
+            ) : null}
             <ChoiceGroup
-              label={text.floors}
-              choices={map.floors.map((option) => ({ id: option.id, label: option.name }))}
-              value={floor.id}
-              onChange={(id) => {
-                setFloorId(id)
-                setSelection(null)
+              label={text.view.label}
+              className="office-view"
+              choices={[
+                { id: 'plan', label: text.view.plan },
+                { id: 'scene', label: text.view.scene },
+              ]}
+              value={view}
+              onChange={(next) => {
+                rememberOfficeView(next)
+                setView(next)
               }}
             />
-          ) : null
+          </>
         }
       />
       <div className="office">
+        <div className="office-main" ref={main}>
+          {view === 'scene' ? (
+            <Suspense fallback={<SceneLoading />}>
+              <Office3D
+                floor={floor}
+                selection={selection}
+                picking={picking}
+                overlay={deskCard}
+                onUnavailable={() => setView('plan')}
+              />
+            </Suspense>
+          ) : (
+            plan
+          )}
+          <ul className="office-legend" aria-label={text.legend.label}>
+            <li>
+              <span className="office-key" aria-hidden="true" />
+              {text.legend.free}
+            </li>
+            <li>
+              <span className="office-key is-taken" aria-hidden="true" />
+              {text.legend.taken}
+            </li>
+            {hasReserved ? (
+              <li>
+                <span className="office-key is-reserved" aria-hidden="true" />
+                {text.legend.reserved}
+              </li>
+            ) : null}
+            {hasMine ? (
+              <li>
+                <span className="office-key is-mine" aria-hidden="true" />
+                {text.legend.mine}
+              </li>
+            ) : null}
+            <li>
+              <span className="office-key is-selected" aria-hidden="true" />
+              {text.legend.selected}
+            </li>
+            {view === 'scene' ? (
+              <li className="office-hint">
+                <span>{text.scene.hint}</span>
+                <span>{text.scene.touchHint}</span>
+              </li>
+            ) : null}
+          </ul>
+        </div>
         <aside className="office-side">
           <label className="org-search office-search">
             <MagnifyingGlass aria-hidden="true" />
@@ -257,59 +353,12 @@ export function OfficeContent({
                 onPick={(deskId) => {
                   setFromList(true)
                   setSelection({ kind: 'desk', id: deskId })
+                  showMap()
                 }}
               />
             </>
           )}
         </aside>
-        <div className="office-main">
-          <PlanViewport
-            key={floor.id}
-            label={text.planPick}
-            fill
-            pannable
-            overlay={
-              selectedDeskId ? (
-                <DeskCard
-                  key={selectedDeskId}
-                  deskId={selectedDeskId}
-                  viewer={viewer}
-                  desk={desk}
-                  focusOnOpen={fromList}
-                  onClose={() => setSelection(null)}
-                />
-              ) : null
-            }
-          >
-            <FloorPlan floor={floor} selection={selection} picking={picking} />
-          </PlanViewport>
-          <ul className="office-legend" aria-label={text.legend.label}>
-            <li>
-              <span className="office-key" aria-hidden="true" />
-              {text.legend.free}
-            </li>
-            <li>
-              <span className="office-key is-taken" aria-hidden="true" />
-              {text.legend.taken}
-            </li>
-            {hasReserved ? (
-              <li>
-                <span className="office-key is-reserved" aria-hidden="true" />
-                {text.legend.reserved}
-              </li>
-            ) : null}
-            {hasMine ? (
-              <li>
-                <span className="office-key is-mine" aria-hidden="true" />
-                {text.legend.mine}
-              </li>
-            ) : null}
-            <li>
-              <span className="office-key is-selected" aria-hidden="true" />
-              {text.legend.selected}
-            </li>
-          </ul>
-        </div>
       </div>
       <MyDeskToast desk={desk} />
     </>
