@@ -115,7 +115,7 @@ export function waitingNotice(input: {
     ? `*A suspensão do e-mail de ${person} está atrasada*\nEra para acontecer às ${when} e ainda espera a confirmação de alguém do time de Gente. O e-mail segue aberto até lá.`
     : `*A suspensão do e-mail de ${person} espera uma confirmação*\nEra para acontecer às ${when}. Assim que alguém do time de Gente confirmar a saída, a Colmeia suspende o e-mail sozinha.`
   if (confirmLink) return `${text}\n<${confirmLink}|Abrir a página para confirmar>`
-  return link ? `${text} O pedido está no canal do time.\n<${link}|Abrir o desligamento>` : text
+  return link ? `${text} Para confirmar, abra o desligamento.\n<${link}|Abrir o desligamento>` : text
 }
 
 export function cutoffNotice(line: CutLine, name: string, timeZone: string, link: string | null): string {

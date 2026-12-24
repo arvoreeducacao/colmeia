@@ -1450,7 +1450,7 @@ describe.skipIf(!testDatabaseUrl)('offboarding flow', () => {
     expect(exit.state.asks.filter((ask) => ask.again)).toHaveLength(2)
     expect(exit.notices.map((notice) => notice.text)).toEqual([
       expect.stringContaining('Falta encerrar o Slack, passar os e-mails e ler os arquivos do Drive.'),
-      expect.stringContaining('A Colmeia pediu de novo no canal do time.'),
+      expect.stringContaining('A Colmeia pediu de novo. Falta'),
       expect.stringContaining('A Colmeia parou de pedir o ok da saída de Bento'),
     ])
     await exit.runner.tick()
@@ -1755,7 +1755,7 @@ describe.skipIf(!testDatabaseUrl)('offboarding flow', () => {
     expect(exit.notices.map((notice) => notice.text)).toEqual([
       expect.stringContaining('espera uma confirmação'),
     ])
-    expect(exit.notices[0]?.text).toContain('O pedido está no canal do time.')
+    expect(exit.notices[0]?.text).toContain('Para confirmar, abra o desligamento.')
     exit.state.closed = new ExecutorFailure(
       'service_unreachable',
       'Não deu para falar com o serviço de acessos.',

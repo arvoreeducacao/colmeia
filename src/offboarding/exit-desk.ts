@@ -72,7 +72,7 @@ export const exitText = {
   mailExpired: 'O pedido de ok venceu sem resposta. Suspenda a conta no Google ou peça o ok de novo.',
   failed: 'Não deu para concluir agora.',
   askedAgain: (name: string, missing: string) =>
-    `*O ok da saída de ${name} venceu*\nA Colmeia pediu de novo no canal do time. Falta ${missing}.`,
+    `*O ok da saída de ${name} venceu*\nA Colmeia pediu de novo. Falta ${missing}.`,
   stopped: (name: string, missing: string) =>
     `*A Colmeia parou de pedir o ok da saída de ${name}*\nOs pedidos venceram sem resposta. Falta ${missing}. Peça o ok de novo no desligamento ou faça à mão.`,
   open: 'Abrir o desligamento',
