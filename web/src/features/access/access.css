@@ -723,6 +723,12 @@
   flex: 0 1 280px;
 }
 
+@media (max-width: 900px) {
+  .ac-sys-search {
+    flex-basis: 100%;
+  }
+}
+
 .ac-sys-latest {
   margin-left: auto;
   font-size: 13px;

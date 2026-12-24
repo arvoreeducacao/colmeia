@@ -1095,8 +1095,11 @@
     content: none;
   }
 
+  .e-stack .e-data-empty td {
+    display: block;
+  }
+
   .e-search {
-    flex: 1 1 100%;
     width: 100%;
     min-height: 44px;
   }
