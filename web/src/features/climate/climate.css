@@ -1012,7 +1012,7 @@
 .cs-row {
   position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto 176px;
+  grid-template-columns: minmax(0, 1fr) auto 160px;
   align-items: center;
   gap: var(--cera-space-6);
   min-height: 60px;
@@ -1030,7 +1030,7 @@
 
 .cs-notes {
   display: grid;
-  grid-template-columns: repeat(var(--cs-columns), minmax(88px, 112px));
+  grid-template-columns: repeat(var(--cs-columns), minmax(88px, 104px));
   gap: var(--cera-space-4);
   margin: 0;
 }
@@ -1317,6 +1317,10 @@
 @container climate-reading (max-width: 860px) {
   .cs-columns {
     display: none;
+  }
+
+  .cs-fold {
+    margin-left: -14px;
   }
 
   .cs-teams {
