@@ -284,7 +284,7 @@ export function ExitNumbersPage() {
           pending={resource.status === 'loading'}
           summary={resource.status === 'ready' ? rangeText(resource.data) : undefined}
         />
-        <ResourceView resource={resource} loading={t.loading} shape="list" error={t.failure}>
+        <ResourceView resource={resource} loading={t.loading} shape="table" stats={3} error={t.failure}>
           {(data) => <ExitNumbersView data={data} onPeriod={(next) => change({ period: next })} />}
         </ResourceView>
       </div>

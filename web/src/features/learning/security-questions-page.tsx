@@ -101,7 +101,7 @@ export function SecurityQuestionsPage() {
         <ResourceView
           resource={resource}
           loading={messages.loading}
-          shape="list"
+          shape="table"
           error={{ title: t.loadError, ...messages.failure }}
         >
           {(questions) => <SecurityQuestionsView questions={questions} />}

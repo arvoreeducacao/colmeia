@@ -315,7 +315,14 @@ export function OwnExitPage() {
         </nav>
       </header>
       <div className="e-body">
-        <ResourceView resource={resource} loading={t.loading} shape="form" error={t.failure}>
+        <ResourceView
+          resource={resource}
+          loading={t.loading}
+          shape="form"
+          heading
+          columns={2}
+          error={t.failure}
+        >
           {(exit) =>
             exit.ask ? (
               <OwnExitSent

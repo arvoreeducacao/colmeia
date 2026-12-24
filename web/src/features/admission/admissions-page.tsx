@@ -446,7 +446,14 @@ export function AdmissionsPage() {
               ) : undefined
             }
           />
-          <ResourceView resource={resource} loading={text.loading} shape="table" error={text.failure}>
+          <ResourceView
+            resource={resource}
+            loading={text.loading}
+            shape="groups"
+            filters
+            avatar
+            error={text.failure}
+          >
             {(data) => (
               <JourneyBoardView rows={data.journeys} payroll={payroll} today={localDate(new Date())} />
             )}

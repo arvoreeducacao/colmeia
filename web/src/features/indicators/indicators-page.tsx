@@ -637,7 +637,14 @@ export function IndicatorsPage() {
               : undefined
           }
         />
-        <ResourceView resource={resource} loading={t.loading} shape="list" error={t.failure}>
+        <ResourceView
+          resource={resource}
+          loading={t.loading}
+          shape="table"
+          stats={3}
+          columns={5}
+          error={t.failure}
+        >
           {(data) => <IndicatorsView data={data} />}
         </ResourceView>
       </div>

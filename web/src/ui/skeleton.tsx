@@ -1,4 +1,8 @@
-import type { CSSProperties, ReactNode } from 'react'
+import type { ReactNode } from 'react'
+import { Bone, Lines, lineWidth, NameBones, nameWidth, slots } from './bone.js'
+import { Framed, type SkeletonFrame } from './skeleton-frame.js'
+
+export { Bone } from './bone.js'
 
 export const skeletonShapes = [
   'table',
@@ -8,8 +12,10 @@ export const skeletonShapes = [
   'plan',
   'detail',
   'form',
+  'sections',
   'shell',
   'list',
+  'rows',
   'stat',
   'results',
   'thread',
@@ -18,175 +24,77 @@ export const skeletonShapes = [
   'groups',
   'switches',
   'editor',
+  'lesson',
+  'steps',
 ] as const
 
 export type SkeletonShape = (typeof skeletonShapes)[number]
 
-export function Bone({
-  width,
-  height,
-  round,
-  className,
-}: {
-  width?: string
-  height?: number
-  round?: boolean
-  className?: string
-}) {
-  const style: CSSProperties = {}
-  if (width) style.width = width
-  if (height) style.height = `${height}px`
-  const base = round ? 'sk-bone sk-round' : 'sk-bone'
-  return <i className={className ? `${base} ${className}` : base} style={style} />
+export type SkeletonOptions = SkeletonFrame & {
+  rows?: number
+  columns?: number
+  avatar?: boolean
 }
 
-const lineWidths = ['92%', '78%', '86%', '64%', '88%', '72%']
+type Bones = { rows: number; columns: number; avatar: boolean }
 
-function slots(count: number, name: string): string[] {
-  return Array.from({ length: count }, (_, index) => `${name}-${index}`)
+const defaultRows: Partial<Record<SkeletonShape, number>> = {
+  form: 4,
+  sections: 3,
+  detail: 3,
+  groups: 3,
+  steps: 4,
 }
 
-function Lines({ count, start = 0 }: { count: number; start?: number }) {
-  return (
-    <span className="sk-lines">
-      {slots(count, 'index').map((indexKey, index) => (
-        <Bone key={indexKey} width={lineWidths[(index + start) % lineWidths.length]} />
-      ))}
-    </span>
-  )
-}
+const defaultColumns: Partial<Record<SkeletonShape, number>> = { table: 4, form: 1 }
 
-function TableBones({ rows }: { rows: number }) {
+function TableBones({ rows, columns, avatar }: Bones) {
+  const facts = slots(columns - 1, 'fact')
+  const template = { gridTemplateColumns: `minmax(0, 2fr) repeat(${facts.length}, minmax(0, 1fr))` }
   return (
     <span className="sk-table">
-      <span className="sk-table-head">
-        <Bone width="18%" height={8} />
-        <Bone width="60%" height={8} />
-        <Bone width="50%" height={8} />
-      </span>
-      {slots(rows, 'index').map((indexKey, index) => (
-        <span key={indexKey} className="sk-table-row">
-          <Bone round />
-          <span className="sk-table-who">
-            <Bone width={lineWidths[index % lineWidths.length]} />
-            <Bone width="46%" height={8} />
-          </span>
-          <Bone width="80%" />
-          <Bone width="60%" />
-        </span>
-      ))}
-    </span>
-  )
-}
-
-function CardBones({ count }: { count: number }) {
-  return (
-    <span className="sk-cards">
-      {slots(count, 'index').map((indexKey, index) => (
-        <span key={indexKey} className="sk-card">
-          <Bone round />
-          <span className="sk-card-text">
-            <Bone width={lineWidths[index % lineWidths.length]} />
-            <Bone width="58%" height={8} />
-          </span>
-        </span>
-      ))}
-    </span>
-  )
-}
-
-function ChartBones() {
-  return (
-    <span className="sk-chart">
-      <span className="sk-chart-level">
-        <span className="sk-node" />
-      </span>
-      <span className="sk-chart-level">
-        <span className="sk-node" />
-        <span className="sk-node" />
-        <span className="sk-node" />
-      </span>
-      <span className="sk-chart-level">
-        <span className="sk-node" />
-        <span className="sk-node" />
-        <span className="sk-node" />
-        <span className="sk-node" />
-        <span className="sk-node" />
-      </span>
-    </span>
-  )
-}
-
-function PersonBones() {
-  return (
-    <span className="sk-person">
-      <span className="sk-person-head">
-        <i className="sk-bone sk-avatar-lg" />
-        <span className="sk-lines">
-          <Bone width="38%" height={14} />
-          <Bone width="24%" />
-        </span>
-      </span>
-      <span className="sk-person-body">
-        <span className="sk-panel">
-          <Bone width="30%" height={10} />
-          <Lines count={4} />
-        </span>
-        <span className="sk-panel">
-          <Bone width="40%" height={10} />
-          <Lines count={3} start={2} />
-        </span>
-      </span>
-    </span>
-  )
-}
-
-function PanelsBones() {
-  return (
-    <span className="sk-panels">
-      <span className="sk-panel">
-        <Bone width="30%" height={10} />
-        <Lines count={3} />
-      </span>
-      <span className="sk-panel">
-        <Bone width="26%" height={10} />
-        <Lines count={2} start={3} />
-      </span>
-    </span>
-  )
-}
-
-function SplitBones({ rows }: { rows: number }) {
-  return (
-    <span className="sk-split">
-      <span className="sk-split-list">
-        {slots(rows, 'item').map((itemKey, index) => (
-          <span key={itemKey} className="sk-split-item">
-            <Bone width={lineWidths[index % lineWidths.length]} height={10} />
-            <Bone width="48%" height={8} />
-          </span>
+      <span className="sk-table-head" style={template}>
+        <Bone width="72px" height={8} />
+        {facts.map((fact) => (
+          <Bone key={fact} width="56px" height={8} />
         ))}
       </span>
-      <span className="sk-split-main">
-        <Bone width="32%" height={16} />
-        <Lines count={4} />
-        <Lines count={3} start={3} />
-      </span>
+      {slots(rows, 'row').map((row, index) => (
+        <span key={row} className="sk-table-row" style={template}>
+          <NameBones index={index} avatar={avatar} />
+          {facts.map((fact, column) => (
+            <Bone key={fact} width={lineWidth(index + column + 1)} className="sk-table-fact" />
+          ))}
+        </span>
+      ))}
     </span>
   )
 }
 
-function GroupsBones({ count }: { count: number }) {
+function RowsBones({ rows, avatar }: Bones) {
+  return (
+    <span className="sk-rows">
+      {slots(rows, 'row').map((row, index) => (
+        <span key={row} className="sk-rows-item">
+          <NameBones index={index} avatar={avatar} />
+          <Bone width="84px" />
+        </span>
+      ))}
+    </span>
+  )
+}
+
+function GroupsBones({ rows, avatar }: Bones) {
   return (
     <span className="sk-groups">
-      {slots(count, 'group').map((groupKey, index) => (
-        <span key={groupKey} className="sk-group">
-          <Bone width="180px" height={14} />
-          <Bone width={lineWidths[(index + 1) % lineWidths.length]} height={8} />
-          <span className="sk-group-rows">
-            {slots(index === 0 ? 3 : 2, 'row').map((rowKey, row) => (
-              <span key={rowKey} className="sk-group-row">
-                <Bone width={lineWidths[(index + row) % lineWidths.length]} />
+      {slots(rows, 'group').map((group, index) => (
+        <span key={group} className="sk-group">
+          <Bone width={nameWidth(index)} height={14} />
+          <span className="sk-rows">
+            {slots(index === 0 ? 3 : 2, 'row').map((row, line) => (
+              <span key={row} className="sk-rows-item">
+                <NameBones index={index + line} avatar={avatar} />
+                <Bone width="84px" />
               </span>
             ))}
           </span>
@@ -196,12 +104,133 @@ function GroupsBones({ count }: { count: number }) {
   )
 }
 
-function EditorBones({ count }: { count: number }) {
+function CardBones({ rows }: { rows: number }) {
+  return (
+    <span className="sk-cards">
+      {slots(rows, 'card').map((card, index) => (
+        <span key={card} className="sk-card">
+          <NameBones index={index} avatar />
+        </span>
+      ))}
+    </span>
+  )
+}
+
+function ChartBones() {
+  return (
+    <span className="sk-chart">
+      {[1, 3, 5].map((nodes) => (
+        <span key={nodes} className="sk-chart-level">
+          {slots(nodes, 'node').map((node) => (
+            <span key={node} className="sk-node" />
+          ))}
+        </span>
+      ))}
+    </span>
+  )
+}
+
+function TextBones({ rows }: { rows: number }) {
+  return (
+    <span className="sk-detail">
+      {slots(rows, 'part').map((part, index) => (
+        <span key={part} className="sk-detail-part">
+          <Bone width={nameWidth(index)} height={14} />
+          <Lines count={index === 0 ? 4 : 3} start={index * 2} />
+        </span>
+      ))}
+    </span>
+  )
+}
+
+function PanelsBones() {
+  return (
+    <span className="sk-panels">
+      <span className="sk-panel">
+        <Bone width="140px" height={14} />
+        <Lines count={4} />
+      </span>
+      <span className="sk-panel">
+        <Bone width="112px" height={14} />
+        <Lines count={3} start={3} />
+      </span>
+    </span>
+  )
+}
+
+function SplitBones({ rows }: { rows: number }) {
+  return (
+    <span className="sk-split">
+      <span className="sk-split-list">
+        {slots(rows, 'item').map((item, index) => (
+          <span key={item} className="sk-split-item">
+            <NameBones index={index} />
+          </span>
+        ))}
+      </span>
+      <span className="sk-split-main">
+        <Bone width="min(280px, 80%)" height={20} />
+        <Lines count={4} />
+        <Lines count={3} start={3} />
+      </span>
+    </span>
+  )
+}
+
+function FieldBones() {
+  return (
+    <span className="sk-field">
+      <Bone width="112px" height={10} />
+      <span className="sk-input" />
+    </span>
+  )
+}
+
+function FormBones({ rows, columns }: Bones) {
+  return (
+    <span className={columns > 1 ? 'sk-form is-wide' : 'sk-form'}>
+      {slots(rows, 'field').map((field) => (
+        <FieldBones key={field} />
+      ))}
+      <span className="sk-button" />
+    </span>
+  )
+}
+
+function SectionsBones({ rows }: { rows: number }) {
+  return (
+    <span className="sk-sections">
+      {slots(rows, 'section').map((section, index) => (
+        <span key={section} className="sk-section">
+          <span className="sk-section-about">
+            <Bone width="144px" height={14} />
+            <Lines count={2} start={index} />
+          </span>
+          <span className="sk-section-fields">
+            {slots(index === 1 ? 1 : 2, 'field').map((field) => (
+              <FieldBones key={field} />
+            ))}
+          </span>
+        </span>
+      ))}
+    </span>
+  )
+}
+
+function EditorBones({ rows }: { rows: number }) {
   return (
     <span className="sk-editor">
-      <GroupsBones count={count} />
+      <span className="sk-groups">
+        {slots(rows, 'group').map((group, index) => (
+          <span key={group} className="sk-group">
+            <Bone width={nameWidth(index)} height={14} />
+            <FieldBones />
+            <FieldBones />
+          </span>
+        ))}
+      </span>
       <span className="sk-editor-preview">
-        <Bone width="40%" height={12} />
+        <Bone width="160px" height={14} />
         <span className="sk-editor-page" />
       </span>
     </span>
@@ -211,15 +240,11 @@ function EditorBones({ count }: { count: number }) {
 function SwitchesBones({ rows }: { rows: number }) {
   return (
     <span className="sk-switches">
-      <span className="sk-lines sk-switches-head">
-        <Bone width="200px" height={14} />
-        <Bone width="48%" height={8} />
-      </span>
-      {slots(rows, 'row').map((rowKey, index) => (
-        <span key={rowKey} className="sk-switch-row">
+      {slots(rows, 'row').map((row, index) => (
+        <span key={row} className="sk-switch-row">
           <span className="sk-lines">
-            <Bone width="220px" height={12} />
-            <Bone width={lineWidths[index % lineWidths.length]} />
+            <Bone width={nameWidth(index)} height={14} />
+            <Bone width={lineWidth(index)} />
             <Bone width="58%" />
           </span>
           <span className="sk-switch" />
@@ -232,12 +257,12 @@ function SwitchesBones({ rows }: { rows: number }) {
 function PlanBones() {
   return (
     <span className="sk-plan">
-      {slots(4, 'room').map((roomKey) => (
-        <span key={roomKey} className="sk-room">
-          <Bone width="40%" height={8} />
+      {slots(4, 'room').map((room) => (
+        <span key={room} className="sk-room">
+          <Bone width="96px" height={10} />
           <span className="sk-desks">
-            {slots(6, 'desk').map((deskKey) => (
-              <span key={deskKey} className="sk-desk" />
+            {slots(6, 'desk').map((desk) => (
+              <span key={desk} className="sk-desk" />
             ))}
           </span>
         </span>
@@ -246,51 +271,13 @@ function PlanBones() {
   )
 }
 
-function DetailBones() {
-  return (
-    <span className="sk-detail">
-      <span className="sk-strip">
-        <span className="sk-tile" />
-        <span className="sk-tile" />
-        <span className="sk-tile" />
-        <span className="sk-tile" />
-      </span>
-      <span className="sk-panel">
-        <Bone width="28%" height={10} />
-        <Lines count={4} />
-      </span>
-      <span className="sk-panel">
-        <Bone width="22%" height={10} />
-        <Lines count={3} start={3} />
-      </span>
-    </span>
-  )
-}
-
-export const defaultFormFields = 4
-
-function FormBones({ fields }: { fields: number }) {
-  return (
-    <span className="sk-form">
-      <Bone width="46%" height={14} />
-      {slots(fields, 'field').map((fieldKey) => (
-        <span key={fieldKey} className="sk-field">
-          <Bone width="22%" height={8} />
-          <span className="sk-input" />
-        </span>
-      ))}
-      <span className="sk-button" />
-    </span>
-  )
-}
-
 function ListBones({ rows }: { rows: number }) {
   return (
     <span className="sk-list">
-      {slots(rows, 'index').map((indexKey, index) => (
-        <span key={indexKey} className="sk-list-row">
+      {slots(rows, 'row').map((row, index) => (
+        <span key={row} className="sk-list-row">
           <Bone width="64%" height={8} />
-          <Bone width={lineWidths[index % lineWidths.length]} />
+          <Bone width={nameWidth(index)} />
         </span>
       ))}
     </span>
@@ -310,39 +297,16 @@ function StatBones() {
 function ResultsBones() {
   return (
     <span className="sk-results">
-      <span className="sk-results-main">
-        <span className="sk-lines">
-          <Bone width="34%" height={12} />
-          <Bone width="52%" height={8} />
-        </span>
-        <span className="sk-strip sk-results-strip">
-          <span className="sk-tile" />
-          <span className="sk-tile" />
-          <span className="sk-tile" />
-        </span>
-        {slots(6, 'question').map((questionKey, index) => (
-          <span key={questionKey} className="sk-result-row">
-            <span className="sk-lines">
-              <Bone width={lineWidths[index % lineWidths.length]} />
-              <Bone width="30%" height={8} />
-            </span>
-            <span className="sk-lines">
-              <span className="sk-result-bar" />
-              <Bone width="70%" height={8} />
-            </span>
-            <Bone width="40px" height={16} />
+      {slots(6, 'question').map((question, index) => (
+        <span key={question} className="sk-result-row">
+          <NameBones index={index} />
+          <span className="sk-lines">
+            <span className="sk-result-bar" />
+            <Bone width="70%" height={8} />
           </span>
-        ))}
-      </span>
-      <span className="sk-results-side">
-        <Bone width="30%" height={8} />
-        {slots(6, 'group').map((groupKey, index) => (
-          <span key={groupKey} className="sk-result-group">
-            <Bone width={lineWidths[(index + 2) % lineWidths.length]} />
-            <Bone width="48%" height={8} />
-          </span>
-        ))}
-      </span>
+          <Bone width="40px" height={16} />
+        </span>
+      ))}
     </span>
   )
 }
@@ -353,8 +317,8 @@ function ShellBones() {
       <span className="sk-shell-side">
         <Bone width="58%" height={14} />
         <span className="sk-input" />
-        {slots(8, 'index').map((indexKey, index) => (
-          <Bone key={indexKey} width={lineWidths[index % lineWidths.length]} />
+        {slots(8, 'link').map((link, index) => (
+          <Bone key={link} width={lineWidth(index)} />
         ))}
       </span>
       <span className="sk-shell-main">
@@ -370,67 +334,90 @@ function ShellBones() {
 function ThreadBones() {
   return (
     <span className="sk-thread">
-      <span className="sk-thread-main">
-        <span className="sk-panel">
-          <Bone width="24%" height={10} />
-          <Lines count={3} />
-        </span>
-        <span className="sk-bubble">
-          <Bone width="30%" height={8} />
-          <Lines count={2} start={2} />
-        </span>
-        <span className="sk-bubble sk-bubble-end">
-          <Bone width="26%" height={8} />
-          <Lines count={2} start={4} />
-        </span>
-        <span className="sk-panel">
-          <Bone width="32%" height={10} />
-          <span className="sk-area" />
-          <span className="sk-button sk-button-end" />
-        </span>
+      <span className="sk-bubble">
+        <Bone width="112px" height={8} />
+        <Lines count={3} start={2} />
       </span>
-      <span className="sk-thread-side">
-        {slots(3, 'box').map((boxKey, index) => (
-          <span key={boxKey} className="sk-panel">
-            <Bone width="40%" height={10} />
-            <Lines count={2} start={index} />
+      <span className="sk-bubble sk-bubble-end">
+        <Bone width="96px" height={8} />
+        <Lines count={2} start={4} />
+      </span>
+      <span className="sk-area" />
+      <span className="sk-button sk-button-end" />
+    </span>
+  )
+}
+
+function LessonBones() {
+  return (
+    <span className="sk-lesson">
+      <Bone width="min(360px, 80%)" height={26} />
+      <Lines count={4} />
+      <Lines count={3} start={3} />
+      <span className="sk-button" />
+    </span>
+  )
+}
+
+function StepsBones({ rows }: { rows: number }) {
+  return (
+    <span className="sk-steps">
+      <span className="sk-steps-list">
+        {slots(rows, 'step').map((step, index) => (
+          <span key={step} className="sk-steps-item">
+            <NameBones index={index} avatar />
           </span>
         ))}
+      </span>
+      <span className="sk-steps-main">
+        <Bone width="min(320px, 80%)" height={26} />
+        <Bone width="min(420px, 100%)" height={12} />
+        <span className="sk-area" />
       </span>
     </span>
   )
 }
 
-function bones(shape: SkeletonShape, rows: number | undefined): ReactNode {
-  if (shape === 'form') return <FormBones fields={rows ?? defaultFormFields} />
-  return shapeBones(shape, rows ?? 6)
-}
-
-function shapeBones(shape: SkeletonShape, rows: number): ReactNode {
-  if (shape === 'table') return <TableBones rows={rows} />
-  if (shape === 'cards') return <CardBones count={rows} />
+function shapeBones(shape: SkeletonShape, options: Bones): ReactNode {
+  if (shape === 'table') return <TableBones {...options} />
+  if (shape === 'rows') return <RowsBones {...options} />
+  if (shape === 'cards') return <CardBones rows={options.rows} />
   if (shape === 'chart') return <ChartBones />
-  if (shape === 'person') return <PersonBones />
+  if (shape === 'person') return <PanelsBones />
+  if (shape === 'panels') return <PanelsBones />
   if (shape === 'plan') return <PlanBones />
   if (shape === 'shell') return <ShellBones />
-  if (shape === 'list') return <ListBones rows={rows} />
+  if (shape === 'form') return <FormBones {...options} />
+  if (shape === 'sections') return <SectionsBones rows={options.rows} />
+  if (shape === 'list') return <ListBones rows={options.rows} />
   if (shape === 'stat') return <StatBones />
   if (shape === 'results') return <ResultsBones />
   if (shape === 'thread') return <ThreadBones />
-  if (shape === 'panels') return <PanelsBones />
-  if (shape === 'split') return <SplitBones rows={rows} />
-  if (shape === 'groups') return <GroupsBones count={rows} />
-  if (shape === 'switches') return <SwitchesBones rows={rows} />
-  if (shape === 'editor') return <EditorBones count={rows} />
-  return <DetailBones />
+  if (shape === 'split') return <SplitBones rows={options.rows} />
+  if (shape === 'groups') return <GroupsBones {...options} />
+  if (shape === 'switches') return <SwitchesBones rows={options.rows} />
+  if (shape === 'editor') return <EditorBones rows={options.rows} />
+  if (shape === 'lesson') return <LessonBones />
+  if (shape === 'steps') return <StepsBones rows={options.rows} />
+  return <TextBones rows={options.rows} />
 }
 
-export function Skeleton({ shape, label, rows }: { shape: SkeletonShape; label: string; rows?: number }) {
+export function Skeleton({
+  shape,
+  label,
+  rows = defaultRows[shape] ?? 6,
+  columns = defaultColumns[shape] ?? 1,
+  avatar = false,
+  heading = shape === 'person' ? 'avatar' : false,
+  ...frame
+}: SkeletonOptions & { shape: SkeletonShape; label: string }) {
   return (
     <div className={`sk sk-${shape}-wrap`} role="status" aria-live="polite" aria-busy="true">
       <span className="e-visually-hidden">{label}</span>
       <span className="sk-bones" aria-hidden="true">
-        {bones(shape, rows)}
+        <Framed heading={heading} {...frame}>
+          {shapeBones(shape, { rows, columns, avatar })}
+        </Framed>
       </span>
     </div>
   )

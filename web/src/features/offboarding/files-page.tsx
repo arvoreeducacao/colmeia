@@ -269,7 +269,7 @@ export function LeaverFilesPage() {
   return (
     <>
       <Crumb name={name} inside={{ to: back, label: text.crumb }} />
-      <ResourceView resource={resource} loading={text.loading} shape="list" error={text.failure}>
+      <ResourceView resource={resource} loading={text.loading} shape="table" error={text.failure}>
         {(data) => (
           <LeaverFilesView
             key={requestId}

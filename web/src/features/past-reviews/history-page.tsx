@@ -347,6 +347,8 @@ export function PastReviewsPage({ area }: { area: PastArea }) {
           resource={resource}
           loading={messages.loading}
           shape="table"
+          tabs
+          filters
           rows={8}
           error={messages.error}
         >

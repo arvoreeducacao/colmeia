@@ -426,6 +426,7 @@ function CompanyBody({ month, canConfigure }: { month: string; canConfigure: boo
         resource={resource}
         loading={clockText.loading}
         shape="table"
+        tabs
         error={{ ...clockText.failure, title: t.loadError }}
       >
         {(data) => <CompanyView data={data} canConfigure={canConfigure} onChanged={reload} />}

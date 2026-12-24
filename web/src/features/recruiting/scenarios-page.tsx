@@ -20,7 +20,7 @@ import {
 } from './api/schemas.js'
 import { CallHeader, CallNav } from './call-nav.js'
 import { messages } from './messages.js'
-import { CardListBones, LoadError, useRecruiting } from './recruiting-context.js'
+import { BoardLoading, LoadError, useRecruiting } from './recruiting-context.js'
 import {
   emptyScenarioForm,
   lineLimits,
@@ -390,7 +390,7 @@ export function ScenariosPage() {
 
   const body = () => {
     if (state.status === 'loading')
-      return <CardListBones eyebrow={messages.writingLibrary.eyebrow} title={text.title} />
+      return <BoardLoading eyebrow={messages.writingLibrary.eyebrow} title={text.title} shape="detail" tabs />
     if (state.status === 'error') {
       if (state.error instanceof ApiError && state.error.status === 403) {
         return (

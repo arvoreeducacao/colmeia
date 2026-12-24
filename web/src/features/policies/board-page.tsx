@@ -496,7 +496,7 @@ export function PoliciesBoardPage() {
               : undefined
           }
         />
-        <ResourceView resource={resource} loading={t.board.loading} shape="list" error={t.board.failure}>
+        <ResourceView resource={resource} loading={t.board.loading} shape="table" error={t.board.failure}>
           {(board) => <BoardView board={board} />}
         </ResourceView>
       </div>

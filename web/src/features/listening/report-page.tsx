@@ -602,7 +602,7 @@ function ReportScreen({ reportId }: { reportId: string }) {
         ) : report ? (
           <SealedReportBody report={report} onSaved={setSaved} onStale={refresh} />
         ) : (
-          <ResourceView resource={resource} loading={text.loading} shape="thread" error={text.failure}>
+          <ResourceView resource={resource} loading={text.loading} shape="thread" aside error={text.failure}>
             {(data) => <SealedReportBody report={data} onSaved={setSaved} onStale={refresh} />}
           </ResourceView>
         )}

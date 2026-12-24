@@ -348,7 +348,15 @@ export function LeadersPage() {
             {messages.note.saved}
           </p>
         ) : null}
-        <ResourceView resource={resource} loading={t.loading} shape="table" error={messages.failure}>
+        <ResourceView
+          resource={resource}
+          loading={t.loading}
+          shape="table"
+          stats={3}
+          filters
+          columns={5}
+          error={messages.failure}
+        >
           {(data) => (
             <>
               {data.rubric === null ? (

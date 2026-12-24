@@ -128,6 +128,9 @@ function CompanyBoard({ session }: { session: Session }) {
           resource={resource}
           loading={messages.loading}
           shape="table"
+          tabs
+          avatar
+          columns={3}
           error={{ ...messages.failure, title: t.loadError }}
         >
           {(data) => <TimeOffBoard board={data} query={query} onDecided={reload} />}

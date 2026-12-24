@@ -378,7 +378,14 @@ export function UnregisteredPage() {
       </header>
       <div className="e-body ac">
         <ModelHead eyebrow={messages.eyebrow} title={t.title} summary={t.summary} />
-        <ResourceView resource={resource} loading={messages.loading} shape="table" error={messages.failure}>
+        <ResourceView
+          resource={resource}
+          loading={messages.loading}
+          shape="table"
+          tabs
+          rows={3}
+          error={messages.failure}
+        >
           {(board) => <UnregisteredView board={board} onChanged={reload} />}
         </ResourceView>
       </div>

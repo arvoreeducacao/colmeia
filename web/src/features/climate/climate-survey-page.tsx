@@ -260,6 +260,8 @@ function Progress({ survey }: { survey: SurveyDetail }) {
             resource={resource}
             loading={climateMessages.results.loading}
             shape="results"
+            stats={3}
+            aside
             error={climateMessages.failure}
           >
             {(loaded) => (
@@ -375,6 +377,8 @@ export function ClimateSurveyPage() {
           resource={resource}
           loading={text.loading}
           shape="results"
+          stats={3}
+          aside
           error={climateMessages.failure}
         >
           {() => null}

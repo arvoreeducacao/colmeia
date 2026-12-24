@@ -371,7 +371,14 @@ export function MergePage() {
             {t.changed}
           </p>
         ) : null}
-        <ResourceView resource={resource} loading={t.loading} shape="form" error={positionsMessages.failure}>
+        <ResourceView
+          resource={resource}
+          loading={t.loading}
+          shape="sections"
+          heading
+          rows={5}
+          error={positionsMessages.failure}
+        >
           {([preview, options]) => (
             <MergeForm
               key={preview.key}

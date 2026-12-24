@@ -123,11 +123,13 @@ describe('scenarios view', () => {
 
   it('opens from the assessments route with a skeleton', () => {
     const html = renderSignedIn('/assessments/sales-call/scenarios', fixtureSession, [feature])
-    expect(html).toContain('<div class="rc-card-list-loading" role="status" aria-busy="true">')
+    expect(html).toContain(
+      '<div class="sk sk-detail-wrap" role="status" aria-live="polite" aria-busy="true">',
+    )
     expect(html).toContain('Cenários da ligação simulada')
     expect(html).toContain('e-model-summary-bone')
     expect(html).not.toContain('disabled=""')
-    expect(html.match(/<li class="rc-card rc-scenario">/g)).toHaveLength(3)
-    expect(html).not.toContain('sk-cards')
+    expect(html).toContain('class="sk-tabs"')
+    expect(html.match(/class="sk-detail-part"/g)).toHaveLength(3)
   })
 })

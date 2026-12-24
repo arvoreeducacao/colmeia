@@ -4,10 +4,6 @@
   gap: 2px;
 }
 
-.rc-loading {
-  padding: 24px;
-}
-
 .rc-error {
   margin: 10px 0 0;
   color: var(--st-risk-ink);
@@ -3221,18 +3217,6 @@
   margin: 3px 0;
 }
 
-.rc-bone-tags,
-.rc-bone-actions {
-  display: flex;
-  gap: 6px;
-}
-
-.rc-bone-tags .sk-bone {
-  width: 64px;
-  height: 22px;
-  border-radius: 6px;
-}
-
 .rc-bone-line {
   height: 9px;
   margin: 5px 0;
@@ -3240,17 +3224,6 @@
 
 .rc-bone-line.short {
   width: 55%;
-}
-
-.rc-bone-actions {
-  justify-content: space-between;
-  margin-top: auto;
-}
-
-.rc-bone-actions .sk-bone {
-  width: 76px;
-  height: 28px;
-  border-radius: 6px;
 }
 
 .rc-assessments-loading .rc-assessment {

@@ -513,7 +513,7 @@ export function EmailBoardPage() {
         <ResourceView
           resource={resource}
           loading={messages.loading}
-          shape="list"
+          shape="table"
           error={{ title: t.loadError, ...messages.failure }}
         >
           {(board) => <EmailBoardView trackId={trackId} board={board} onChanged={reload} />}

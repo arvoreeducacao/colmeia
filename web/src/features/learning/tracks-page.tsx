@@ -308,7 +308,7 @@ function NewTrack({ onClose }: { onClose: () => void }) {
     <ResourceView
       resource={resource}
       loading={messages.loading}
-      shape="list"
+      shape="form"
       error={{ title: buildMessages.loadError, ...messages.failure }}
     >
       {({ types, board }) => (
@@ -355,6 +355,7 @@ export function TracksPage() {
           resource={resource}
           loading={messages.loading}
           shape="groups"
+          tabs
           error={{ title: messages.overview.loadError, ...messages.failure }}
         >
           {({ tracks, types }) => <TracksOverview tracks={tracks} types={types} />}
@@ -493,7 +494,8 @@ function ManagedTrackPage({ trackId }: { trackId: string }) {
         <ResourceView
           resource={resource}
           loading={messages.loading}
-          shape="list"
+          shape="groups"
+          heading
           error={{ title: messages.overview.loadError, ...messages.failure }}
         >
           {({ tracks, types }) => {

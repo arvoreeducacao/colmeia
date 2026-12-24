@@ -321,7 +321,8 @@ function SelectedReview({
     <ResourceView
       resource={shown}
       loading={performanceMessages.review.loading}
-      shape="detail"
+      shape="split"
+      stats={4}
       error={performanceMessages.failure}
     >
       {(review) => (
@@ -539,7 +540,8 @@ export function CyclePage() {
           <ResourceView
             resource={resource}
             loading={text.loading}
-            shape="detail"
+            shape="split"
+            stats={4}
             error={performanceMessages.failure}
           >
             {() => null}

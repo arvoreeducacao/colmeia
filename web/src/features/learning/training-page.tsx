@@ -416,7 +416,11 @@ export function TrainingPage({ scope = 'everyone' }: { scope?: TrackPeople['scop
         <ResourceView
           resource={resource}
           loading={messages.loading}
-          shape="detail"
+          shape="table"
+          heading
+          tabs
+          avatar
+          columns={5}
           error={{ title: messages.proof.loadError, ...messages.failure }}
         >
           {() => null}

@@ -427,6 +427,7 @@ export function BuildPage() {
           resource={resource}
           loading={messages.loading}
           shape="groups"
+          heading
           error={{ title: buildMessages.loadError, ...messages.failure }}
         >
           {({ build, types, board }) => (

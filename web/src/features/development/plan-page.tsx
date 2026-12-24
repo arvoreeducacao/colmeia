@@ -69,7 +69,8 @@ function PlanScreen({ planId }: { planId: string }) {
           <ResourceView
             resource={resource}
             loading={text.loading}
-            shape="detail"
+            shape="groups"
+            heading="avatar"
             error={developmentMessages.failure}
           >
             {(loaded) => {

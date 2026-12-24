@@ -11,6 +11,7 @@
   display: block;
   height: 10px;
   width: 100%;
+  max-width: 100%;
   border-radius: 5px;
   background: var(--line-2);
 }
@@ -31,9 +32,11 @@
 
 .sk-node,
 .sk-desk,
-.sk-tile,
 .sk-input,
-.sk-button {
+.sk-button,
+.sk-area,
+.sk-switch,
+.sk-result-bar {
   background: var(--line-2);
 }
 
@@ -41,11 +44,116 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  min-width: 0;
   flex: 1;
+  min-width: 0;
+  max-width: 72ch;
 }
 
-.sk-bones .sk-table {
+.sk-bones .sk-frame {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cera-space-6);
+  min-width: 0;
+}
+
+.sk-bones .sk-with-aside {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  align-items: start;
+  gap: var(--cera-space-10);
+}
+
+.sk-bones .sk-aside,
+.sk-bones .sk-aside-block {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.sk-bones .sk-aside {
+  gap: var(--cera-space-8);
+}
+
+.sk-bones .sk-aside-block {
+  gap: var(--cera-space-3);
+}
+
+.sk-bones .sk-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--cera-space-4);
+}
+
+.sk-bones .sk-heading-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--cera-space-3);
+  min-width: 0;
+}
+
+.sk-bones .sk-stats {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  border-block: 1px solid var(--line-2);
+}
+
+.sk-bones .sk-stats-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cera-space-2);
+  min-width: 0;
+  padding: var(--cera-space-4);
+}
+
+.sk-bones .sk-stats-item:first-child {
+  padding-left: 0;
+}
+
+.sk-bones .sk-stats-item + .sk-stats-item {
+  border-left: 1px solid var(--line-2);
+}
+
+.sk-bones .sk-tabs {
+  display: flex;
+  align-items: center;
+  gap: var(--cera-space-6);
+  height: 36px;
+  border-bottom: 1px solid var(--line);
+}
+
+.sk-bones .sk-filters {
+  display: flex;
+  gap: var(--cera-space-2);
+}
+
+.sk-bones .sk-filter-search {
+  flex: 0 1 320px;
+}
+
+.sk-bones .sk-filter-select {
+  flex: 0 1 140px;
+}
+
+.sk-bones .sk-name {
+  display: flex;
+  align-items: center;
+  gap: var(--cera-space-3);
+  min-width: 0;
+}
+
+.sk-bones .sk-name-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+
+.sk-bones .sk-table,
+.sk-bones .sk-rows,
+.sk-bones .sk-switches {
   display: flex;
   flex-direction: column;
 }
@@ -53,53 +161,69 @@
 .sk-bones .sk-table-head,
 .sk-bones .sk-table-row {
   display: grid;
-  grid-template-columns: 28px minmax(0, 1fr) 120px 90px;
   align-items: center;
-  gap: 14px;
-  padding: 0 10px;
+  gap: var(--cera-space-6);
 }
 
 .sk-bones .sk-table-head {
-  grid-template-columns: minmax(0, 1fr) 120px 90px;
-  height: 33px;
+  height: 34px;
   border-bottom: 1px solid var(--line);
 }
 
 .sk-bones .sk-table-row {
-  height: 53px;
+  height: 56px;
   border-bottom: 1px solid var(--line-2);
 }
 
-.sk-bones .sk-table-who {
+.sk-bones .sk-table-fact {
+  max-width: 120px;
+}
+
+.sk-bones .sk-rows-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cera-space-6);
+  min-height: 56px;
+  border-bottom: 1px solid var(--line-2);
+}
+
+.sk-bones .sk-groups {
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: var(--cera-space-8);
   min-width: 0;
+}
+
+.sk-bones .sk-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cera-space-3);
+  min-width: 0;
+}
+
+.sk-bones .sk-group .sk-rows {
+  border-top: 1px solid var(--line-2);
 }
 
 .sk-bones .sk-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: var(--cera-space-3);
 }
 
-.sk-bones .sk-card {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  height: 66px;
-  padding: 0 14px;
+.sk-bones .sk-card,
+.sk-bones .sk-room {
   border: 1px solid var(--line);
   border-radius: var(--r-card);
   background: var(--card);
 }
 
-.sk-bones .sk-card-text {
+.sk-bones .sk-card {
   display: flex;
-  flex-direction: column;
-  gap: 8px;
-  flex: 1;
-  min-width: 0;
+  align-items: center;
+  height: 72px;
+  padding: 0 var(--cera-space-4);
 }
 
 .sk-bones .sk-chart {
@@ -107,14 +231,14 @@
   flex-direction: column;
   align-items: center;
   gap: 36px;
-  padding: 24px 0;
+  padding: var(--cera-space-6) 0;
   overflow: hidden;
 }
 
 .sk-bones .sk-chart-level {
   display: flex;
   justify-content: center;
-  gap: 16px;
+  gap: var(--cera-space-4);
   max-width: 100%;
 }
 
@@ -125,138 +249,100 @@
   border-radius: var(--r-card);
 }
 
-.sk-bones .sk-person {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-}
-
-.sk-bones .sk-person-head {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-}
-
-.sk-bones .sk-person-body,
-.sk-bones .sk-panels {
+.sk-bones .sk-panels,
+.sk-bones .sk-plan {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
+  gap: var(--cera-space-4);
 }
 
 .sk-bones .sk-panel {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 16px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-card);
-  background: var(--card);
-}
-
-.sk-bones .sk-plan {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 14px;
+  gap: var(--cera-space-4);
 }
 
 .sk-bones .sk-room {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 14px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-card);
+  gap: var(--cera-space-3);
+  padding: var(--cera-space-4);
 }
 
 .sk-bones .sk-desks {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
+  gap: var(--cera-space-2);
 }
 
 .sk-bones .sk-desk {
   height: 44px;
-  border-radius: 6px;
+  border-radius: var(--cera-radius);
 }
 
-.sk-bones .sk-split {
+.sk-bones .sk-split,
+.sk-bones .sk-steps {
   display: grid;
   grid-template-columns: 240px minmax(0, 1fr);
   min-height: 420px;
 }
 
-.sk-bones .sk-split-list {
+.sk-bones .sk-split-list,
+.sk-bones .sk-steps-list {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding: 12px 8px;
+  padding-right: var(--cera-space-4);
   border-right: 1px solid var(--line);
 }
 
-.sk-bones .sk-split-item {
+.sk-bones .sk-split-item,
+.sk-bones .sk-steps-item {
   display: flex;
-  flex-direction: column;
-  gap: 6px;
-  height: 52px;
-  padding: 10px;
+  align-items: center;
+  min-height: 56px;
 }
 
-.sk-bones .sk-split-main {
+.sk-bones .sk-split-main,
+.sk-bones .sk-steps-main {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  padding: 20px 24px;
+  gap: var(--cera-space-6);
+  min-width: 0;
+  padding-left: var(--cera-space-8);
+}
+
+.sk-bones .sk-steps-main {
+  gap: var(--cera-space-3);
+}
+
+.sk-bones .sk-steps-main .sk-area {
+  margin-top: var(--cera-space-3);
 }
 
 .sk-bones .sk-detail {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: var(--cera-space-8);
 }
 
-.sk-bones .sk-strip {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.sk-bones .sk-tile {
-  height: 72px;
-  border-radius: var(--r-card);
+.sk-bones .sk-detail-part {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cera-space-4);
 }
 
 .sk-bones .sk-results {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 264px;
-  align-items: start;
-  gap: 28px;
-}
-
-.sk-bones .sk-results-main,
-.sk-bones .sk-results-side {
   display: flex;
   flex-direction: column;
-  gap: 14px;
-  min-width: 0;
-}
-
-.sk-bones .sk-results-strip {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-.sk-bones .sk-results-strip .sk-tile {
-  height: 66px;
 }
 
 .sk-bones .sk-result-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(240px, 0.9fr) 76px;
   align-items: center;
-  justify-items: stretch;
-  gap: 8px 24px;
+  gap: 8px var(--cera-space-6);
   min-height: 62px;
-  padding: 12px 4px;
+  padding: var(--cera-space-3) 0;
   border-bottom: 1px solid var(--line-2);
 }
 
@@ -265,41 +351,77 @@
 }
 
 .sk-bones .sk-result-bar {
-  display: block;
   height: 10px;
   border-radius: 4px;
-  background: var(--line-2);
-}
-
-.sk-bones .sk-result-group {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 7px 8px;
 }
 
 .sk-bones .sk-form {
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: var(--cera-space-4);
   max-width: 560px;
+}
+
+.sk-bones .sk-form.is-wide {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--cera-space-6) var(--cera-space-8);
+  max-width: none;
 }
 
 .sk-bones .sk-field {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: var(--cera-space-2);
+  min-width: 0;
 }
 
-.sk-bones .sk-input {
-  height: 36px;
-  border-radius: 8px;
+.sk-bones .sk-input,
+.sk-bones .sk-button {
+  height: var(--cera-control);
+  border-radius: var(--cera-radius);
 }
 
 .sk-bones .sk-button {
   width: 140px;
-  height: 36px;
-  border-radius: 8px;
+}
+
+.sk-bones .sk-button-end {
+  align-self: flex-end;
+}
+
+.sk-bones .sk-area {
+  height: 112px;
+  border-radius: var(--cera-radius);
+}
+
+.sk-bones .sk-sections {
+  display: flex;
+  flex-direction: column;
+}
+
+.sk-bones .sk-section {
+  display: grid;
+  grid-template-columns: minmax(0, 260px) minmax(0, 1fr);
+  gap: var(--cera-space-8);
+  padding: var(--cera-space-6) 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.sk-bones .sk-section:first-child {
+  padding-top: 0;
+}
+
+.sk-bones .sk-section-about,
+.sk-bones .sk-section-fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cera-space-3);
+  min-width: 0;
+}
+
+.sk-bones .sk-section-fields {
+  gap: var(--cera-space-4);
 }
 
 .sk-bones .sk-list {
@@ -312,8 +434,8 @@
   display: grid;
   grid-template-columns: 150px minmax(0, 1fr);
   align-items: center;
-  gap: 12px;
-  height: 37px;
+  gap: var(--cera-space-3);
+  height: 40px;
   border-bottom: 1px solid var(--line-2);
 }
 
@@ -322,6 +444,82 @@
   flex-direction: column;
   gap: 10px;
   padding: 4px 0;
+}
+
+.sk-bones .sk-editor {
+  display: grid;
+  grid-template-columns: minmax(0, 560px) minmax(0, 1fr);
+  gap: var(--cera-space-10);
+  align-items: stretch;
+}
+
+.sk-bones .sk-editor-preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cera-space-3);
+  padding-left: var(--cera-space-10);
+  border-left: 1px solid var(--line);
+}
+
+.sk-bones .sk-editor-page {
+  flex: 1;
+  min-height: 420px;
+  border: 1px solid var(--line-2);
+  border-radius: var(--cera-radius);
+}
+
+.sk-bones .sk-switch-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--cera-space-6);
+  padding: var(--cera-space-4) 0;
+  border-bottom: 1px solid var(--line-2);
+}
+
+.sk-bones .sk-switch {
+  flex: none;
+  width: 120px;
+  height: var(--cera-control-small);
+  border-radius: var(--cera-radius);
+}
+
+.sk-bones .sk-lesson {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cera-space-6);
+  width: 100%;
+  max-width: 72ch;
+  margin: 0 auto;
+}
+
+.sk-bones .sk-thread {
+  display: flex;
+  flex-direction: column;
+  gap: var(--cera-space-4);
+}
+
+.sk-bones .sk-bubble {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 72%;
+  padding: var(--cera-space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--r-card);
+  background: var(--card);
+}
+
+.sk-bones .sk-bubble-end {
+  align-self: flex-end;
+}
+
+.sk-steps-wrap {
+  padding: var(--cera-space-6);
+}
+
+.sk-lesson-wrap {
+  padding: var(--cera-space-10) var(--cera-space-4);
 }
 
 .sk-shell-wrap {
@@ -354,53 +552,13 @@
 .sk-bones .sk-shell-top {
   display: flex;
   align-items: center;
-  height: 56px;
+  height: 52px;
   padding: 0 24px;
   border-bottom: 1px solid var(--line);
 }
 
 .sk-bones .sk-shell-body {
   padding: 20px 24px;
-}
-
-.sk-bones .sk-thread {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 300px;
-  gap: 16px;
-  align-items: start;
-}
-
-.sk-bones .sk-thread-main,
-.sk-bones .sk-thread-side {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  min-width: 0;
-}
-
-.sk-bones .sk-bubble {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  width: 72%;
-  padding: 14px;
-  border: 1px solid var(--line);
-  border-radius: var(--r-card);
-  background: var(--card);
-}
-
-.sk-bones .sk-bubble-end {
-  align-self: flex-end;
-}
-
-.sk-bones .sk-area {
-  height: 112px;
-  border-radius: 8px;
-  background: var(--line-2);
-}
-
-.sk-bones .sk-button-end {
-  align-self: flex-end;
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -421,25 +579,26 @@
 }
 
 @media (max-width: 900px) {
-  .sk-bones .sk-results {
+  .sk-bones :is(.sk-with-aside, .sk-section, .sk-editor) {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .sk-bones .sk-results-side {
+  .sk-bones :is(.sk-aside, .sk-editor-preview) {
     display: none;
+  }
+
+  .sk-bones .sk-section {
+    gap: var(--cera-space-3);
   }
 
   .sk-bones .sk-result-row {
     grid-template-columns: minmax(0, 1fr) 40px;
   }
 
-  .sk-bones .sk-result-row > .sk-lines:nth-child(2) {
+  .sk-bones .sk-result-row > .sk-lines {
     grid-column: 1 / -1;
     grid-row: 2;
-  }
-
-  .sk-bones .sk-thread {
-    grid-template-columns: minmax(0, 1fr);
+    max-width: none;
   }
 
   .sk-bones .sk-shell {
@@ -475,32 +634,62 @@
 }
 
 @media (max-width: 720px) {
-  .sk-bones .sk-table-row {
-    grid-template-columns: 28px minmax(0, 1fr) 72px;
-  }
-
   .sk-bones .sk-table-head {
-    grid-template-columns: minmax(0, 1fr) 72px;
+    display: none;
   }
 
-  .sk-bones .sk-table-row > :last-child,
-  .sk-bones .sk-table-head > :last-child {
-    display: none;
+  .sk-bones .sk-table-row {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--cera-space-3);
+    height: auto;
+    padding: var(--cera-space-4) 0;
+  }
+
+  .sk-bones .sk-stats {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .sk-bones .sk-stats-item,
+  .sk-bones .sk-stats-item:first-child {
+    padding: var(--cera-space-3) 0;
+  }
+
+  .sk-bones .sk-stats-item + .sk-stats-item {
+    border-left: 0;
+  }
+
+  .sk-bones .sk-filters {
+    flex-direction: column;
+  }
+
+  .sk-bones :is(.sk-filter-search, .sk-filter-select) {
+    flex: none;
+    height: 44px;
   }
 
   .sk-bones .sk-list-row {
     grid-template-columns: 90px minmax(0, 1fr);
   }
 
-  .sk-bones .sk-person-body,
-  .sk-bones .sk-split,
-  .sk-bones .sk-panels,
-  .sk-bones .sk-plan {
+  .sk-bones :is(.sk-split, .sk-steps, .sk-panels, .sk-plan, .sk-form.is-wide) {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .sk-bones .sk-strip {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .sk-bones :is(.sk-split-list, .sk-steps-list) {
+    padding-right: 0;
+    border-right: 0;
+  }
+
+  .sk-bones .sk-steps-list,
+  .sk-bones .sk-split-main {
+    display: none;
+  }
+
+  .sk-bones :is(.sk-split-main, .sk-steps-main) {
+    padding-left: 0;
   }
 
   .sk-bones .sk-node {
@@ -510,94 +699,4 @@
   .sk-bones .sk-chart-level {
     gap: 10px;
   }
-}
-
-.sk-bones .sk-groups {
-  display: flex;
-  flex-direction: column;
-  gap: var(--cera-space-10);
-}
-
-.sk-bones .sk-group {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding-top: var(--cera-space-6);
-  border-top: 1px solid var(--line);
-}
-
-.sk-bones .sk-group:first-child {
-  padding-top: 0;
-  border-top: 0;
-}
-
-.sk-bones .sk-editor {
-  display: grid;
-  grid-template-columns: minmax(0, 560px) minmax(0, 1fr);
-  gap: var(--cera-space-10);
-  align-items: stretch;
-}
-
-.sk-bones .sk-editor-preview {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding-left: var(--cera-space-10);
-  border-left: 1px solid var(--line);
-}
-
-.sk-bones .sk-editor-page {
-  flex: 1;
-  min-height: 420px;
-  border: 1px solid var(--line-2);
-  border-radius: 8px;
-}
-
-@media (max-width: 900px) {
-  .sk-bones .sk-editor {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .sk-bones .sk-editor-preview {
-    display: none;
-  }
-}
-
-.sk-bones .sk-group-rows {
-  display: flex;
-  flex-direction: column;
-  margin-top: 8px;
-  border-top: 1px solid var(--line-2);
-}
-
-.sk-bones .sk-group-row {
-  display: flex;
-  align-items: center;
-  height: 44px;
-  border-bottom: 1px solid var(--line-2);
-}
-
-.sk-bones .sk-switches {
-  display: flex;
-  flex-direction: column;
-}
-
-.sk-bones .sk-switches-head {
-  padding-bottom: 16px;
-}
-
-.sk-bones .sk-switch-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 24px;
-  padding: 16px 0;
-  border-top: 1px solid var(--line-2);
-}
-
-.sk-bones .sk-switch {
-  flex: none;
-  width: 138px;
-  height: 32px;
-  border-radius: 8px;
-  background: var(--line-2);
 }

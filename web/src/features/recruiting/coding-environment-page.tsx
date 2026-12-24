@@ -21,7 +21,7 @@ import { formatWhen } from './format.js'
 import { liveRoomPath } from './live.js'
 import { messages } from './messages.js'
 import { prepPath } from './prep-kit.js'
-import { CardListBones, LoadError, useRecruiting } from './recruiting-context.js'
+import { BoardLoading, LoadError, useRecruiting } from './recruiting-context.js'
 import { useLoader } from './use-loader.js'
 
 const text = messages.codingEnvironment
@@ -181,7 +181,7 @@ export function CodingEnvironmentPage() {
       <CodingHeader place="environment" />
       <h1 className="e-visually-hidden">{title}</h1>
       {state.status === 'loading' ? (
-        <CardListBones eyebrow={messages.codingBoard.nav.title} title={title} />
+        <BoardLoading eyebrow={messages.codingBoard.nav.title} title={title} shape="table" tabs stats={2} />
       ) : state.status === 'ready' ? (
         <CodingEnvironmentView {...state.data} />
       ) : forbidden ? (

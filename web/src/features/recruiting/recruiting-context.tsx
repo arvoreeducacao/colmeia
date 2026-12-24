@@ -5,7 +5,7 @@ import { Button } from '../../ui/button.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { HelpTip } from '../../ui/help-tip.js'
 import { ModelHead } from '../../ui/model-head.js'
-import { Skeleton, type SkeletonShape } from '../../ui/skeleton.js'
+import { Skeleton, type SkeletonOptions, type SkeletonShape } from '../../ui/skeleton.js'
 import { createHttpRecruitingClient, type RecruitingClient } from './api/client.js'
 import { createMockRecruitingClient } from './api/mock.js'
 import { messages } from './messages.js'
@@ -109,42 +109,32 @@ export function AgentMark() {
   return <AiMark />
 }
 
-export function Loading({ shape, rows }: { shape: SkeletonShape; rows?: number }) {
+const pageCrumbs: readonly CrumbBone[] = [
+  { key: 'area', width: 56 },
+  { key: 'page', width: 112 },
+]
+
+export function Loading({ shape, ...bones }: SkeletonOptions & { shape: SkeletonShape }) {
   return (
-    <div className="rc-loading">
-      <Skeleton shape={shape} label={messages.loading} rows={rows} />
-    </div>
+    <>
+      <LoadingTop crumbs={pageCrumbs} />
+      <div className="e-body">
+        <Skeleton shape={shape} label={messages.loading} {...bones} />
+      </div>
+    </>
   )
 }
 
-const cardBones = ['first', 'second', 'third'] as const
-const tagBones = ['kind', 'level', 'size'] as const
-
-export function CardListBones({ eyebrow, title }: { eyebrow: string; title: string }) {
+export function BoardLoading({
+  eyebrow,
+  title,
+  shape,
+  ...bones
+}: SkeletonOptions & { eyebrow: string; title: string; shape: SkeletonShape }) {
   return (
-    <div className="e-body rc-scenarios">
+    <div className="e-body">
       <ModelHead eyebrow={eyebrow} title={title} pending />
-      <div className="rc-card-list-loading" role="status" aria-busy="true">
-        <span className="e-visually-hidden">{messages.loading}</span>
-        <ul className="rc-scenario-list" aria-hidden="true">
-          {cardBones.map((card) => (
-            <li key={card} className="rc-card rc-scenario">
-              <i className="sk-bone rc-bone-card-title" />
-              <span className="rc-bone-tags">
-                {tagBones.map((tag) => (
-                  <i key={tag} className="sk-bone" />
-                ))}
-              </span>
-              <i className="sk-bone rc-bone-line" />
-              <i className="sk-bone rc-bone-line short" />
-              <span className="rc-bone-actions">
-                <i className="sk-bone" />
-                <i className="sk-bone" />
-              </span>
-            </li>
-          ))}
-        </ul>
-      </div>
+      <Skeleton shape={shape} label={messages.loading} {...bones} />
     </div>
   )
 }

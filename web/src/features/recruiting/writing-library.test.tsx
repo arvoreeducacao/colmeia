@@ -123,7 +123,9 @@ describe('written assessment library', () => {
   it('opens from the assessments route with a skeleton', () => {
     const html = renderSignedIn('/assessments/writing', fixtureSession, [feature])
     expect(html).toContain('Provas escritas')
-    expect(html).toContain('<div class="rc-card-list-loading" role="status" aria-busy="true">')
+    expect(html).toContain(
+      '<div class="sk sk-detail-wrap" role="status" aria-live="polite" aria-busy="true">',
+    )
   })
 
   it('sums up the time and the character limit', () => {

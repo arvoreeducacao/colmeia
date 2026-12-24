@@ -223,7 +223,7 @@ export function PeopleContent({
               {list && (searching || filtering) ? plural(rows.length, text.results) : ''}
             </p>
             {!list ? (
-              <Skeleton shape="table" label={text.loading} />
+              <Skeleton shape="table" avatar columns={6} rows={10} label={text.loading} />
             ) : rows.length === 0 ? (
               searching ? (
                 <p className="pp-note">{interpolate(text.noMatch, { query: query.trim() })}</p>
@@ -257,7 +257,15 @@ export function PeoplePage() {
           <div className="e-model pp-model">
             <ModelHead eyebrow={text.eyebrow} title={text.title} />
             <div className="pp-list">
-              <ResourceView resource={list} loading={text.loading} shape="table" error={text.error}>
+              <ResourceView
+                resource={list}
+                loading={text.loading}
+                shape="table"
+                avatar
+                columns={6}
+                rows={10}
+                error={text.error}
+              >
                 {() => null}
               </ResourceView>
             </div>

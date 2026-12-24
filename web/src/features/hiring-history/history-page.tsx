@@ -254,7 +254,7 @@ export function HistoryPage() {
             ) : jobs ? (
               <JobsTab jobs={jobs} />
             ) : (
-              <Skeleton shape="table" label={messages.loading} rows={8} />
+              <Skeleton shape="table" tabs filters rows={8} label={messages.loading} />
             )}
           </div>
         )}

@@ -86,7 +86,7 @@ export function PastDetail<T>({
         {resource.status === 'ready' ? (
           children(resource.data)
         ) : resource.status === 'loading' ? (
-          <Skeleton shape="detail" label={messages.loading} />
+          <Skeleton shape="detail" heading rows={2} label={messages.loading} />
         ) : isMissing(resource) ? (
           <OutsideTeam
             follows={(viewer) => area === 'team' && followsAllCycles(viewer)}

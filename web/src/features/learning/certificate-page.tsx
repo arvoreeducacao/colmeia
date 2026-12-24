@@ -111,7 +111,7 @@ export function CertificatePage({ scope = 'everyone' }: { scope?: TrackPeople['s
         <ResourceView
           resource={resource}
           loading={messages.loading}
-          shape="detail"
+          shape="lesson"
           error={{ title: messages.certificate.loadError, ...messages.failure }}
         >
           {(certificate) => <CertificateView certificate={certificate} backTo={backTo} />}

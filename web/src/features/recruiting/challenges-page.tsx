@@ -33,7 +33,7 @@ import {
 import { CodingHeader, CodingNav, codingPath } from './coding-nav.js'
 import { isOpenAttempt, liveRoomPath, liveStatus, minutesLeft } from './live.js'
 import { messages } from './messages.js'
-import { CardListBones, LoadError, useRecruiting } from './recruiting-context.js'
+import { BoardLoading, LoadError, useRecruiting } from './recruiting-context.js'
 import { useLoader } from './use-loader.js'
 
 const text = messages.challenges
@@ -611,7 +611,15 @@ export function ChallengesPage() {
 
   const body = () => {
     if (state.status === 'loading')
-      return <CardListBones eyebrow={messages.writingLibrary.eyebrow} title={text.title} />
+      return (
+        <BoardLoading
+          eyebrow={messages.writingLibrary.eyebrow}
+          title={text.title}
+          shape="table"
+          tabs
+          filters
+        />
+      )
     if (state.status === 'error') {
       if (state.error instanceof ApiError && state.error.status === 403) {
         return (

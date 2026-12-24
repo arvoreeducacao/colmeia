@@ -588,7 +588,7 @@ export function EmployerBrandPage() {
     <>
       <PageHeader title={t.title} />
       <div className="e-body">
-        <ResourceView resource={resource} loading={t.loading} shape="split" error={t.failure}>
+        <ResourceView resource={resource} loading={t.loading} shape="rows" heading aside error={t.failure}>
           {(data) => <EmployerBrandView data={data} />}
         </ResourceView>
       </div>

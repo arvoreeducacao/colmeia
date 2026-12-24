@@ -1263,7 +1263,7 @@ export function ClimateWizardPage() {
       </div>
     )
   return (
-    <ResourceView resource={resource} loading={text.loading} shape="detail" error={climateMessages.failure}>
+    <ResourceView resource={resource} loading={text.loading} shape="steps" error={climateMessages.failure}>
       {({ org, surveys, survey }) =>
         survey && survey.status !== 'draft' ? (
           <div className="e-body">

@@ -26,7 +26,7 @@ import { CodingHeader, CodingNav, codingInvitePath, codingSessionsPath } from '.
 import { QuickInvite } from './coding-quick-invite.js'
 import { formatWhen } from './format.js'
 import { messages } from './messages.js'
-import { CardListBones, LoadError, useRecruiting } from './recruiting-context.js'
+import { BoardLoading, LoadError, useRecruiting } from './recruiting-context.js'
 import { useLoader } from './use-loader.js'
 
 const text = messages.codingBoard
@@ -337,7 +337,13 @@ export function CodingBoardPage({
       <CodingHeader place={place} />
       <h1 className="e-visually-hidden">{title}</h1>
       {state.status === 'loading' ? (
-        <CardListBones eyebrow={messages.assessments.title} title={title} />
+        <BoardLoading
+          eyebrow={messages.assessments.title}
+          title={title}
+          shape="table"
+          tabs
+          stats={place === 'overview' ? 4 : 0}
+        />
       ) : state.status === 'ready' ? (
         children(state.data, reload)
       ) : forbidden ? (

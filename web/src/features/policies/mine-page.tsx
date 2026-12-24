@@ -204,7 +204,13 @@ export function MyPoliciesPage() {
       <PageHeader title={t.mine.title} />
       <div className="e-body po-body">
         <ModelHead eyebrow={shellMessages.modes.me} title={t.mine.title} summary={t.mine.help} />
-        <ResourceView resource={resource} loading={t.mine.loading} shape="list" error={t.board.failure}>
+        <ResourceView
+          resource={resource}
+          loading={t.mine.loading}
+          shape="rows"
+          rows={4}
+          error={t.board.failure}
+        >
           {(policies) => (
             <MinePoliciesView
               policies={policies}

@@ -214,7 +214,10 @@ export function MyTimeOffPage() {
           <ResourceView
             resource={board.resource}
             loading={messages.loading}
-            shape="detail"
+            shape="table"
+            avatar
+            columns={3}
+            rows={4}
             error={{ ...messages.failure, title: messages.timeOff.loadError }}
           >
             {(data) => <MyTeam board={data} today={today} leads={false} onDecided={refresh} />}
@@ -256,7 +259,11 @@ function LedTimeOff() {
         <ResourceView
           resource={board.resource}
           loading={messages.loading}
-          shape="detail"
+          shape="table"
+          heading
+          avatar
+          columns={3}
+          rows={4}
           error={{ ...messages.failure, title: messages.timeOff.loadError }}
         >
           {(data) => <MyTeam board={data} today={today} onDecided={board.reload} />}

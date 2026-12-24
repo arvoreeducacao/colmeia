@@ -185,7 +185,15 @@ export function SystemPage() {
         </nav>
       </header>
       <div className="e-body ac">
-        <ResourceView resource={resource} loading={messages.loading} shape="table" error={messages.failure}>
+        <ResourceView
+          resource={resource}
+          loading={messages.loading}
+          shape="table"
+          heading
+          tabs
+          filters
+          error={messages.failure}
+        >
           {(board) => (
             <SystemView
               board={board}

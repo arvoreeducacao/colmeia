@@ -451,7 +451,16 @@ export function PositionsPage() {
       <PageHeader title={settings.title} />
       <SettingsTabs />
       <div className="e-body">
-        <ResourceView resource={resource} loading={t.loading} shape="table" error={t.failure}>
+        <ResourceView
+          resource={resource}
+          loading={t.loading}
+          shape="table"
+          heading
+          tabs
+          filters
+          columns={3}
+          error={t.failure}
+        >
           {([catalog, merges, cleanup]) => (
             <CatalogView
               catalog={catalog}

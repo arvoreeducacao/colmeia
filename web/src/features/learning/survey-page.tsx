@@ -273,7 +273,8 @@ export function SurveyPage() {
           <ResourceView
             resource={resource}
             loading={messages.loading}
-            shape="groups"
+            shape="results"
+            stats={3}
             error={{ title: t.loadError, ...messages.failure }}
           >
             {(report) => (

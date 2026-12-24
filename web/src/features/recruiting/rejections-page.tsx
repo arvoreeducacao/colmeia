@@ -427,7 +427,7 @@ export function RejectionsLoading() {
             <i className="sk-bone rc-rj-filter-bone" />
             <i className="sk-bone rc-rj-filter-bone" />
           </div>
-          <Skeleton shape="table" label={messages.loading} rows={3} />
+          <Skeleton shape="table" stats={3} filters columns={6} label={messages.loading} rows={3} />
         </div>
       </div>
     </>

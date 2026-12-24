@@ -323,7 +323,10 @@ export function PlansPage() {
         <ResourceView
           resource={resource}
           loading={text.loading}
-          shape="list"
+          shape="table"
+          filters
+          columns={3}
+          rows={4}
           error={developmentMessages.failure}
         >
           {(plans) => (

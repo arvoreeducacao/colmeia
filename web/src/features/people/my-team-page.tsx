@@ -299,7 +299,7 @@ export function MyTeamPage() {
               </p>
             ))
           : null}
-        <ResourceView resource={team} loading={text.loading} shape="table" rows={3} error={text.error}>
+        <ResourceView resource={team} loading={text.loading} shape="rows" avatar rows={3} error={text.error}>
           {(data) => (
             <MyTeamContent
               team={data}

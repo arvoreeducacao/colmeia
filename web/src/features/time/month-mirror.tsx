@@ -407,6 +407,7 @@ function PersonMirror({ personId, month }: { personId: string; month: string }) 
           resource={resource}
           loading={clockText.loading}
           shape="table"
+          rows={12}
           error={{ ...clockText.failure, title: t.loadError }}
         >
           {(data) => <MirrorView data={data} self={self} onChanged={reload} />}

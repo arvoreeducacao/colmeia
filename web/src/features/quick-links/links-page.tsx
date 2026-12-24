@@ -87,7 +87,7 @@ export function QuickLinksPage() {
       <PageHeader title={settings.title} />
       <SettingsTabs />
       <div className="e-body">
-        <ResourceView resource={resource} loading={t.loading} shape="groups" error={t.failure}>
+        <ResourceView resource={resource} loading={t.loading} shape="groups" heading error={t.failure}>
           {(links) => <LinksView links={links} onAdd={() => setEditing('new')} onEdit={setEditing} />}
         </ResourceView>
       </div>

@@ -703,7 +703,7 @@ export function PagesEditorPage() {
     )
   }
   if (state.status === 'loading' || (state.status === 'ready' && state.data.detail.page !== page)) {
-    return <Loading shape="detail" />
+    return <Loading shape="editor" rows={3} />
   }
   if (state.status === 'error') return <LoadError onRetry={reload} />
   return (

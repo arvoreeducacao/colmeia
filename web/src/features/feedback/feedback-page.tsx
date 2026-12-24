@@ -304,7 +304,7 @@ export function FeedbackPage() {
     <>
       <PageHeader title={t.title} />
       <div className="e-body fb-body">
-        <ResourceView resource={resource} loading={t.loading} shape="table" rows={4} error={t.failure}>
+        <ResourceView resource={resource} loading={t.loading} shape="rows" avatar rows={4} error={t.failure}>
           {() => null}
         </ResourceView>
       </div>
