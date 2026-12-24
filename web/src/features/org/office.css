@@ -3,10 +3,32 @@
   --plan-line: color-mix(in srgb, var(--faint) 45%, var(--card));
   --plan-line-strong: color-mix(in srgb, var(--faint) 70%, var(--card));
   --plan-glass: color-mix(in srgb, var(--mark) 45%, var(--card));
+  --o3-ground: var(--card);
+  --o3-slab: color-mix(in srgb, var(--line) 55%, var(--canvas));
+  --o3-wall: color-mix(in srgb, var(--faint) 20%, var(--card));
+  --o3-line: var(--plan-line);
+  --o3-solid: var(--card);
+  --o3-chair: var(--cera-empty);
+  --o3-free: var(--card);
+  --o3-taken: var(--sel);
+  --o3-reserved: var(--cera-empty);
+  --o3-screen: color-mix(in srgb, var(--ink) 66%, var(--card));
+  --o3-person: color-mix(in srgb, var(--mark) 42%, var(--card));
 }
 
 :root[data-theme="dark"] {
   --plan-wall: color-mix(in srgb, var(--ink) 45%, var(--card));
+  --o3-ground: color-mix(in srgb, var(--ink) 17%, var(--card));
+  --o3-slab: color-mix(in srgb, var(--ink) 11%, var(--card));
+  --o3-wall: color-mix(in srgb, var(--ink) 24%, var(--card));
+  --o3-line: color-mix(in srgb, var(--ink) 48%, var(--card));
+  --o3-solid: color-mix(in srgb, var(--ink) 30%, var(--card));
+  --o3-chair: color-mix(in srgb, var(--ink) 40%, var(--card));
+  --o3-free: color-mix(in srgb, var(--ink) 36%, var(--card));
+  --o3-taken: color-mix(in srgb, var(--mark) 44%, var(--card));
+  --o3-reserved: color-mix(in srgb, var(--ink) 20%, var(--card));
+  --o3-screen: color-mix(in srgb, var(--ink) 72%, var(--card));
+  --o3-person: color-mix(in srgb, var(--mark) 66%, var(--card));
 }
 
 .office {
@@ -157,6 +179,27 @@
 .office-key.is-mine {
   border-color: var(--mark);
   background: var(--mark);
+}
+
+.office-legend.is-scene .office-key {
+  background: var(--o3-free);
+}
+
+.office-legend.is-scene .office-key.is-taken {
+  background: var(--o3-taken);
+}
+
+.office-legend.is-scene .office-key.is-reserved {
+  border-style: solid;
+  background: var(--o3-reserved);
+}
+
+.office-legend.is-scene .office-key.is-mine {
+  background: var(--mark);
+}
+
+.office-legend.is-scene .office-key.is-selected {
+  background: none;
 }
 
 .office-side {
