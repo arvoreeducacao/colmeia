@@ -795,14 +795,6 @@
   outline-offset: 2px;
 }
 
-.office-3d.is-loading {
-  display: grid;
-  place-items: center;
-  font-size: 13px;
-  color: var(--muted);
-  cursor: default;
-}
-
 .office-3d-canvas {
   position: absolute;
   inset: 0;

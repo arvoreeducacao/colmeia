@@ -64,11 +64,11 @@ describe('how to see the floor', () => {
     expect(html).not.toContain('Arraste para girar')
   })
 
-  it('opens in 3D for who chose it, with the lists still at hand', () => {
+  it('opens in 3D for who chose it, with the plan until it loads and the lists at hand', () => {
     vi.stubGlobal('localStorage', storage({ 'colmeia.office.view': 'scene' }))
     const html = page()
-    expect(html).not.toContain('<svg class="plan"')
-    expect(html).toContain('Montando o andar em 3D')
+    expect(html).toContain('<svg class="plan"')
+    expect(html).toContain('e-busy-bar')
     expect(html).toContain('Arraste para girar')
     expect(html).toContain('Salas deste andar')
   })

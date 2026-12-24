@@ -154,7 +154,6 @@ export const messages = {
     view: { label: 'Como ver o andar', plan: 'Planta', scene: '3D' },
     scene: {
       title: '{floor} em 3D',
-      loading: 'Montando o andar em 3D',
       keys: 'Use as setas para girar, + e - para aproximar ou afastar e 0 para voltar ao começo. Para escolher uma mesa pelo teclado, use as listas ao lado ou a planta.',
       hint: 'Arraste para girar e role para aproximar.',
       touchHint: 'Arraste de lado para girar e use dois dedos para aproximar.',

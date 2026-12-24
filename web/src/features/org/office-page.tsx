@@ -10,7 +10,7 @@ import { Avatar } from '../../ui/avatar.js'
 import { ButtonLink } from '../../ui/button.js'
 import { ChoiceGroup } from '../../ui/choice-group.js'
 import { EmptyState } from '../../ui/empty-state.js'
-import { ResourceView } from '../../ui/resource-view.js'
+import { BusyBar, ResourceView } from '../../ui/resource-view.js'
 import { DeskCard, FreeDesks, MyDeskSummary, MyDeskToast } from './desk-card.js'
 import { type DeskPicking, FloorPlan, roomDetails } from './floor-plan.js'
 import { loadOfficeMap } from './load-office-map.js'
@@ -102,16 +102,6 @@ function EditPlanLink() {
       <PencilSimple aria-hidden="true" />
       {text.editPlan}
     </ButtonLink>
-  )
-}
-
-function SceneLoading() {
-  return (
-    <div className="plan-viewport office-3d-frame">
-      <p className="office-3d is-loading" role="status">
-        {text.scene.loading}
-      </p>
-    </div>
   )
 }
 
@@ -243,7 +233,14 @@ export function OfficeContent({
       <div className="office">
         <div className="office-main" ref={main}>
           {view === 'scene' ? (
-            <Suspense fallback={<SceneLoading />}>
+            <Suspense
+              fallback={
+                <>
+                  {plan}
+                  <BusyBar />
+                </>
+              }
+            >
               <Office3D
                 floor={floor}
                 selection={selection}
