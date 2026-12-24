@@ -35,13 +35,14 @@ export const policiesMessages = {
     help: 'Lideranças são as pessoas que têm alguém respondendo a elas no organograma. O time de Gente lê tudo.',
   },
   note: {
-    tag: 'Dúvidas e avisos',
-    title: 'O que espera você nas políticas',
-    intro:
-      'Dúvidas do time que o texto não respondeu e avisos de versões novas. Nenhum texto muda e nenhuma mensagem sai sem você aprovar.',
-    quiet: 'Nada esperando: nenhuma dúvida repetida nos últimos 60 dias e nenhum aviso para aprovar.',
-    rewritten: 'perguntas reescritas pela IA',
-    pending: { zero: 'Nada para decidir', one: '1 para decidir', other: '{count} para decidir' },
+    intro: 'Dúvidas do time e avisos de versão nova · nada é publicado nem enviado sem o seu ok',
+    quiet: 'Nenhuma dúvida repetida nos últimos 60 dias e nenhum aviso para aprovar',
+    rewritten: 'Perguntas reescritas pela IA',
+    pending: {
+      zero: 'Nada para decidir nas políticas',
+      one: '1 decisão esperando você',
+      other: '{count} decisões esperando você',
+    },
     unanswered: {
       zero: 'Ninguém perguntou sobre {topic}',
       one: '1 pessoa perguntou sobre {topic} e a política não responde',
@@ -52,10 +53,10 @@ export const policiesMessages = {
       one: '1 pessoa perguntou sobre {topic}',
       other: '{count} pessoas perguntaram sobre {topic}, mesmo com a resposta no texto',
     },
-    repeatedWhy: 'Talvez o texto esteja difícil de achar ou de entender.',
     examples: 'Perguntas reescritas pela IA, sem o nome de quem perguntou',
-    draftWith: 'A IA escreve uma seção nova no rascunho. Nada é publicado sem você.',
-    clarifyWith: 'A IA propõe um texto mais claro no rascunho. Nada é publicado sem você.',
+    draftWith: 'A IA pode escrever uma seção nova no rascunho.',
+    clarifyWith:
+      'Talvez o texto esteja difícil de achar ou de entender. A IA pode propor um mais claro no rascunho.',
     draft: 'Rascunhar texto',
     building: 'A IA está escrevendo a seção nova no rascunho.',
     buildingClearer: 'A IA está reescrevendo o trecho no rascunho.',
@@ -69,6 +70,8 @@ export const policiesMessages = {
   notice: {
     title: 'Avisar sobre {policy}',
     why: 'A versão {version} foi publicada. A IA escreveu um aviso curto para {audience}.',
+    published: 'A versão {version} foi publicada.',
+    messageTo: 'Aviso no Slack para',
     recipients: { zero: 'ninguém', one: '1 pessoa', other: '{count} pessoas' },
     everyone: 'todo mundo ({recipients})',
     leaders: 'as lideranças ({recipients})',

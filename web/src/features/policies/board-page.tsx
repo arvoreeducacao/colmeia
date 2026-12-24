@@ -4,8 +4,9 @@ import { Link } from 'react-router'
 import { useResource } from '../../api/use-resource.js'
 import { interpolate, plural } from '../../i18n/format.js'
 import { PageHeader } from '../../shell/page-header.js'
-import { AiMark, AiTag } from '../../ui/ai.js'
+import { AiMark } from '../../ui/ai.js'
 import { AiBuilding, type AiBuildingSection } from '../../ui/ai-building.js'
+import { AskLine, AskRow, AskSection } from '../../ui/ask-list.js'
 import { useAutoGrow } from '../../ui/auto-grow.js'
 import { Button, ButtonLink } from '../../ui/button.js'
 import { EmptyState } from '../../ui/empty-state.js'
@@ -25,7 +26,7 @@ import {
   type SuggestionMove,
 } from './api.js'
 import { policiesMessages as t } from './messages.js'
-import { audienceLabel, noticeDoneLine, noticeWhy, stateLabel, suggestionTitle } from './view.js'
+import { audienceLabel, noticeAudience, noticeDoneLine, stateLabel, suggestionTitle } from './view.js'
 
 export const LEAVE_MS = 300
 export const UNDO_MS = 5000
@@ -129,74 +130,74 @@ function NoticeRow({
   const [shown, setShown] = useState(false)
   const [text, setText] = useState(notice.message)
   const [blank, setBlank] = useState(false)
-  if (notice.status === 'sent')
-    return (
-      <li className={`po-item is-quiet${item.fresh ? ' e-fresh' : ''}`}>
-        <p className="po-line" role="status">
-          {noticeDoneLine(notice)}
-        </p>
-      </li>
-    )
+  if (notice.status === 'sent') return <AskLine fresh={item.fresh}>{noticeDoneLine(notice)}</AskLine>
   const edited = text !== notice.message
   return (
-    <li className={`po-item${item.phase === 'leaving' ? ' is-leaving' : ''}`}>
-      <StatusDot status="warn" />
-      <div className="po-item-body">
-        <b>{interpolate(t.notice.title, { policy: notice.title })}</b>
-        <p>{noticeWhy(notice)}</p>
-        <button
-          type="button"
-          className="po-text-link"
-          aria-expanded={shown}
-          onClick={() => setShown((v) => !v)}
-        >
-          {shown ? t.notice.hideMessage : t.notice.showMessage}
-        </button>
-        {shown ? (
-          <NoticeMessage
-            notice={notice}
-            value={text}
-            onChange={(value) => {
-              setText(value)
+    <AskRow
+      title={interpolate(t.notice.title, { policy: notice.title })}
+      text={interpolate(t.notice.published, { version: notice.version })}
+      leaving={item.phase === 'leaving'}
+      detail={
+        <>
+          <span className="e-ask-label">{t.notice.messageTo}</span>
+          <p>{noticeAudience(notice)}</p>
+          <button
+            type="button"
+            className="po-text-link"
+            aria-expanded={shown}
+            onClick={() => setShown((v) => !v)}
+          >
+            {shown ? t.notice.hideMessage : t.notice.showMessage}
+          </button>
+        </>
+      }
+      actions={
+        <>
+          <Button
+            variant={primary ? 'primary' : 'default'}
+            size="sm"
+            aria-busy={busy}
+            onClick={() => {
+              if (busy) return
+              if (text.trim() === '') {
+                setShown(true)
+                return setBlank(true)
+              }
               setBlank(false)
+              onMove('approve', edited ? text : undefined)
             }}
-          />
-        ) : null}
-        {blank ? (
-          <p className="e-field-error" role="alert">
-            {t.notice.empty}
-          </p>
-        ) : null}
-        {error ? (
-          <p className="e-field-error" role="alert">
-            {t.note.failure}
-          </p>
-        ) : null}
-      </div>
-      <div className="po-item-actions">
-        <Button
-          variant={primary ? 'primary' : 'default'}
-          size="sm"
-          aria-busy={busy}
-          onClick={() => {
-            if (busy) return
-            if (text.trim() === '') {
-              setShown(true)
-              return setBlank(true)
-            }
-            setBlank(false)
-            onMove('approve', edited ? text : undefined)
-          }}
-        >
-          {busy ? t.notice.sending : t.notice.approve}
-        </Button>
-        {busy ? null : (
-          <Button variant="quiet" size="sm" onClick={() => onMove('dismiss')}>
-            {t.notice.dismiss}
+          >
+            {busy ? t.notice.sending : t.notice.approve}
           </Button>
-        )}
-      </div>
-    </li>
+          {busy ? null : (
+            <Button variant="tertiary" size="sm" onClick={() => onMove('dismiss')}>
+              {t.notice.dismiss}
+            </Button>
+          )}
+        </>
+      }
+    >
+      {shown ? (
+        <NoticeMessage
+          notice={notice}
+          value={text}
+          onChange={(value) => {
+            setText(value)
+            setBlank(false)
+          }}
+        />
+      ) : null}
+      {blank ? (
+        <p className="e-field-error" role="alert">
+          {t.notice.empty}
+        </p>
+      ) : null}
+      {error ? (
+        <p className="e-field-error" role="alert">
+          {t.note.failure}
+        </p>
+      ) : null}
+    </AskRow>
   )
 }
 
@@ -216,56 +217,55 @@ function SuggestionRow({
   const { suggestion, drafted } = item
   if (drafted)
     return (
-      <li className={`po-item is-quiet${item.fresh ? ' e-fresh' : ''}`}>
-        <p className="po-line" role="status">
-          {interpolate(t.note.drafted, { policy: drafted.title })}
-          <Link className="po-text-link" to={`/policies/${drafted.id}`}>
-            {t.note.openDraft}
-          </Link>
-        </p>
-      </li>
+      <AskLine fresh={item.fresh}>
+        {interpolate(t.note.drafted, { policy: drafted.title })}
+        <Link className="po-text-link" to={`/policies/${drafted.id}`}>
+          {t.note.openDraft}
+        </Link>
+      </AskLine>
     )
   const working = item.phase === 'working'
+  const repeated = suggestion.kind === 'repeated'
   return (
-    <li className={`po-item${item.phase === 'leaving' ? ' is-leaving' : ''}`}>
-      <StatusDot status="warn" />
-      <div className="po-item-body">
-        <b>{suggestionTitle(suggestion)}</b>
-        {suggestion.kind === 'repeated' ? <p>{t.note.repeatedWhy}</p> : null}
-        <ul className="po-examples" aria-label={t.note.examples}>
-          {suggestion.examples.map((example) => (
-            <li key={example}>{example}</li>
-          ))}
-        </ul>
-        <p className="po-rewritten">{t.note.rewritten}</p>
-        {working ? (
-          <AiBuilding
-            label={suggestion.kind === 'repeated' ? t.note.buildingClearer : t.note.building}
-            sections={policySectionBlueprint}
-          />
-        ) : (
-          <p className="po-ai-line">
-            <AiMark />
-            {suggestion.kind === 'repeated' ? t.note.clarifyWith : t.note.draftWith}
-          </p>
-        )}
-        {error ? (
-          <p className="e-field-error" role="alert">
-            {t.note.failure}
-          </p>
-        ) : null}
-      </div>
-      {working || busy ? null : (
-        <div className="po-item-actions">
-          <Button variant={primary ? 'primary' : 'default'} size="sm" onClick={() => onMove('draft')}>
-            {t.note.draft}
-          </Button>
-          <Button variant="quiet" size="sm" onClick={() => onMove('dismiss')}>
-            {t.note.dismiss}
-          </Button>
-        </div>
-      )}
-    </li>
+    <AskRow
+      title={suggestionTitle(suggestion)}
+      text={repeated ? t.note.clarifyWith : t.note.draftWith}
+      leaving={item.phase === 'leaving'}
+      detail={
+        <>
+          <span className="e-ask-label">{t.note.rewritten}</span>
+          <ul className="po-examples" aria-label={t.note.examples}>
+            {suggestion.examples.map((example) => (
+              <li key={example}>{example}</li>
+            ))}
+          </ul>
+        </>
+      }
+      actions={
+        working || busy ? null : (
+          <>
+            <Button variant={primary ? 'primary' : 'default'} size="sm" onClick={() => onMove('draft')}>
+              {t.note.draft}
+            </Button>
+            <Button variant="tertiary" size="sm" onClick={() => onMove('dismiss')}>
+              {t.note.dismiss}
+            </Button>
+          </>
+        )
+      }
+    >
+      {working ? (
+        <AiBuilding
+          label={repeated ? t.note.buildingClearer : t.note.building}
+          sections={policySectionBlueprint}
+        />
+      ) : null}
+      {error ? (
+        <p className="e-field-error" role="alert">
+          {t.note.failure}
+        </p>
+      ) : null}
+    </AskRow>
   )
 }
 
@@ -332,66 +332,53 @@ export function DoubtsNote({ board }: { board: Board }) {
   const primary = primaryItem(items)
   const visible = items.filter((item) => item.phase !== 'gone')
   return (
-    <section className="po-note" aria-labelledby="po-note-title">
-      <header className="po-note-head">
-        <AiMark />
-        <AiTag>{t.note.tag}</AiTag>
-      </header>
-      <h2 className="po-note-title" id="po-note-title">
-        {t.note.title}
-      </h2>
-      <p className="po-note-text">{t.note.intro}</p>
-      {visible.length === 0 ? (
-        <p className="po-note-text">{t.note.quiet}</p>
-      ) : (
-        <>
-          <p className="po-note-count" aria-live="polite">
-            {plural(pendingItems(items), t.note.pending)}
-          </p>
-          <ul className="po-items">
-            {visible.map((item) => {
-              if (item.phase === 'undo')
-                return (
-                  <li key={item.id} className="po-item is-quiet">
-                    <p className="po-line" role="status">
-                      {t.note.dismissed}
-                      <button
-                        type="button"
-                        className="po-text-link"
-                        onClick={() => {
-                          if (busy !== item.id) undo(item)
-                        }}
-                      >
-                        {t.note.undo}
-                      </button>
-                    </p>
-                  </li>
-                )
-              const shared = {
-                primary: item.id === primary,
-                busy: busy === item.id,
-                error: failed === item.id,
-              }
-              return item.kind === 'notice' ? (
-                <NoticeRow
-                  key={item.id}
-                  item={item}
-                  {...shared}
-                  onMove={(move, m) => void onNotice(item, move, m)}
-                />
-              ) : (
-                <SuggestionRow
-                  key={item.id}
-                  item={item}
-                  {...shared}
-                  onMove={(move) => void onSuggestion(item, move)}
-                />
+    <AskSection
+      id="po-note-title"
+      title={plural(pendingItems(items), t.note.pending)}
+      meta={visible.length === 0 ? t.note.quiet : t.note.intro}
+    >
+      {visible.length === 0 ? null : (
+        <ul className="e-ask-list">
+          {visible.map((item) => {
+            if (item.phase === 'undo')
+              return (
+                <AskLine key={item.id}>
+                  {t.note.dismissed}
+                  <button
+                    type="button"
+                    className="po-text-link"
+                    onClick={() => {
+                      if (busy !== item.id) undo(item)
+                    }}
+                  >
+                    {t.note.undo}
+                  </button>
+                </AskLine>
               )
-            })}
-          </ul>
-        </>
+            const shared = {
+              primary: item.id === primary,
+              busy: busy === item.id,
+              error: failed === item.id,
+            }
+            return item.kind === 'notice' ? (
+              <NoticeRow
+                key={item.id}
+                item={item}
+                {...shared}
+                onMove={(move, m) => void onNotice(item, move, m)}
+              />
+            ) : (
+              <SuggestionRow
+                key={item.id}
+                item={item}
+                {...shared}
+                onMove={(move) => void onSuggestion(item, move)}
+              />
+            )
+          })}
+        </ul>
       )}
-    </section>
+    </AskSection>
   )
 }
 
