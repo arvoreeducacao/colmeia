@@ -1,8 +1,10 @@
 import { ChatsCircle, Handshake } from '@phosphor-icons/react'
-import { type FormEvent, type ReactNode, useId, useState } from 'react'
+import { type FormEvent, type ReactNode, useCallback, useId, useState } from 'react'
 import { Link } from 'react-router'
+import type { Profile } from '../../../../src/profile/profile.js'
 import { useResource } from '../../api/use-resource.js'
 import { formatCalendarDate, interpolate } from '../../i18n/format.js'
+import { useSession } from '../../session/session-context.js'
 import { PageHeader } from '../../shell/page-header.js'
 import { Button, ButtonLink } from '../../ui/button.js'
 import { EmptyState } from '../../ui/empty-state.js'
@@ -10,8 +12,9 @@ import { Textarea } from '../../ui/input.js'
 import { ModelHead } from '../../ui/model-head.js'
 import { RadioGroup } from '../../ui/radio-group.js'
 import { ResourceView } from '../../ui/resource-view.js'
-import { lessonPath } from '../learning/api.js'
+import { lessonPath, loadMine } from '../learning/api.js'
 import { KindIcon } from '../learning/icons.js'
+import { loadPerson } from '../people/load.js'
 import { loadOwnLinks, type OwnLinks } from '../quick-links/api.js'
 import { linksIn, OwnLinksGroup } from '../quick-links/own-links.js'
 import { useReloadable } from '../time/use-reloadable.js'
@@ -29,6 +32,8 @@ import {
   ownTitle,
 } from './journeys-view.js'
 import { messages } from './messages.js'
+import { type PendingTrack, pendingTracks } from './own-history.js'
+import { OwnFacts, OwnHistory, OwnPending } from './own-history-view.js'
 import { clock, dayLabel, localDate } from './view.js'
 
 const text = messages.journey
@@ -296,6 +301,8 @@ export function JourneyScreen({
   own = null,
   today = localDate(new Date()),
   links = null,
+  profile = null,
+  pending = [],
   onChanged,
   sent = false,
   fetcher,
@@ -304,14 +311,19 @@ export function JourneyScreen({
   own?: OwnJourney | null
   today?: string
   links?: OwnLinks | null
+  profile?: Profile | null
+  pending?: readonly PendingTrack[]
   onChanged: () => void
   sent?: boolean
   fetcher?: typeof fetch
 }) {
   const hasLinks = linksIn(links, 'journey').length > 0
   const hasOwn = own !== null && (own.phase !== null || own.contents.length > 0)
-  const hasSide = hasLinks || (own?.agenda.length ?? 0) > 0
-  const hasMain = sent || hasOwn || journey.checkins.length > 0 || journey.messages.length > 0
+  const settled = own?.phase == null ? profile : null
+  const waiting = settled ? pending : []
+  const hasSide = hasLinks || waiting.length > 0 || (own?.agenda.length ?? 0) > 0
+  const hasMain =
+    sent || hasOwn || settled !== null || journey.checkins.length > 0 || journey.messages.length > 0
   if (!hasMain && !hasSide) {
     return <EmptyState icon={Handshake} title={text.empty.title} text={text.empty.text} />
   }
@@ -323,7 +335,7 @@ export function JourneyScreen({
       </div>
     )
   }
-  return (
+  const columns = (
     <div className={hasSide ? 'jo-columns' : undefined}>
       <div className="jo-main">
         {sent ? (
@@ -340,6 +352,7 @@ export function JourneyScreen({
             fetcher={fetcher}
           />
         ))}
+        {settled ? <OwnHistory profile={settled} /> : null}
         {own && hasOwn ? <OwnContents own={own} today={today} leads={journey.checkins.length === 0} /> : null}
         {journey.messages.length > 0 ? (
           <section aria-labelledby="jr-messages" className="jr-messages">
@@ -364,10 +377,18 @@ export function JourneyScreen({
       </div>
       {hasSide ? (
         <aside className="jo-side">
+          <OwnPending tracks={waiting} />
           <OwnLinksGroup own={links} place="journey" />
           {own ? <OwnAgenda agenda={own.agenda} /> : null}
         </aside>
       ) : null}
+    </div>
+  )
+  if (!settled) return columns
+  return (
+    <div className="jo-main">
+      <OwnFacts profile={settled} today={today} />
+      {columns}
     </div>
   )
 }
@@ -378,8 +399,15 @@ async function loadBoth(signal: AbortSignal): Promise<{ journey: JourneyView; ow
 }
 
 export function JourneyPage() {
+  const session = useSession()
   const { resource, reload } = useReloadable(() => loadBoth)
   const links = useResource(loadOwnLinks)
+  const loadSelf = useCallback(
+    (signal: AbortSignal) => loadPerson(session.person.id, session, signal),
+    [session],
+  )
+  const profile = useResource(loadSelf)
+  const learning = useResource(loadMine)
   const [sent, setSent] = useState(false)
   const own = resource.status === 'ready' ? resource.data.own : null
   const today = localDate(new Date())
@@ -393,13 +421,21 @@ export function JourneyPage() {
             summary={own && (own.phase || own.contents.length > 0) ? ownSummary(own) : undefined}
             pending={resource.status === 'loading'}
           />
-          <ResourceView resource={resource} loading={text.loading} shape="groups" aside error={text.failure}>
+          <ResourceView
+            resource={profile.status === 'loading' && resource.status === 'ready' ? profile : resource}
+            loading={text.loading}
+            shape="groups"
+            aside
+            error={text.failure}
+          >
             {(data) => (
               <JourneyScreen
                 journey={data.journey}
                 own={data.own}
                 today={today}
                 links={links.status === 'ready' ? links.data : null}
+                profile={profile.status === 'ready' ? profile.data : null}
+                pending={learning.status === 'ready' ? pendingTracks(learning.data.tracks) : []}
                 sent={sent}
                 onChanged={() => {
                   setSent(true)

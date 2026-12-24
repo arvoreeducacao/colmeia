@@ -59,6 +59,16 @@ export const messages = {
     under: 'Com {name}',
     tenure: '{tenure} de casa',
     leads: { zero: '', one: 'lidera {count} pessoa', other: 'lidera {count} pessoas' },
+    lastTalk: {
+      zero: 'Última conversa hoje',
+      one: 'Última conversa ontem',
+      other: 'Última conversa há {count} dias',
+    },
+    noTalk: 'Nenhuma conversa registrada',
+    lastTalkHelp: {
+      label: 'O que conta como conversa',
+      text: 'Conta 1:1 feita na agenda Google, reunião gravada pelo Zum-Zum, conversa direta no Slack e nota de Gente. O ponto vermelho marca quem passou do prazo da régua.',
+    },
     actions: {
       label: 'O que espera por você',
       timeOff: {
