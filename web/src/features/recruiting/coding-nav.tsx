@@ -1,6 +1,6 @@
 import { CaretRight } from '@phosphor-icons/react'
-import { useEffect, useRef } from 'react'
 import { Link } from 'react-router'
+import { useStrip } from '../../ui/strip.js'
 import { messages } from './messages.js'
 import { prepPath } from './prep-kit.js'
 import { ExampleDataTag } from './recruiting-context.js'
@@ -51,12 +51,7 @@ export function CodingHeader({ place }: { place: CodingPlace }) {
 }
 
 export function CodingNav({ place }: { place: CodingPlace }) {
-  const nav = useRef<HTMLElement>(null)
-  useEffect(() => {
-    const current = nav.current?.querySelector<HTMLElement>('[aria-current]')
-    if (nav.current && current)
-      nav.current.scrollLeft = current.offsetLeft - (nav.current.clientWidth - current.offsetWidth) / 2
-  }, [])
+  const nav = useStrip<HTMLElement>(place)
   return (
     <nav ref={nav} className="rc-coding-nav" aria-label={text.label}>
       {places.map(({ id, to }) => (

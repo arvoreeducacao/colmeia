@@ -12,7 +12,7 @@
 
 .fb-waiting-title {
   margin: 0;
-  font-size: 24px;
+  font-size: 20px;
   font-weight: 600;
   letter-spacing: -0.015em;
   line-height: 1.25;
@@ -369,7 +369,7 @@
 
 .fb-sbi dd {
   margin: 4px 0 0;
-  font-size: 17px;
+  font-size: 16px;
   line-height: 1.6;
 }
 

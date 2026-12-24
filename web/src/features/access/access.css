@@ -67,7 +67,7 @@
 
 .ac-todo-detail {
   margin: 0;
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--muted);
 }
 
@@ -265,7 +265,7 @@
   gap: 6px;
   width: 100%;
   margin: 4px 0 0;
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--ink);
 }
 
@@ -303,7 +303,7 @@
   outline: none;
   background: transparent;
   font: inherit;
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--ink);
 }
 
@@ -351,12 +351,12 @@
   border: 1px solid var(--line);
   border-radius: var(--r-control);
   background: var(--card);
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 .ac-package small {
   margin-left: auto;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--muted);
   text-align: right;
 }
@@ -402,7 +402,7 @@
 
 .ac-field-label {
   flex-basis: 100%;
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 550;
   color: var(--ink-2);
 }
@@ -433,7 +433,7 @@
 .ac-editor-h {
   margin-bottom: 4px;
   padding: 0;
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 560;
   color: var(--ink-2);
 }
@@ -456,7 +456,7 @@
   display: flex;
   align-items: center;
   gap: 9px;
-  font-size: 12.5px;
+  font-size: 13px;
   cursor: pointer;
 }
 
@@ -504,7 +504,7 @@
   .ac-table td::before {
     content: attr(data-label);
     padding-top: 4px;
-    font-size: 11.5px;
+    font-size: 12px;
     font-weight: 550;
     color: var(--muted);
   }
@@ -543,7 +543,7 @@
 
 .ac-check-title {
   margin: 0;
-  font-size: 13.5px;
+  font-size: 14px;
   font-weight: 600;
   color: var(--ink);
 }

@@ -95,7 +95,7 @@
 
 .adm-follows {
   margin: 0;
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--muted);
 }
 
@@ -150,7 +150,7 @@
 
 .adm-step-date {
   padding-top: 2px;
-  font-size: 12.5px;
+  font-size: 13px;
   font-variant-numeric: tabular-nums;
   color: var(--muted);
   white-space: nowrap;
@@ -216,7 +216,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 2px 10px;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--muted);
 }
 
@@ -240,7 +240,7 @@
   align-items: center;
   gap: 6px;
   margin: 0;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--ai);
 }
 
@@ -252,7 +252,7 @@
 
 .adm-handoff-body {
   margin: 0;
-  font-size: 12.5px;
+  font-size: 13px;
   line-height: 1.5;
   white-space: pre-line;
   color: var(--ink-2);
@@ -309,7 +309,7 @@
 }
 
 .adm-record-missing {
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--st-warn-ink);
 }
 
@@ -457,7 +457,7 @@
 
 .adm-day h3 {
   margin: 8px 0 6px;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 550;
   color: var(--muted);
 }
@@ -479,7 +479,7 @@
   border: 1px solid var(--line);
   border-radius: var(--r-control);
   background: var(--card);
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 .adm-meet.adm-moved {
@@ -489,7 +489,7 @@
 .adm-meet time {
   padding-top: 1px;
   font-family: var(--mono);
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--muted);
 }
 
@@ -507,7 +507,7 @@
   align-items: center;
   gap: 6px;
   margin-top: 2px;
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--muted);
 }
 

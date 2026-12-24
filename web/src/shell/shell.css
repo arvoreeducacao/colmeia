@@ -256,19 +256,19 @@
 }
 
 .e-top {
-  min-height: 56px;
+  min-height: var(--cera-top-bar);
   flex: none;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 14px;
-  padding: 10px 24px;
+  gap: 4px 16px;
+  padding: 8px 24px;
   border-bottom: 1px solid var(--line);
 }
 
 .e-top h1 {
-  font-size: 17px;
-  font-weight: 560;
+  font-size: var(--cera-text-16);
+  font-weight: 600;
   letter-spacing: -0.012em;
 }
 
@@ -277,7 +277,7 @@
   align-self: stretch;
   gap: 24px;
   max-width: 100%;
-  margin: -10px 0 -11px;
+  margin: -8px 0 -9px;
   overflow-x: auto;
   scrollbar-width: none;
 }
@@ -285,8 +285,8 @@
 .e-top-tabs a {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  min-height: 56px;
+  gap: 8px;
+  min-height: var(--cera-top-bar);
   border-bottom: 2px solid transparent;
   color: var(--ink-2);
   font-weight: 500;
@@ -315,7 +315,7 @@
 }
 
 .e-top-meta {
-  font-size: 12.5px;
+  font-size: 13px;
   color: var(--muted);
 }
 

@@ -1,5 +1,6 @@
 import { type ReactNode, useContext, useEffect } from 'react'
 import { Link, useLocation } from 'react-router'
+import { useStrip } from '../ui/strip.js'
 import { messages } from './messages.js'
 import { type Nav, pageTabs, tabLabel } from './nav.js'
 import { NavContext } from './nav-context.js'
@@ -13,11 +14,12 @@ function TabsOrTitle({ nav, title, children }: { nav: Nav; title: string; childr
   const { pathname } = useLocation()
   const counts = useNavCounts()
   const tabs = pageTabs(nav, pathname)
+  const strip = useStrip<HTMLElement>(pathname)
   if (!tabs) return children
   return (
     <>
       <h1 className="e-visually-hidden">{title}</h1>
-      <nav className="e-top-tabs" aria-label={tabs.label}>
+      <nav ref={strip} className="e-top-tabs" aria-label={tabs.label}>
         {tabs.items.map((item) => (
           <Link key={item.slot} to={item.to} aria-current={item.to === pathname ? 'page' : undefined}>
             {tabLabel(item)}
