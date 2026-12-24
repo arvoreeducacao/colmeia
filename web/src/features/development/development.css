@@ -314,7 +314,25 @@
   }
 
   .dv-action-edit {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .dv-action-edit > :first-child {
+    grid-column: 1 / -1;
+  }
+
+  .dv-draft-note {
+    flex-wrap: wrap;
+  }
+
+  .dv-draft-note p {
+    flex: 1 1 100%;
+    order: 1;
+  }
+
+  .dv-draft-note > .e-btn {
+    order: 2;
+    width: 100%;
   }
 }
 

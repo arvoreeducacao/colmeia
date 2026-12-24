@@ -32,20 +32,7 @@
 }
 
 .pos-merge {
-  display: grid;
-  gap: var(--cera-space-10);
-  max-width: 880px;
   margin-bottom: var(--cera-space-14);
-}
-
-.pos-block {
-  display: grid;
-  gap: var(--cera-space-3);
-}
-
-.pos-block > h3 {
-  margin: 0;
-  font-size: var(--cera-text-20);
 }
 
 .pos-choices {

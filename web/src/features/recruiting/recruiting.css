@@ -2828,8 +2828,25 @@
 }
 
 .rc-call-plan {
+  display: grid;
+  gap: 24px 40px;
+}
+
+.rc-call-plan-rest {
+  display: grid;
+  align-content: start;
   gap: 20px;
-  max-width: 720px;
+}
+
+@media (min-width: 1100px) {
+  .rc-call-plan {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .rc-call-plan > .rc-plan-note,
+  .rc-call-plan > .rc-guidance-actions {
+    grid-column: 1 / -1;
+  }
 }
 
 .rc-call-plan-calls {
@@ -7350,6 +7367,19 @@
   .rc-tp-opening {
     max-width: none;
   }
+
+  .rc-tp-tbl.e-stack td:not(:first-child) {
+    display: grid;
+    grid-template-columns: 96px minmax(0, 1fr);
+  }
+
+  .rc-tp-tbl.e-stack td::before {
+    max-width: none;
+  }
+
+  .rc-tp-tbl.e-stack td > * {
+    justify-self: start;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -7519,6 +7549,17 @@
   display: flex;
   flex: none;
   gap: 2px;
+}
+
+@media (max-width: 640px) {
+  .rc-writing-row {
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .rc-writing-actions {
+    margin-left: -12px;
+  }
 }
 
 .rc-writing-form {
@@ -8669,9 +8710,20 @@ ol.rc-msg-list {
 }
 
 .rc-text-page {
+  display: grid;
+  gap: 0 var(--cera-space-14);
   width: 100%;
-  max-width: 720px;
-  margin: 0 auto;
+  padding: 0 12px;
+}
+
+@media (min-width: 1100px) {
+  .rc-text-page {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .rc-text-page > :not(.rc-text-list) {
+    grid-column: 1 / -1;
+  }
 }
 
 .rc-text-input {
@@ -8714,6 +8766,7 @@ ol.rc-msg-list {
 }
 
 .rc-text-field.is-summary {
+  max-width: 78ch;
   margin-top: var(--cera-space-6);
   font-size: var(--cera-text-16);
   line-height: 1.6;
@@ -9593,5 +9646,12 @@ ol.rc-msg-list {
 @media (max-width: 720px) {
   .rc-board-figures.rc-environment {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 900px), (pointer: coarse) {
+  .rc-coding-nav a,
+  .rc-challenge-files button {
+    min-height: 44px;
   }
 }

@@ -242,7 +242,25 @@ function QuestionPartForm({
           </h3>
           <State part={part} dirty={dirty} />
           <p className="pq-group-text">{noteOf(group, part, dirty)}</p>
+          <p className="pq-group-text">{t.groups[group].text}</p>
         </div>
+      </div>
+      <div className="pq-group-body">
+        {rows.length === 0 ? <p className="pq-group-text">{t.groups[group].empty}</p> : null}
+        <QuestionRows
+          hideLegend
+          legend={t.groups[group].title}
+          rows={rows}
+          max={maxQuestions}
+          error={checked && tooShort(rows) ? t.problem : undefined}
+          onChange={(next) => {
+            onRows(next)
+            if (work === 'saved' || work === 'failed') setWork('idle')
+          }}
+        />
+        <p className={work === 'failed' ? 'pq-status is-error' : 'pq-status'} role="status">
+          {status}
+        </p>
         <div className="pq-group-actions">
           {onRemoved ? (
             <ConfirmPopover
@@ -289,22 +307,6 @@ function QuestionPartForm({
           ) : null}
         </div>
       </div>
-      <p className={work === 'failed' ? 'pq-status is-error' : 'pq-status'} role="status">
-        {status}
-      </p>
-      <p className="pq-group-text">{t.groups[group].text}</p>
-      {rows.length === 0 ? <p className="pq-group-text">{t.groups[group].empty}</p> : null}
-      <QuestionRows
-        hideLegend
-        legend={t.groups[group].title}
-        rows={rows}
-        max={maxQuestions}
-        error={checked && tooShort(rows) ? t.problem : undefined}
-        onChange={(next) => {
-          onRows(next)
-          if (work === 'saved' || work === 'failed') setWork('idle')
-        }}
-      />
     </form>
   )
 }

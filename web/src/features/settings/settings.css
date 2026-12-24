@@ -1475,3 +1475,11 @@
   align-self: flex-start;
   width: fit-content;
 }
+
+@media (max-width: 900px), (pointer: coarse) {
+  .sg-list button,
+  .sg-add,
+  .st-add {
+    min-height: 44px;
+  }
+}

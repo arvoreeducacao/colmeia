@@ -870,7 +870,6 @@
   flex-direction: column;
   gap: 14px;
   min-width: 0;
-  max-width: 820px;
 }
 
 .ld-rubric-bar {
@@ -1072,11 +1071,13 @@
   .ld-tbl td,
   .ld-tbl td:first-child,
   .ld-tbl td:nth-child(4),
+  .ld-tbl td:nth-child(5),
   .ld-tbl td:last-child {
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
     gap: 12px;
+    width: 100%;
     min-width: 0;
     padding: 4px 0;
     border-bottom: none;

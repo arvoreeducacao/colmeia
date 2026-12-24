@@ -155,7 +155,6 @@ export function CriteriaEditor({
       {axes.map((axis) => (
         <AxisCriteria key={axis} axis={axis} model={model} onChange={onChange} />
       ))}
-      <p className="e-field-hint">{interpolate(text.limits, { max: criteriaLimit.max })}</p>
     </div>
   )
 }

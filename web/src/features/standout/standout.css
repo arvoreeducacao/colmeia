@@ -113,31 +113,6 @@
   color: var(--st-risk-ink);
 }
 
-.so-settings {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-  max-width: 760px;
-}
-
-.so-settings-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0;
-  font-size: var(--cera-text-20);
-  font-weight: 600;
-  color: var(--ink);
-}
-
-.so-lead {
-  margin: 6px 0 0;
-  max-width: 72ch;
-  font-size: var(--cera-text-14);
-  line-height: 1.5;
-  color: var(--muted);
-}
-
 .so-crit-list {
   display: block;
   margin: 0;

@@ -508,6 +508,15 @@
   gap: 28px;
 }
 
+.cl-results:not(:has(.cl-side-groups)) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.cl-results:not(:has(.cl-side-groups)) > .cl-results-side {
+  position: static;
+  order: -1;
+}
+
 .cl-results-main {
   display: flex;
   flex-direction: column;

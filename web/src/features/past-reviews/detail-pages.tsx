@@ -45,15 +45,17 @@ export function ReviewCriteria({ criteria }: { criteria: PastReviewDetail['resul
               })}
             </p>
           </div>
-          {criterion.detail ? <p className="e-muted">{criterion.detail}</p> : null}
-          {withKeys(criterion.comments, (comment) => comment.text).map(({ key, item: comment }) => (
-            <div key={key} className="pr-comment">
-              <p>{comment.text}</p>
-              {comment.author === undefined ? null : (
-                <span className="e-muted">{comment.author ?? r.noAuthor}</span>
-              )}
-            </div>
-          ))}
+          <div className="pr-criterion-body">
+            {criterion.detail ? <p className="e-muted">{criterion.detail}</p> : null}
+            {withKeys(criterion.comments, (comment) => comment.text).map(({ key, item: comment }) => (
+              <div key={key} className="pr-comment">
+                <p>{comment.text}</p>
+                {comment.author === undefined ? null : (
+                  <span className="e-muted">{comment.author ?? r.noAuthor}</span>
+                )}
+              </div>
+            ))}
+          </div>
         </li>
       ))}
     </ol>

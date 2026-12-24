@@ -611,3 +611,25 @@
     height: 44px;
   }
 }
+
+@media (max-width: 900px), (pointer: coarse) {
+  .dc-caring-links {
+    gap: 0;
+  }
+
+  .dc-caring-links li,
+  .dc-done-row {
+    align-items: center;
+  }
+
+  .dc-caring-links a,
+  .dc-done-row a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+
+  .dc-done-row {
+    padding: 0;
+  }
+}

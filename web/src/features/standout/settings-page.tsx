@@ -7,6 +7,7 @@ import { formatCalendarDate, interpolate } from '../../i18n/format.js'
 import { PageHeader } from '../../shell/page-header.js'
 import { useAutoGrow } from '../../ui/auto-grow.js'
 import { Button } from '../../ui/button.js'
+import { FormSection } from '../../ui/form-section.js'
 import { HelpTip } from '../../ui/help-tip.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { Select } from '../../ui/select.js'
@@ -129,14 +130,16 @@ export function StandoutSettingsForm({
     }
   }
   return (
-    <section className="so-settings" aria-labelledby="so-settings-title">
-      <header>
-        <h2 className="so-settings-title" id="so-settings-title">
+    <FormSection
+      level={2}
+      title={
+        <>
           {text.title}
           <HelpTip label={text.helpLabel} text={text.help} side="below" />
-        </h2>
-        <p className="so-lead">{text.lead}</p>
-      </header>
+        </>
+      }
+      text={text.lead}
+    >
       <ol className="e-card so-crit-list">
         {criteria.map((criterion) => (
           <CriterionRow
@@ -218,7 +221,7 @@ export function StandoutSettingsForm({
           {statusOf(saved)}
         </span>
       </div>
-    </section>
+    </FormSection>
   )
 }
 

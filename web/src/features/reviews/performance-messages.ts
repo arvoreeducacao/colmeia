@@ -74,6 +74,8 @@ export const performanceMessages = {
     signBy: 'Assinar até',
     calibrationOn: 'Calibração em',
     conversationsBy: 'Conversas até',
+    dates: 'Datas',
+    people: 'Quem participa',
     datesHint: 'A assinatura vem antes da calibração, e a calibração antes das conversas.',
     minTenure: {
       label: 'Tempo mínimo de casa',

@@ -588,6 +588,12 @@
   min-width: 520px;
 }
 
+@media (max-width: 640px) {
+  .ls-history {
+    min-width: 0;
+  }
+}
+
 @media (min-width: 901px) {
   .ls-report .ls-pill {
     display: none;

@@ -1,5 +1,5 @@
 import { Plus, X } from '@phosphor-icons/react'
-import { type FormEvent, type ReactNode, useId, useMemo, useRef, useState } from 'react'
+import { type FormEvent, useId, useMemo, useRef, useState } from 'react'
 import { useResource } from '../../api/use-resource.js'
 import { interpolate, plural } from '../../i18n/format.js'
 import { PageHeader } from '../../shell/page-header.js'
@@ -7,6 +7,7 @@ import { Button } from '../../ui/button.js'
 import { Checkbox } from '../../ui/checkbox.js'
 import { DatePicker } from '../../ui/date-picker.js'
 import { DurationInput, durationText, parseDuration } from '../../ui/duration-input.js'
+import { FormSection } from '../../ui/form-section.js'
 import { Input } from '../../ui/input.js'
 import { RadioGroup } from '../../ui/radio-group.js'
 import { ResourceView } from '../../ui/resource-view.js'
@@ -86,19 +87,6 @@ export function settingsOf(draft: Draft): { settings: ClockSettings } | { errors
       softwareRegistration: draft.softwareRegistration.trim() || null,
     },
   }
-}
-
-function Section({ title, text, children }: { title: string; text: string; children: ReactNode }) {
-  const id = useId()
-  return (
-    <section className="ck-set" aria-labelledby={id}>
-      <div className="ck-set-about">
-        <h3 id={id}>{title}</h3>
-        <p className="ck-muted">{text}</p>
-      </div>
-      <div className="ck-set-fields">{children}</div>
-    </section>
-  )
 }
 
 function ExceptionAdder({
@@ -228,16 +216,16 @@ export function ClockSettingsForm({
   const r = t.receipt
   return (
     <form className="ck-settings" onSubmit={(event) => void submit(event)} noValidate>
-      <Section title={t.start.title} text={t.start.text}>
+      <FormSection title={t.start.title} text={t.start.text}>
         <DatePicker
           label={t.start.label}
           hint={t.start.hint}
           value={draft.startsOn}
           onChange={(value) => set('startsOn', value)}
         />
-      </Section>
+      </FormSection>
 
-      <Section title={w.title} text={w.text}>
+      <FormSection title={w.title} text={w.text}>
         <fieldset className="ck-checks">
           <legend className="e-label">{w.types}</legend>
           {view.contractTypes.length === 0 ? <p className="ck-muted">{w.noTypes}</p> : null}
@@ -289,9 +277,9 @@ export function ClockSettingsForm({
           <StatusDot status="idle" />
           {plural(view.punchingCount, w.result)}
         </p>
-      </Section>
+      </FormSection>
 
-      <Section title={s.title} text={s.text}>
+      <FormSection title={s.title} text={s.text}>
         <fieldset className="ck-week">
           <legend className="e-visually-hidden">{s.title}</legend>
           {weekOrder.map((day) => (
@@ -347,10 +335,10 @@ export function ClockSettingsForm({
           value={draft.overtime}
           onChange={(value) => set('overtime', value)}
         />
-      </Section>
+      </FormSection>
 
       {view.source === 'colmeia' ? (
-        <Section title={r.title} text={r.text}>
+        <FormSection title={r.title} text={r.text}>
           {draft.employers.map((item, index) => (
             <div className="ck-employer" key={`${id}-employer-${employerKeys[index] ?? index}`}>
               <label className="e-field" htmlFor={`${id}-employer-${index}`}>
@@ -429,7 +417,7 @@ export function ClockSettingsForm({
               {r.registrationHint}
             </span>
           </label>
-        </Section>
+        </FormSection>
       ) : null}
 
       <div className="ck-save">
@@ -469,7 +457,7 @@ export function ExternalConnection({ view }: { view: SettingsView }) {
         : 'waiting'
   return (
     <div className="ck-settings">
-      <Section title={c.title} text={c.text}>
+      <FormSection title={c.title} text={c.text}>
         <dl className="ck-numbers ck-connection">
           <div>
             <dt>{c.status}</dt>
@@ -490,11 +478,11 @@ export function ExternalConnection({ view }: { view: SettingsView }) {
           ) : null}
         </dl>
         {status === 'off' ? <p className="ck-muted">{c.offText}</p> : null}
-      </Section>
+      </FormSection>
       {connection?.lastReadAt ? (
-        <Section title={c.who} text={c.whoText}>
+        <FormSection title={c.who} text={c.whoText}>
           <p className="ck-sentence">{plural(view.punchingCount, t.connectionPeople)}</p>
-        </Section>
+        </FormSection>
       ) : null}
     </div>
   )
@@ -506,8 +494,8 @@ export function ClockSettingsPage() {
   return (
     <>
       <PageHeader title={t.title} />
+      <SettingsTabs />
       <div className="e-body">
-        <SettingsTabs />
         <ResourceView
           resource={resource}
           loading={clockText.loading}
