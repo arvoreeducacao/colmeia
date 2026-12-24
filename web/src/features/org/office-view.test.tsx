@@ -88,12 +88,12 @@ describe('labels over the floor', () => {
   it('slides the name of a team away from a face and stays put when there is no room', () => {
     const face = labelBox({ x: 100, y: 100 }, { width: 22, height: 22 })
     expect(clearOf({ x: 100, y: 100 }, size, [])).toEqual({ x: 100, y: 100 })
-    expect(clearOf({ x: 100, y: 100 }, size, [face])).toEqual({ x: 34, y: 100 })
-    expect(clearOf({ x: 100, y: 100 }, size, [face], 180)).toEqual({ x: 34, y: 100 })
-    expect(clearOf({ x: 40, y: 100 }, size, [labelBox({ x: 40, y: 100 }, size)], 400)).toEqual({
-      x: 106,
-      y: 100,
-    })
+    expect(clearOf({ x: 100, y: 100 }, size, [face])).toEqual({ x: 58, y: 100 })
+    expect(clearOf({ x: 100, y: 100 }, size, [face], 180)).toEqual({ x: 58, y: 100 })
+    expect(
+      clearOf({ x: 40, y: 100 }, size, [labelBox({ x: 40, y: 100 }, { width: 22, height: 22 })], 400),
+    ).toEqual({ x: 82, y: 100 })
+    expect(clearOf({ x: 100, y: 100 }, size, [face], 400, 20)).toEqual({ x: 100, y: 100 })
     const crowd = labelBox({ x: 100, y: 100 }, { width: 400, height: 22 })
     expect(clearOf({ x: 100, y: 100 }, size, [crowd])).toEqual({ x: 100, y: 100 })
   })

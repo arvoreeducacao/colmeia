@@ -10,7 +10,7 @@ const text = messages.office
 export const paints = {
   ground: 'var(--card)',
   slab: 'color-mix(in srgb, var(--line) 55%, var(--canvas))',
-  wall: 'color-mix(in srgb, var(--faint) 26%, var(--card))',
+  wall: 'color-mix(in srgb, var(--faint) 20%, var(--card))',
   cap: 'var(--plan-wall)',
   frame: 'color-mix(in srgb, var(--faint) 62%, var(--card))',
   glass: 'var(--plan-glass)',
@@ -200,7 +200,7 @@ function deskSolids(desk: MapDesk, viewerId: string | undefined): Solid[] {
     centred('screen', [screenX, screenY, 2, 1.6], [deskTop + 1, 7], { turn }),
     centred(
       'screen',
-      [screenX + side.x * 1.4, screenY + side.y * 1.4, Math.min(span * 0.52, 34), 1.6],
+      [screenX + side.x * 1.4, screenY + side.y * 1.4, Math.min(Math.max(span * 0.52, 22), 34), 1.6],
       [deskTop + 6, 17],
       { round: 0.7, turn },
     ),

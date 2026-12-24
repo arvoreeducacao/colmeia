@@ -33,6 +33,8 @@ const keyTurn = Math.PI / 12
 const namesFrom = 0.95
 const facesFrom = 0.46
 const faceSize = 22
+const nameLetter = 6.2
+const nameHeight = 16
 
 type Size = { width: number; height: number }
 export type LabelBox = { left: number; right: number; top: number; bottom: number }
@@ -46,17 +48,19 @@ export function overlaps(a: LabelBox, b: LabelBox): boolean {
   return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
 }
 
-const slides = [0, -0.6, 0.6, -1.1, 1.1]
+const slides = [0, -0.7, 0.7]
 
 export function clearOf(
   spot: { x: number; y: number },
   size: Size | undefined,
   faces: readonly LabelBox[],
   frame = Number.POSITIVE_INFINITY,
+  reach = Number.POSITIVE_INFINITY,
 ): { x: number; y: number } {
   const options = slides.map((slide) => ({ x: spot.x + slide * (size?.width ?? 0), y: spot.y }))
   const free = options.find((option) => {
     const box = labelBox(option, size)
+    if (Math.abs(option.x - spot.x) > reach) return false
     const inside = frame === Number.POSITIVE_INFINITY || (box.left >= 0 && box.right <= frame)
     return inside && !faces.some((face) => overlaps(box, face))
   })
@@ -173,23 +177,43 @@ export default function Office3D({
         node.style.zIndex = String(Math.round((1 - spot.depth) * 100000) + lift)
         return labelBox(spot, sizes.current.get(key))
       }
-      const people = labels.current.filter((label) => label.kind === 'person')
+      const people = labels.current
+        .filter((label) => label.kind === 'person')
+        .map((label) => ({ label, spot: active.project(label) }))
+        .sort((a, b) => a.spot.depth - b.spot.depth)
       const names = labels.current.filter((label) => label.kind !== 'person')
-      for (const label of people) {
+      for (const { label, spot } of people) {
         const node = nodes.current.get(label.key)
         if (!node) continue
-        const spot = active.project(label)
         node.style.visibility = 'hidden'
         if (!spot.visible) continue
-        const face = put(label.key, node, spot, 200000)
-        if (scale >= facesFrom || label.mine) faces.push({ ...face, top: face.bottom - faceSize })
+        put(label.key, node, spot, 200000)
+        if (scale >= facesFrom || label.mine)
+          faces.push(labelBox(spot, { width: faceSize, height: faceSize }))
+      }
+      if (scale > namesFrom) {
+        const called: LabelBox[] = []
+        for (const { label, spot } of people) {
+          const node = nodes.current.get(label.key)
+          if (!node || !spot.visible) continue
+          const name = labelBox(
+            { x: spot.x, y: spot.y - faceSize },
+            { width: (label.detail?.length ?? 0) * nameLetter + 10, height: nameHeight },
+          )
+          const crowded = [...called, ...faces].some((other) => overlaps(name, other))
+          node.classList.toggle('is-crowded', crowded)
+          if (!crowded) called.push(name)
+        }
       }
       for (const label of names) {
         const node = nodes.current.get(label.key)
         if (!node) continue
         const spot = active.project(label)
         const size = sizes.current.get(label.key)
-        const slid = label.kind === 'island' ? clearOf(spot, size, faces, active.frameWidth()) : spot
+        const slid =
+          label.kind === 'island'
+            ? clearOf(spot, size, faces, active.frameWidth(), (label.lean?.x ?? 0) * scale)
+            : spot
         const box = labelBox(slid, size)
         node.style.visibility = 'hidden'
         if (!spot.visible || placed.some((other) => overlaps(box, other))) continue
