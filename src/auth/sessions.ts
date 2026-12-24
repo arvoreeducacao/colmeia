@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto'
+import type { GrantedRole } from '../config.js'
 import type { Role, Viewer } from '../core/types.js'
 import type { Pool } from '../db/pool.js'
 
@@ -8,6 +9,8 @@ export const SENSITIVE_SESSION_TTL_MS = 12 * 60 * 60 * 1000
 const sensitiveRoles: ReadonlySet<Role> = new Set(['people_team', 'payroll', 'listening_recipient', 'admin'])
 
 export type SessionOptions = { sensitiveTtlMs?: number; earlyAccess?: ReadonlySet<string> }
+
+const listedRoles: readonly GrantedRole[] = ['people_team', 'payroll', 'admin']
 
 const hashOf = (token: string) => createHash('sha256').update(token).digest('base64url')
 
@@ -109,6 +112,28 @@ export class SessionStore {
       role,
     ])
     return (result.rowCount ?? 0) > 0
+  }
+
+  async endUnlistedRoles(
+    roleGrants: Record<string, readonly GrantedRole[]>,
+    personId?: string,
+  ): Promise<number> {
+    const listed = Object.entries(roleGrants).flatMap(([email, roles]) =>
+      roles.map((role) => ({ email: email.toLowerCase(), role })),
+    )
+    if (listed.length === 0) return 0
+    const result = await this.pool.query(
+      `DELETE FROM person_roles r USING people p
+       WHERE p.id = r.person_id
+         AND r.role = ANY ($1::text[])
+         AND ($2::uuid IS NULL OR r.person_id = $2)
+         AND NOT EXISTS (
+           SELECT 1 FROM unnest($3::text[], $4::text[]) AS listed (email, role)
+           WHERE listed.email = lower(p.work_email) AND listed.role = r.role
+         )`,
+      [listedRoles, personId ?? null, listed.map((entry) => entry.email), listed.map((entry) => entry.role)],
+    )
+    return result.rowCount ?? 0
   }
 
   async holders(role: Exclude<Role, 'employee'>): Promise<string[]> {

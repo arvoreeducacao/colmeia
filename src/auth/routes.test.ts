@@ -23,7 +23,7 @@ const config: Config = {
     callbackPath: '/auth/google/callback',
     appClientIds: ['app-android', 'app-ios'],
   },
-  roleGrants: { 'lia@example.com': ['people_team', 'admin'] },
+  roleGrants: { 'lia@example.com': ['people_team', 'admin'], 'ana@example.com': ['people_team'] },
 }
 
 const person = (id: string, email: string, status: Person['status'] = 'active'): Person => ({
@@ -172,6 +172,19 @@ describe.skipIf(!testDatabaseUrl)('google sign-in', () => {
     const me = await app.request('/api/me', { headers: { cookie: `colmeia_session=${session}` } })
     const body = (await me.json()) as { roles: string[] }
     expect([...body.roles].sort()).toEqual(['admin', 'employee', 'people_team'])
+  })
+
+  it('ends at sign-in the roles that are not on the list', async () => {
+    await core.upsertPerson(person(people.director, 'caio@example.com'))
+    await sessions.grantRole(people.director, 'payroll')
+    await sessions.grantRole(people.analyst, 'payroll')
+    const rolesAfterSignIn = async (email: string) => {
+      const { app, session } = await signIn(email)
+      const me = await app.request('/api/me', { headers: { cookie: `colmeia_session=${session}` } })
+      return ((await me.json()) as { roles: string[] }).roles
+    }
+    expect(await rolesAfterSignIn('caio@example.com')).toEqual(['employee'])
+    expect(await rolesAfterSignIn('ana@example.com')).toEqual(['employee', 'people_team'])
   })
 
   it('returns to the page that asked for the sign-in', async () => {

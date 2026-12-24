@@ -66,6 +66,7 @@ export function authRoutes({
         startDate: null,
         endDate: null,
       }))
+    await sessions.endUnlistedRoles(config.roleGrants, person.id)
     for (const role of config.roleGrants[email] ?? []) await sessions.grantRole(person.id, role)
     const session = await sessions.create(person.id)
     setCookie(c, SESSION_COOKIE, session.token, {
