@@ -13,6 +13,7 @@ import { PageHeader } from '../../shell/page-header.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { FilterBar } from '../../ui/filter-bar.js'
 import { FilterTabs } from '../../ui/filter-tabs.js'
+import { ListEmpty } from '../../ui/list-empty.js'
 import { ModelHead } from '../../ui/model-head.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { Select } from '../../ui/select.js'
@@ -223,12 +224,16 @@ export function PeopleContent({
               {list && (searching || filtering) ? plural(rows.length, text.results) : ''}
             </p>
             {!list ? (
-              <Skeleton shape="table" label={text.loading} />
+              <Skeleton shape="table" avatar columns={5} rows={10} label={text.loading} />
             ) : rows.length === 0 ? (
               searching ? (
-                <p className="pp-note">{interpolate(text.noMatch, { query: query.trim() })}</p>
+                <ListEmpty
+                  title={interpolate(text.noMatch, { query: query.trim() })}
+                  clears="search"
+                  onClear={() => setQuery('')}
+                />
               ) : filtering ? (
-                <p className="pp-note">{text.filters.noMatch}</p>
+                <ListEmpty title={text.filters.noMatch} onClear={() => onFilters(noFilters)} />
               ) : (
                 <EmptyState icon={UsersThree} title={text.empty.title} text={text.empty.text} />
               )
@@ -257,7 +262,15 @@ export function PeoplePage() {
           <div className="e-model pp-model">
             <ModelHead eyebrow={text.eyebrow} title={text.title} />
             <div className="pp-list">
-              <ResourceView resource={list} loading={text.loading} shape="table" error={text.error}>
+              <ResourceView
+                resource={list}
+                loading={text.loading}
+                shape="table"
+                avatar
+                columns={5}
+                rows={10}
+                error={text.error}
+              >
                 {() => null}
               </ResourceView>
             </div>

@@ -20,7 +20,7 @@ import {
 import { formatNumber } from './format.js'
 import { canWriteGuidance } from './guidance.js'
 import { messages } from './messages.js'
-import { CardListBones, ExampleDataTag, LoadError, useRecruiting } from './recruiting-context.js'
+import { BoardLoading, ExampleDataTag, LoadError, useRecruiting } from './recruiting-context.js'
 import { useLoader } from './use-loader.js'
 import {
   emptyWritingForm,
@@ -435,7 +435,7 @@ export function WritingLibraryPage() {
 
   const body = () => {
     if (state.status === 'loading')
-      return <CardListBones eyebrow={messages.writingLibrary.eyebrow} title={text.title} />
+      return <BoardLoading eyebrow={messages.writingLibrary.eyebrow} title={text.title} shape="detail" />
     if (state.status === 'error') return <LoadError onRetry={reload} />
     const entries = state.data
     return (

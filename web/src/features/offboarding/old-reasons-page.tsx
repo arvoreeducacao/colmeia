@@ -196,7 +196,7 @@ export function OldReasonsPage() {
     <>
       <Crumb name={messages.reasons.title} inside={{ to: '/offboardings/settings', label: t.title }} />
       <div className="e-body">
-        <ResourceView resource={resource} loading={t.loading} shape="groups" error={t.failure}>
+        <ResourceView resource={resource} loading={t.loading} shape="groups" heading error={t.failure}>
           {(data) => (
             <OldReasonsView
               data={changed ?? data}

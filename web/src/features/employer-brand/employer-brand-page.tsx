@@ -10,6 +10,7 @@ import { EmptyState } from '../../ui/empty-state.js'
 import { FilterTabs } from '../../ui/filter-tabs.js'
 import { HelpTip } from '../../ui/help-tip.js'
 import { Textarea } from '../../ui/input.js'
+import { ListEmpty } from '../../ui/list-empty.js'
 import { ModelHead } from '../../ui/model-head.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { type Status, StatusDot } from '../../ui/status-dot.js'
@@ -242,7 +243,7 @@ export function Recent({ brand, now, busy, act }: { brand: Brand; now: Date; bus
           setLimit(PAGE)
         }}
       />
-      {inTab.length === 0 ? <p className="eb-none">{t.recent.emptyTab}</p> : null}
+      {inTab.length === 0 ? <ListEmpty title={t.recent.emptyTab} /> : null}
       <ul className="eb-list">
         {inTab.slice(0, limit).map((item) => (
           <li key={item.id} className="eb-row">
@@ -588,7 +589,7 @@ export function EmployerBrandPage() {
     <>
       <PageHeader title={t.title} />
       <div className="e-body">
-        <ResourceView resource={resource} loading={t.loading} shape="split" error={t.failure}>
+        <ResourceView resource={resource} loading={t.loading} shape="rows" heading aside error={t.failure}>
           {(data) => <EmployerBrandView data={data} />}
         </ResourceView>
       </div>

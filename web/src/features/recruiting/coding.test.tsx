@@ -265,9 +265,9 @@ describe('challenges view', () => {
 
   it('opens from the assessments route with a skeleton', () => {
     const html = renderSignedIn('/assessments/coding', fixtureSession, [feature])
-    expect(html).toContain('<div class="rc-card-list-loading" role="status" aria-busy="true">')
+    expect(html).toContain('<div class="sk sk-table-wrap" role="status" aria-live="polite" aria-busy="true">')
     expect(html).toContain('Prova de código')
-    expect(html.match(/<li class="rc-card rc-scenario">/g)).toHaveLength(3)
-    expect(html).not.toContain('sk-cards')
+    expect(html).toContain('class="sk-tabs"')
+    expect(html.match(/class="sk-table-row"/g)).toHaveLength(6)
   })
 })

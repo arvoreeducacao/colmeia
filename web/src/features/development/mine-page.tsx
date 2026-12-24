@@ -41,7 +41,9 @@ export function MyPlanPage() {
         <ResourceView
           resource={resource}
           loading={text.loading}
-          shape="detail"
+          shape="groups"
+          heading="avatar"
+          rows={2}
           error={developmentMessages.failure}
         >
           {(plans) => <MinePlans plans={plans} />}

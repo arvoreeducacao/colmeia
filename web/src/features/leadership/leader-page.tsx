@@ -747,7 +747,7 @@ export function LeaderPage({ leaderId: given, own = false }: { leaderId?: string
         ) : resource.status === 'loading' ? (
           <LeaderLoading own={own} />
         ) : (
-          <ResourceView resource={resource} loading={t.loading} shape="person" error={messages.failure}>
+          <ResourceView resource={resource} loading={t.loading} shape="detail" error={messages.failure}>
             {(view) => (
               <LeaderBody
                 view={view}

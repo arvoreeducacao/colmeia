@@ -882,7 +882,7 @@ export function TrackEditorPage() {
         <ResourceView
           resource={resource}
           loading={emailMessages.loading}
-          shape="list"
+          shape="sections"
           rows={5}
           error={{ title: emailMessages.loadError, ...emailMessages.failure }}
         >

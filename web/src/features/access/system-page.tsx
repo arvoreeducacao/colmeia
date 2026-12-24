@@ -6,6 +6,7 @@ import { pageTitle } from '../../shell/page-header.js'
 import { Button, ButtonLink } from '../../ui/button.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { FilterTabs } from '../../ui/filter-tabs.js'
+import { ListEmpty } from '../../ui/list-empty.js'
 import { useListSearch } from '../../ui/list-link.js'
 import { ModelHead } from '../../ui/model-head.js'
 import { ResourceView } from '../../ui/resource-view.js'
@@ -75,7 +76,7 @@ export function SystemAccounts({ board, row }: { board: AccessBoard; row: System
       ) : null}
       <SearchField label={d.search} value={query} onChange={setQuery} />
       {shown.length === 0 ? (
-        <p className="e-muted ac-sys-none">{d.none}</p>
+        <ListEmpty title={d.none} clears="search" onClear={query.trim() ? () => setQuery('') : undefined} />
       ) : (
         <ul className="ac-sys-accounts">
           {shown.slice(0, limit).map((account) => (
@@ -185,7 +186,15 @@ export function SystemPage() {
         </nav>
       </header>
       <div className="e-body ac">
-        <ResourceView resource={resource} loading={messages.loading} shape="table" error={messages.failure}>
+        <ResourceView
+          resource={resource}
+          loading={messages.loading}
+          shape="table"
+          heading
+          tabs
+          filters
+          error={messages.failure}
+        >
           {(board) => (
             <SystemView
               board={board}

@@ -18,6 +18,7 @@ import { ButtonLink } from '../../ui/button.js'
 import { byNumber, byText, DataTable, dataColumns } from '../../ui/data-table.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { HelpTip } from '../../ui/help-tip.js'
+import { ListEmpty } from '../../ui/list-empty.js'
 import { matches } from '../../ui/listbox.js'
 import { SearchField } from '../../ui/search-field.js'
 import { Select } from '../../ui/select.js'
@@ -387,7 +388,7 @@ export function RejectionsView({
           <section className="rc-rj-list" aria-label={text.caption}>
             <RejectionsToolbar stages={stages} filter={filter} onFilter={setFilter} count={rows.length} />
             {rows.length === 0 ? (
-              <p className="e-muted rc-rj-empty">{text.emptyFilter}</p>
+              <ListEmpty title={text.emptyFilter} onClear={() => setFilter(noRejectionFilter)} />
             ) : (
               <DataTable
                 className="rc-rj-tbl"
@@ -427,7 +428,7 @@ export function RejectionsLoading() {
             <i className="sk-bone rc-rj-filter-bone" />
             <i className="sk-bone rc-rj-filter-bone" />
           </div>
-          <Skeleton shape="table" label={messages.loading} rows={3} />
+          <Skeleton shape="table" stats={3} filters columns={6} label={messages.loading} rows={3} />
         </div>
       </div>
     </>

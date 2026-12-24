@@ -122,11 +122,6 @@
   width: min(200px, 100%);
 }
 
-.ld-none {
-  padding: 24px 0;
-  text-align: center;
-}
-
 .ld-tbl td:first-child {
   min-width: 150px;
 }

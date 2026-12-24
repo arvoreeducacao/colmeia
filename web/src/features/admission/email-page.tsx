@@ -170,7 +170,9 @@ export function EmailPage() {
         <ResourceView
           resource={resource}
           loading={messages.page.loading}
-          shape="person"
+          shape="detail"
+          heading
+          rows={2}
           error={messages.page.failure}
         >
           {() => null}

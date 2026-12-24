@@ -150,8 +150,14 @@ export const performanceMessages = {
     signed: '{signed} de {total} assinadas',
     inCycle: 'No ciclo',
     outOfCycle: 'Fora do ciclo',
-    draftNote: 'O ciclo ainda é um rascunho. Quando abrir, as pessoas aparecem aqui.',
-    noReviews: 'Nenhuma avaliação que você possa ler neste ciclo.',
+    draft: {
+      title: 'O ciclo ainda é um rascunho',
+      text: 'Quando ele abrir, as pessoas aparecem aqui.',
+    },
+    noReviews: {
+      title: 'Nenhuma avaliação sua para ler',
+      text: 'As avaliações de quem você acompanha neste ciclo aparecem aqui.',
+    },
     pick: 'Escolha uma pessoa para ver a avaliação.',
     filters: {
       label: 'Filtrar pessoas do ciclo',

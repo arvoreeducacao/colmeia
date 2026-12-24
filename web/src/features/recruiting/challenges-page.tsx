@@ -10,6 +10,7 @@ import { EmptyState } from '../../ui/empty-state.js'
 import { FieldLabel, FieldNotes, useFieldIds } from '../../ui/field.js'
 import { HelpTip } from '../../ui/help-tip.js'
 import { Input, Textarea } from '../../ui/input.js'
+import { ListEmpty } from '../../ui/list-empty.js'
 import { ModelHead } from '../../ui/model-head.js'
 import { StatusDot } from '../../ui/status-dot.js'
 import { type Challenge, type ChallengeInput, codingLimits, type LiveAttempt } from './api/schemas.js'
@@ -33,7 +34,7 @@ import {
 import { CodingHeader, CodingNav, codingPath } from './coding-nav.js'
 import { isOpenAttempt, liveRoomPath, liveStatus, minutesLeft } from './live.js'
 import { messages } from './messages.js'
-import { CardListBones, LoadError, useRecruiting } from './recruiting-context.js'
+import { BoardLoading, LoadError, useRecruiting } from './recruiting-context.js'
 import { useLoader } from './use-loader.js'
 
 const text = messages.challenges
@@ -444,7 +445,7 @@ export function LiveNowList({ attempts, now }: { attempts: readonly LiveAttempt[
     <section className="rc-live-now" aria-labelledby={titleId}>
       <LiveHeading titleId={titleId} attempts={attempts} />
       {attempts.length === 0 ? (
-        <p className="e-muted">{live.listEmpty}</p>
+        <ListEmpty title={live.listEmpty} />
       ) : (
         <ul className="rc-live-list">
           {attempts.map((attempt) => (
@@ -611,7 +612,15 @@ export function ChallengesPage() {
 
   const body = () => {
     if (state.status === 'loading')
-      return <CardListBones eyebrow={messages.writingLibrary.eyebrow} title={text.title} />
+      return (
+        <BoardLoading
+          eyebrow={messages.writingLibrary.eyebrow}
+          title={text.title}
+          shape="table"
+          tabs
+          filters
+        />
+      )
     if (state.status === 'error') {
       if (state.error instanceof ApiError && state.error.status === 403) {
         return (

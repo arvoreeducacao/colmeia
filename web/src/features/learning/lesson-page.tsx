@@ -526,7 +526,7 @@ export function LessonPage() {
         <ResourceView
           resource={resource}
           loading={messages.loading}
-          shape="detail"
+          shape="lesson"
           error={{ title: messages.lesson.loadError, ...messages.failure }}
         >
           {(view) =>

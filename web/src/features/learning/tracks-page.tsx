@@ -21,6 +21,7 @@ import { Dialog } from '../../ui/dialog.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { FilterTabs } from '../../ui/filter-tabs.js'
 import { HelpTip } from '../../ui/help-tip.js'
+import { ListEmpty } from '../../ui/list-empty.js'
 import { ListLink, useListSearch, useUrlFilters } from '../../ui/list-link.js'
 import { ModelHead } from '../../ui/model-head.js'
 import { ResourceView } from '../../ui/resource-view.js'
@@ -263,11 +264,15 @@ export function TracksOverview({
         />
       </div>
       {groups.length === 0 ? (
-        <p className="mo-muted" role="status">
-          {needle
-            ? interpolate(messages.overview.noMatch, { query: q.trim() })
-            : messages.overview.noneOfType}
-        </p>
+        <ListEmpty
+          title={
+            needle
+              ? interpolate(messages.overview.noMatch, { query: q.trim() })
+              : messages.overview.noneOfType
+          }
+          clears="search"
+          onClear={needle ? () => setFilters({ q: '' }) : undefined}
+        />
       ) : null}
       {groups.map((group) => (
         <section key={group.type.id} className="mo-group" aria-labelledby={`lr-type-${group.type.id}`}>
@@ -308,7 +313,7 @@ function NewTrack({ onClose }: { onClose: () => void }) {
     <ResourceView
       resource={resource}
       loading={messages.loading}
-      shape="list"
+      shape="form"
       error={{ title: buildMessages.loadError, ...messages.failure }}
     >
       {({ types, board }) => (
@@ -355,6 +360,7 @@ export function TracksPage() {
           resource={resource}
           loading={messages.loading}
           shape="groups"
+          tabs
           error={{ title: messages.overview.loadError, ...messages.failure }}
         >
           {({ tracks, types }) => <TracksOverview tracks={tracks} types={types} />}
@@ -493,7 +499,8 @@ function ManagedTrackPage({ trackId }: { trackId: string }) {
         <ResourceView
           resource={resource}
           loading={messages.loading}
-          shape="list"
+          shape="groups"
+          heading
           error={{ title: messages.overview.loadError, ...messages.failure }}
         >
           {({ tracks, types }) => {

@@ -157,6 +157,16 @@ describe('talent pool', () => {
     expect(html).not.toContain('<select')
   })
 
+  it('keeps the page open and offers to clear a search that finds nobody', () => {
+    const html = renderToStaticMarkup(
+      <MemoryRouter>
+        <TalentPoolView pool={pool} now={now} initialQuery="zzzz" onPropose={async () => {}} />
+      </MemoryRouter>,
+    )
+    expect(html).toContain('Ninguém com essa busca.')
+    expect(html).toContain('Limpar busca')
+  })
+
   it('says nobody agreed yet when the pool is empty', () => {
     const html = renderToStaticMarkup(
       <MemoryRouter>

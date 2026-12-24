@@ -307,7 +307,15 @@ export function CleanupPage() {
         </nav>
       </header>
       <div className="e-body">
-        <ResourceView resource={resource} loading={t.loading} shape="table" error={positionsMessages.failure}>
+        <ResourceView
+          resource={resource}
+          loading={t.loading}
+          shape="table"
+          heading
+          filters
+          columns={3}
+          error={positionsMessages.failure}
+        >
           {([groups, options]) => (
             <CleanupView
               groups={groups}

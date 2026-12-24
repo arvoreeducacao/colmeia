@@ -37,7 +37,7 @@ export function MemoryPage() {
             <ResourceView
               resource={resource}
               loading={messages.loading}
-              shape="list"
+              shape="rows"
               rows={3}
               error={messages.loadError}
             >
@@ -67,7 +67,7 @@ export function PersonMemorySection({ personId }: { personId: string }) {
       <ResourceView
         resource={resource}
         loading={messages.loading}
-        shape="list"
+        shape="rows"
         rows={3}
         error={messages.loadError}
       >

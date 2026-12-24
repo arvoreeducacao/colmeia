@@ -33,7 +33,7 @@ import {
 } from './coding-plan-form.js'
 import { useWay, WayPicker } from './coding-way.js'
 import { messages } from './messages.js'
-import { CardListBones, LoadError, useRecruiting } from './recruiting-context.js'
+import { BoardLoading, LoadError, useRecruiting } from './recruiting-context.js'
 import { useLoader } from './use-loader.js'
 
 const text = messages.codingInvite
@@ -346,7 +346,7 @@ export function CodingInvitePage() {
     <>
       <CodingHeader place="invite" />
       {state.status === 'loading' ? (
-        <CardListBones eyebrow={messages.codingBoard.nav.title} title={text.title} />
+        <BoardLoading eyebrow={messages.codingBoard.nav.title} title={text.title} shape="sections" tabs />
       ) : state.status === 'error' ? (
         <LoadError onRetry={reload} />
       ) : (

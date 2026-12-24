@@ -25,7 +25,7 @@ import { CallHeader, CallNav } from './call-nav.js'
 import { Figure } from './coding-overview-page.js'
 import { formatDay, formatScore } from './format.js'
 import { messages } from './messages.js'
-import { CardListBones, LoadError, useRecruiting } from './recruiting-context.js'
+import { BoardLoading, LoadError, useRecruiting } from './recruiting-context.js'
 import { useLoader } from './use-loader.js'
 
 const text = messages.callBoard
@@ -246,7 +246,16 @@ export function CallBoardPage() {
 
   const body = () => {
     if (state.status === 'loading')
-      return <CardListBones eyebrow={messages.assessments.title} title={text.nav.title} />
+      return (
+        <BoardLoading
+          eyebrow={messages.assessments.title}
+          title={text.nav.title}
+          shape="table"
+          columns={8}
+          tabs
+          stats={3}
+        />
+      )
     if (state.status === 'ready')
       return (
         <CallBoardView

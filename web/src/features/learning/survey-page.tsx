@@ -7,6 +7,7 @@ import { interpolate, plural } from '../../i18n/format.js'
 import { Button } from '../../ui/button.js'
 import { ConfirmPopover } from '../../ui/confirm-popover.js'
 import { EmptyState } from '../../ui/empty-state.js'
+import { ListEmpty } from '../../ui/list-empty.js'
 import { ModelHead } from '../../ui/model-head.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { useReloadable } from '../time/use-reloadable.js'
@@ -201,7 +202,7 @@ export function SurveyReportView({
       </div>
       <div className="mo-main">
         {report.answers.length === 0 ? (
-          <p className="mo-muted">{t.none}</p>
+          <ListEmpty title={t.none} />
         ) : (
           <>
             <Scores lines={scoreLines(report)} />
@@ -273,7 +274,8 @@ export function SurveyPage() {
           <ResourceView
             resource={resource}
             loading={messages.loading}
-            shape="groups"
+            shape="results"
+            stats={3}
             error={{ title: t.loadError, ...messages.failure }}
           >
             {(report) => (

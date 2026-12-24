@@ -12,6 +12,7 @@ import { byNumber, byText, DataTable, dataColumns } from '../../ui/data-table.js
 import { EmptyState } from '../../ui/empty-state.js'
 import { FilterTabs } from '../../ui/filter-tabs.js'
 import { HelpTip } from '../../ui/help-tip.js'
+import { ListEmpty } from '../../ui/list-empty.js'
 import { matches } from '../../ui/listbox.js'
 import { ModelHead } from '../../ui/model-head.js'
 import { ResourceView } from '../../ui/resource-view.js'
@@ -220,25 +221,28 @@ export function AdmissionsTable({
         </span>
       </fieldset>
       {shown.length === 0 ? (
-        <p className="e-muted adm-list-none">
-          {filter.state === 'payroll' && filter.query.trim() === ''
-            ? f.nonePayroll.split('{all}').flatMap((part, index) =>
-                index === 0
-                  ? [part]
-                  : [
-                      <button
-                        key="all"
-                        type="button"
-                        className="adm-list-switch"
-                        onClick={() => setFilter({ ...filter, state: 'all' })}
-                      >
-                        {f.states.all}
-                      </button>,
-                      part,
-                    ],
-              )
-            : f.none}
-        </p>
+        <ListEmpty
+          onClear={filtering ? () => setFilter(base) : undefined}
+          title={
+            filter.state === 'payroll' && filter.query.trim() === ''
+              ? f.nonePayroll.split('{all}').flatMap((part, index) =>
+                  index === 0
+                    ? [part]
+                    : [
+                        <button
+                          key="all"
+                          type="button"
+                          className="adm-list-switch"
+                          onClick={() => setFilter({ ...filter, state: 'all' })}
+                        >
+                          {f.states.all}
+                        </button>,
+                        part,
+                      ],
+                )
+              : f.none
+          }
+        />
       ) : (
         <DataTable
           className="adm-list-tbl"
@@ -400,7 +404,11 @@ export function JourneyBoardView({
           .filter(({ own }) => own.length > 0 || query.trim() === '')
           .map(({ phase, own }) => <PhaseGroup key={phase} phase={phase} rows={own} />)
       ) : shown.length === 0 ? (
-        <p className="e-muted adm-list-none">{interpolate(none, { all: b.states.journey })}</p>
+        <ListEmpty
+          title={interpolate(none, { all: b.states.journey })}
+          clears="search"
+          onClear={query.trim() ? () => setQuery('') : undefined}
+        />
       ) : (
         <DataTable
           className="adm-list-tbl"
@@ -446,7 +454,14 @@ export function AdmissionsPage() {
               ) : undefined
             }
           />
-          <ResourceView resource={resource} loading={text.loading} shape="table" error={text.failure}>
+          <ResourceView
+            resource={resource}
+            loading={text.loading}
+            shape="groups"
+            filters
+            avatar
+            error={text.failure}
+          >
             {(data) => (
               <JourneyBoardView rows={data.journeys} payroll={payroll} today={localDate(new Date())} />
             )}

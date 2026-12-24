@@ -8,6 +8,7 @@ import { DataTable, dataColumns } from '../../ui/data-table.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { FilterBar } from '../../ui/filter-bar.js'
 import { HelpTip } from '../../ui/help-tip.js'
+import { ListEmpty } from '../../ui/list-empty.js'
 import { ListLink, useUrlFilters } from '../../ui/list-link.js'
 import { matches } from '../../ui/listbox.js'
 import { ModelHead } from '../../ui/model-head.js'
@@ -21,7 +22,7 @@ import { formatWhen } from './format.js'
 import { liveRoomPath } from './live.js'
 import { messages } from './messages.js'
 import { prepPath } from './prep-kit.js'
-import { CardListBones, LoadError, useRecruiting } from './recruiting-context.js'
+import { BoardLoading, LoadError, useRecruiting } from './recruiting-context.js'
 import { useLoader } from './use-loader.js'
 
 const text = messages.codingEnvironment
@@ -69,7 +70,7 @@ function ActivityLog({ rows }: { rows: readonly Row[] }) {
       matches(`${row.who} ${row.target ?? ''}`, filters.q) &&
       (filters.kind === ALL || kindOf(row.action) === filters.kind),
   )
-  if (rows.length === 0) return <p className="e-muted">{log.empty}</p>
+  if (rows.length === 0) return <ListEmpty title={log.empty} />
   return (
     <>
       <FilterBar
@@ -91,7 +92,7 @@ function ActivityLog({ rows }: { rows: readonly Row[] }) {
         />
       </FilterBar>
       {shown.length === 0 ? (
-        <p className="e-muted">{log.none}</p>
+        <ListEmpty title={log.none} onClear={() => change({ q: '', kind: ALL })} />
       ) : (
         <DataTable
           className="e-stack"
@@ -181,7 +182,7 @@ export function CodingEnvironmentPage() {
       <CodingHeader place="environment" />
       <h1 className="e-visually-hidden">{title}</h1>
       {state.status === 'loading' ? (
-        <CardListBones eyebrow={messages.codingBoard.nav.title} title={title} />
+        <BoardLoading eyebrow={messages.codingBoard.nav.title} title={title} shape="table" tabs stats={2} />
       ) : state.status === 'ready' ? (
         <CodingEnvironmentView {...state.data} />
       ) : forbidden ? (

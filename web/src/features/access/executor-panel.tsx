@@ -2,6 +2,7 @@ import { useId, useState } from 'react'
 import { interpolate } from '../../i18n/format.js'
 import { Button } from '../../ui/button.js'
 import { Input } from '../../ui/input.js'
+import { ListEmpty } from '../../ui/list-empty.js'
 import { Select } from '../../ui/select.js'
 import { type CheckAction, type CheckResult, type ExecutorStatus, orderCheck } from './api.js'
 import { messages } from './messages.js'
@@ -56,7 +57,7 @@ export function ExecutorPanel({
         <p className="e-muted">{readAtLabel(status.readAt)}</p>
       )}
       {status.systems.length === 0 ? (
-        <p className="e-muted">{t.empty}</p>
+        <ListEmpty title={t.empty} />
       ) : (
         <ul className="ac-systems">
           {status.systems.map((system) => (

@@ -585,7 +585,7 @@ export function RubricPage() {
     <>
       <TopBar title={t.title} crumb={{ label: t.crumb, to: '/leadership' }} />
       <div className="e-body ld-body">
-        <ResourceView resource={resource} loading={t.loading} shape="form" error={messages.failure}>
+        <ResourceView resource={resource} loading={t.loading} shape="split" error={messages.failure}>
           {(rubric) => (
             <RubricEditor
               rubric={rubric}

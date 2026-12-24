@@ -499,7 +499,7 @@ export function ClockSettingsPage() {
         <ResourceView
           resource={resource}
           loading={clockText.loading}
-          shape="groups"
+          shape="sections"
           rows={2}
           error={{ ...clockText.failure, title: t.loadError }}
         >

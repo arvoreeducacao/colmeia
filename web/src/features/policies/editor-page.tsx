@@ -366,7 +366,13 @@ export function PolicyEditorPage() {
         }
       />
       <div className="e-body po-body">
-        <ResourceView resource={resource} loading={t.editor.loading} shape="list" error={t.board.failure}>
+        <ResourceView
+          resource={resource}
+          loading={t.editor.loading}
+          shape="form"
+          rows={5}
+          error={t.board.failure}
+        >
           {(data) => <PolicyEditor key={policyId} initial={data} policyId={policyId} />}
         </ResourceView>
       </div>

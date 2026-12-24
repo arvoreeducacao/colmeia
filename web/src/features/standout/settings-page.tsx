@@ -232,7 +232,13 @@ export function StandoutSettingsPage() {
       <PageHeader title={settingsMessages.title} />
       <SettingsTabs />
       <div className="e-body">
-        <ResourceView resource={resource} loading={text.loading} shape="list" rows={4} error={text.loadError}>
+        <ResourceView
+          resource={resource}
+          loading={text.loading}
+          shape="sections"
+          rows={2}
+          error={text.loadError}
+        >
           {(settings) => <StandoutSettingsForm settings={settings} save={saveStandoutSettings} />}
         </ResourceView>
       </div>

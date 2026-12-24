@@ -13,6 +13,7 @@ import { Button, ButtonLink } from '../../ui/button.js'
 import { byText, DataTable, dataColumns } from '../../ui/data-table.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { HelpTip } from '../../ui/help-tip.js'
+import { ListEmpty } from '../../ui/list-empty.js'
 import { ModelHead } from '../../ui/model-head.js'
 import { SearchField } from '../../ui/search-field.js'
 import { searchFilter } from '../../ui/select.js'
@@ -354,7 +355,7 @@ export function TalentPoolView({
               </span>
             </fieldset>
             {rows.length === 0 ? (
-              <p className="e-muted rc-rj-empty">{text.emptyFilter}</p>
+              <ListEmpty title={text.emptyFilter} clears="search" onClear={() => setQuery('')} />
             ) : (
               <DataTable
                 className="rc-tp-tbl e-stack"
@@ -391,7 +392,7 @@ export function TalentPoolPage() {
         <Header />
         <div className="e-body">
           <ModelHead eyebrow={text.eyebrow} title={text.title} pending />
-          <Skeleton shape="table" label={messages.loading} rows={4} />
+          <Skeleton shape="table" filters avatar columns={5} label={messages.loading} rows={4} />
         </div>
       </>
     )

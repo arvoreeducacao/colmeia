@@ -9,6 +9,7 @@ import { ButtonLink } from '../../ui/button.js'
 import { Chip } from '../../ui/chip.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { HelpTip } from '../../ui/help-tip.js'
+import { ListEmpty } from '../../ui/list-empty.js'
 import { ModelHead } from '../../ui/model-head.js'
 import type { CodingBoard, CodingBoardRow, CodingBoardSet } from './api/schemas.js'
 import { LiveNowSection } from './challenges-page.js'
@@ -26,7 +27,7 @@ import { CodingHeader, CodingNav, codingInvitePath, codingSessionsPath } from '.
 import { QuickInvite } from './coding-quick-invite.js'
 import { formatWhen } from './format.js'
 import { messages } from './messages.js'
-import { CardListBones, LoadError, useRecruiting } from './recruiting-context.js'
+import { BoardLoading, LoadError, useRecruiting } from './recruiting-context.js'
 import { useLoader } from './use-loader.js'
 
 const text = messages.codingBoard
@@ -164,7 +165,7 @@ function ReviewQueue({ rows, now }: { rows: readonly CodingBoardRow[]; now: Date
       more={{ label: text.queue.all, to: `${codingSessionsPath}?state=review` }}
     >
       {queue.length === 0 ? (
-        <p className="e-muted rc-board-none">{text.queue.empty}</p>
+        <ListEmpty title={text.queue.empty} />
       ) : (
         <ul className="rc-board-rows">
           {queue.map((row) => (
@@ -222,7 +223,7 @@ function Sets({ sets, now }: { sets: readonly CodingBoardSet[]; now: Date }) {
   return (
     <Section title={text.sets.title} more={{ label: text.sets.all, to: codingSessionsPath }}>
       {sets.length === 0 ? (
-        <p className="e-muted rc-board-none">{text.sets.empty}</p>
+        <ListEmpty title={text.sets.empty} />
       ) : (
         <table className="e-tbl e-data e-stack">
           <thead>
@@ -337,7 +338,14 @@ export function CodingBoardPage({
       <CodingHeader place={place} />
       <h1 className="e-visually-hidden">{title}</h1>
       {state.status === 'loading' ? (
-        <CardListBones eyebrow={messages.assessments.title} title={title} />
+        <BoardLoading
+          eyebrow={messages.assessments.title}
+          title={title}
+          shape="table"
+          columns={place === 'overview' ? 6 : 5}
+          tabs
+          stats={place === 'overview' ? 4 : 0}
+        />
       ) : state.status === 'ready' ? (
         children(state.data, reload)
       ) : forbidden ? (

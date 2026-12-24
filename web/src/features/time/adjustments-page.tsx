@@ -102,7 +102,8 @@ export function AdjustmentsPage() {
         <ResourceView
           resource={resource}
           loading={clockText.loading}
-          shape="list"
+          shape="rows"
+          rows={3}
           error={{ ...clockText.failure, title: t.loadError }}
         >
           {(data) => <PendingList items={data.items} onChanged={reload} />}

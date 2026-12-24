@@ -30,7 +30,7 @@ import { ChecksEditor, Field } from './challenges-page.js'
 import { type CheckRow, formatDollars } from './coding.js'
 import { CodingHeader, CodingNav, challengesPath, codingInvitePath } from './coding-nav.js'
 import { messages } from './messages.js'
-import { CardListBones, LoadError, useRecruiting } from './recruiting-context.js'
+import { BoardLoading, LoadError, useRecruiting } from './recruiting-context.js'
 import { useLoader } from './use-loader.js'
 
 const text = messages.challenges
@@ -517,7 +517,7 @@ export function ChallengePage() {
           onArchived={() => navigate(challengesPath)}
         />
       ) : state.status === 'loading' ? (
-        <CardListBones eyebrow={messages.codingBoard.nav.title} title={text.title} />
+        <BoardLoading eyebrow={messages.codingBoard.nav.title} title={text.title} shape="split" tabs />
       ) : status === 403 ? (
         <div className="e-body">
           <EmptyState icon={LockKey} title={text.forbidden.title} text={text.forbidden.text} />

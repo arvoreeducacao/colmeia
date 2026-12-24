@@ -3,7 +3,7 @@ import { createContext, type ReactNode, useContext, useEffect, useState } from '
 import { Link } from 'react-router'
 import { Button } from '../../ui/button.js'
 import { EmptyState } from '../../ui/empty-state.js'
-import { Skeleton, type SkeletonShape } from '../../ui/skeleton.js'
+import { Skeleton, type SkeletonOptions, type SkeletonShape } from '../../ui/skeleton.js'
 import { type CareersSource, careersSource, type PublicBrand } from './careers-client.js'
 import { messages } from './messages.js'
 
@@ -72,10 +72,10 @@ export function PublicFrame({
   )
 }
 
-export function PublicLoading({ shape, rows }: { shape: SkeletonShape; rows?: number }) {
+export function PublicLoading({ shape, ...bones }: SkeletonOptions & { shape: SkeletonShape }) {
   return (
     <div className="cp-loading">
-      <Skeleton shape={shape} label={messages.loading} rows={rows} />
+      <Skeleton shape={shape} label={messages.loading} {...bones} />
     </div>
   )
 }

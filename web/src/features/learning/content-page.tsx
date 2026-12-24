@@ -69,7 +69,7 @@ export function ContentPage() {
         <ResourceView
           resource={resource}
           loading={messages.loading}
-          shape="list"
+          shape="table"
           error={{ title: t.loadError, ...messages.failure }}
         >
           {(content) => <ContentView content={content} />}

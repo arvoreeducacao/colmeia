@@ -87,7 +87,8 @@ export function MyReviewsPage() {
         <ResourceView
           resource={resource}
           loading={text.loading}
-          shape="detail"
+          shape="sections"
+          rows={4}
           error={performanceMessages.failure}
         >
           {({ self, closed }) =>

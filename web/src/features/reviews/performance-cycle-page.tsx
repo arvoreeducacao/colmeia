@@ -1,4 +1,4 @@
-import { CaretRight, Check, MagnifyingGlass, X } from '@phosphor-icons/react'
+import { CaretRight, Check, MagnifyingGlass, UsersThree, X } from '@phosphor-icons/react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, Navigate, useParams, useSearchParams } from 'react-router'
 import { useResource } from '../../api/use-resource.js'
@@ -321,7 +321,8 @@ function SelectedReview({
     <ResourceView
       resource={shown}
       loading={performanceMessages.review.loading}
-      shape="detail"
+      shape="split"
+      stats={4}
       error={performanceMessages.failure}
     >
       {(review) => (
@@ -467,9 +468,9 @@ export function CycleView({
           />
         ) : null}
         {cycle.status === 'draft' ? (
-          <p className="pp-note pf-pad">{text.draftNote}</p>
+          <EmptyState icon={UsersThree} title={text.draft.title} text={text.draft.text} />
         ) : cycle.reviews.length === 0 ? (
-          <p className="pp-note pf-pad">{text.noReviews}</p>
+          <EmptyState icon={UsersThree} title={text.noReviews.title} text={text.noReviews.text} />
         ) : (
           <div className="pf-layout">
             <ReviewList
@@ -539,7 +540,8 @@ export function CyclePage() {
           <ResourceView
             resource={resource}
             loading={text.loading}
-            shape="detail"
+            shape="split"
+            stats={4}
             error={performanceMessages.failure}
           >
             {() => null}

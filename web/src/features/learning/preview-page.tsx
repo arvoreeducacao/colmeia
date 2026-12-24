@@ -40,7 +40,7 @@ export function PreviewPage() {
         }
       />
       <div className="e-body">
-        <ResourceView resource={resource} loading={messages.loading} shape="groups" error={failure}>
+        <ResourceView resource={resource} loading={messages.loading} shape="groups" heading error={failure}>
           {(track) => (
             <>
               <PreviewNote />
@@ -68,7 +68,7 @@ export function PreviewLessonPage() {
   const back = previewRoute(trackId)
   return (
     <div className="e-body lr-body lr-lesson-body">
-      <ResourceView resource={resource} loading={messages.loading} shape="detail" error={failure}>
+      <ResourceView resource={resource} loading={messages.loading} shape="lesson" error={failure}>
         {(view) => (
           <>
             <PreviewNote />

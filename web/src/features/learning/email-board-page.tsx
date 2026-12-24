@@ -9,6 +9,7 @@ import { Chip } from '../../ui/chip.js'
 import { Dialog } from '../../ui/dialog.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { HelpTip } from '../../ui/help-tip.js'
+import { ListEmpty } from '../../ui/list-empty.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { useReloadable } from '../time/use-reloadable.js'
 import {
@@ -264,9 +265,9 @@ function Upcoming({
         {pending > 0 ? <Chip>{plural(pending, u.waiting)}</Chip> : null}
       </h2>
       {groups.length === 0 ? (
-        <p className="lr-proof-note">
-          {board.settings.allPaused || board.emails?.status === 'paused' ? u.emptyPaused : u.empty}
-        </p>
+        <ListEmpty
+          title={board.settings.allPaused || board.emails?.status === 'paused' ? u.emptyPaused : u.empty}
+        />
       ) : (
         <table className="e-tbl lr-proof-table eb-table">
           <thead>
@@ -513,7 +514,7 @@ export function EmailBoardPage() {
         <ResourceView
           resource={resource}
           loading={messages.loading}
-          shape="list"
+          shape="table"
           error={{ title: t.loadError, ...messages.failure }}
         >
           {(board) => <EmailBoardView trackId={trackId} board={board} onChanged={reload} />}

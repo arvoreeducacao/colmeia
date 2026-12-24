@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import { interpolate, plural } from '../../i18n/format.js'
 import { byNumber, byText, DataTable, dataColumns } from '../../ui/data-table.js'
 import { FilterBar } from '../../ui/filter-bar.js'
+import { ListEmpty } from '../../ui/list-empty.js'
 import { ListLink, useUrlFilters } from '../../ui/list-link.js'
 import { matches } from '../../ui/listbox.js'
 import { SearchField } from '../../ui/search-field.js'
@@ -83,6 +84,7 @@ export function ChallengeList({ challenges }: { challenges: readonly Challenge[]
       (filters.level === ALL || challenge.level === filters.level) &&
       (filters.kind === ALL || challenge.kind === filters.kind),
   )
+  const clear = () => change({ q: '', area: ALL, level: ALL, kind: ALL })
   return (
     <>
       <FilterBar
@@ -91,7 +93,7 @@ export function ChallengeList({ challenges }: { challenges: readonly Challenge[]
         filtering={
           [filters.area, filters.level, filters.kind].some((value) => value !== ALL) || filters.q !== ''
         }
-        onClear={() => change({ q: '', area: ALL, level: ALL, kind: ALL })}
+        onClear={clear}
       >
         <SearchField label={text.filters.search} value={filters.q} onChange={(q) => change({ q })} />
         {areas.length > 0 ? (
@@ -128,7 +130,7 @@ export function ChallengeList({ challenges }: { challenges: readonly Challenge[]
         />
       </FilterBar>
       {shown.length === 0 ? (
-        <p className="e-muted">{text.filters.none}</p>
+        <ListEmpty title={text.filters.none} onClear={clear} />
       ) : (
         <DataTable
           className="e-stack"

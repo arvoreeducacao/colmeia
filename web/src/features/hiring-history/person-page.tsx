@@ -130,7 +130,7 @@ export function HistoryPersonPage() {
             <FileBody file={file} />
           </>
         ) : (
-          <Skeleton shape="detail" label={text.loading} />
+          <Skeleton shape="detail" heading label={text.loading} />
         )}
       </div>
     </>

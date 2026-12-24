@@ -192,7 +192,14 @@ export function SystemsPage() {
           pending={resource.status === 'loading'}
           summary={t.summary}
         />
-        <ResourceView resource={resource} loading={messages.loading} shape="table" error={messages.failure}>
+        <ResourceView
+          resource={resource}
+          loading={messages.loading}
+          shape="table"
+          filters
+          columns={5}
+          error={messages.failure}
+        >
           {(board) => <SystemsView board={board} readState={readState} />}
         </ResourceView>
       </div>

@@ -517,12 +517,6 @@
   gap: 12px;
 }
 
-.adm-list-none {
-  padding: 16px 12px;
-  border-top: 1px solid var(--line);
-  text-align: left;
-}
-
 .adm-list-switch {
   padding: 0;
   border: none;

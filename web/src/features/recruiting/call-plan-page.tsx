@@ -11,7 +11,7 @@ import type { CallExerciseEntry, CallPlan, OpeningCallPlan, Scenario } from './a
 import { CallHeader, CallNav, scenariosPath } from './call-nav.js'
 import { Field } from './challenges-page.js'
 import { messages } from './messages.js'
-import { CardListBones, LoadError, useRecruiting } from './recruiting-context.js'
+import { BoardLoading, LoadError, useRecruiting } from './recruiting-context.js'
 import { useLoader } from './use-loader.js'
 
 const text = messages.callPlan
@@ -317,7 +317,7 @@ export function CallPlanPage() {
     <>
       <CallHeader place="plan" />
       {state.status === 'loading' ? (
-        <CardListBones eyebrow={messages.callBoard.nav.title} title={text.title} />
+        <BoardLoading eyebrow={messages.callBoard.nav.title} title={text.title} shape="split" tabs rows={3} />
       ) : state.status === 'error' ? (
         <LoadError onRetry={reload} />
       ) : (

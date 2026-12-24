@@ -452,13 +452,6 @@
   height: 16px;
 }
 
-.of-files-none {
-  margin: 0;
-  padding: 40px 0;
-  font-size: var(--cera-text-14);
-  color: var(--muted);
-}
-
 .of-files-side {
   display: flex;
   flex-direction: column;

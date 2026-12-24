@@ -217,6 +217,8 @@ export function FeedbackItemPage() {
           resource={resource}
           loading={feedbackMessages.loading}
           shape="detail"
+          heading
+          rows={1}
           error={feedbackMessages.failure}
         >
           {() =>

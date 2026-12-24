@@ -54,7 +54,7 @@ export function OffboardingsPage() {
             }
           />
           {people ? <BatchApproval onApproved={() => setVersion((value) => value + 1)} /> : null}
-          <ResourceView resource={resource} loading={text.loading} shape="table" error={text.failure}>
+          <ResourceView resource={resource} loading={text.loading} shape="table" avatar error={text.failure}>
             {(data) => (
               <AdmissionsTable
                 requests={data.requests}

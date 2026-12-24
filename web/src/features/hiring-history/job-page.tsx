@@ -179,7 +179,7 @@ export function HistoryJobPage() {
       <>
         <HistoryHeader />
         <div className="e-body">
-          <Skeleton shape="table" label={messages.loading} rows={8} />
+          <Skeleton shape="table" heading tabs filters rows={8} label={messages.loading} />
         </div>
       </>
     )

@@ -428,7 +428,7 @@ function LeaveGuard({ dirty }: { dirty: boolean }) {
 function LoadedQuestions() {
   const resource = useResource(loadExtraQuestions)
   return (
-    <ResourceView resource={resource} loading={t.loading} shape="groups" error={t.failure}>
+    <ResourceView resource={resource} loading={t.loading} shape="sections" heading rows={2} error={t.failure}>
       {(state) => <QuestionsEditor initial={state} guard={(dirty) => <LeaveGuard dirty={dirty} />} />}
     </ResourceView>
   )

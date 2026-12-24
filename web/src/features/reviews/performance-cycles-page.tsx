@@ -178,7 +178,7 @@ export function CyclesPage() {
         <ResourceView
           resource={resource}
           loading={text.loading}
-          shape="list"
+          shape="rows"
           error={performanceMessages.failure}
         >
           {(cycles) => (
@@ -424,7 +424,8 @@ export function CycleFormPage() {
         <ResourceView
           resource={resource}
           loading={formText.loading}
-          shape="form"
+          shape="sections"
+          rows={4}
           error={performanceMessages.failure}
         >
           {(data) => <CycleForm cycle={data.cycle} model={data.model} />}

@@ -22,6 +22,7 @@ import { byNumber, byText, DataTable, dataColumns, TableEmpty } from '../../ui/d
 import { Dialog } from '../../ui/dialog.js'
 import { FilterBar } from '../../ui/filter-bar.js'
 import { FilterTabs } from '../../ui/filter-tabs.js'
+import { ListEmpty } from '../../ui/list-empty.js'
 import { ModelHead } from '../../ui/model-head.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { Select } from '../../ui/select.js'
@@ -507,7 +508,7 @@ function SystemsPanel({ board, onChanged }: { board: AccessBoard; onChanged: () 
     <div className="ac-setup-panel">
       <NewSystemForm board={board} onSaved={onChanged} />
       {board.systems.length === 0 ? (
-        <p className="e-muted">{messages.systems.empty}</p>
+        <ListEmpty title={messages.systems.empty} />
       ) : (
         <ul className="ac-systems">
           {systemSummaries(board).map((system) => (
@@ -536,7 +537,7 @@ function PackagesPanel({
   const [selected, setSelected] = useState(start.positionId ?? positions[0]?.id ?? '')
   const [editing, setEditing] = useState(Boolean(start.editing))
   const t = messages.packages
-  if (positions.length === 0) return <p className="e-muted">{t.empty}</p>
+  if (positions.length === 0) return <ListEmpty title={t.empty} />
   const items = board.packages.find((item) => item.positionId === selected)?.items ?? []
   const position = positions.find((item) => item.id === selected)
   const pick = (positionId: string) => {

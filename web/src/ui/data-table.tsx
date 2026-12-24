@@ -127,7 +127,7 @@ function SortIcon({ sorted }: { sorted: Sorted }) {
   return <ArrowsDownUp aria-hidden="true" className="e-sort-icon e-sort-idle" />
 }
 
-export function TableEmpty({ title, text, action }: { title: string; text?: string; action?: ReactNode }) {
+export function TableEmpty({ title, text, action }: { title: ReactNode; text?: string; action?: ReactNode }) {
   return (
     <div className="e-data-empty-body">
       <p>

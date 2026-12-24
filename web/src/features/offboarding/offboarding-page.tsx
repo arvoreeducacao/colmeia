@@ -517,7 +517,15 @@ export function OffboardingPage() {
     <>
       <Crumb />
       <div className="e-body">
-        <ResourceView resource={resource} loading={text.loading} shape="person" error={text.failure}>
+        <ResourceView
+          resource={resource}
+          loading={text.loading}
+          shape="groups"
+          heading
+          stats={4}
+          aside
+          error={text.failure}
+        >
           {() => null}
         </ResourceView>
       </div>

@@ -399,7 +399,7 @@ export function ExitReasonsPage() {
     <>
       <Crumb name={t.title} />
       <div className="e-body">
-        <ResourceView resource={resource} loading={t.loading} shape="groups" error={t.failure}>
+        <ResourceView resource={resource} loading={t.loading} shape="groups" heading error={t.failure}>
           {({ reasons, settings, templates }) => (
             <ReasonsView
               own={

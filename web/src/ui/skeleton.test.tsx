@@ -62,6 +62,26 @@ describe('Skeleton', () => {
     expect(html).not.toContain('sk-table')
   })
 
+  it('draws the heading, the numbers, the tabs, the filters and the side column only when the screen has them', () => {
+    const bare = renderToStaticMarkup(<Skeleton shape="table" label="Carregando" />)
+    const full = renderToStaticMarkup(
+      <Skeleton shape="table" label="Carregando" heading stats={4} tabs filters aside />,
+    )
+    for (const part of ['sk-heading', 'sk-stats', 'sk-tabs', 'sk-filters', 'sk-aside']) {
+      expect(bare).not.toContain(`class="${part}"`)
+      expect(full).toContain(`class="${part}"`)
+    }
+    expect(full.match(/class="sk-stats-item"/g)).toHaveLength(4)
+  })
+
+  it('draws the columns the ready table has and the photo only in lists of people', () => {
+    const accounts = renderToStaticMarkup(<Skeleton shape="table" label="Carregando" rows={1} columns={5} />)
+    const people = renderToStaticMarkup(<Skeleton shape="table" label="Carregando" rows={1} avatar />)
+    expect(accounts.match(/sk-table-fact/g)).toHaveLength(4)
+    expect(accounts).not.toContain('sk-round')
+    expect(people).toContain('sk-round')
+  })
+
   it('keeps the visible text out of the skeleton so only the label is read', () => {
     const html = renderToStaticMarkup(<Skeleton shape="person" label="Carregando a pessoa" />)
     const visible = html.replace(/<span class="e-visually-hidden">[^<]*<\/span>/, '').replace(/<[^>]+>/g, '')
@@ -76,12 +96,14 @@ describe('ResourceView', () => {
         resource={{ status: 'loading' }}
         loading="Carregando o organograma"
         shape="chart"
+        filters
         error={error}
       >
         {() => <p>pronto</p>}
       </ResourceView>,
     )
     expect(html).toContain('sk-chart-wrap')
+    expect(html).toContain('class="sk-filters"')
     expect(html).toContain('Carregando o organograma')
     expect(html).not.toContain('pronto')
   })

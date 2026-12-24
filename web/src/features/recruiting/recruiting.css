@@ -4,10 +4,6 @@
   gap: 2px;
 }
 
-.rc-loading {
-  padding: 24px;
-}
-
 .rc-error {
   margin: 10px 0 0;
   color: var(--st-risk-ink);
@@ -2340,12 +2336,6 @@
   width: min(190px, 100%);
 }
 
-.rc-rj-empty {
-  margin: 0;
-  padding: 24px 0;
-  text-align: center;
-}
-
 .rc-rj-who {
   display: flex;
   flex-direction: column;
@@ -3221,18 +3211,6 @@
   margin: 3px 0;
 }
 
-.rc-bone-tags,
-.rc-bone-actions {
-  display: flex;
-  gap: 6px;
-}
-
-.rc-bone-tags .sk-bone {
-  width: 64px;
-  height: 22px;
-  border-radius: 6px;
-}
-
 .rc-bone-line {
   height: 9px;
   margin: 5px 0;
@@ -3240,17 +3218,6 @@
 
 .rc-bone-line.short {
   width: 55%;
-}
-
-.rc-bone-actions {
-  justify-content: space-between;
-  margin-top: auto;
-}
-
-.rc-bone-actions .sk-bone {
-  width: 76px;
-  height: 28px;
-  border-radius: 6px;
 }
 
 .rc-assessments-loading .rc-assessment {
@@ -7940,12 +7907,6 @@ button.rc-journey-row:hover .rc-journey-name.is-link,
   font-size: 12px;
 }
 
-.ib-list-empty {
-  padding: 24px 16px;
-  color: var(--muted);
-  font-size: 13px;
-}
-
 .ib-open,
 .ib-pick {
   display: flex;
@@ -9348,10 +9309,6 @@ ol.rc-msg-list {
 .rc-board-more {
   color: var(--ink-2);
   font-size: 13px;
-}
-
-.rc-board-none {
-  margin: 0;
 }
 
 .rc-board-rows {

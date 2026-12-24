@@ -393,7 +393,7 @@ export function JourneyPage() {
             summary={own && (own.phase || own.contents.length > 0) ? ownSummary(own) : undefined}
             pending={resource.status === 'loading'}
           />
-          <ResourceView resource={resource} loading={text.loading} shape="list" error={text.failure}>
+          <ResourceView resource={resource} loading={text.loading} shape="groups" aside error={text.failure}>
             {(data) => (
               <JourneyScreen
                 journey={data.journey}

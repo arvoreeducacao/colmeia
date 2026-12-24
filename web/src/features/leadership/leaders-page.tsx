@@ -8,6 +8,7 @@ import { Button, ButtonLink } from '../../ui/button.js'
 import { byNumber, byText, compareText, DataTable, dataColumns } from '../../ui/data-table.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { HelpTip } from '../../ui/help-tip.js'
+import { ListEmpty } from '../../ui/list-empty.js'
 import { matches } from '../../ui/listbox.js'
 import { ModelHead } from '../../ui/model-head.js'
 import { ResourceView } from '../../ui/resource-view.js'
@@ -274,7 +275,7 @@ export function LeadersTable({
     <section className="ld-list" aria-label={t.caption}>
       <LeadersToolbar teams={teams} filter={filter} onFilter={setFilter} count={shown.length} />
       {shown.length === 0 ? (
-        <p className="e-muted ld-none">{t.filters.none}</p>
+        <ListEmpty title={t.filters.none} onClear={() => setFilter(noLeaderFilter)} />
       ) : (
         <div className="ld-tbl-wrap">
           <DataTable
@@ -348,7 +349,15 @@ export function LeadersPage() {
             {messages.note.saved}
           </p>
         ) : null}
-        <ResourceView resource={resource} loading={t.loading} shape="table" error={messages.failure}>
+        <ResourceView
+          resource={resource}
+          loading={t.loading}
+          shape="table"
+          stats={3}
+          filters
+          columns={6}
+          error={messages.failure}
+        >
           {(data) => (
             <>
               {data.rubric === null ? (

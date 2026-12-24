@@ -258,6 +258,9 @@ export function ClimatePage() {
           resource={resource}
           loading={text.loading}
           shape="table"
+          tabs
+          columns={6}
+          rows={4}
           error={climateMessages.failure}
         >
           {({ surveys, teams }) => (
