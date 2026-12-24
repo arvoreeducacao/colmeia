@@ -8,6 +8,10 @@ describe('plural', () => {
     expect(plural(0, people)).toBe('nenhuma pessoa')
   })
 
+  it('counts zero with the other form when the text has no zero form', () => {
+    expect(plural(0, { one: '1 pessoa', other: '{count} pessoas' })).toBe('0 pessoas')
+  })
+
   it('uses the one form for one', () => {
     expect(plural(1, people)).toBe('1 pessoa')
   })
