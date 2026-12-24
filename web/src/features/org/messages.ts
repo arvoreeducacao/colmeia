@@ -151,6 +151,17 @@ export const messages = {
       fit: 'Caber na tela',
       level: '{percent}%',
     },
+    view: { label: 'Como ver o andar', plan: 'Planta', scene: '3D' },
+    scene: {
+      title: '{floor} em 3D',
+      keys: 'Use as setas para girar, + e - para aproximar ou afastar e 0 para voltar ao começo. Para escolher uma mesa pelo teclado, use as listas ao lado ou a planta.',
+      hint: 'Arraste para girar e role para aproximar.',
+      touchHint: 'Arraste de lado para girar e use dois dedos para aproximar.',
+      tools: 'Girar e aproximar',
+      turnLeft: 'Girar para a esquerda',
+      turnRight: 'Girar para a direita',
+      fit: 'Voltar ao começo',
+    },
     editPlan: 'Editar planta',
     empty: {
       title: 'Nenhum andar cadastrado ainda',

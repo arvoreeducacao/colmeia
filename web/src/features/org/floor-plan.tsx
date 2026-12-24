@@ -11,9 +11,9 @@ import { shortName } from './search.js'
 const text = messages.office
 const pickText = messages.office.myDesk.desk
 
-const deskHeight = 32
-const chairGap = 12
-const wall = 20
+export const deskHeight = 32
+export const chairGap = 12
+export const wall = 20
 
 export function roomDetails(room: Room): string {
   return [plural(room.capacity, text.seats), ...room.equipment].join(' · ')
