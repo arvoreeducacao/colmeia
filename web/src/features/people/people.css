@@ -1083,7 +1083,7 @@
   }
 
   .mt-cell {
-    padding-left: 44px;
+    padding-left: 40px;
   }
 
   .mt-cell:empty {
@@ -1096,11 +1096,11 @@
 
   .mt-action,
   .mt-actions li:last-child .mt-action {
-    padding: 0 0 12px 44px;
+    padding: 0 0 12px 40px;
   }
 
   .mt-card.is-picking .mt-cell,
   .mt-card.is-picking .mt-action {
-    padding-left: 72px;
+    padding-left: 68px;
   }
 }
