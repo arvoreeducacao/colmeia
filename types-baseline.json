@@ -290,9 +290,6 @@
     "TS2554": 2,
     "TS2741": 1
   },
-  "web/src/features/indicators/indicators-page.tsx": {
-    "TS2304": 1
-  },
   "web/src/features/indicators/indicators.test.tsx": {
     "TS2322": 1
   },
