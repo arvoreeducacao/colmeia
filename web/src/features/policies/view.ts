@@ -24,14 +24,18 @@ export function suggestionTitle(suggestion: Suggestion): string {
   return interpolate(plural(suggestion.people, forms), { topic: suggestion.topic })
 }
 
-export function noticeWhy(notice: Notice): string {
-  const recipients = plural(notice.recipients, t.notice.recipients)
-  return interpolate(t.notice.why, {
-    version: notice.version,
-    audience: interpolate(notice.audience === 'leaders' ? t.notice.leaders : t.notice.everyone, {
-      recipients,
-    }),
+const audienceOf = (notice: Notice) =>
+  interpolate(notice.audience === 'leaders' ? t.notice.leaders : t.notice.everyone, {
+    recipients: plural(notice.recipients, t.notice.recipients),
   })
+
+export function noticeAudience(notice: Notice): string {
+  const audience = audienceOf(notice)
+  return `${audience.charAt(0).toUpperCase()}${audience.slice(1)}`
+}
+
+export function noticeWhy(notice: Notice): string {
+  return interpolate(t.notice.why, { version: notice.version, audience: audienceOf(notice) })
 }
 
 export function noticeDoneLine(notice: Notice): string {

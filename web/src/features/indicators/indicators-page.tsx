@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useResource } from '../../api/use-resource.js'
 import { formatCalendarDate, interpolate, plural } from '../../i18n/format.js'
 import { PageHeader } from '../../shell/page-header.js'
-import { AiMark, AiTag } from '../../ui/ai.js'
+import { AskLine, AskRow, AskSection } from '../../ui/ask-list.js'
 import { useAutoGrow } from '../../ui/auto-grow.js'
 import { Button } from '../../ui/button.js'
 import { HelpTip } from '../../ui/help-tip.js'
@@ -14,6 +14,7 @@ import { ReferralFunnelCard } from '../referrals/referral-funnel.js'
 import {
   decideFinding,
   type Finding,
+  type FindingMove,
   type Indicators,
   loadInsights,
   type Note,
@@ -90,6 +91,7 @@ function ProposedFinding({
   primary,
   busy,
   error,
+  leaving,
   onApprove,
   onDismiss,
 }: {
@@ -97,62 +99,64 @@ function ProposedFinding({
   primary: boolean
   busy: boolean
   error: boolean
+  leaving: boolean
   onApprove: (message: string | undefined) => void
   onDismiss: () => void
 }) {
   const [open, setOpen] = useState(false)
   const [text, setText] = useState(finding.message ?? '')
   const edited = text !== (finding.message ?? '')
-  const leader = finding.action?.leader.name ?? ''
+  const shown = open && finding.message !== null
   return (
-    <>
-      <StatusDot status="warn" />
-      <div className="in-finding-body">
-        <b>{findingTitle(finding)}</b>
-        <p>{findingWhy(finding)}</p>
-        <p className="in-finding-nudge">
-          <AiMark />
-          {interpolate(t.note.nudge, { leader })}
-        </p>
-        {finding.message ? (
-          <button
-            type="button"
-            className="in-text-link"
-            aria-expanded={open}
-            onClick={() => setOpen((value) => !value)}
+    <AskRow
+      title={findingTitle(finding)}
+      text={findingWhy(finding)}
+      leaving={leaving}
+      detail={
+        <>
+          <span className="e-ask-label">{t.note.messageTo}</span>
+          <p>{finding.action?.leader.name}</p>
+          {finding.message ? (
+            <button
+              type="button"
+              className="in-text-link"
+              aria-expanded={open}
+              onClick={() => setOpen((value) => !value)}
+            >
+              {open ? t.note.hideMessage : t.note.showMessage}
+            </button>
+          ) : null}
+        </>
+      }
+      actions={
+        <>
+          <Button
+            variant={primary ? 'primary' : 'default'}
+            size="sm"
+            disabled={busy || (text.trim() === '' && finding.message !== null)}
+            onClick={() => {
+              if (finding.message && !open) {
+                setOpen(true)
+                return
+              }
+              onApprove(edited ? text : undefined)
+            }}
           >
-            {open ? t.note.hideMessage : t.note.showMessage}
-          </button>
-        ) : null}
-        {open && finding.message ? (
-          <MessageEditor finding={finding} value={text} edited={edited} onChange={setText} />
-        ) : null}
-        {error ? (
-          <p className="e-field-error" role="alert">
-            {t.note.failure}
-          </p>
-        ) : null}
-      </div>
-      <div className="in-finding-actions">
-        <Button
-          variant={primary ? 'primary' : 'default'}
-          size="sm"
-          disabled={busy || (text.trim() === '' && finding.message !== null)}
-          onClick={() => {
-            if (finding.message && !open) {
-              setOpen(true)
-              return
-            }
-            onApprove(edited ? text : undefined)
-          }}
-        >
-          {busy ? t.note.working : t.note.approve}
-        </Button>
-        <Button variant="quiet" size="sm" disabled={busy} onClick={onDismiss}>
-          {t.note.dismiss}
-        </Button>
-      </div>
-    </>
+            {busy ? t.note.working : t.note.approve}
+          </Button>
+          <Button variant="tertiary" size="sm" disabled={busy} onClick={onDismiss}>
+            {t.note.dismiss}
+          </Button>
+        </>
+      }
+    >
+      {shown ? <MessageEditor finding={finding} value={text} edited={edited} onChange={setText} /> : null}
+      {error ? (
+        <p className="e-field-error" role="alert">
+          {t.note.failure}
+        </p>
+      ) : null}
+    </AskRow>
   )
 }
 
@@ -177,52 +181,31 @@ function FindingRow({
   if (phase === 'gone') return null
   if (phase === 'undo') {
     return (
-      <li className="in-finding is-quiet">
-        <p className="in-finding-line" role="status">
-          {t.note.dismissedLine}
-          <button type="button" className="in-text-link" onClick={onUndo} disabled={busy}>
-            {t.note.undo}
-          </button>
-        </p>
-      </li>
+      <AskLine>
+        {t.note.dismissedLine}
+        <button type="button" className="in-text-link" onClick={onUndo} disabled={busy}>
+          {t.note.undo}
+        </button>
+      </AskLine>
     )
   }
-  const leaving = phase === 'leaving' ? ' is-leaving' : ''
-  if (finding.status === 'approved') {
-    return (
-      <li className={`in-finding is-quiet${row.fresh ? ' e-fresh' : ''}`}>
-        <p className="in-finding-line" role="status">
-          {sentLine(finding)}
-        </p>
-      </li>
-    )
-  }
-  if (finding.status === 'informed') {
-    return (
-      <li className="in-finding">
-        <StatusDot status="agent" />
-        <div className="in-finding-body">
-          <b>{findingTitle(finding)}</b>
-          <p>{findingWhy(finding)}</p>
-        </div>
-      </li>
-    )
-  }
+  if (finding.status === 'approved') return <AskLine fresh={row.fresh}>{sentLine(finding)}</AskLine>
+  if (finding.status === 'informed')
+    return <AskRow status="agent" title={findingTitle(finding)} text={findingWhy(finding)} />
   return (
-    <li className={`in-finding${leaving}`} aria-hidden={phase === 'leaving' ? true : undefined}>
-      <ProposedFinding
-        finding={finding}
-        primary={primary}
-        busy={busy}
-        error={error}
-        onApprove={onApprove}
-        onDismiss={onDismiss}
-      />
-    </li>
+    <ProposedFinding
+      finding={finding}
+      primary={primary}
+      busy={busy}
+      error={error}
+      leaving={phase === 'leaving'}
+      onApprove={onApprove}
+      onDismiss={onDismiss}
+    />
   )
 }
 
-function FindingList({ findings }: { findings: readonly Finding[] }) {
+function FindingList({ week, findings }: { week: string; findings: readonly Finding[] }) {
   const [rows, setRows] = useState(() => initialRows(findings))
   const [busy, setBusy] = useState<string | null>(null)
   const [failed, setFailed] = useState<string | null>(null)
@@ -265,13 +248,9 @@ function FindingList({ findings }: { findings: readonly Finding[] }) {
     }
   }
   const primary = primaryId(rows)
-  const count = pendingCount(rows)
   return (
-    <>
-      <p className="in-note-count" aria-live="polite">
-        {plural(count, t.note.pending)}
-      </p>
-      <ul className="in-findings">
+    <AskSection id="in-note-title" title={plural(pendingCount(rows), t.note.pending)} meta={week}>
+      <ul className="e-ask-list">
         {rows.map((row) => (
           <FindingRow
             key={row.finding.id}
@@ -285,36 +264,22 @@ function FindingList({ findings }: { findings: readonly Finding[] }) {
           />
         ))}
       </ul>
-    </>
+    </AskSection>
   )
 }
 
 export function WeeklyNote({ note }: { note: Note | null }) {
-  return (
-    <section className="in-note" aria-labelledby="in-note-title">
-      <header className="in-note-head">
-        <AiMark />
-        <AiTag>{t.note.tag}</AiTag>
-      </header>
-      <h2 className="in-note-title" id="in-note-title">
-        {t.note.title}
-      </h2>
-      {note && note.findings.length > 0 ? (
-        <>
-          <p className="in-note-text">
-            {interpolate(t.note.week, { date: formatCalendarDate(note.week, 'long') })}
-          </p>
-          <FindingList findings={note.findings} />
-        </>
-      ) : note ? (
-        <p className="in-note-text">
-          {interpolate(t.note.empty, { date: formatCalendarDate(note.week, 'long') })}
-        </p>
-      ) : (
-        <p className="in-note-text">{t.note.none}</p>
-      )}
-    </section>
-  )
+  if (!note) return <AskSection id="in-note-title" title={t.note.title} meta={t.note.none} />
+  const date = formatCalendarDate(note.week, 'long')
+  if (note.findings.length === 0)
+    return (
+      <AskSection
+        id="in-note-title"
+        title={plural(0, t.note.pending)}
+        meta={interpolate(t.note.empty, { date })}
+      />
+    )
+  return <FindingList week={interpolate(t.note.week, { date })} findings={note.findings} />
 }
 
 function Kpi({ label, help, value, detail }: { label: string; help: string; value: string; detail: string }) {
@@ -414,90 +379,94 @@ export function Teams({ indicators }: { indicators: Indicators }) {
         {t.teams.title}
         <HelpTip label={t.teams.title} text={t.teams.help} />
       </h2>
-      {rows.length === 0 ? (
-        <ListEmpty title={t.teams.none} />
-      ) : (
-        <div className="in-scroll">
-          <table className="e-tbl in-tbl in-teams">
-            <thead>
-              <tr>
-                <th scope="col">{t.teams.team}</th>
-                <th scope="col">{t.teams.now}</th>
-                <th scope="col" className="in-num in-wide">
-                  {t.teams.admissions}
-                </th>
-                <th scope="col" className="in-num">
-                  {t.teams.exits}
-                </th>
-                <th scope="col" className="in-num in-wide">
-                  <span className="in-th-help">
-                    {t.teams.previous}
-                    <HelpTip
-                      label={t.teams.previous}
-                      text={interpolate(t.teams.previousHelp, { days: indicators.windowDays })}
-                      align="end"
-                    />
-                  </span>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((team) => {
-                const size = sizes.get(team.id) ?? 0
-                return (
-                  <tr key={team.id}>
-                    <th scope="row">
-                      {team.name}
-                      <span className="in-narrow">
-                        {interpolate(t.teams.narrow, {
-                          admissions: plural(team.admissions, t.teams.narrowAdmissions),
-                          previous: plural(team.previousExits, t.teams.narrowPrevious),
-                        })}
-                      </span>
-                    </th>
-                    <td>
-                      <span className="in-size">
-                        <span className="e-num">{number(size)}</span>
-                        <Bar value={size} max={max} />
-                      </span>
-                    </td>
-                    <td className="in-num e-num in-wide">{number(team.admissions)}</td>
-                    <td className="in-num e-num">
-                      {team.exits > team.previousExits && team.exits >= 2 ? (
-                        <span className="in-warn">
-                          <StatusDot status="warn" />
-                          {number(team.exits)}
+      <div className="in-teams-grid">
+        {rows.length === 0 ? (
+          <ListEmpty title={t.teams.none} />
+        ) : (
+          <div className="in-scroll">
+            <table className="e-tbl in-tbl in-teams">
+              <thead>
+                <tr>
+                  <th scope="col">{t.teams.team}</th>
+                  <th scope="col">{t.teams.now}</th>
+                  <th scope="col" className="in-num in-wide">
+                    {t.teams.admissions}
+                  </th>
+                  <th scope="col" className="in-num">
+                    {t.teams.exits}
+                  </th>
+                  <th scope="col" className="in-num in-wide">
+                    <span className="in-th-help">
+                      {t.teams.previous}
+                      <HelpTip
+                        label={t.teams.previous}
+                        text={interpolate(t.teams.previousHelp, { days: indicators.windowDays })}
+                        align="end"
+                      />
+                    </span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((team) => {
+                  const size = sizes.get(team.id) ?? 0
+                  return (
+                    <tr key={team.id}>
+                      <th scope="row">
+                        {team.name}
+                        <span className="in-narrow">
+                          {interpolate(t.teams.narrow, {
+                            admissions: plural(team.admissions, t.teams.narrowAdmissions),
+                            previous: plural(team.previousExits, t.teams.narrowPrevious),
+                          })}
                         </span>
-                      ) : (
-                        number(team.exits)
-                      )}
-                    </td>
-                    <td className="in-num e-num e-muted in-wide">{number(team.previousExits)}</td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
-      <h3 className="in-h3">{t.tenureBands.title}</h3>
-      <dl className="in-bands">
-        {(
-          [
-            [t.tenureBands.under, indicators.tenure.underOneYear],
-            [t.tenureBands.middle, indicators.tenure.oneToThreeYears],
-            [t.tenureBands.over, indicators.tenure.overThreeYears],
-          ] as const
-        ).map(([label, value]) => (
-          <div key={label}>
-            <dt>{label}</dt>
-            <dd>
-              <span className="e-num">{number(value)}</span>
-              <Bar value={value} max={indicators.headcount.now} />
-            </dd>
+                      </th>
+                      <td>
+                        <span className="in-size">
+                          <span className="e-num">{number(size)}</span>
+                          <Bar value={size} max={max} />
+                        </span>
+                      </td>
+                      <td className="in-num e-num in-wide">{number(team.admissions)}</td>
+                      <td className="in-num e-num">
+                        {team.exits > team.previousExits && team.exits >= 2 ? (
+                          <span className="in-warn">
+                            <StatusDot status="warn" />
+                            {number(team.exits)}
+                          </span>
+                        ) : (
+                          number(team.exits)
+                        )}
+                      </td>
+                      <td className="in-num e-num e-muted in-wide">{number(team.previousExits)}</td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
           </div>
-        ))}
-      </dl>
+        )}
+        <div>
+          <h3 className="in-h3">{t.tenureBands.title}</h3>
+          <dl className="in-bands">
+            {(
+              [
+                [t.tenureBands.under, indicators.tenure.underOneYear],
+                [t.tenureBands.middle, indicators.tenure.oneToThreeYears],
+                [t.tenureBands.over, indicators.tenure.overThreeYears],
+              ] as const
+            ).map(([label, value]) => (
+              <div key={label}>
+                <dt>{label}</dt>
+                <dd>
+                  <span className="e-num">{number(value)}</span>
+                  <Bar value={value} max={indicators.headcount.now} />
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      </div>
     </section>
   )
 }

@@ -12,13 +12,16 @@ export const indicatorsMessages = {
   },
   asOf: 'Atualizado em {date}',
   note: {
-    tag: 'Leitura da semana',
-    title: 'O que mudou e o que vale fazer',
-    week: 'A IA leu os números na semana de {date}. Nada sai para ninguém até você aprovar.',
+    title: 'Leitura da semana',
+    week: 'Leitura da IA na semana de {date} · nada sai sem o seu ok',
     empty: 'A IA leu os números da semana de {date} e não achou nada que peça ação.',
     none: 'A IA escreve a primeira leitura nesta semana e depois toda segunda.',
     approve: 'Aprovar e mandar',
-    pending: { zero: 'Nada para aprovar', one: '1 para aprovar', other: '{count} para aprovar' },
+    pending: {
+      zero: 'Nada para aprovar nesta semana',
+      one: '1 mensagem para aprovar nesta semana',
+      other: '{count} mensagens para aprovar nesta semana',
+    },
     showMessage: 'Ver mensagem',
     hideMessage: 'Esconder mensagem',
     messageLabel: 'Mensagem para {leader}',
@@ -29,7 +32,7 @@ export const indicatorsMessages = {
     dismiss: 'Descartar',
     working: 'Enviando…',
     failure: 'Não deu para registrar. Tente de novo.',
-    nudge: 'A IA manda uma mensagem para {leader} no Slack.',
+    messageTo: 'Mensagem no Slack para',
     findings: {
       exits_up: {
         title: '{team} teve {exits} saídas em {days} dias',

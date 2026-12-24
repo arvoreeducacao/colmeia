@@ -67,11 +67,12 @@ describe('people indicators', () => {
 
   it('asks before sending anything', () => {
     const html = renderToStaticMarkup(<WeeklyNote note={insights.note} />)
-    expect(html).toContain('Nada sai para ninguém até você aprovar')
+    expect(html).toContain('nada sai sem o seu ok')
     expect(html).toContain('Aprovar e mandar')
-    expect(html).toContain('A IA manda uma mensagem para Lívia Moraes no Slack.')
+    expect(html).toContain('Mensagem no Slack para')
+    expect(html).toContain('<p>Lívia Moraes</p>')
     expect(html).toContain('Ver mensagem')
-    expect(html).toContain('2 para aprovar')
+    expect(html).toMatch(/<h2[^>]*>2 mensagens para aprovar nesta semana<\/h2>/)
     expect(html).toContain('dias sem conversa com a liderança.')
     expect(html).not.toContain('A IA já cuida disso sozinha.')
     expect(html.match(/e-btn-primary/g)).toHaveLength(1)

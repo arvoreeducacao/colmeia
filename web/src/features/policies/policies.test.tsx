@@ -30,7 +30,7 @@ describe('policies screens', () => {
     )
   })
 
-  it('puts the notice first, with one primary action in the box', () => {
+  it('puts the notice first, with one primary action in the list', () => {
     const items = initialItems(board)
     expect(primaryItem(items)).toBe('notice:example-notice-travel')
     expect(pendingItems(items)).toBe(3)
@@ -38,8 +38,10 @@ describe('policies screens', () => {
     expect(html.match(/e-btn-primary/g)).toHaveLength(1)
     expect(html).toContain('Aprovar e mandar')
     expect(html).toContain('Ver mensagem')
-    expect(html).toContain('O que espera você nas políticas')
-    expect(html).toContain('perguntas reescritas pela IA')
+    expect(html).toMatch(/<h2[^>]*>3 decisões esperando você<\/h2>/)
+    expect(html).toContain('nada é publicado nem enviado sem o seu ok')
+    expect(html).toContain('Todo mundo (152 pessoas)')
+    expect(html).toContain('Perguntas reescritas pela IA')
     expect(html).not.toMatch(/<button[^>]*disabled/)
   })
 
@@ -59,7 +61,7 @@ describe('policies screens', () => {
   it('shows the gate on the empty board instead of the doubts', () => {
     const html = render(<BoardView board={{ policies: [], suggestions: [], notices: [] }} />)
     expect(html).toContain('Nenhuma política publicada')
-    expect(html).not.toContain('po-note')
+    expect(html).not.toContain('e-asks')
   })
 
   it('splits the text into sections and joins it back', () => {
