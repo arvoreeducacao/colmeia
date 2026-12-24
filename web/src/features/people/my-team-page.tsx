@@ -49,16 +49,21 @@ export function teamTalks(contacts: readonly Contact[]): TeamTalks {
 
 type Columns = { leads: boolean; talks: boolean; actions: boolean }
 
-export function sectionColumns(
-  section: TeamSection,
+export function teamColumns(
+  sections: readonly TeamSection[],
   actions: TeamActions | undefined,
   talks: TeamTalks | undefined,
 ): Columns {
+  const members = sections.flatMap((section) => section.people)
   return {
-    leads: section.people.some((member) => member.reportsCount > 0),
-    talks: section.people.some((member) => talks?.[member.id] !== undefined),
-    actions: section.people.some((member) => hasActions(actions?.[member.id])),
+    leads: members.some((member) => member.reportsCount > 0),
+    talks: members.some((member) => talkOf(member, talks) !== undefined),
+    actions: members.some((member) => hasActions(actions?.[member.id])),
   }
+}
+
+export function talkOf(member: TeamMember, talks: TeamTalks | undefined): Talk | undefined {
+  return member.group === 'arriving' ? undefined : talks?.[member.id]
 }
 
 export type Picking = { chosen: readonly string[]; toggle: (personId: string) => void }
@@ -226,22 +231,27 @@ function Section({
   today,
   actions,
   talks,
+  columns,
+  explained,
   picking,
 }: {
   section: TeamSection
   today: string
   actions?: TeamActions
   talks?: TeamTalks
+  columns: Columns
+  explained: boolean
   picking?: Picking
 }) {
   const headingId = `mt-${section.leader.id}`
-  const columns = sectionColumns(section, actions, talks)
   return (
     <section className="mt-section" aria-labelledby={headingId}>
       <h2 className="pp-h" id={headingId}>
         {section.direct ? text.direct : interpolate(text.under, { name: section.leader.name })}
         <span className="pp-h-meta e-num">{plural(section.people.length, text.size)}</span>
-        {columns.talks ? <HelpTip label={text.lastTalkHelp.label} text={text.lastTalkHelp.text} /> : null}
+        {columns.talks && explained ? (
+          <HelpTip label={text.lastTalkHelp.label} text={text.lastTalkHelp.text} />
+        ) : null}
       </h2>
       <ul className={columns.actions ? 'mt-grid has-actions' : 'mt-grid'}>
         {section.people.map((member) => (
@@ -250,7 +260,7 @@ function Section({
               member={member}
               today={today}
               actions={actions?.[member.id]}
-              talk={talks?.[member.id]}
+              talk={talkOf(member, talks)}
               columns={columns}
               picking={picking}
             />
@@ -284,15 +294,18 @@ export function MyTeamContent({
       />
     )
   }
+  const columns = teamColumns(team.sections, actions, talks)
   return (
     <div className="mt-body">
-      {team.sections.map((section) => (
+      {team.sections.map((section, index) => (
         <Section
           key={section.leader.id}
           section={section}
           today={today}
           actions={actions}
           talks={talks}
+          columns={columns}
+          explained={index === 0}
           picking={picking}
         />
       ))}

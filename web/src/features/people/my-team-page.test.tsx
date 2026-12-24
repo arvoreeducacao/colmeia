@@ -10,7 +10,15 @@ import type { Contact } from '../leadership/api.js'
 import { exampleReviewsToSign } from '../reviews/performance-example.js'
 import { boardExample } from '../time/example-data.js'
 import { feature } from './feature.js'
-import { MyTeamContent, memberActionLines, memberState, type TeamTalks, teamTalks } from './my-team-page.js'
+import {
+  MyTeamContent,
+  memberActionLines,
+  memberState,
+  type TeamTalks,
+  talkOf,
+  teamColumns,
+  teamTalks,
+} from './my-team-page.js'
 import { buildTeamActions, type MemberActions, type TeamActions } from './team-actions.js'
 import { examplePeriods } from './team-actions-example.js'
 
@@ -36,6 +44,17 @@ const member = (overrides: Partial<TeamMember>): TeamMember => ({
   group: 'active',
   reportsCount: 0,
   ...overrides,
+})
+
+const contact = (key: string, daysWithout: number | null, late = false): Contact => ({
+  person: { id: id(key), name: key, preferredName: null },
+  lastAt: null,
+  channel: null,
+  kind: null,
+  daysWithout,
+  late,
+  inPeriod: false,
+  weeks: [],
 })
 
 describe('my team page', () => {
@@ -69,16 +88,6 @@ describe('my team page', () => {
   })
 
   it('says when the leader last talked with each person and marks who is late', () => {
-    const contact = (key: string, daysWithout: number | null, late = false): Contact => ({
-      person: { id: id(key), name: key, preferredName: null },
-      lastAt: null,
-      channel: null,
-      kind: null,
-      daysWithout,
-      late,
-      inPeriod: false,
-      weeks: [],
-    })
     const talks = teamTalks([contact('livia', 23, true), contact('sofia', 1)])
     expect(talks).toEqual({
       [id('livia')]: { text: 'Última conversa há 23 dias', late: true },
@@ -89,6 +98,15 @@ describe('my team page', () => {
     expect(html).toContain('Última conversa há 23 dias')
     expect(html.match(/O que conta como conversa/g)).toHaveLength(1)
     expect(render(teamOf('jorge'))).not.toContain('O que conta como conversa')
+  })
+
+  it('keeps the same columns in every section and expects no talk with who has not arrived', () => {
+    const { sections } = teamOf('jorge')
+    const talks = teamTalks([contact('livia', 3)])
+    expect(teamColumns(sections, undefined, talks)).toEqual({ leads: true, talks: true, actions: false })
+    expect(teamColumns(sections, undefined, undefined).talks).toBe(false)
+    expect(talkOf(member({ id: id('livia') }), talks)?.text).toBe('Última conversa há 3 dias')
+    expect(talkOf(member({ id: id('livia'), group: 'arriving' }), talks)).toBeUndefined()
   })
 
   it('offers the viewer their own page when nobody reports to them', () => {
