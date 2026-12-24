@@ -1,9 +1,10 @@
 const pluralRules = new Intl.PluralRules('pt-BR')
 
-export type PluralForms = { zero: string; one: string; other: string }
+export type PluralForms = { zero?: string; one: string; other: string }
 
 export function plural(count: number, forms: PluralForms): string {
-  const template = count === 0 ? forms.zero : pluralRules.select(count) === 'one' ? forms.one : forms.other
+  const counted = count !== 0 && pluralRules.select(count) === 'one' ? forms.one : forms.other
+  const template = count === 0 ? (forms.zero ?? forms.other) : counted
   return template.replaceAll('{count}', count.toLocaleString('pt-BR'))
 }
 

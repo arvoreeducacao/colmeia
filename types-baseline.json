@@ -470,9 +470,6 @@
   "web/src/features/recruiting/rejections-page.test.tsx": {
     "TS2322": 1
   },
-  "web/src/features/recruiting/talent-pool-page.tsx": {
-    "TS2741": 1
-  },
   "web/src/features/settings/example-data.ts": {
     "TS2741": 3
   },
