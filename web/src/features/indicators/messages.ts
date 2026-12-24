@@ -35,16 +35,40 @@ export const indicatorsMessages = {
     messageTo: 'Mensagem no Slack para',
     findings: {
       exits_up: {
-        title: '{team} teve {exits} saídas em {days} dias',
-        why: 'No período anterior foram {before}. Vale entender com a liderança o que mudou.',
+        title: {
+          by: 'exits',
+          one: '{team} teve 1 saída em {days} dias',
+          other: '{team} teve {count} saídas em {days} dias',
+        },
+        why: {
+          by: 'before',
+          zero: 'No período anterior não houve nenhuma. Vale entender com a liderança o que mudou.',
+          one: 'No período anterior foi 1. Vale entender com a liderança o que mudou.',
+          other: 'No período anterior foram {count}. Vale entender com a liderança o que mudou.',
+        },
       },
       opening_stuck: {
-        title: '{count} candidaturas paradas em {stage}',
-        why: 'Na vaga {opening}, estão há mais de {days} dias sem andar. Quem decide essa etapa é a liderança.',
+        title: {
+          by: 'count',
+          one: '1 candidatura parada em {stage}',
+          other: '{count} candidaturas paradas em {stage}',
+        },
+        why: {
+          by: 'count',
+          one: 'Na vaga {opening}, está há mais de {days} dias sem andar. Quem decide essa etapa é a liderança.',
+          other:
+            'Na vaga {opening}, estão há mais de {days} dias sem andar. Quem decide essa etapa é a liderança.',
+        },
       },
       vacation_due: {
         title: 'Férias vencendo no time de {leader}',
-        why: '{count} pessoas têm saldo vencendo nos próximos {days} dias, a primeira em {first}, e ainda sem data.',
+        why: {
+          by: 'count',
+          one: '1 pessoa tem saldo vencendo nos próximos {days} dias, em {first}, e ainda sem data.',
+          other:
+            '{count} pessoas têm saldo vencendo nos próximos {days} dias, a primeira em {first}, e ainda sem data.',
+        },
+        onlyEstimated: ' O saldo dela é estimado: não veio da folha e pode mudar.',
         estimated: {
           zero: '',
           one: ' Um desses saldos é estimado: não veio da folha e pode mudar.',
@@ -53,11 +77,24 @@ export const indicatorsMessages = {
       },
       pulse_low: {
         title: 'Pouca resposta em {survey}',
-        why: '{answered} de {invited} pessoas responderam. A IA já lembra quem não respondeu.',
+        why: {
+          by: 'answered',
+          zero: 'Ninguém respondeu entre {invited} pessoas. A IA já lembra quem não respondeu.',
+          one: '1 de {invited} pessoas respondeu. A IA já lembra quem não respondeu.',
+          other: '{count} de {invited} pessoas responderam. A IA já lembra quem não respondeu.',
+        },
       },
       leaders_late: {
-        title: '{leaders} lideranças sem conversa de desenvolvimento',
-        why: '{people} pessoas estão há mais de {days} dias sem conversa com a liderança.',
+        title: {
+          by: 'leaders',
+          one: '1 liderança sem conversa de desenvolvimento',
+          other: '{count} lideranças sem conversa de desenvolvimento',
+        },
+        why: {
+          by: 'people',
+          one: '1 pessoa está há mais de {days} dias sem conversa com a liderança.',
+          other: '{count} pessoas estão há mais de {days} dias sem conversa com a liderança.',
+        },
       },
     },
   },
