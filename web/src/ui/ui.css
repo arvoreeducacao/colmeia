@@ -366,6 +366,7 @@
 
 .e-card .e-empty,
 .e-data .e-empty,
+.cs-reading .e-empty,
 .e-empty .e-empty {
   min-height: 180px;
   border: 0;
