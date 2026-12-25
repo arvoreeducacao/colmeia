@@ -20,6 +20,8 @@ export type NewRoomEvent = {
   endsAt: string
 }
 
+export type RoomOrganizer = RoomSlot & { email: string }
+
 export type RoomEventChange = { title?: string; startsAt?: string; endsAt?: string }
 
 export type RoomCalendar = {
@@ -29,6 +31,7 @@ export type RoomCalendar = {
     from: string,
     to: string,
   ): Promise<Map<string, RoomSlot[] | null>>
+  organizers(calendarIds: readonly string[], from: string, to: string): Promise<Map<string, RoomOrganizer[]>>
   create(email: string, event: NewRoomEvent): Promise<RoomEvent>
   find(email: string, eventId: string): Promise<RoomEvent | null>
   change(email: string, eventId: string, change: RoomEventChange, notify: boolean): Promise<void>
@@ -37,15 +40,16 @@ export type RoomCalendar = {
 }
 
 export function inMemoryRoomCalendar(
-  initial: Record<string, RoomSlot[]> = {},
+  initial: Record<string, (RoomSlot & { email?: string })[]> = {},
 ): RoomCalendar & { events: () => (RoomEvent & { email: string })[] } {
   const events = new Map<string, RoomEvent & { email: string }>()
-  const slotsOf = (calendarId: string): RoomSlot[] => [
-    ...(initial[calendarId] ?? []),
-    ...[...events.values()].flatMap(({ answers, startsAt, endsAt }) =>
-      answers[calendarId] === 'accepted' ? [{ startsAt, endsAt }] : [],
-    ),
-  ]
+  const heldBetween = (calendarId: string, from: string, to: string) =>
+    [
+      ...(initial[calendarId] ?? []),
+      ...[...events.values()].filter(({ answers }) => answers[calendarId] === 'accepted'),
+    ]
+      .filter((slot) => slot.startsAt < to && slot.endsAt > from)
+      .sort((a, b) => a.startsAt.localeCompare(b.startsAt))
   const owned = (email: string, eventId: string) => {
     const event = events.get(eventId)
     return event?.email === email ? event : undefined
@@ -57,9 +61,17 @@ export function inMemoryRoomCalendar(
       return new Map(
         calendarIds.map((id) => [
           id,
-          slotsOf(id)
-            .filter((slot) => slot.startsAt < to && slot.endsAt > from)
-            .sort((a, b) => a.startsAt.localeCompare(b.startsAt)),
+          heldBetween(id, from, to).map(({ startsAt, endsAt }) => ({ startsAt, endsAt })),
+        ]),
+      )
+    },
+    async organizers(calendarIds, from, to) {
+      return new Map(
+        calendarIds.map((id) => [
+          id,
+          heldBetween(id, from, to).flatMap(({ email, startsAt, endsAt }) =>
+            email ? [{ email, startsAt, endsAt }] : [],
+          ),
         ]),
       )
     },

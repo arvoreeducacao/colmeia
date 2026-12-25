@@ -1,12 +1,17 @@
+import { type AwsCredentials, federatedGoogleToken } from '../accounts/google-federation.js'
 import { calendarTokens, type GoogleCalendarConfig } from '../recruiting/channels/google.js'
 import type { BookingAnswer, RoomSlot } from './room-booking.js'
-import type { RoomCalendar, RoomEvent } from './room-calendar.js'
+import type { RoomCalendar, RoomEvent, RoomOrganizer } from './room-calendar.js'
 
 const API = 'https://www.googleapis.com/calendar/v3'
 const EVENTS = '/calendars/primary/events'
 const MARKER = 'colmeiaRoomBooking'
 const ROOM = 'colmeiaRoomId'
 const UPCOMING_LIMIT = 50
+const ROOM_READ_SCOPE = 'https://www.googleapis.com/auth/calendar.events.readonly'
+const ROOM_FIELDS =
+  'items(status,start,end,organizer(email),creator(email),attendees(email,self,responseStatus))'
+const ROOM_DAY_LIMIT = 250
 
 type GoogleAttendee = {
   email?: string
@@ -23,6 +28,8 @@ type GoogleEvent = {
   htmlLink?: string
   start?: { dateTime?: string }
   end?: { dateTime?: string }
+  organizer?: { email?: string }
+  creator?: { email?: string }
   attendees?: GoogleAttendee[]
   extendedProperties?: { private?: Record<string, string> }
 }
@@ -58,11 +65,31 @@ export function roomEventOf(event: GoogleEvent): RoomEvent | null {
   }
 }
 
+export function roomOrganizerOf(event: Omit<GoogleEvent, 'id'>): RoomOrganizer | null {
+  const { status, start, end, attendees = [] } = event
+  if (status === 'cancelled' || !start?.dateTime || !end?.dateTime) return null
+  if (attendees.some((attendee) => attendee.self && attendee.responseStatus === 'declined')) return null
+  const email = [event.organizer?.email, event.creator?.email].find(
+    (address) => address && !address.endsWith('calendar.google.com'),
+  )
+  if (!email) return null
+  return {
+    email: email.toLowerCase(),
+    startsAt: instantOf(start.dateTime),
+    endsAt: instantOf(end.dateTime),
+  }
+}
+
 export function createGoogleRoomCalendar(
   config: GoogleCalendarConfig,
   fetcher: typeof fetch = fetch,
+  credentials?: () => Promise<AwsCredentials>,
 ): RoomCalendar {
   const token = calendarTokens(config, fetcher)
+  const ownToken =
+    'federation' in config
+      ? federatedGoogleToken(config.federation, ROOM_READ_SCOPE, fetcher, credentials)
+      : null
   const call = async (email: string, method: string, path: string, body?: unknown): Promise<Response> => {
     const response = await fetcher(`${API}${path}`, {
       method,
@@ -105,6 +132,27 @@ export function createGoogleRoomCalendar(
         )
       }
       return result
+    },
+    async organizers(calendarIds, from, to) {
+      if (!ownToken || calendarIds.length === 0) return new Map()
+      const headers = { authorization: `Bearer ${await ownToken()}` }
+      const query = new URLSearchParams({
+        timeMin: from,
+        timeMax: to,
+        singleEvents: 'true',
+        orderBy: 'startTime',
+        maxResults: String(ROOM_DAY_LIMIT),
+        fields: ROOM_FIELDS,
+      })
+      const read = async (id: string): Promise<[string, RoomOrganizer[]]> => {
+        const response = await fetcher(`${API}/calendars/${encodeURIComponent(id)}/events?${query}`, {
+          headers,
+        })
+        if (response.status === 403 || response.status === 404) return [id, []]
+        const { items = [] } = await json<{ items?: GoogleEvent[] }>(response)
+        return [id, items.flatMap((item) => roomOrganizerOf(item) ?? [])]
+      }
+      return new Map(await Promise.all(calendarIds.map(read)))
     },
     async create(email, { roomId, roomName, calendarId, title, startsAt, endsAt }) {
       const created = roomEventOf(

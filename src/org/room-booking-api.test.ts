@@ -10,6 +10,8 @@ import { inMemoryRoomCalendar, type RoomCalendar } from './room-calendar.js'
 import { inMemoryRoomHolds, type RoomHoldStore } from './room-holds.js'
 import { inMemoryOrgSource } from './source.js'
 
+const exampleEmail = (key: string) =>
+  exampleOrg.people.find((person) => person.id === examplePeopleIds[key])?.workEmail as string
 const room = exampleRoomId(4, 1)
 const roomCalendarId = exampleRoomCalendarId(4, 1)
 const roomWithoutCalendar = exampleRoomId(4, 2)
@@ -253,7 +255,44 @@ describe('who booked a room', () => {
     const down = () => Promise.reject(new Error('down'))
     const { as } = setup({ holds: { keep: down, drop: down, dropEndedBefore: down, between: down } })
     expect((await book(as('diego'), at('14:00'), at('15:00'))).status).toBe(201)
-    expect(await agendaOf(as('diego'))).toMatchObject({ busy: [{}, {}], holders: [] })
+    const agenda = await agendaOf(as('nina'))
+    expect(agenda?.busy).toHaveLength(2)
+    expect(agenda?.holders).toEqual([{ startsAt: at('14:00'), endsAt: at('15:00'), person: diego }])
+  })
+
+  describe('in google calendar itself', () => {
+    const inGoogle = (from: string, to: string, email = exampleEmail('diego')) =>
+      inMemoryRoomCalendar({ [roomCalendarId]: [{ startsAt: at(from), endsAt: at(to), email }] })
+
+    it('shows the person by their work e-mail', async () => {
+      const { as } = setup({ calendar: inGoogle('14:00', '15:00', exampleEmail('diego').toUpperCase()) })
+      expect((await agendaOf(as('nina')))?.holders).toEqual([
+        { startsAt: at('14:00'), endsAt: at('15:00'), person: diego },
+      ])
+    })
+
+    it('shows the room as taken without a person when the organizer is not from the company', async () => {
+      const { as } = setup({ calendar: inGoogle('14:00', '15:00', 'guest@example.org') })
+      expect(await agendaOf(as('nina'))).toMatchObject({ busy: [{}], holders: [] })
+    })
+
+    it('keeps the bookings of the day in order', async () => {
+      const { as } = setup({ calendar: inGoogle('14:00', '15:00') })
+      await book(as('nina'), at('13:30'), at('14:00'))
+      const holders = (await agendaOf(as('nina')))?.holders
+      expect(holders?.map(({ person }) => person.id)).toEqual([examplePeopleIds.nina, examplePeopleIds.diego])
+    })
+
+    it('keeps what was booked here when the calendars of the rooms do not answer', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      const calendar = {
+        ...inMemoryRoomCalendar(),
+        organizers: () => Promise.reject(new Error('down')),
+      }
+      const { as } = setup({ calendar })
+      await book(as('diego'), at('14:00'), at('15:00'))
+      expect((await agendaOf(as('nina')))?.holders).toMatchObject([{ person: diego }])
+    })
   })
 })
 
