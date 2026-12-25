@@ -21,6 +21,7 @@ const boardQuery = z.object({
 })
 const exportQuery = z.object({ from: calendarDate, to: calendarDate })
 const minimumBody = z.object({ minimum: z.number().int().min(0).nullable() })
+const sentCsvQuery = z.object({ at: z.iso.datetime() })
 const payrollSentBody = z.object({ ids: z.array(z.uuid()).min(1).max(500) })
 
 const statusByCode: Record<TimeOffErrorCode, 403 | 404 | 409 | 422> = {
@@ -111,6 +112,22 @@ export function createTimeOffRoutes(
     const csv = await service.payrollCsv(c.get('viewer'))
     c.header('Content-Type', 'text/csv; charset=utf-8')
     c.header('Content-Disposition', 'attachment; filename="time-off-payroll.csv"')
+    c.header('Cache-Control', 'no-store')
+    return c.body(csv)
+  })
+
+  app.get('/payroll/sent', async (c) => c.json({ batches: await service.payrollSent(c.get('viewer')) }))
+
+  app.get('/payroll/sent.csv', async (c) => {
+    const query = sentCsvQuery.safeParse(c.req.query())
+    if (!query.success) return c.json({ error: 'invalid_query' }, 400)
+    const csv = await service.payrollSentCsv(c.get('viewer'), query.data.at)
+    if (csv === null) return c.json({ error: 'not_found' }, 404)
+    c.header('Content-Type', 'text/csv; charset=utf-8')
+    c.header(
+      'Content-Disposition',
+      `attachment; filename="time-off-payroll-${query.data.at.slice(0, 10)}.csv"`,
+    )
     c.header('Cache-Control', 'no-store')
     return c.body(csv)
   })

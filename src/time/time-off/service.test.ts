@@ -787,5 +787,15 @@ describe('time off to payroll', () => {
     expect(await service.markSentToPayroll(payroll, [taken.id])).toEqual({ sent: 1 })
     expect(await service.payroll(payroll)).toEqual([])
     expect(await service.markSentToPayroll(payroll, [taken.id])).toEqual({ sent: 0 })
+    expect(await code(service.payrollSent(manager))).toBe('forbidden')
+    expect(await code(service.payrollSentCsv(analyst, '2026-12-15T15:00:00.000Z'))).toBe('forbidden')
+    const [batch, ...older] = await service.payrollSent(payroll)
+    expect(older).toEqual([])
+    expect(batch).toMatchObject({
+      sentBy: { id: people.payroll, name: 'Folha Teste' },
+      items: [{ id: taken.id, person: { name: 'Davi Teste' }, days: 10 }],
+    })
+    expect(await service.payrollSentCsv(payroll, batch?.sentAt ?? '')).toBe(csv)
+    expect(await service.payrollSentCsv(payroll, '2020-01-01T00:00:00.000Z')).toBeNull()
   })
 })

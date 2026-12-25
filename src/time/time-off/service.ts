@@ -178,6 +178,30 @@ export type PayrollItem = {
   thirteenthAdvance: boolean | null
 }
 
+export type PayrollBatch = {
+  sentAt: string
+  sentBy: { id: string; name: string } | null
+  items: PayrollItem[]
+}
+
+const SENT_HISTORY_DAYS = 365
+
+const payrollItem = (
+  timeOff: TimeOff,
+  person: Pick<Person, 'name' | 'workEmail'> | undefined,
+): PayrollItem => ({
+  id: timeOff.id,
+  person: { id: timeOff.personId, name: person?.name ?? '' },
+  workEmail: person?.workEmail ?? '',
+  kind: timeOff.kind,
+  startDate: timeOff.startDate,
+  endDate: timeOff.endDate,
+  days: calendarDays(timeOff),
+  decidedAt: timeOff.decidedAt,
+  sellDays: timeOff.sellDays ?? null,
+  thirteenthAdvance: timeOff.thirteenthAdvance ?? null,
+})
+
 export class TimeOffService {
   private readonly now: () => Date
   private readonly newId: () => string
@@ -684,45 +708,38 @@ export class TimeOffService {
   async payroll(viewer: Viewer): Promise<PayrollItem[]> {
     if (!hasRole(viewer, backOfficeRoles)) throw new TimeOffError('forbidden')
     const people = new Map((await this.deps.people.listPeople()).map((person) => [person.id, person]))
-    return (await this.deps.repository.listUnsentToPayroll()).map((timeOff) => ({
-      id: timeOff.id,
-      person: { id: timeOff.personId, name: people.get(timeOff.personId)?.name ?? '' },
-      workEmail: people.get(timeOff.personId)?.workEmail ?? '',
-      kind: timeOff.kind,
-      startDate: timeOff.startDate,
-      endDate: timeOff.endDate,
-      days: calendarDays(timeOff),
-      decidedAt: timeOff.decidedAt,
-      sellDays: timeOff.sellDays ?? null,
-      thirteenthAdvance: timeOff.thirteenthAdvance ?? null,
-    }))
+    return (await this.deps.repository.listUnsentToPayroll()).map((timeOff) =>
+      payrollItem(timeOff, people.get(timeOff.personId)),
+    )
+  }
+
+  async payrollSent(viewer: Viewer): Promise<PayrollBatch[]> {
+    if (!hasRole(viewer, backOfficeRoles)) throw new TimeOffError('forbidden')
+    const people = new Map((await this.deps.people.listPeople()).map((person) => [person.id, person]))
+    const since = new Date(this.now().getTime() - SENT_HISTORY_DAYS * 86_400_000).toISOString()
+    const batches = new Map<string, PayrollBatch>()
+    for (const { timeOff, sentAt, sentBy } of await this.deps.repository.listSentToPayroll(since)) {
+      const key = `${sentAt} ${sentBy}`
+      const batch = batches.get(key) ?? {
+        sentAt,
+        sentBy: sentBy ? { id: sentBy, name: people.get(sentBy)?.name ?? '' } : null,
+        items: [],
+      }
+      batch.items.push(payrollItem(timeOff, people.get(timeOff.personId)))
+      batches.set(key, batch)
+    }
+    return [...batches.values()]
+  }
+
+  async payrollSentCsv(viewer: Viewer, sentAt: string): Promise<string | null> {
+    const items = (await this.payrollSent(viewer))
+      .filter((batch) => batch.sentAt === sentAt)
+      .flatMap((batch) => batch.items)
+    return items.length > 0 ? payrollSheet(items) : null
   }
 
   async payrollCsv(viewer: Viewer): Promise<string> {
-    const items = await this.payroll(viewer)
-    const header = [
-      'pessoa',
-      'email',
-      'tipo',
-      'inicio',
-      'fim',
-      'dias',
-      'aprovado_em',
-      'vende_dias',
-      'adiantamento_13',
-    ]
-    const rows = items.map((item) => [
-      item.person.name,
-      item.workEmail,
-      item.kind === 'vacation' ? 'férias' : 'folga',
-      item.startDate,
-      item.endDate,
-      String(item.days),
-      item.decidedAt ?? '',
-      answer(item.sellDays),
-      answer(item.thirteenthAdvance),
-    ])
-    return `${[header, ...rows].map((row) => row.map(csvField).join(',')).join('\n')}\n`
+    return payrollSheet(await this.payroll(viewer))
   }
 
   async markSentToPayroll(viewer: Viewer, ids: readonly string[]): Promise<{ sent: number }> {
@@ -749,6 +766,32 @@ export class TimeOffService {
     const header = ['pessoa', 'email', 'tipo', 'inicio', 'fim', 'dias', 'aprovado_em']
     return `${[header, ...rows].map((row) => row.map(csvField).join(',')).join('\n')}\n`
   }
+}
+
+function payrollSheet(items: readonly PayrollItem[]): string {
+  const header = [
+    'pessoa',
+    'email',
+    'tipo',
+    'inicio',
+    'fim',
+    'dias',
+    'aprovado_em',
+    'vende_dias',
+    'adiantamento_13',
+  ]
+  const rows = items.map((item) => [
+    item.person.name,
+    item.workEmail,
+    item.kind === 'vacation' ? 'férias' : 'folga',
+    item.startDate,
+    item.endDate,
+    String(item.days),
+    item.decidedAt ?? '',
+    answer(item.sellDays),
+    answer(item.thirteenthAdvance),
+  ])
+  return `${[header, ...rows].map((row) => row.map(csvField).join(',')).join('\n')}\n`
 }
 
 function answer(value: boolean | null): string {

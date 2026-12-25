@@ -14,6 +14,7 @@ import { Select } from '../../ui/select.js'
 import { loadOrgChart } from '../org/load-org-chart.js'
 import { exportHref, loadBoard, loadPayroll } from './api.js'
 import { messages } from './messages.js'
+import { PayrollHistory } from './payroll-history.js'
 import { PayrollPanel } from './payroll-panel.js'
 import { BoardHead, TimeOffBoard } from './time-off-board.js'
 import { useReloadable } from './use-reloadable.js'
@@ -109,6 +110,7 @@ function CompanyBoard({ session }: { session: Session }) {
         title={t.peopleTitle}
         actions={
           <>
+            {canExport(session) ? <PayrollHistory /> : null}
             {board && canExport(session) ? (
               <a className="e-btn e-btn-default" href={exportHref(board.from, board.to)} download>
                 <Export aria-hidden="true" />

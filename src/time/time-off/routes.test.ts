@@ -112,5 +112,18 @@ describe('time off routes', () => {
     )
     expect((await file.text()).split('\n')).toHaveLength(3)
     expect((await gente.request('/export.csv?from=2026-12-31&to=2026-12-01')).status).toBe(400)
+    const { items } = (await (await gente.request('/payroll')).json()) as { items: { id: string }[] }
+    await gente.request('/payroll/sent', json('POST', { ids: items.map(({ id }) => id) }))
+    expect((await davi.request('/payroll/sent')).status).toBe(403)
+    const { batches } = (await (await gente.request('/payroll/sent')).json()) as {
+      batches: { sentAt: string; items: unknown[] }[]
+    }
+    expect(batches).toHaveLength(1)
+    expect(batches[0]?.items).toHaveLength(1)
+    const again = await gente.request(`/payroll/sent.csv?at=${batches[0]?.sentAt}`)
+    expect(again.headers.get('content-disposition')).toContain('time-off-payroll-')
+    expect((await again.text()).split('\n')).toHaveLength(3)
+    expect((await gente.request('/payroll/sent.csv?at=2020-01-01T00:00:00.000Z')).status).toBe(404)
+    expect((await gente.request('/payroll/sent.csv?at=yesterday')).status).toBe(400)
   })
 })

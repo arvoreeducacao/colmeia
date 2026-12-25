@@ -101,6 +101,13 @@ describe.skipIf(!testDatabaseUrl)('postgres time off repository', () => {
     ).toBe(1)
     expect(await repository.markSentToPayroll([waiting.id], people.manager, '2026-12-18T13:00:00Z')).toBe(0)
     expect((await repository.listUnsentToPayroll()).map((item) => item.id)).not.toContain(waiting.id)
+    const sent = await repository.listSentToPayroll('2026-12-18T00:00:00Z')
+    expect(sent.find((item) => item.timeOff.id === waiting.id)).toMatchObject({
+      sentAt: '2026-12-18T12:00:00.000Z',
+      sentBy: people.manager,
+      timeOff: { personId: people.peer, startDate: '2027-03-01' },
+    })
+    expect(await repository.listSentToPayroll('2026-12-19T00:00:00Z')).toEqual([])
     await repository.save({ ...waiting })
     expect((await repository.listUnsentToPayroll()).map((item) => item.id)).not.toContain(waiting.id)
   })

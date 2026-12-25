@@ -174,6 +174,22 @@ export function createPostgresTimeOffRepository(pool: Pool): TimeOffRepository {
       return rowCount ?? 0
     },
 
+    async listSentToPayroll(since) {
+      const { rows } = await pool.query<
+        TimeOffRow & { sent_to_payroll_at: Date; sent_to_payroll_by: string | null }
+      >(
+        `SELECT * FROM time_off_requests
+         WHERE sent_to_payroll_at >= $1
+         ORDER BY sent_to_payroll_at DESC, start_date, requested_at`,
+        [since],
+      )
+      return rows.map((row) => ({
+        timeOff: toTimeOff(row),
+        sentAt: row.sent_to_payroll_at.toISOString(),
+        sentBy: row.sent_to_payroll_by,
+      }))
+    },
+
     async getTeamMinimum(teamId) {
       if (!uuidPattern.test(teamId)) return null
       const { rows } = await pool.query<{ minimum: number }>(
