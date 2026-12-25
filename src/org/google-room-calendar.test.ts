@@ -8,10 +8,6 @@ const key = {
   client_email: 'calendar@example.iam.gserviceaccount.com',
   private_key: privateKey.export({ type: 'pkcs8', format: 'pem' }).toString(),
 }
-const federation = {
-  provider: 'projects/1/locations/global/workloadIdentityPools/pool/providers/aws',
-  serviceAccount: 'calendar@example.iam.gserviceaccount.com',
-}
 const me = 'otavio@example.com'
 const roomCalendar = 'example-room@resource.calendar.google.com'
 const otherRoom = 'other-room@resource.calendar.google.com'
@@ -167,31 +163,29 @@ describe('who organizes a meeting in a room', () => {
     expect(roomOrganizerOf(meeting(extra))).toBeNull()
   })
 
-  it('reads each room as the calendar account, without the subject, and skips one that is not shared', async () => {
-    const reads: { url: URL; token: string | null }[] = []
+  it('reads each room as the account that manages them, without the subject, and skips one it cannot read', async () => {
+    const subjects: unknown[] = []
+    const reads: URL[] = []
     const fetcher = (async (url: string, init?: RequestInit) => {
-      if (!url.startsWith('https://www.googleapis.com/calendar/'))
-        return Response.json({ access_token: 'exchanged', accessToken: 'room-token' })
-      const read = { url: new URL(url), token: new Headers(init?.headers).get('authorization') }
-      reads.push(read)
-      if (read.url.pathname.includes(encodeURIComponent(otherRoom)))
-        return new Response('{}', { status: 404 })
-      return Response.json({ items: [meeting()] })
+      if (url.startsWith('https://oauth2.googleapis.com/')) {
+        const assertion = new URLSearchParams(String(init?.body)).get('assertion') ?? ''
+        const claims = Buffer.from(assertion.split('.')[1] ?? '', 'base64url').toString()
+        subjects.push(JSON.parse(claims).sub)
+        return Response.json({ access_token: 'token', expires_in: 3600 })
+      }
+      reads.push(new URL(url))
+      return url.includes(encodeURIComponent(otherRoom))
+        ? new Response('{}', { status: 404 })
+        : Response.json({ items: [meeting()] })
     }) as unknown as typeof fetch
-    const calendar = createGoogleRoomCalendar({ federation }, fetcher, async () => ({
-      accessKeyId: 'example',
-      secretAccessKey: 'example',
-      sessionToken: 'example',
-    }))
-    const found = await calendar.organizers(
-      [roomCalendar, otherRoom],
-      '2026-12-15T03:00:00.000Z',
-      '2026-12-16T03:00:00.000Z',
-    )
+    const day = ['2026-12-15T03:00:00.000Z', '2026-12-16T03:00:00.000Z'] as const
+    const calendar = createGoogleRoomCalendar({ key }, fetcher, 'rooms@example.com')
+    const found = await calendar.organizers([roomCalendar, otherRoom], ...day)
     expect(found.get(roomCalendar)).toMatchObject([{ email: 'nina@example.com' }])
     expect(found.get(otherRoom)).toEqual([])
-    expect(reads.map(({ token }) => token)).toEqual(['Bearer room-token', 'Bearer room-token'])
-    expect(reads[0]?.url.searchParams.get('fields')).not.toContain('summary')
+    expect(subjects).toEqual(['rooms@example.com'])
+    expect(reads[0]?.searchParams.get('fields')).not.toContain('summary')
+    expect((await createGoogleRoomCalendar({ key }, fetcher).organizers([roomCalendar], ...day)).size).toBe(0)
   })
 })
 
