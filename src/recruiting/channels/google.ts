@@ -26,6 +26,7 @@ export function loadGoogleCalendarConfig(
 const CALENDAR_SCOPE = 'https://www.googleapis.com/auth/calendar'
 export const OWN_EVENTS_SCOPE = 'https://www.googleapis.com/auth/calendar.events.owned'
 export const FREE_BUSY_SCOPE = 'https://www.googleapis.com/auth/calendar.freebusy'
+export const READ_EVENTS_SCOPE = 'https://www.googleapis.com/auth/calendar.events.readonly'
 const TOKEN_URL = 'https://oauth2.googleapis.com/token'
 const API = 'https://www.googleapis.com/calendar/v3'
 
@@ -82,7 +83,13 @@ export function serviceAccountTokens(
   }
 }
 
-export type CalendarUse = 'events' | 'freeBusy'
+export type CalendarUse = 'events' | 'freeBusy' | 'readEvents'
+
+const scopes: Record<CalendarUse, string> = {
+  events: OWN_EVENTS_SCOPE,
+  freeBusy: FREE_BUSY_SCOPE,
+  readEvents: READ_EVENTS_SCOPE,
+}
 
 export function calendarTokens(
   config: GoogleCalendarConfig,
@@ -93,7 +100,7 @@ export function calendarTokens(
     return (subject) => tokens(subject, CALENDAR_SCOPE)
   }
   const tokens = delegatedGoogleTokens(config.federation, fetcher)
-  return (subject, use) => tokens(subject, use === 'freeBusy' ? FREE_BUSY_SCOPE : OWN_EVENTS_SCOPE)
+  return (subject, use) => tokens(subject, scopes[use])
 }
 
 export function createGoogleCalendar(

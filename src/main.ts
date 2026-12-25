@@ -875,9 +875,7 @@ const app = createApp(
     org: createOrgModule({
       pool,
       core,
-      roomCalendar: calendarConfig
-        ? createGoogleRoomCalendar(calendarConfig, fetch, recorderConfig?.accountEmail)
-        : null,
+      roomCalendar: calendarConfig ? createGoogleRoomCalendar(calendarConfig) : null,
       timeZone: process.env.TIME_ZONE || undefined,
     }),
     careers,
