@@ -120,6 +120,7 @@ export function createRoomBookings({
 
   const bookedInGoogle = async (
     google: RoomCalendar,
+    viewerEmail: string,
     bookable: BookableRoom[],
     people: RoomBooker[],
     from: string,
@@ -127,6 +128,7 @@ export function createRoomBookings({
   ): Promise<RoomHeld[]> => {
     const byEmail = new Map(people.map((person) => [person.email.toLowerCase(), person]))
     const found = await google.organizers(
+      viewerEmail,
       bookable.map((room) => room.calendarId),
       from,
       to,
@@ -139,11 +141,20 @@ export function createRoomBookings({
     )
   }
 
-  const holdersBetween = async (google: RoomCalendar, bookable: BookableRoom[], from: string, to: string) => {
+  const holdersBetween = async (
+    google: RoomCalendar,
+    viewerEmail: string,
+    bookable: BookableRoom[],
+    from: string,
+    to: string,
+  ) => {
     const people = await present()
     const found = await Promise.all(
-      [bookedHere, bookedInGoogle].map((read) =>
-        read(google, bookable, people, from, to).catch((error: unknown): RoomHeld[] => {
+      [
+        bookedHere(google, bookable, people, from, to),
+        bookedInGoogle(google, viewerEmail, bookable, people, from, to),
+      ].map((read) =>
+        read.catch((error: unknown): RoomHeld[] => {
           console.error('who booked the rooms could not be read', error)
           return []
         }),
@@ -170,7 +181,7 @@ export function createRoomBookings({
     const ids = bookable.map((room) => room.calendarId)
     const [busy, holders] = await Promise.all([
       google.busy(email, ids, from, to),
-      holdersBetween(google, bookable, from, to).catch((error: unknown) => {
+      holdersBetween(google, email, bookable, from, to).catch((error: unknown) => {
         console.error('who booked the rooms could not be read', error)
         return new Map<string, RoomHolder[]>()
       }),

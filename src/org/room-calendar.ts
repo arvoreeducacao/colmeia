@@ -31,7 +31,12 @@ export type RoomCalendar = {
     from: string,
     to: string,
   ): Promise<Map<string, RoomSlot[] | null>>
-  organizers(calendarIds: readonly string[], from: string, to: string): Promise<Map<string, RoomOrganizer[]>>
+  organizers(
+    email: string,
+    calendarIds: readonly string[],
+    from: string,
+    to: string,
+  ): Promise<Map<string, RoomOrganizer[]>>
   create(email: string, event: NewRoomEvent): Promise<RoomEvent>
   find(email: string, eventId: string): Promise<RoomEvent | null>
   change(email: string, eventId: string, change: RoomEventChange, notify: boolean): Promise<void>
@@ -65,7 +70,7 @@ export function inMemoryRoomCalendar(
         ]),
       )
     },
-    async organizers(calendarIds, from, to) {
+    async organizers(_email, calendarIds, from, to) {
       return new Map(
         calendarIds.map((id) => [
           id,

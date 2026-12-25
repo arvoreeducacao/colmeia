@@ -83,7 +83,6 @@ export function roomOrganizerOf(event: Omit<GoogleEvent, 'id'>): RoomOrganizer |
 export function createGoogleRoomCalendar(
   config: GoogleCalendarConfig,
   fetcher: typeof fetch = fetch,
-  roomsAccount: string | null = null,
 ): RoomCalendar {
   const token = calendarTokens(config, fetcher)
   const call = async (email: string, method: string, path: string, body?: unknown): Promise<Response> => {
@@ -129,9 +128,9 @@ export function createGoogleRoomCalendar(
       }
       return result
     },
-    async organizers(calendarIds, from, to) {
-      if (!roomsAccount || calendarIds.length === 0) return new Map()
-      const headers = { authorization: `Bearer ${await token(roomsAccount, 'events')}` }
+    async organizers(email, calendarIds, from, to) {
+      if (calendarIds.length === 0) return new Map()
+      const headers = { authorization: `Bearer ${await token(email, 'readEvents')}` }
       const query = new URLSearchParams({
         timeMin: from,
         timeMax: to,

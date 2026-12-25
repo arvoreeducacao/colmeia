@@ -164,7 +164,7 @@ describe('who organizes a meeting in a room', () => {
     expect(roomOrganizerOf(meeting(extra))).toBeNull()
   })
 
-  it('reads each room as the account that manages them, without the subject, and skips one it cannot read', async () => {
+  it('reads each room as the viewer, without the subject, and skips one the viewer cannot see', async () => {
     const subjects: unknown[] = []
     const reads: URL[] = []
     const fetcher = (async (url: string, init?: RequestInit) => {
@@ -180,13 +180,12 @@ describe('who organizes a meeting in a room', () => {
         : Response.json({ items: [meeting()] })
     }) as unknown as typeof fetch
     const day = ['2026-12-15T03:00:00.000Z', '2026-12-16T03:00:00.000Z'] as const
-    const calendar = createGoogleRoomCalendar({ key }, fetcher, 'rooms@example.com')
-    const found = await calendar.organizers([roomCalendar, otherRoom], ...day)
+    const calendar = createGoogleRoomCalendar({ key }, fetcher)
+    const found = await calendar.organizers(me, [roomCalendar, otherRoom], ...day)
     expect(found.get(roomCalendar)).toMatchObject([{ email: 'nina@example.com' }])
     expect(found.get(otherRoom)).toEqual([])
-    expect(subjects).toEqual(['rooms@example.com'])
+    expect(subjects).toEqual([me])
     expect(reads[0]?.searchParams.get('fields')).not.toContain('summary')
-    expect((await createGoogleRoomCalendar({ key }, fetcher).organizers([roomCalendar], ...day)).size).toBe(0)
   })
 })
 
