@@ -49,6 +49,16 @@ describe('buildPeopleList', () => {
 })
 
 describe('loadProfile', () => {
+  it('opens the page of a person with an event whose id was imported without a UUID version', async () => {
+    const { profile } = await profileOf('marta', viewer('marta'))
+    if (!profile) throw new Error('missing example profile')
+    const [event, ...rest] = profile.events
+    if (!event) throw new Error('missing example event')
+    const imported = { ...event, id: '0c9f1a52-4be0-3d17-01c4-9a27d5e0b683' }
+    expect(profileSchema.parse({ ...profile, events: [imported, ...rest] }).events[0]?.id).toBe(imported.id)
+    expect(() => profileSchema.parse({ ...profile, events: [{ ...event, id: 'not-an-id' }] })).toThrow()
+  })
+
   it('answers undefined for an unknown person', async () => {
     const source = inMemoryProfileSource(exampleProfileData)
     const profile = await loadProfile({
