@@ -17,7 +17,7 @@
 
 .e-ai-mark.is-working {
   overflow: hidden;
-  mask-image: linear-gradient(90deg, transparent, #000 32%);
+  mask-image: linear-gradient(90deg, transparent, currentColor 32%);
 }
 
 .e-ai-tip {
