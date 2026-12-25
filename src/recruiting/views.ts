@@ -45,7 +45,7 @@ const REQUESTS_SHOWN = 20
 type PersonRef = { id: string; name: string }
 type AgentAction = 'source' | 'screen' | 'grade' | 'message' | 'call' | 'schedule'
 type StageActor = { type: 'agent'; action: AgentAction } | { type: 'person'; person: PersonRef }
-type Subject = { leaderId: string; isLeaderAbove: boolean }
+type Subject = { leaderId: string | null; isLeaderAbove: boolean }
 type ActivityKind = 'call' | 'schedule' | 'filter' | 'search' | 'message' | 'grade' | 'other'
 type ApprovalKind = 'reject_with_feedback' | 'internal_candidate' | 'pay_outside_range' | 'offer' | 'other'
 
