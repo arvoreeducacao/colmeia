@@ -7,6 +7,7 @@ import { exampleOfficePlan, exampleRoomCalendarId, exampleRoomId } from './offic
 import { inMemoryOfficePlans } from './plan-store.js'
 import { type RoomBooking, roomAgendasSchema, roomBookingSchema, roomBookingsSchema } from './room-booking.js'
 import { inMemoryRoomCalendar, type RoomCalendar } from './room-calendar.js'
+import { inMemoryRoomHolds, type RoomHoldStore } from './room-holds.js'
 import { inMemoryOrgSource } from './source.js'
 
 const room = exampleRoomId(4, 1)
@@ -18,9 +19,11 @@ function setup({
   calendar = inMemoryRoomCalendar({
     [roomCalendarId]: [{ startsAt: at('17:00'), endsAt: at('18:00') }],
   }),
+  holds = inMemoryRoomHolds(),
   now = at('13:00'),
 }: {
   calendar?: RoomCalendar | null
+  holds?: RoomHoldStore
   now?: string
 } = {}) {
   let clock = now
@@ -36,6 +39,7 @@ function setup({
         source: inMemoryOrgSource(exampleOrg),
         plans: inMemoryOfficePlans(exampleOfficePlan),
         roomCalendar: calendar,
+        roomHolds: holds,
         today: () => '2026-12-15',
         now: () => new Date(clock),
       }),
@@ -69,10 +73,12 @@ async function mine(api: Hono<AuthEnv>): Promise<RoomBooking[]> {
   return roomBookingsSchema.parse(await (await api.request('/office/bookings')).json()).bookings
 }
 
-async function busyIn(api: Hono<AuthEnv>, date = '2026-12-15') {
+async function agendaOf(api: Hono<AuthEnv>, date = '2026-12-15') {
   const agendas = roomAgendasSchema.parse(await (await api.request(`/office/rooms?date=${date}`)).json())
-  return agendas.rooms.find((agenda) => agenda.roomId === room)?.busy
+  return agendas.rooms.find((agenda) => agenda.roomId === room)
 }
+
+const busyIn = async (api: Hono<AuthEnv>, date?: string) => (await agendaOf(api, date))?.busy
 
 describe('room agendas', () => {
   it('shows when each room with a calendar is taken and leaves the others out', async () => {
@@ -197,6 +203,60 @@ describe('booking a room', () => {
   })
 })
 
+describe('who booked a room', () => {
+  const diego = { id: examplePeopleIds.diego, name: 'Diego Farias' }
+
+  it('shows the person to everyone, never the subject of the meeting', async () => {
+    const { as } = setup()
+    await book(as('diego'), at('14:00'), at('15:00'))
+    const answer = await as('nina').request('/office/rooms')
+    expect(await answer.clone().text()).not.toContain('Planejamento')
+    const agenda = roomAgendasSchema.parse(await answer.json()).rooms.find(({ roomId }) => roomId === room)
+    expect(agenda?.holders).toEqual([{ startsAt: at('14:00'), endsAt: at('15:00'), person: diego }])
+    expect(agenda?.busy).toHaveLength(2)
+  })
+
+  it('follows a booking that moves and one that ends', async () => {
+    const { as } = setup()
+    const { id } = await booked(await book(as('diego'), at('14:00'), at('15:00')))
+    await send(as('diego'), 'PATCH', `/office/bookings/${id}`, { endsAt: at('15:30') })
+    expect((await agendaOf(as('nina')))?.holders).toMatchObject([{ endsAt: at('15:30') }])
+    await send(as('diego'), 'DELETE', `/office/bookings/${id}`)
+    expect((await agendaOf(as('nina')))?.holders).toEqual([])
+  })
+
+  it('forgets the person when the meeting was removed in the calendar itself', async () => {
+    const calendar = inMemoryRoomCalendar()
+    const { as } = setup({ calendar })
+    const { id } = await booked(await book(as('diego'), at('14:00'), at('15:00')))
+    await calendar.remove(calendar.events()[0]?.email as string, id, false)
+    expect((await agendaOf(as('nina')))?.holders).toEqual([])
+  })
+
+  it('leaves out who is no longer in the company', async () => {
+    const calendar = inMemoryRoomCalendar()
+    const holds = inMemoryRoomHolds()
+    const { as } = setup({ calendar, holds })
+    const { id } = await booked(await book(as('diego'), at('14:00'), at('15:00')))
+    await holds.keep({
+      eventId: id,
+      roomId: room,
+      personId: 'someone-who-left',
+      startsAt: at('14:00'),
+      endsAt: at('15:00'),
+    })
+    expect((await agendaOf(as('nina')))?.holders).toEqual([])
+  })
+
+  it('still books and shows the agenda when it cannot tell who booked', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const down = () => Promise.reject(new Error('down'))
+    const { as } = setup({ holds: { keep: down, drop: down, dropEndedBefore: down, between: down } })
+    expect((await book(as('diego'), at('14:00'), at('15:00'))).status).toBe(201)
+    expect(await agendaOf(as('diego'))).toMatchObject({ busy: [{}, {}], holders: [] })
+  })
+})
+
 describe('my bookings', () => {
   it('changes the title and stretches the time over its own slot', async () => {
     const { as } = setup()
@@ -227,6 +287,26 @@ describe('my bookings', () => {
     expect((await send(api, 'DELETE', `/office/bookings/${id}`)).status).toBe(204)
     expect(await mine(api)).toEqual([])
     expect(await busyIn(api)).toHaveLength(1)
+  })
+
+  it('asks the calendar again soon after a change, because it takes a moment to free the room', async () => {
+    const calendar = inMemoryRoomCalendar()
+    const taken = [{ startsAt: at('14:00'), endsAt: at('15:00') }]
+    let late = false
+    const { as, passTo } = setup({
+      calendar: {
+        ...calendar,
+        busy: async (...query) => (late ? new Map([[roomCalendarId, taken]]) : calendar.busy(...query)),
+      },
+    })
+    const api = as('diego')
+    const { id } = await booked(await book(api, at('14:00'), at('15:00')))
+    late = true
+    await send(api, 'DELETE', `/office/bookings/${id}`)
+    expect(await busyIn(api)).toEqual(taken)
+    late = false
+    passTo('2026-12-15T13:00:03.000Z')
+    expect(await busyIn(api)).toEqual([])
   })
 
   it('ends a running meeting now, so the room is free and the history stays', async () => {

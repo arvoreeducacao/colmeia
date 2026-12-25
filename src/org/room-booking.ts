@@ -13,9 +13,15 @@ const bookingTitle = z.string().trim().min(1).max(120)
 export const roomSlotSchema = z.object({ startsAt: z.iso.datetime(), endsAt: z.iso.datetime() })
 export type RoomSlot = z.infer<typeof roomSlotSchema>
 
+export const roomHolderSchema = roomSlotSchema.extend({
+  person: z.object({ id: z.string().min(1), name: z.string().min(1) }),
+})
+export type RoomHolder = z.infer<typeof roomHolderSchema>
+
 export const roomAgendaSchema = z.object({
   roomId: z.string().min(1),
   busy: z.array(roomSlotSchema).nullable(),
+  holders: z.array(roomHolderSchema),
   calendarUrl: z.url(),
 })
 export type RoomAgenda = z.infer<typeof roomAgendaSchema>
