@@ -158,7 +158,8 @@ describe('who organizes a meeting in a room', () => {
     ['a cancelled meeting', { status: 'cancelled' }],
     ['one the room declined', { attendees: [{ self: true, responseStatus: 'declined' }] }],
     ['an all-day one', { start: { date: '2026-12-15' }, end: { date: '2026-12-16' } }],
-    ['a private one, which comes without people', { organizer: undefined, creator: undefined }],
+    ['a private one', { visibility: 'private' }],
+    ['one that comes without people', { organizer: undefined, creator: undefined }],
   ])('leaves out %s', (_case, extra) => {
     expect(roomOrganizerOf(meeting(extra))).toBeNull()
   })

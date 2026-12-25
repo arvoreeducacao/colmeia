@@ -8,7 +8,7 @@ const MARKER = 'colmeiaRoomBooking'
 const ROOM = 'colmeiaRoomId'
 const UPCOMING_LIMIT = 50
 const ROOM_FIELDS =
-  'items(status,start,end,organizer(email),creator(email),attendees(email,self,responseStatus))'
+  'items(status,visibility,start,end,organizer(email),creator(email),attendees(email,self,responseStatus))'
 const ROOM_DAY_LIMIT = 250
 
 type GoogleAttendee = {
@@ -26,6 +26,7 @@ type GoogleEvent = {
   htmlLink?: string
   start?: { dateTime?: string }
   end?: { dateTime?: string }
+  visibility?: string
   organizer?: { email?: string }
   creator?: { email?: string }
   attendees?: GoogleAttendee[]
@@ -66,6 +67,7 @@ export function roomEventOf(event: GoogleEvent): RoomEvent | null {
 export function roomOrganizerOf(event: Omit<GoogleEvent, 'id'>): RoomOrganizer | null {
   const { status, start, end, attendees = [] } = event
   if (status === 'cancelled' || !start?.dateTime || !end?.dateTime) return null
+  if (event.visibility === 'private' || event.visibility === 'confidential') return null
   if (attendees.some((attendee) => attendee.self && attendee.responseStatus === 'declined')) return null
   const email = [event.organizer?.email, event.creator?.email].find(
     (address) => address && !address.endsWith('calendar.google.com'),
