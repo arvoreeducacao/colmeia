@@ -296,7 +296,7 @@ export function DraftCard({
     >
       <header className="orq-draft-head e-ai-wash">
         <p className="orq-draft-tag">
-          {sent ? <CheckCircle aria-hidden="true" /> : <AiMark state={complete ? 'idle' : 'working'} />}
+          {sent ? <CheckCircle aria-hidden="true" /> : <AiMark state={complete ? 'asking' : 'working'} />}
           {sent
             ? approves
               ? text.draft.waitingYou

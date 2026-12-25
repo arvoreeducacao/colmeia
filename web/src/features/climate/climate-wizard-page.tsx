@@ -33,6 +33,7 @@ import { useResource } from '../../api/use-resource.js'
 import { interpolate, plural } from '../../i18n/format.js'
 import { useSession } from '../../session/session-context.js'
 import { pageTitle } from '../../shell/page-header.js'
+import { AiMark } from '../../ui/ai.js'
 import { useAutoGrow } from '../../ui/auto-grow.js'
 import { Button } from '../../ui/button.js'
 import { Checkbox } from '../../ui/checkbox.js'
@@ -40,7 +41,6 @@ import { ChoiceGroup } from '../../ui/choice-group.js'
 import { DatePicker } from '../../ui/date-picker.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { ResourceView } from '../../ui/resource-view.js'
-import { AiMark } from './ai-mark.js'
 import {
   ClimateRequestError,
   coveredTeams,
@@ -175,7 +175,7 @@ function Elapsed({ since }: { since: number }) {
 function AiSays({ working, children }: { working?: boolean; children: ReactNode }) {
   return (
     <p className="cw-ai-says" role="status">
-      <AiMark working={working} />
+      <AiMark state={working ? 'working' : 'idle'} />
       <span className={working ? 'cw-shimmer' : undefined}>{children}</span>
     </p>
   )
@@ -555,7 +555,7 @@ function QuestionsStep({
       ) : null}
       {state && work.kind !== 'working' ? (
         <form className="cw-ask" onSubmit={submit}>
-          <AiMark working={asking} />
+          <AiMark state={asking ? 'working' : 'idle'} />
           <label className="e-visually-hidden" htmlFor={id}>
             {text.questions.askLabel}
           </label>

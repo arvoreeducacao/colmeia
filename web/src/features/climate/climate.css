@@ -962,13 +962,6 @@
   }
 }
 
-.cl-themes .cw-mark {
-  flex: none;
-  width: 16px;
-  height: 16px;
-  fill: var(--mark);
-}
-
 .cs-reading {
   container: climate-reading / inline-size;
   display: grid;

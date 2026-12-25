@@ -3,13 +3,24 @@ import { describe, expect, it } from 'vitest'
 import { AiMark, AiTag, AiWork, elapsedSeconds, RollNumber, StreamText, wordsOf, wordsShown } from './ai.js'
 
 describe('AiMark', () => {
-  it('draws five hidden dots and adds the state class', () => {
+  it('rests as a hidden written line that ends in a dot', () => {
     const idle = renderToStaticMarkup(<AiMark />)
     expect(idle).toContain('class="e-ai-mark"')
     expect(idle).toContain('aria-hidden="true"')
-    expect(idle.match(/<circle/g)).toHaveLength(5)
+    expect(idle).toContain('class="e-ai-tip"')
+    expect(idle).not.toContain('e-ai-writing')
+  })
+
+  it('keeps writing while the agent works', () => {
     const working = renderToStaticMarkup(<AiMark state="working" size="lg" className="x" />)
     expect(working).toContain('class="e-ai-mark is-lg is-working x"')
+    expect(working).toContain('class="e-ai-writing"')
+  })
+
+  it('taps its dot while the agent waits for the person', () => {
+    const asking = renderToStaticMarkup(<AiMark state="asking" />)
+    expect(asking).toContain('class="e-ai-mark is-asking"')
+    expect(asking).toContain('class="e-ai-tip"')
   })
 })
 
