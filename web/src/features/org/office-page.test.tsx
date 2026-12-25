@@ -135,6 +135,16 @@ describe('office page', () => {
     expect(html).toContain('placeholder="Achar alguém ou uma sala"')
   })
 
+  it('leaves the desks out on a floor that only has rooms', () => {
+    const roomsOnly = { ...fourth, islands: [] }
+    const html = page({ ...map, floors: [roomsOnly] })
+    expect(html).toContain('Salas deste andar<span class="e-num">4</span>')
+    expect(html).not.toContain('Mesas ocupadas')
+    expect(html).not.toContain('Mesas livres')
+    expect(html).not.toContain('mesa livre')
+    expect(planSummary(roomsOnly)).toBe('4 salas')
+  })
+
   it('shows the legend of the plan', () => {
     const html = page()
     expect(html).toContain('mesa livre')
