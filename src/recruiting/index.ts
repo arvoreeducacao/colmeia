@@ -154,6 +154,7 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
     store,
     core: deps.core,
     messenger,
+    leaderStillLeads: (opening) => context.leaderStillLeads(opening),
     baseUrl: deps.baseUrl ?? '',
     now: () => context.now(),
   })
@@ -161,6 +162,8 @@ export function createRecruitingModule(deps: RecruitingModuleDeps) {
   const leaderListeners: LeaderNewsListener[] = []
   const tellLeader = async (news: LeaderNews | null) => {
     if (!news) return
+    const opening = await store.getOpening(news.openingId)
+    if (!opening || !(await context.leaderStillLeads(opening))) return
     for (const listener of leaderListeners) {
       await listener(news).catch(logFailure('leader news', news.applicationId))
     }

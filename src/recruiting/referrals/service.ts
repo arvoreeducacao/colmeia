@@ -110,6 +110,7 @@ export class ReferralService {
       store: RecruitingStore
       core: Pick<CoreStore, 'getPerson'>
       messenger: CandidateMessenger
+      leaderStillLeads: (opening: Opening) => Promise<boolean>
       baseUrl: string
       now: () => Date
     },
@@ -220,7 +221,8 @@ export class ReferralService {
     if (!application) throw new RecruitingError('not_found', 'application not found')
     const opening = await this.deps.store.getOpening(application.openingId)
     if (!opening) throw new RecruitingError('not_found', 'application not found')
-    if (!isPeopleTeam(viewer) && opening.hiringManagerId !== viewer.personId) {
+    const leads = opening.hiringManagerId === viewer.personId && (await this.deps.leaderStillLeads(opening))
+    if (!isPeopleTeam(viewer) && !leads) {
       throw new RecruitingError('not_found', 'application not found')
     }
     const referral = await this.deps.referrals.ofApplication(applicationId)

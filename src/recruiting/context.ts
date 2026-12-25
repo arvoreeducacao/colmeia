@@ -54,6 +54,8 @@ export type RecruitingDeps = {
   baseUrl?: string
 }
 
+const openedStatuses: readonly Opening['status'][] = ['open', 'closed']
+
 export type PolicySource = { policyId: string; title: string; section: string }
 export type PolicyDraft = { answer: string; gap: string | null; sources: PolicySource[] }
 export type PolicyLookup = { draftForCandidate(question: string): Promise<PolicyDraft | null> }
@@ -119,11 +121,23 @@ export class RecruitingContext {
     }
   }
 
-  async subjectOf(opening: Opening, viewer: Viewer): Promise<FlowSubject & { requestedBy: string }> {
+  async leaderStillLeads(opening: Pick<Opening, 'hiringManagerId' | 'status' | 'teamId'>): Promise<boolean> {
+    const { core } = this.deps
+    const leaderId = opening.hiringManagerId
+    const [reports, teams] = await Promise.all([core.directReports(leaderId), core.listTeams()])
+    if (reports.some((person) => person.status !== 'offboarded')) return true
+    if (teams.some((team) => team.leadId === leaderId)) return true
+    if (opening.status === 'closed') return false
+    return !teams.find((team) => team.id === opening.teamId)?.leadId
+  }
+
+  async subjectOf(opening: Opening, viewer: Viewer): Promise<FlowSubject & { requestedBy: string | null }> {
+    const { hiringManagerId } = opening
+    const leftTheLead = viewer.personId === hiringManagerId && !(await this.leaderStillLeads(opening))
     return {
-      leaderId: opening.hiringManagerId,
-      isLeaderAbove: await this.deps.core.isLeaderOf(viewer.personId, opening.hiringManagerId),
-      requestedBy: opening.requestedBy,
+      leaderId: leftTheLead ? null : hiringManagerId,
+      isLeaderAbove: await this.deps.core.isLeaderOf(viewer.personId, hiringManagerId),
+      requestedBy: openedStatuses.includes(opening.status) ? null : opening.requestedBy,
     }
   }
 

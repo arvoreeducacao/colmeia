@@ -190,6 +190,7 @@ Every request to the people team (an opening, an admission, a promotion, time of
 - `/hooks/whatsapp` is the only public path besides `/public`. It accepts only Meta webhooks signed with the app secret.
 - Candidate e-mail, phone, resume, assessment answer and the messages with the candidate are tier `personal` and sealed at rest. The candidate name and city stay `general`, like the name of an employee. Candidates are found by the blind index of the e-mail and of the last eight digits of the phone.
 - `RecruitingStore` decrypts these values only in `readCandidateContact`, `readApplicationContent`, `listMessages` and `activeApplicationIdsByContact`, each with a reader; `Application` and `Candidate` carry no sealed value. They leave the module only through the routes above, to the people team and the leaders of the opening.
+- Access to an opening follows who leads today, not who led when it was asked. Whoever leads the opening keeps it while they have an active report or lead a team. Without either, an open opening stays with them only if its team has no other lead, and a closed one does not. Whoever asked for the opening follows the request until it opens; after that they need to lead it or to be above who leads it. The notices about candidates follow the same rule.
 
 ## What admission offers
 
