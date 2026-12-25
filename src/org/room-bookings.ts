@@ -51,6 +51,7 @@ export type RoomBookingsDeps = {
 }
 
 type BookableRoom = PlanRoom & { calendarId: string }
+type RoomHeld = [roomId: string, holder: RoomHolder]
 type RoomsDay = { busy: Map<string, RoomSlot[] | null>; holders: Map<string, RoomHolder[]> }
 
 const refused = (reason: BookingRefusal): Refused => ({ status: 'refused', reason })
@@ -93,7 +94,7 @@ export function createRoomBookings({
     hold: RoomHold,
     booker: RoomBooker | undefined,
     room: BookableRoom | undefined,
-  ): Promise<[string, RoomHolder] | null> => {
+  ): Promise<RoomHeld | null> => {
     if (!booker || !room) return null
     const event = await google.find(booker.email, hold.eventId).catch(() => null)
     if (event?.answers[room.calendarId] !== 'accepted') return null
@@ -101,16 +102,60 @@ export function createRoomBookings({
     return [room.id, { startsAt, endsAt, person: { id: booker.id, name: booker.name } }]
   }
 
-  const holdersBetween = async (google: RoomCalendar, bookable: BookableRoom[], from: string, to: string) => {
-    const [kept, people] = await Promise.all([holds.between(from, to), present()])
+  const bookedHere = async (
+    google: RoomCalendar,
+    bookable: BookableRoom[],
+    people: RoomBooker[],
+    from: string,
+    to: string,
+  ): Promise<RoomHeld[]> => {
     const bookers = new Map(people.map((person) => [person.id, person]))
     const byId = new Map(bookable.map((room) => [room.id, room]))
+    const kept = await holds.between(from, to)
     const found = await Promise.all(
       kept.map((hold) => holderOf(google, hold, bookers.get(hold.personId), byId.get(hold.roomId))),
     )
+    return found.filter((entry) => entry !== null)
+  }
+
+  const bookedInGoogle = async (
+    google: RoomCalendar,
+    bookable: BookableRoom[],
+    people: RoomBooker[],
+    from: string,
+    to: string,
+  ): Promise<RoomHeld[]> => {
+    const byEmail = new Map(people.map((person) => [person.email.toLowerCase(), person]))
+    const found = await google.organizers(
+      bookable.map((room) => room.calendarId),
+      from,
+      to,
+    )
+    return bookable.flatMap((room) =>
+      (found.get(room.calendarId) ?? []).flatMap(({ email, startsAt, endsAt }): RoomHeld[] => {
+        const person = byEmail.get(email.toLowerCase())
+        return person ? [[room.id, { startsAt, endsAt, person: { id: person.id, name: person.name } }]] : []
+      }),
+    )
+  }
+
+  const holdersBetween = async (google: RoomCalendar, bookable: BookableRoom[], from: string, to: string) => {
+    const people = await present()
+    const found = await Promise.all(
+      [bookedHere, bookedInGoogle].map((read) =>
+        read(google, bookable, people, from, to).catch((error: unknown): RoomHeld[] => {
+          console.error('who booked the rooms could not be read', error)
+          return []
+        }),
+      ),
+    )
     const holders = new Map<string, RoomHolder[]>()
-    for (const [roomId, holder] of found.filter((entry) => entry !== null))
-      holders.set(roomId, [...(holders.get(roomId) ?? []), holder])
+    for (const [roomId, holder] of found.flat()) {
+      const kept = holders.get(roomId) ?? []
+      const known = kept.some((other) => other.person.id === holder.person.id && overlaps(other, holder))
+      if (!known) holders.set(roomId, [...kept, holder])
+    }
+    for (const kept of holders.values()) kept.sort((a, b) => a.startsAt.localeCompare(b.startsAt))
     return holders
   }
 

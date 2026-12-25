@@ -7,7 +7,7 @@ import { exampleOrg, examplePeopleIds } from './fixtures.js'
 import { myDeskAnswerSchema, myDeskRefusalSchema } from './my-desk.js'
 import { deskOf, type OfficeMap } from './office.js'
 import { exampleDeskId, exampleOfficePlan } from './office-fixtures.js'
-import { type OfficePlanRepository, inMemoryOfficePlans } from './plan-store.js'
+import { inMemoryOfficePlans, type OfficePlanRepository } from './plan-store.js'
 import { inMemoryOrgSource } from './source.js'
 
 const id = (key: string) => examplePeopleIds[key] as string

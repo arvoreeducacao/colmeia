@@ -1,6 +1,6 @@
 import { generateKeyPairSync } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
-import { createGoogleRoomCalendar } from './google-room-calendar.js'
+import { createGoogleRoomCalendar, roomOrganizerOf } from './google-room-calendar.js'
 import { withoutSlot } from './room-booking.js'
 
 const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
@@ -127,6 +127,66 @@ describe('google room calendar', () => {
     const bookings = await calendar.upcoming(me, '2026-12-15T14:00:00.000Z')
     expect(bookings.map((booking) => booking.id)).toEqual(['abc'])
     expect(calls[0]?.url.searchParams.get('privateExtendedProperty')).toBe('colmeiaRoomBooking=yes')
+  })
+})
+
+describe('who organizes a meeting in a room', () => {
+  const meeting = (extra: Record<string, unknown> = {}) => ({
+    status: 'confirmed',
+    start: { dateTime: '2026-12-15T11:00:00-03:00' },
+    end: { dateTime: '2026-12-15T12:00:00-03:00' },
+    organizer: { email: 'Nina@example.com' },
+    creator: { email: me },
+    attendees: [{ email: roomCalendar, self: true, responseStatus: 'accepted' }],
+    ...extra,
+  })
+
+  it('brings the organizer and the time', () => {
+    expect(roomOrganizerOf(meeting())).toEqual({
+      email: 'nina@example.com',
+      startsAt: '2026-12-15T14:00:00.000Z',
+      endsAt: '2026-12-15T15:00:00.000Z',
+    })
+  })
+
+  it('brings who created it when it lives in a shared calendar', () => {
+    const shared = meeting({ organizer: { email: 'team@group.calendar.google.com' } })
+    expect(roomOrganizerOf(shared)?.email).toBe(me)
+  })
+
+  it.each([
+    ['a cancelled meeting', { status: 'cancelled' }],
+    ['one the room declined', { attendees: [{ self: true, responseStatus: 'declined' }] }],
+    ['an all-day one', { start: { date: '2026-12-15' }, end: { date: '2026-12-16' } }],
+    ['a private one', { visibility: 'private' }],
+    ['one that comes without people', { organizer: undefined, creator: undefined }],
+  ])('leaves out %s', (_case, extra) => {
+    expect(roomOrganizerOf(meeting(extra))).toBeNull()
+  })
+
+  it('reads each room as the account that manages them, without the subject, and skips one it cannot read', async () => {
+    const subjects: unknown[] = []
+    const reads: URL[] = []
+    const fetcher = (async (url: string, init?: RequestInit) => {
+      if (url.startsWith('https://oauth2.googleapis.com/')) {
+        const assertion = new URLSearchParams(String(init?.body)).get('assertion') ?? ''
+        const claims = Buffer.from(assertion.split('.')[1] ?? '', 'base64url').toString()
+        subjects.push(JSON.parse(claims).sub)
+        return Response.json({ access_token: 'token', expires_in: 3600 })
+      }
+      reads.push(new URL(url))
+      return url.includes(encodeURIComponent(otherRoom))
+        ? new Response('{}', { status: 404 })
+        : Response.json({ items: [meeting()] })
+    }) as unknown as typeof fetch
+    const day = ['2026-12-15T03:00:00.000Z', '2026-12-16T03:00:00.000Z'] as const
+    const calendar = createGoogleRoomCalendar({ key }, fetcher, 'rooms@example.com')
+    const found = await calendar.organizers([roomCalendar, otherRoom], ...day)
+    expect(found.get(roomCalendar)).toMatchObject([{ email: 'nina@example.com' }])
+    expect(found.get(otherRoom)).toEqual([])
+    expect(subjects).toEqual(['rooms@example.com'])
+    expect(reads[0]?.searchParams.get('fields')).not.toContain('summary')
+    expect((await createGoogleRoomCalendar({ key }, fetcher).organizers([roomCalendar], ...day)).size).toBe(0)
   })
 })
 
