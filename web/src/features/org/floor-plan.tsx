@@ -374,8 +374,10 @@ function PickLayer({
 
 export function planSummary(floor: MapFloor): string {
   const { desks, taken } = floorStats(floor)
+  const rooms = plural(floor.rooms.length, text.rooms)
+  if (desks === 0) return rooms
   return interpolate(text.planSummary, {
-    rooms: plural(floor.rooms.length, text.rooms),
+    rooms,
     desks: interpolate(plural(taken, text.desksTaken), { total: String(desks) }),
   })
 }

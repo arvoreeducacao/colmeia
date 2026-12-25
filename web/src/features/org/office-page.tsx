@@ -256,14 +256,18 @@ export function OfficeContent({
             className={view === 'scene' ? 'office-legend is-scene' : 'office-legend'}
             aria-label={text.legend.label}
           >
-            <li>
-              <span className="office-key" aria-hidden="true" />
-              {text.legend.free}
-            </li>
-            <li>
-              <span className="office-key is-taken" aria-hidden="true" />
-              {text.legend.taken}
-            </li>
+            {desks > 0 ? (
+              <>
+                <li>
+                  <span className="office-key" aria-hidden="true" />
+                  {text.legend.free}
+                </li>
+                <li>
+                  <span className="office-key is-taken" aria-hidden="true" />
+                  {text.legend.taken}
+                </li>
+              </>
+            ) : null}
             {hasReserved ? (
               <li>
                 <span className="office-key is-reserved" aria-hidden="true" />
@@ -341,21 +345,25 @@ export function OfficeContent({
               ) : (
                 <p className="office-note">{text.noRooms}</p>
               )}
-              <h2 className="office-h">
-                {text.desksHere}
-                <span className="e-num">
-                  {interpolate(plural(taken, text.desksTaken), { total: String(desks) })}
-                </span>
-              </h2>
-              <FreeDesks
-                floor={floor}
-                selectedId={selectedDeskId}
-                onPick={(deskId) => {
-                  setFromList(true)
-                  setSelection({ kind: 'desk', id: deskId })
-                  showMap()
-                }}
-              />
+              {desks > 0 ? (
+                <>
+                  <h2 className="office-h">
+                    {text.desksHere}
+                    <span className="e-num">
+                      {interpolate(plural(taken, text.desksTaken), { total: String(desks) })}
+                    </span>
+                  </h2>
+                  <FreeDesks
+                    floor={floor}
+                    selectedId={selectedDeskId}
+                    onPick={(deskId) => {
+                      setFromList(true)
+                      setSelection({ kind: 'desk', id: deskId })
+                      showMap()
+                    }}
+                  />
+                </>
+              ) : null}
             </>
           )}
         </aside>
