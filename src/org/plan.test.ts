@@ -30,6 +30,27 @@ describe('office plan', () => {
     expect(findPlanProblems(exampleOfficePlan)).toEqual([])
   })
 
+  it('keeps one Google calendar per room and out of the map everyone reads', () => {
+    const [floor] = exampleOfficePlan.floors
+    if (!floor) throw new Error('example plan needs a floor')
+    const withCalendars = (...calendars: unknown[]) => ({
+      revision: 0,
+      floors: [
+        { ...floor, rooms: floor.rooms.map((room, index) => ({ ...room, calendarId: calendars[index] })) },
+      ],
+    })
+    const problemsOf = (plan: unknown) =>
+      officePlanSchema.safeParse(plan).error?.issues.map((issue) => issue.path.join('.'))
+    const calendar = 'Example-Room@resource.calendar.google.com'
+    expect(officePlanSchema.parse(withCalendars(calendar)).floors[0]?.rooms).toMatchObject([
+      { calendarId: calendar.toLowerCase() },
+      { calendarId: null },
+    ])
+    expect(problemsOf(withCalendars(calendar, calendar))).toEqual(['floors.0.rooms.1.calendarId'])
+    expect(problemsOf(withCalendars('someone@example.com'))).toEqual(['floors.0.rooms.0.calendarId'])
+    expect(JSON.stringify(layoutPlan(exampleOfficePlan))).not.toContain('calendar')
+  })
+
   it('lays out an island with a head desk above a grid of two columns', () => {
     const island: PlanIsland = {
       id: uuid(2),

@@ -8,12 +8,18 @@ import { myDeskRequestSchema, occupantsFrom } from './my-desk.js'
 import { buildOfficeMap, deskOf, type OfficeMap } from './office.js'
 import { canEditOfficePlan, layoutPlan, officePlanSchema, seatedPersonIds } from './plan.js'
 import type { OfficePlanRepository } from './plan-store.js'
+import { createRoomBookingApi } from './room-booking-api.js'
+import { createRoomBookings } from './room-bookings.js'
+import type { RoomCalendar } from './room-calendar.js'
 import type { OrgSource } from './source.js'
 
 export type OrgApiDeps = {
   source: OrgSource
   plans: OfficePlanRepository
+  roomCalendar?: RoomCalendar | null
+  timeZone?: string
   today?: () => string
+  now?: () => Date
 }
 
 const utcToday = () => new Date().toISOString().slice(0, 10)
@@ -21,8 +27,21 @@ const utcToday = () => new Date().toISOString().slice(0, 10)
 const issuesOf = (error: z.ZodError) =>
   error.issues.map((issue) => ({ path: issue.path.join('.'), message: issue.message }))
 
-export function createOrgApi({ source, plans, today = utcToday }: OrgApiDeps): Hono<AuthEnv> {
+export function createOrgApi({
+  source,
+  plans,
+  roomCalendar = null,
+  timeZone = 'America/Sao_Paulo',
+  today = utcToday,
+  now,
+}: OrgApiDeps): Hono<AuthEnv> {
   const app = new Hono<AuthEnv>()
+  const bookings = createRoomBookings({
+    calendar: roomCalendar,
+    rooms: async () => (await plans.read()).floors.flatMap((floor) => floor.rooms),
+    timeZone,
+    now,
+  })
 
   const officeMap = async (people: Person[], day: string): Promise<OfficeMap> => {
     const [teams, plan] = await Promise.all([source.listTeams(), plans.read()])
@@ -70,5 +89,6 @@ export function createOrgApi({ source, plans, today = utcToday }: OrgApiDeps): H
     if (result.status === 'seated') return c.json({ deskId: deskOf(office, personId)?.id ?? null, office })
     return c.json({ error: result.status, office }, result.status === 'unknown_desk' ? 404 : 409)
   })
+  app.route('/office', createRoomBookingApi({ source, bookings, today }))
   return app
 }

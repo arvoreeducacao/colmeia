@@ -532,6 +532,18 @@ export class OfficeStage {
     return hit?.instanceId === undefined ? null : (this.seats[hit.instanceId]?.deskId ?? null)
   }
 
+  ground(at: { x: number; y: number }): { x: number; y: number } | null {
+    const pointer = new Vector2((at.x / this.size.width) * 2 - 1, 1 - (at.y / this.size.height) * 2)
+    this.raycaster.setFromCamera(pointer, this.camera)
+    const { origin, direction } = this.raycaster.ray
+    if (direction.y >= 0) return null
+    const reach = -origin.y / direction.y
+    return {
+      x: (origin.x + direction.x * reach) / unit + this.center.x,
+      y: (origin.z + direction.z * reach) / unit + this.center.y,
+    }
+  }
+
   private resize(): void {
     const width = Math.max(1, this.host.clientWidth)
     const height = Math.max(1, this.host.clientHeight)

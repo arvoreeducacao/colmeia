@@ -15,10 +15,10 @@ import {
   useState,
 } from 'react'
 import { createPortal } from 'react-dom'
-import type { MapFloor } from '../../../../src/org/office.js'
+import type { MapFloor, Room } from '../../../../src/org/office.js'
 import { interpolate } from '../../i18n/format.js'
 import { Avatar } from '../../ui/avatar.js'
-import { type DeskPicking, deskTitle, planSummary } from './floor-plan.js'
+import { type DeskPicking, deskTitle, planSummary, roomDetails } from './floor-plan.js'
 import { messages } from './messages.js'
 import { officeModel, type SceneLabel, sceneLabel } from './office-scene.js'
 import type { OfficeSelection } from './office-search.js'
@@ -67,7 +67,15 @@ export function clearOf(
   return free ?? { x: spot.x, y: spot.y }
 }
 
-type Tip = { deskId: string; x: number; y: number }
+type Tip = { text: string; x: number; y: number }
+
+export function roomAt(rooms: readonly Room[], spot: { x: number; y: number } | null): Room | undefined {
+  if (!spot) return undefined
+  return rooms.find(
+    (room) =>
+      spot.x >= room.x && spot.x <= room.x + room.width && spot.y >= room.y && spot.y <= room.y + room.height,
+  )
+}
 
 function reducedMotion(): boolean {
   return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true
@@ -260,7 +268,7 @@ export default function Office3D({
     const active = stage.current
     if (!active) return
     active.highlight(area)
-    if (!area || (selection?.kind === 'desk' && chosenHere.current === selection.id)) return
+    if (!area || (selection && chosenHere.current === selection.id)) return
     active.focus(area, selection?.kind === 'room' ? Math.max(area.width, area.depth) * 1.1 : 190)
   }, [area, selection])
 
@@ -282,6 +290,15 @@ export default function Office3D({
   }
   const deskUnder = (event: PointerEvent<HTMLElement>) => stage.current?.pick(local(event), faces) ?? null
 
+  const roomUnder = (event: PointerEvent<HTMLElement>) =>
+    picking.onPickRoom ? roomAt(floor.rooms, stage.current?.ground(local(event)) ?? null) : undefined
+  const tipOf = (deskId: string | null, room: Room | undefined) => {
+    const desk = deskId ? desks.get(deskId) : undefined
+    if (desk) return deskTitle(desk, viewerId)
+    if (!room) return null
+    return [room.name, picking.rooms?.get(room.id)?.label ?? roomDetails(room)].join(' · ')
+  }
+
   const onPointerMove = (event: PointerEvent<HTMLElement>) => {
     const start = press.current
     if (start) {
@@ -291,8 +308,9 @@ export default function Office3D({
     }
     if (event.pointerType === 'touch') return
     const deskId = deskUnder(event)
-    event.currentTarget.style.cursor = deskId ? 'pointer' : ''
-    setTip(deskId ? { deskId, x: event.clientX, y: event.clientY - 6 } : null)
+    const title = tipOf(deskId, deskId ? undefined : roomUnder(event))
+    event.currentTarget.style.cursor = title ? 'pointer' : ''
+    setTip(title ? { text: title, x: event.clientX, y: event.clientY - 6 } : null)
   }
 
   const onPointerUp = (event: PointerEvent<HTMLElement>) => {
@@ -300,8 +318,10 @@ export default function Office3D({
     press.current = null
     if (!start || start.moved || event.button !== 0) return
     const deskId = deskUnder(event)
-    chosenHere.current = deskId
-    picking.onPick(deskId)
+    const room = deskId ? undefined : roomUnder(event)
+    chosenHere.current = deskId ?? room?.id ?? null
+    if (room) picking.onPickRoom?.(room.id)
+    else picking.onPick(deskId)
   }
 
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
@@ -319,8 +339,6 @@ export default function Office3D({
     else return
     event.preventDefault()
   }
-
-  const tipped = tip ? desks.get(tip.deskId) : undefined
 
   return (
     <div className="plan-viewport office-3d-frame">
@@ -400,10 +418,10 @@ export default function Office3D({
           <ArrowsOutLineHorizontal aria-hidden="true" />
         </button>
       </fieldset>
-      {tip && tipped
+      {tip
         ? createPortal(
             <div className="plan-tip" style={{ left: tip.x, top: tip.y }}>
-              {deskTitle(tipped, viewerId)}
+              {tip.text}
             </div>,
             document.body,
           )

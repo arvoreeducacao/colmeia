@@ -1,7 +1,7 @@
 import { CaretRight, Door, MagnifyingGlass, MapTrifold, PencilSimple } from '@phosphor-icons/react'
-import { lazy, Suspense, useMemo, useRef, useState } from 'react'
-import { Link } from 'react-router'
-import type { OfficeMap } from '../../../../src/org/office.js'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { Link, useSearchParams } from 'react-router'
+import type { MapFloor, OfficeMap, Room } from '../../../../src/org/office.js'
 import { useResource } from '../../api/use-resource.js'
 import { interpolate, plural } from '../../i18n/format.js'
 import { useSession } from '../../session/session-context.js'
@@ -15,8 +15,10 @@ import { DeskCard, FreeDesks, MyDeskSummary, MyDeskToast } from './desk-card.js'
 import { type DeskPicking, FloorPlan, roomDetails } from './floor-plan.js'
 import { loadOfficeMap } from './load-office-map.js'
 import { messages } from './messages.js'
+import { MyBookings, RoomsToast } from './my-bookings.js'
 import type { OfficeViewer } from './my-desk.js'
 import {
+  findRoom,
   findSeat,
   floorStats,
   type OfficeResult,
@@ -26,7 +28,10 @@ import {
 import { type OfficeView, readOfficeView, rememberOfficeView } from './office-view.js'
 import { canEditPlan, planEditorPath } from './plan-access.js'
 import { PlanViewport } from './plan-viewport.js'
+import { type BookingTarget, RoomBookingDialog } from './room-booking-dialog.js'
+import { RoomCard } from './room-card.js'
 import { type MyDeskDeps, useMyDesk, useOfficeViewer } from './use-my-desk.js'
+import { type RoomsApi, useRooms } from './use-rooms.js'
 
 const Office3D = lazy(() => import('./office-3d.js'))
 
@@ -47,11 +52,13 @@ export function ResultItem({
   pressed,
   onPick,
   onThisFloor = false,
+  state,
 }: {
   result: OfficeResult
   pressed: boolean
   onPick: (result: OfficeResult) => void
   onThisFloor?: boolean
+  state?: string
 }) {
   const [name, details] =
     result.kind === 'person'
@@ -63,9 +70,12 @@ export function ResultItem({
         ]
       : [
           result.room.name,
-          onThisFloor
-            ? roomDetails(result.room)
-            : [text.room, roomDetails(result.room), result.floor.name].join(' · '),
+          (onThisFloor
+            ? [state, roomDetails(result.room)]
+            : [text.room, state, roomDetails(result.room), result.floor.name]
+          )
+            .filter(Boolean)
+            .join(' · '),
         ]
   return (
     <li className="office-row">
@@ -110,20 +120,31 @@ export function OfficeContent({
   viewer,
   canEdit = false,
   deps,
+  roomsApi,
 }: {
   map: OfficeMap
   viewer?: OfficeViewer
   canEdit?: boolean
   deps?: MyDeskDeps
+  roomsApi?: RoomsApi
 }) {
   const desk = useMyDesk(loaded, viewer, deps)
+  const rooms = useRooms(viewer?.present ?? false, roomsApi)
+  const [params] = useSearchParams()
+  const [linked] = useState(() => findRoom(loaded, params.get('room')))
+  const [booking, setBooking] = useState<BookingTarget | null>(null)
   const { map } = desk
   const viewerId = viewer?.person.id
   const [floorId, setFloorId] = useState(
-    () => (viewerId ? findSeat(loaded, viewerId)?.floor.id : undefined) ?? loaded.floors[0]?.id,
+    () =>
+      linked?.floor.id ??
+      (viewerId ? findSeat(loaded, viewerId)?.floor.id : undefined) ??
+      loaded.floors[0]?.id,
   )
   const [query, setQuery] = useState('')
-  const [selection, setSelection] = useState<OfficeSelection | null>(null)
+  const [selection, setSelection] = useState<OfficeSelection | null>(
+    linked ? { kind: 'room', id: linked.room.id } : null,
+  )
   const [fromList, setFromList] = useState(false)
   const main = useRef<HTMLDivElement>(null)
   const [view, setView] = useState<OfficeView>(readOfficeView)
@@ -134,9 +155,22 @@ export function OfficeContent({
         setFromList(false)
         setSelection(deskId ? { kind: 'desk', id: deskId } : null)
       },
+      onPickRoom: (roomId) => {
+        setFromList(false)
+        setSelection(roomId ? { kind: 'room', id: roomId } : null)
+      },
+      rooms: rooms.states,
     }),
-    [viewerId],
+    [viewerId, rooms.states],
   )
+  const { notice: roomNotice, dismiss: dismissRooms } = rooms
+  const { notice: deskNotice, dismiss: dismissDesk } = desk
+  useEffect(() => {
+    if (roomNotice) dismissDesk()
+  }, [roomNotice, dismissDesk])
+  useEffect(() => {
+    if (deskNotice) dismissRooms()
+  }, [deskNotice, dismissRooms])
   const floor = map.floors.find((candidate) => candidate.id === floorId) ?? map.floors[0]
   const searching = query.trim().length > 0
   const results = searchOffice(map, query)
@@ -160,6 +194,7 @@ export function OfficeContent({
   const showMap = () => main.current?.scrollIntoView({ block: 'nearest' })
   const pick = (result: OfficeResult) => {
     setFloorId(result.floor.id)
+    setFromList(result.kind === 'room')
     setSelection(resultSelection(result))
     showMap()
   }
@@ -167,6 +202,8 @@ export function OfficeContent({
     const target = resultSelection(result)
     return selection?.kind === target.kind && selection.id === target.id
   }
+  const stateOf = (result: OfficeResult) =>
+    result.kind === 'room' ? rooms.states.get(result.room.id)?.label : undefined
   const roomResults: OfficeResult[] = floor.rooms.map((room) => ({ kind: 'room', floor, room }))
   const { desks, taken } = floorStats(floor)
   const floorDesks = floor.islands.flatMap((island) => island.desks)
@@ -180,7 +217,25 @@ export function OfficeContent({
     showMap()
   }
 
-  const deskCard = selectedDeskId ? (
+  const selectedRoom =
+    selection?.kind === 'room' ? floor.rooms.find((room) => room.id === selection.id) : undefined
+  const targetOf = (found: { floor: MapFloor; room: Room }): BookingTarget => ({
+    roomId: found.room.id,
+    roomName: found.room.name,
+    details: [found.floor.name, roomDetails(found.room)].join(' · '),
+  })
+
+  const card = selectedRoom ? (
+    <RoomCard
+      key={selectedRoom.id}
+      floor={floor}
+      room={selectedRoom}
+      rooms={rooms}
+      focusOnOpen={fromList}
+      onBook={() => setBooking(targetOf({ floor, room: selectedRoom }))}
+      onClose={() => setSelection(null)}
+    />
+  ) : selectedDeskId ? (
     <DeskCard
       key={selectedDeskId}
       deskId={selectedDeskId}
@@ -191,7 +246,7 @@ export function OfficeContent({
     />
   ) : null
   const plan = (
-    <PlanViewport key={floor.id} label={text.planPick} fill pannable overlay={deskCard}>
+    <PlanViewport key={floor.id} label={text.planPick} fill pannable overlay={card}>
       <FloorPlan floor={floor} selection={selection} picking={picking} />
     </PlanViewport>
   )
@@ -245,7 +300,7 @@ export function OfficeContent({
                 floor={floor}
                 selection={selection}
                 picking={picking}
-                overlay={deskCard}
+                overlay={card}
                 onUnavailable={() => setView('plan')}
               />
             </Suspense>
@@ -307,7 +362,20 @@ export function OfficeContent({
             {searching ? plural(results.length, text.results) : ''}
           </p>
           {viewer && !searching ? (
-            <MyDeskSummary map={map} viewer={viewer} desk={desk} onShow={showDesk} />
+            <>
+              <MyDeskSummary map={map} viewer={viewer} desk={desk} onShow={showDesk} />
+              <MyBookings
+                rooms={rooms}
+                onShow={({ roomId }) => {
+                  const found = findRoom(map, roomId)
+                  if (found) pick({ kind: 'room', ...found })
+                }}
+                onChange={(chosen) => {
+                  const found = findRoom(map, chosen.roomId)
+                  if (found) setBooking({ ...targetOf(found), booking: chosen })
+                }}
+              />
+            </>
           ) : null}
           {searching ? (
             results.length > 0 ? (
@@ -318,6 +386,7 @@ export function OfficeContent({
                     result={result}
                     pressed={isPressed(result)}
                     onPick={pick}
+                    state={stateOf(result)}
                   />
                 ))}
               </ul>
@@ -339,6 +408,7 @@ export function OfficeContent({
                       pressed={isPressed(result)}
                       onPick={pick}
                       onThisFloor
+                      state={stateOf(result)}
                     />
                   ))}
                 </ul>
@@ -369,6 +439,8 @@ export function OfficeContent({
         </aside>
       </div>
       <MyDeskToast desk={desk} />
+      <RoomsToast rooms={rooms} />
+      <RoomBookingDialog target={booking} rooms={rooms} onClose={() => setBooking(null)} />
     </>
   )
 }
