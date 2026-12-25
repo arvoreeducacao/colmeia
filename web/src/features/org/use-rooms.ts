@@ -5,10 +5,20 @@ import type {
   ChangeBookingRequest,
   RoomAgendas,
   RoomBooking,
+  RoomSlot,
 } from '../../../../src/org/room-booking.js'
 import { interpolate } from '../../i18n/format.js'
 import { messages } from './messages.js'
-import { extendedEnd, type RoomStates, roomStates, whenLabel } from './room-agenda.js'
+import {
+  extendedEnd,
+  keepMove,
+  type RecentMove,
+  type RoomStates,
+  roomStates,
+  startOfMinute,
+  whenLabel,
+  withRecentMoves,
+} from './room-agenda.js'
 import {
   type BookingOutcome,
   bookRoom,
@@ -23,6 +33,7 @@ const text = messages.office.booking
 
 const refreshMs = 60_000
 const noticeMs = 8_000
+const settleMs = 30_000
 
 export type RoomsApi = {
   agendas: (signal: AbortSignal, date?: string) => Promise<RoomAgendas>
@@ -77,13 +88,25 @@ export function useRooms(enabled: boolean, api: RoomsApi = roomsApi): Rooms {
   const [notice, setNotice] = useState<RoomsNotice | null>(null)
   const [round, setRound] = useState(0)
   const working = useRef(false)
+  const moves = useRef<RecentMove[]>([])
   const refresh = useCallback(() => setRound((current) => current + 1), [])
+  const loadDay = useCallback<RoomsApi['agendas']>(
+    async (signal, date) => withRecentMoves(await api.agendas(signal, date), moves.current, new Date()),
+    [api],
+  )
+  const move = useCallback((roomId: string, freed: RoomSlot | null, taken: RoomSlot | null) => {
+    const at = new Date()
+    moves.current = keepMove(moves.current, { roomId, freed, taken, until: at.getTime() + settleMs }, at)
+    setData(
+      (current) => current && { ...current, agendas: withRecentMoves(current.agendas, moves.current, at) },
+    )
+  }, [])
 
   useEffect(() => {
     if (!enabled) return
     void round
     const controller = new AbortController()
-    Promise.all([api.agendas(controller.signal), api.mine(controller.signal)]).then(
+    Promise.all([loadDay(controller.signal), api.mine(controller.signal)]).then(
       ([agendas, mine]) => {
         if (controller.signal.aborted) return
         setNow(new Date())
@@ -95,7 +118,7 @@ export function useRooms(enabled: boolean, api: RoomsApi = roomsApi): Rooms {
       },
     )
     return () => controller.abort()
-  }, [enabled, api, round])
+  }, [enabled, api, loadDay, round])
 
   useEffect(() => {
     if (!enabled) return
@@ -149,15 +172,16 @@ export function useRooms(enabled: boolean, api: RoomsApi = roomsApi): Rooms {
     )
   }, [])
   const settle = useCallback(
-    (outcome: BookingOutcome | null): BookingOutcome => {
+    (outcome: BookingOutcome | null, before: RoomBooking | null = null): BookingOutcome => {
       if (!outcome) return { status: 'failed' }
       if (outcome.status === 'booked') {
         keep(outcome.booking)
+        move(outcome.booking.roomId, before, outcome.booking)
         setNotice({ tone: 'success', message: bookedText(outcome.booking, new Date(), timeZone) })
       }
       return outcome
     },
-    [keep, timeZone],
+    [keep, move, timeZone],
   )
 
   const book = useCallback<Rooms['book']>(
@@ -165,7 +189,7 @@ export function useRooms(enabled: boolean, api: RoomsApi = roomsApi): Rooms {
     [api, run, settle],
   )
   const change = useCallback<Rooms['change']>(
-    async (booking, request) => settle(await run(() => api.change(booking.id, request))),
+    async (booking, request) => settle(await run(() => api.change(booking.id, request)), booking),
     [api, run, settle],
   )
   const extend = useCallback(
@@ -187,10 +211,12 @@ export function useRooms(enabled: boolean, api: RoomsApi = roomsApi): Rooms {
       setData(
         (current) => current && { ...current, mine: current.mine.filter((other) => other.id !== booking.id) },
       )
+      const left = startOfMinute(new Date())
+      move(booking.roomId, { ...booking, startsAt: left > booking.startsAt ? left : booking.startsAt }, null)
       setNotice({ tone: 'success', message: interpolate(text.done.released, { room: booking.roomName }) })
       return true
     },
-    [api, run, announce],
+    [api, run, move, announce],
   )
 
   const states = useMemo(() => roomStates(data?.agendas ?? null, now), [data, now])
@@ -203,7 +229,7 @@ export function useRooms(enabled: boolean, api: RoomsApi = roomsApi): Rooms {
     now,
     busy,
     notice,
-    loadDay: api.agendas,
+    loadDay,
     book,
     change,
     extend,

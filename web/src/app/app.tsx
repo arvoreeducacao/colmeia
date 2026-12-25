@@ -4,6 +4,7 @@ import { createBrowserRouter, RouterProvider } from 'react-router'
 import { useResource } from '../api/use-resource.js'
 import type { Session, SessionLoader } from '../session/session.js'
 import { SessionProvider } from '../session/session-context.js'
+import { BrandMark } from '../shell/brand-mark.js'
 import { messages } from '../shell/messages.js'
 import { Button } from '../ui/button.js'
 import { EmptyState } from '../ui/empty-state.js'
@@ -32,7 +33,14 @@ export function App({ features, loadSession }: { features: readonly Feature[]; l
   const session = useResource(loadSession)
   if (session.status === 'loading') {
     if (isPublicPath(window.location.pathname)) return null
-    return <Skeleton shape="shell" label={messages.loading} />
+    return (
+      <>
+        <Skeleton shape="shell" label={messages.loading} />
+        <span className="app-opening">
+          <BrandMark drawing />
+        </span>
+      </>
+    )
   }
   if (session.status === 'error') {
     return (

@@ -41,6 +41,7 @@
 
 .office-main {
   grid-area: main;
+  position: relative;
   min-width: 0;
   min-height: 0;
   display: flex;
@@ -841,6 +842,80 @@
   background: var(--st-risk);
 }
 
+.room-holders {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.room-holders li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.room-holders li > span:last-child {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.room-holders a {
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--ink);
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.room-holders a:hover {
+  text-decoration: underline;
+}
+
+.room-holders a:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+.room-holders small {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.plan-room .plan-holder {
+  font-weight: 550;
+  fill: var(--ink);
+}
+
+.office-opening {
+  position: absolute;
+  top: 32px;
+  left: 50%;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 6px 14px 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card);
+  font-size: 13px;
+  color: var(--ink-2);
+  transform: translateX(-50%);
+}
+
+.office-opening .working-line {
+  color: var(--mark);
+}
+
 .room-card-actions,
 .room-quick {
   display: flex;
@@ -1114,6 +1189,11 @@
   font-size: 12px;
   font-weight: 600;
   color: var(--ink);
+}
+
+.o3-room.is-held {
+  align-items: center;
+  padding-left: 4px;
 }
 
 .o3-room small {

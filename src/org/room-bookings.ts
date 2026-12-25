@@ -10,12 +10,16 @@ import {
   type RoomAgenda,
   type RoomAgendas,
   type RoomBooking,
+  type RoomHolder,
   type RoomSlot,
   withoutSlot,
 } from './room-booking.js'
 import type { RoomCalendar, RoomEvent } from './room-calendar.js'
+import type { RoomHold, RoomHoldStore } from './room-holds.js'
 
 const AGENDA_TTL_MS = 20_000
+const SETTLING_TTL_MS = 2_000
+const SETTLING_MS = 15_000
 const AGENDA_CACHE_LIMIT = 64
 const ANSWER_TRIES = 5
 const ANSWER_WAIT_MS = 600
@@ -26,23 +30,28 @@ type Refused = { status: 'refused'; reason: BookingRefusal }
 export type BookingResult = { status: 'booked'; booking: RoomBooking } | Refused
 export type ReleaseResult = { status: 'released' } | Refused
 
+export type RoomBooker = { id: string; name: string; email: string }
+
 export type RoomBookings = {
   agendas(email: string, date?: string): Promise<RoomAgendas | null>
   mine(email: string): Promise<RoomBooking[]>
-  book(email: string, roomId: string, request: BookRoomRequest): Promise<BookingResult>
-  change(email: string, bookingId: string, request: ChangeBookingRequest): Promise<BookingResult>
-  release(email: string, bookingId: string): Promise<ReleaseResult>
+  book(booker: RoomBooker, roomId: string, request: BookRoomRequest): Promise<BookingResult>
+  change(booker: RoomBooker, bookingId: string, request: ChangeBookingRequest): Promise<BookingResult>
+  release(booker: RoomBooker, bookingId: string): Promise<ReleaseResult>
 }
 
 export type RoomBookingsDeps = {
   calendar: RoomCalendar | null
   rooms: () => Promise<PlanRoom[]>
+  holds: RoomHoldStore
+  present: () => Promise<RoomBooker[]>
   timeZone: string
   now?: () => Date
   sleep?: (ms: number) => Promise<void>
 }
 
 type BookableRoom = PlanRoom & { calendarId: string }
+type RoomsDay = { busy: Map<string, RoomSlot[] | null>; holders: Map<string, RoomHolder[]> }
 
 const refused = (reason: BookingRefusal): Refused => ({ status: 'refused', reason })
 
@@ -66,33 +75,100 @@ export function roomDayUrl(calendarId: string, date: string, timeZone: string): 
 export function createRoomBookings({
   calendar,
   rooms,
+  holds,
+  present,
   timeZone,
   now = () => new Date(),
   sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
 }: RoomBookingsDeps): RoomBookings {
-  const cache = new Map<string, { until: number; busy: Promise<Map<string, RoomSlot[] | null>> }>()
+  const cache = new Map<string, { until: number; day: Promise<RoomsDay> }>()
+  let settledAt = 0
+  const forgetDays = () => {
+    cache.clear()
+    settledAt = now().getTime() + SETTLING_MS
+  }
 
-  const busyOn = (google: RoomCalendar, email: string, ids: string[], date: string) => {
-    const key = `${date} ${ids.join(' ')}`
+  const holderOf = async (
+    google: RoomCalendar,
+    hold: RoomHold,
+    booker: RoomBooker | undefined,
+    room: BookableRoom | undefined,
+  ): Promise<[string, RoomHolder] | null> => {
+    if (!booker || !room) return null
+    const event = await google.find(booker.email, hold.eventId).catch(() => null)
+    if (event?.answers[room.calendarId] !== 'accepted') return null
+    const { startsAt, endsAt } = event
+    return [room.id, { startsAt, endsAt, person: { id: booker.id, name: booker.name } }]
+  }
+
+  const holdersBetween = async (google: RoomCalendar, bookable: BookableRoom[], from: string, to: string) => {
+    const [kept, people] = await Promise.all([holds.between(from, to), present()])
+    const bookers = new Map(people.map((person) => [person.id, person]))
+    const byId = new Map(bookable.map((room) => [room.id, room]))
+    const found = await Promise.all(
+      kept.map((hold) => holderOf(google, hold, bookers.get(hold.personId), byId.get(hold.roomId))),
+    )
+    const holders = new Map<string, RoomHolder[]>()
+    for (const [roomId, holder] of found.filter((entry) => entry !== null))
+      holders.set(roomId, [...(holders.get(roomId) ?? []), holder])
+    return holders
+  }
+
+  const readDay = async (
+    google: RoomCalendar,
+    email: string,
+    bookable: BookableRoom[],
+    date: string,
+  ): Promise<RoomsDay> => {
+    const from = zonedTime(date, '00:00', timeZone).toISOString()
+    const to = zonedTime(dayAfter(date), '00:00', timeZone).toISOString()
+    const ids = bookable.map((room) => room.calendarId)
+    const [busy, holders] = await Promise.all([
+      google.busy(email, ids, from, to),
+      holdersBetween(google, bookable, from, to).catch((error: unknown) => {
+        console.error('who booked the rooms could not be read', error)
+        return new Map<string, RoomHolder[]>()
+      }),
+    ])
+    return { busy, holders }
+  }
+
+  const dayOf = (google: RoomCalendar, email: string, bookable: BookableRoom[], date: string) => {
+    const key = `${date} ${bookable.map((room) => room.calendarId).join(' ')}`
     const at = now().getTime()
     const kept = cache.get(key)
-    if (kept && kept.until > at) return kept.busy
+    if (kept && kept.until > at) return kept.day
     if (cache.size >= AGENDA_CACHE_LIMIT) cache.clear()
-    const busy = google.busy(
-      email,
-      ids,
-      zonedTime(date, '00:00', timeZone).toISOString(),
-      zonedTime(dayAfter(date), '00:00', timeZone).toISOString(),
-    )
-    cache.set(key, { until: at + AGENDA_TTL_MS, busy })
+    const day = readDay(google, email, bookable, date)
+    cache.set(key, { until: at + (at < settledAt ? SETTLING_TTL_MS : AGENDA_TTL_MS), day })
     const drop = () => {
-      if (cache.get(key)?.busy === busy) cache.delete(key)
+      if (cache.get(key)?.day === day) cache.delete(key)
     }
-    busy.then((found) => {
-      if ([...found.values()].includes(null)) drop()
+    day.then(({ busy }) => {
+      if ([...busy.values()].includes(null)) drop()
     }, drop)
-    return busy
+    return day
   }
+
+  const remember = async (act: () => Promise<void>) => {
+    try {
+      await act()
+    } catch (error) {
+      console.error('who booked a room could not be kept', error)
+    }
+    forgetDays()
+  }
+  const keepHold = (booker: RoomBooker, booking: RoomBooking) =>
+    remember(async () => {
+      await holds.keep({
+        eventId: booking.id,
+        roomId: booking.roomId,
+        personId: booker.id,
+        startsAt: booking.startsAt,
+        endsAt: booking.endsAt,
+      })
+      await holds.dropEndedBefore(new Date(now().getTime() - DAY_MS).toISOString())
+    })
 
   const isFree = async (
     google: RoomCalendar,
@@ -144,11 +220,12 @@ export function createRoomBookings({
       if (date < today || date > last) return null
       if (!calendar) return { date, timeZone, rooms: [] }
       const bookable = (await rooms()).filter(isBookable)
-      const ids = bookable.map((room) => room.calendarId)
-      const busy = await busyOn(calendar, email, ids, date).catch((error: unknown) => {
-        console.error('room agendas could not be read', error)
-        return new Map<string, RoomSlot[] | null>()
-      })
+      const { busy, holders } = await dayOf(calendar, email, bookable, date).catch(
+        (error: unknown): RoomsDay => {
+          console.error('room agendas could not be read', error)
+          return { busy: new Map(), holders: new Map() }
+        },
+      )
       return {
         date,
         timeZone,
@@ -156,6 +233,7 @@ export function createRoomBookings({
           (room): RoomAgenda => ({
             roomId: room.id,
             busy: busy.get(room.calendarId) ?? null,
+            holders: holders.get(room.id) ?? [],
             calendarUrl: roomDayUrl(room.calendarId, date, timeZone),
           }),
         ),
@@ -172,7 +250,8 @@ export function createRoomBookings({
       })
     },
 
-    async book(email, roomId, request) {
+    async book(booker, roomId, request) {
+      const { email } = booker
       const room = (await rooms()).find((candidate) => candidate.id === roomId)
       if (!room) return refused('unknown_room')
       if (!calendar || !isBookable(room)) return refused('room_without_calendar')
@@ -184,17 +263,19 @@ export function createRoomBookings({
         roomName: room.name,
         calendarId: room.calendarId,
       })
-      cache.clear()
+      forgetDays()
       const event = (await answered(calendar, email, created.id, room)) ?? created
       const booking = bookingOf(event, room)
       if (!booking || booking.answer === 'declined') {
         await calendar.remove(email, created.id, false)
         return refused('room_busy')
       }
+      await keepHold(booker, booking)
       return { status: 'booked', booking }
     },
 
-    async change(email, bookingId, request) {
+    async change(booker, bookingId, request) {
+      const { email } = booker
       const before = calendar && (await calendar.find(email, bookingId))
       if (!calendar || !before || Date.parse(before.endsAt) <= now().getTime())
         return refused('unknown_booking')
@@ -214,7 +295,7 @@ export function createRoomBookings({
         { ...(request.title === undefined ? {} : { title }), ...(moved ? next : {}) },
         before.hasGuests,
       )
-      cache.clear()
+      forgetDays()
       const after = moved ? await answered(calendar, email, bookingId, room) : { ...before, title }
       const booking = after && bookingOf(after, room)
       if (!booking) return refused('unknown_booking')
@@ -222,10 +303,11 @@ export function createRoomBookings({
         await calendar.change(email, bookingId, { title: before.title, ...own }, before.hasGuests)
         return refused('room_busy')
       }
+      await keepHold(booker, booking)
       return { status: 'booked', booking }
     },
 
-    async release(email, bookingId) {
+    async release({ email }, bookingId) {
       const event = calendar && (await calendar.find(email, bookingId))
       if (!calendar || !event) return refused('unknown_booking')
       const at = Math.floor(now().getTime() / MINUTE_MS) * MINUTE_MS
@@ -233,7 +315,7 @@ export function createRoomBookings({
       if (Date.parse(event.startsAt) < at)
         await calendar.change(email, bookingId, { endsAt: new Date(at).toISOString() }, event.hasGuests)
       else await calendar.remove(email, bookingId, event.hasGuests)
-      cache.clear()
+      await remember(() => holds.drop(bookingId))
       return { status: 'released' }
     },
   }

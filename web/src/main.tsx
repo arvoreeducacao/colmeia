@@ -17,6 +17,7 @@ import { loadedBuild, watchAssetFailures } from './app/build.js'
 import { features } from './app/features.js'
 import { recordThisReload } from './app/reload-record.js'
 import { createSessionLoader } from './session/session.js'
+import { listenResultKeys } from './ui/result-keys.js'
 
 const loadSession = createSessionLoader({
   fallback: import.meta.env.DEV
@@ -25,6 +26,7 @@ const loadSession = createSessionLoader({
 })
 
 watchAssetFailures()
+listenResultKeys(document)
 if (!import.meta.env.DEV) recordThisReload(loadedBuild())
 
 const root = document.getElementById('root')

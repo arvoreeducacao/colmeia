@@ -9,6 +9,7 @@ import {
 } from '../../../../src/org/room-booking.js'
 import { useResource } from '../../api/use-resource.js'
 import { interpolate } from '../../i18n/format.js'
+import { WorkingLine } from '../../shell/brand-mark.js'
 import { Button } from '../../ui/button.js'
 import { DatePicker } from '../../ui/date-picker.js'
 import { Dialog } from '../../ui/dialog.js'
@@ -22,6 +23,7 @@ import {
   clockRange,
   dayStrip,
   firstConflict,
+  formLength,
   formOf,
   formSlot,
   lastBookableDate,
@@ -128,6 +130,7 @@ export function RoomBookingForm({
   const [form, setForm] = useState<BookingForm>(() =>
     booking ? formOf(booking, timeZone) : suggestedForm(known, rooms.now, timeZone),
   )
+  const [length, setLength] = useState(() => formLength(form))
   const [tried, setTried] = useState(false)
   const [refusal, setRefusal] = useState<BookingRefusal | 'failed' | null>(null)
   const timesId = useId()
@@ -150,6 +153,7 @@ export function RoomBookingForm({
     () => (booking ? { startsAt: booking.startsAt, endsAt: booking.endsAt } : undefined),
     [booking],
   )
+  const reading = day.status === 'loading' || (day.status === 'ready' && day.data?.date !== date)
   const loaded = day.status === 'ready' && day.data?.date === date ? day.data : null
   const busy = loaded?.busy ? (own ? withoutSlot(loaded.busy, own) : mergeSlots(loaded.busy)) : null
   const slot = formSlot(form, timeZone)
@@ -166,6 +170,11 @@ export function RoomBookingForm({
   const change = (patch: Partial<BookingForm>) => {
     setRefusal(null)
     setForm((current) => ({ ...current, ...patch }))
+  }
+  const startAt = (from: string | null) => change(moveStart(form, from, length))
+  const endAt = (to: string | null) => {
+    setLength(formLength({ from: form.from, to }) ?? length)
+    change({ to })
   }
 
   const submit = async (event: FormEvent) => {
@@ -198,16 +207,8 @@ export function RoomBookingForm({
       />
       <fieldset className="room-times" aria-describedby={timeError ? timesId : undefined}>
         <legend className="e-visually-hidden">{text.times}</legend>
-        <TimeInput
-          label={text.from}
-          value={form.from}
-          step={15}
-          onChange={(from) => {
-            setRefusal(null)
-            setForm((current) => moveStart(current, from))
-          }}
-        />
-        <TimeInput label={text.to} value={form.to} step={15} onChange={(to) => change({ to })} />
+        <TimeInput label={text.from} value={form.from} step={15} onChange={startAt} />
+        <TimeInput label={text.to} value={form.to} step={15} onChange={endAt} />
       </fieldset>
       <div className="room-form-status" role="status">
         {timeError ? (
@@ -217,14 +218,7 @@ export function RoomBookingForm({
         ) : null}
       </div>
       {nextClock ? (
-        <Button
-          size="sm"
-          className="room-next"
-          onClick={() => {
-            setRefusal(null)
-            setForm((current) => moveStart(current, nextClock))
-          }}
-        >
+        <Button size="sm" className="room-next" onClick={() => startAt(nextClock)}>
           {interpolate(text.useNext, { time: nextClock })}
         </Button>
       ) : null}
@@ -233,7 +227,10 @@ export function RoomBookingForm({
         {date && busy ? (
           <DayAgenda busy={busy} chosen={slot} conflict={conflict !== null} date={date} timeZone={timeZone} />
         ) : (
-          <p className="room-day-text">{day.status === 'error' || loaded ? text.unread : text.loading}</p>
+          <p className={reading ? 'room-day-text is-working' : 'room-day-text'}>
+            {reading ? <WorkingLine /> : null}
+            {reading ? text.loading : text.unread}
+          </p>
         )}
       </section>
       {refusal ? (
@@ -244,6 +241,7 @@ export function RoomBookingForm({
       <div className="room-form-actions">
         <Button onClick={onClose}>{text.cancel}</Button>
         <Button type="submit" variant="primary" aria-disabled={rooms.busy} aria-busy={rooms.busy}>
+          {rooms.busy ? <WorkingLine /> : null}
           {rooms.busy ? (booking ? text.savingEdit : text.saving) : booking ? text.saveEdit : text.save}
         </Button>
       </div>

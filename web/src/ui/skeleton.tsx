@@ -315,7 +315,9 @@ function ShellBones() {
   return (
     <span className="sk-shell">
       <span className="sk-shell-side">
-        <Bone width="58%" height={14} />
+        <span className="sk-shell-brand">
+          <Bone width="96px" height={14} />
+        </span>
         <span className="sk-input" />
         {slots(8, 'link').map((link, index) => (
           <Bone key={link} width={lineWidth(index)} />

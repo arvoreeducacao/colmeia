@@ -11,12 +11,14 @@ import type { OfficePlanRepository } from './plan-store.js'
 import { createRoomBookingApi } from './room-booking-api.js'
 import { createRoomBookings } from './room-bookings.js'
 import type { RoomCalendar } from './room-calendar.js'
+import { inMemoryRoomHolds, type RoomHoldStore } from './room-holds.js'
 import type { OrgSource } from './source.js'
 
 export type OrgApiDeps = {
   source: OrgSource
   plans: OfficePlanRepository
   roomCalendar?: RoomCalendar | null
+  roomHolds?: RoomHoldStore
   timeZone?: string
   today?: () => string
   now?: () => Date
@@ -31,14 +33,23 @@ export function createOrgApi({
   source,
   plans,
   roomCalendar = null,
+  roomHolds = inMemoryRoomHolds(),
   timeZone = 'America/Sao_Paulo',
   today = utcToday,
   now,
 }: OrgApiDeps): Hono<AuthEnv> {
   const app = new Hono<AuthEnv>()
+  const present = async () => {
+    const day = today()
+    return (await source.listPeople())
+      .filter((person) => isPresent(person, day))
+      .map(({ id, name, workEmail }) => ({ id, name, email: workEmail }))
+  }
   const bookings = createRoomBookings({
     calendar: roomCalendar,
     rooms: async () => (await plans.read()).floors.flatMap((floor) => floor.rooms),
+    holds: roomHolds,
+    present,
     timeZone,
     now,
   })
@@ -89,6 +100,6 @@ export function createOrgApi({
     if (result.status === 'seated') return c.json({ deskId: deskOf(office, personId)?.id ?? null, office })
     return c.json({ error: result.status, office }, result.status === 'unknown_desk' ? 404 : 409)
   })
-  app.route('/office', createRoomBookingApi({ source, bookings, today }))
+  app.route('/office', createRoomBookingApi({ bookings, present }))
   return app
 }

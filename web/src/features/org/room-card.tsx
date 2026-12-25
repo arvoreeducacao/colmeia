@@ -4,10 +4,12 @@ import { localClock } from '../../../../src/admission/time.js'
 import type { MapFloor, Room } from '../../../../src/org/office.js'
 import type { RoomBooking } from '../../../../src/org/room-booking.js'
 import { interpolate } from '../../i18n/format.js'
+import { WorkingLine } from '../../shell/brand-mark.js'
 import { Button } from '../../ui/button.js'
 import { roomDetails } from './floor-plan.js'
 import { messages } from './messages.js'
-import { canExtend, isRunning, type QuickChoice, quickChoices } from './room-agenda.js'
+import { canExtend, holdersFrom, isRunning, type QuickChoice, quickChoices } from './room-agenda.js'
+import { RoomHolders } from './room-holders.js'
 import type { Rooms } from './use-rooms.js'
 
 const text = messages.office.booking
@@ -82,6 +84,11 @@ export function RoomCard({
   const timeZone = rooms.agendas?.timeZone ?? 'America/Sao_Paulo'
   const current = rooms.states.get(room.id)
   const mine = rooms.mine.find((booking) => booking.roomId === room.id && isRunning(booking, rooms.now))
+  const holders = agenda
+    ? holdersFrom(agenda, rooms.now).filter(
+        (holder) => !mine || Date.parse(holder.startsAt) !== Date.parse(mine.startsAt),
+      )
+    : []
   const kind = mine ? 'mine' : (current?.state.kind ?? 'unknown')
 
   return (
@@ -111,6 +118,7 @@ export function RoomCard({
               ? interpolate(text.card.mine, { time: localClock(new Date(mine.endsAt), timeZone) })
               : capital(current.label)}
           </p>
+          <RoomHolders holders={holders} now={rooms.now} timeZone={timeZone} />
           {mine ? (
             <RunningActions booking={mine} busySlots={agenda.busy} rooms={rooms} />
           ) : (
@@ -129,7 +137,7 @@ export function RoomCard({
             <Button variant={mine ? 'default' : 'primary'} onClick={onBook}>
               {current.state.kind === 'busy' || mine ? text.card.bookOther : text.card.book}
             </Button>
-            {current.state.kind === 'busy' && !mine ? (
+            {current.state.kind === 'busy' && !mine && !current.holder ? (
               <OutLink href={agenda.calendarUrl} title={text.card.whoHint}>
                 {text.card.who}
               </OutLink>
@@ -149,7 +157,13 @@ export function RoomCard({
 }
 
 function Unavailable({ rooms }: { rooms: Rooms }) {
-  if (rooms.status === 'loading') return <p className="desk-card-hint">{text.card.loading}</p>
+  if (rooms.status === 'loading')
+    return (
+      <p className="desk-card-hint is-working">
+        <WorkingLine />
+        {text.card.loading}
+      </p>
+    )
   if (rooms.status !== 'failed') return <p className="desk-card-hint">{text.card.off}</p>
   return (
     <>

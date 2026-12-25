@@ -68,7 +68,7 @@ describe('how to see the floor', () => {
     vi.stubGlobal('localStorage', storage({ 'colmeia.office.view': 'scene' }))
     const html = page()
     expect(html).toContain('<svg class="plan"')
-    expect(html).toContain('e-busy-bar')
+    expect(html).toContain('Montando o andar em 3D…')
     expect(html).toContain('Arraste para girar')
     expect(html).toContain('Salas deste andar')
   })
