@@ -21,6 +21,7 @@ import {
   type PlanIsland,
   type PlanRoom,
   type PlanZone,
+  roomCalendarIdSchema,
 } from '../../../../src/org/plan.js'
 import type { PeopleRow } from '../../../../src/profile/profile.js'
 import { interpolate, normalize, plural } from '../../i18n/format.js'
@@ -66,7 +67,7 @@ export type InspectorActions = {
   seat: (deskId: string, personId: string | null) => void
   updateRoom: (
     roomId: string,
-    patch: Partial<Pick<PlanRoom, 'name' | 'capacity' | 'equipment' | 'width' | 'height'>>,
+    patch: Partial<Pick<PlanRoom, 'name' | 'capacity' | 'equipment' | 'calendarId' | 'width' | 'height'>>,
   ) => void
   removeRoom: (roomId: string) => void
   updateZone: (zoneId: string, patch: Partial<Pick<PlanZone, 'kind' | 'label' | 'width' | 'height'>>) => void
@@ -667,7 +668,61 @@ function DeskPanel({
   )
 }
 
-function RoomPanel({ room, actions }: { room: PlanRoom; actions: InspectorActions }) {
+function RoomCalendarField({
+  room,
+  taken,
+  onChange,
+}: {
+  room: PlanRoom
+  taken: readonly (string | null)[]
+  onChange: (calendarId: string | null) => void
+}) {
+  const id = useId()
+  const [draft, setDraft] = useState(room.calendarId ?? '')
+  const [left, setLeft] = useState(false)
+  useEffect(() => {
+    setDraft((current) =>
+      current.trim().toLowerCase() === (room.calendarId ?? '') ? current : (room.calendarId ?? ''),
+    )
+  }, [room.calendarId])
+  const read = roomCalendarIdSchema.safeParse(draft)
+  const problem = !draft.trim()
+    ? null
+    : !read.success
+      ? text.room.calendarInvalid
+      : taken.includes(read.data)
+        ? text.room.calendarTwice
+        : null
+  const wrong = left && problem
+  return (
+    <div className="pln-field">
+      <label htmlFor={id}>{text.room.calendar}</label>
+      <Input
+        id={id}
+        value={draft}
+        autoComplete="off"
+        spellCheck={false}
+        aria-describedby={`${id}-hint`}
+        aria-invalid={wrong ? true : undefined}
+        onChange={(event) => {
+          const next = event.target.value
+          const parsed = roomCalendarIdSchema.safeParse(next)
+          setDraft(next)
+          setLeft(false)
+          if (!next.trim()) onChange(null)
+          else if (parsed.success && !taken.includes(parsed.data)) onChange(parsed.data)
+        }}
+        onBlur={() => setLeft(true)}
+      />
+      <small id={`${id}-hint`} className={wrong ? 'e-field-error' : 'pln-hint'}>
+        {wrong ? problem : text.room.calendarHint}
+      </small>
+    </div>
+  )
+}
+
+function RoomPanel({ plan, room, actions }: { plan: OfficePlan; room: PlanRoom; actions: InspectorActions }) {
+  const others = plan.floors.flatMap((floor) => floor.rooms).filter((other) => other.id !== room.id)
   return (
     <>
       <BackButton label={text.closePanel} onClick={() => actions.select({ kind: 'floor' })} />
@@ -697,6 +752,12 @@ function RoomPanel({ room, actions }: { room: PlanRoom; actions: InspectorAction
                 .slice(0, 12),
             })
           }
+        />
+        <RoomCalendarField
+          key={room.id}
+          room={room}
+          taken={others.map((other) => other.calendarId)}
+          onChange={(calendarId) => actions.updateRoom(room.id, { calendarId })}
         />
       </Section>
       <Section title={text.island.position}>
@@ -835,7 +896,7 @@ export function PlanInspector({
   }
   if (selection.kind === 'room') {
     const room = floor.rooms.find((item) => item.id === selection.id)
-    return room ? <RoomPanel key={room.id} room={room} actions={actions} /> : floorPanel
+    return room ? <RoomPanel key={room.id} plan={plan} room={room} actions={actions} /> : floorPanel
   }
   if (selection.kind === 'zone') {
     const zone = floor.zones.find((item) => item.id === selection.id)

@@ -4,7 +4,7 @@ import type { AuthEnv } from '../../../../src/auth/middleware.js'
 let devApi: Promise<Hono<AuthEnv>> | undefined
 
 async function createDevApi(): Promise<Hono<AuthEnv>> {
-  const [{ Hono }, { createOrgApi }, { exampleOrg }, { exampleOfficePlan }, store, source, session] =
+  const [{ Hono }, { createOrgApi }, { exampleOrg }, office, store, source, session, calendar] =
     await Promise.all([
       import('hono'),
       import('../../../../src/org/api.js'),
@@ -13,7 +13,9 @@ async function createDevApi(): Promise<Hono<AuthEnv>> {
       import('../../../../src/org/plan-store.js'),
       import('../../../../src/org/source.js'),
       import('../../session/fixture-session.js'),
+      import('../../../../src/org/room-calendar.js'),
     ])
+  const fromNow = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOString()
   const app = new Hono<AuthEnv>()
   app.use('*', async (c, next) => {
     c.set('viewer', {
@@ -26,7 +28,14 @@ async function createDevApi(): Promise<Hono<AuthEnv>> {
     '/',
     createOrgApi({
       source: source.inMemoryOrgSource(exampleOrg),
-      plans: store.inMemoryOfficePlans(exampleOfficePlan),
+      plans: store.inMemoryOfficePlans(office.exampleOfficePlan),
+      roomCalendar: calendar.inMemoryRoomCalendar({
+        [office.exampleRoomCalendarId(4, 1)]: [{ startsAt: fromNow(-20), endsAt: fromNow(40) }],
+        [office.exampleRoomCalendarId(4, 3)]: [
+          { startsAt: fromNow(95), endsAt: fromNow(155) },
+          { startsAt: fromNow(200), endsAt: fromNow(230) },
+        ],
+      }),
     }),
   )
   return app

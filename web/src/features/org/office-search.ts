@@ -38,6 +38,14 @@ export function findSeat(map: OfficeMap, personId: string): { floor: MapFloor; d
   return seatedDesks(map).find(({ person }) => person.id === personId)
 }
 
+export function findRoom(map: OfficeMap, roomId: string | null): { floor: MapFloor; room: Room } | undefined {
+  for (const floor of map.floors) {
+    const room = floor.rooms.find((candidate) => candidate.id === roomId)
+    if (room) return { floor, room }
+  }
+  return undefined
+}
+
 export function floorStats(floor: MapFloor): { desks: number; taken: number } {
   const desks = floor.islands.flatMap((island) => island.desks)
   return { desks: desks.length, taken: desks.filter((desk) => desk.person).length }

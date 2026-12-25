@@ -50,6 +50,7 @@ import { createMemoryModule } from './memory/index.js'
 import { createOffboardingModule } from './offboarding/index.js'
 import { offboardingSlack } from './offboarding/slack.js'
 import { createSlackTechBot, loadTechBotConfig } from './offboarding/tech-bot.js'
+import { createGoogleRoomCalendar } from './org/google-room-calendar.js'
 import { createOrgModule } from './org/module.js'
 import { createPastReviewsModule } from './past-reviews/index.js'
 import { createPeopleImportRoutes, localDay } from './people-import/routes.js'
@@ -871,7 +872,12 @@ const app = createApp(
     journeys,
     offboarding,
     promotion,
-    org: createOrgModule({ pool, core }),
+    org: createOrgModule({
+      pool,
+      core,
+      roomCalendar: calendarConfig ? createGoogleRoomCalendar(calendarConfig) : null,
+      timeZone: process.env.TIME_ZONE || undefined,
+    }),
     careers,
     time,
     access,

@@ -53,7 +53,14 @@ export function inMemoryOfficePlans(initial: OfficePlan = emptyOfficePlan): Offi
 
 type Box = { x: number; y: number; width: number; height: number }
 type FloorRow = { id: string; name: string; width: number; height: number }
-type RoomRow = Box & { id: string; floor_id: string; name: string; capacity: number; equipment: string[] }
+type RoomRow = Box & {
+  id: string
+  floor_id: string
+  name: string
+  capacity: number
+  equipment: string[]
+  calendar_id: string | null
+}
 type ZoneRow = Box & { id: string; floor_id: string; kind: ZoneKind; label: string | null }
 type IslandRow = {
   id: string
@@ -141,7 +148,7 @@ export class PostgresOfficePlans implements OfficePlanRepository {
       this.pool.query<{ revision: number }>('SELECT revision FROM office_plan'),
       this.pool.query<FloorRow>('SELECT id, name, width, height FROM office_floors ORDER BY sort_order'),
       this.pool.query<RoomRow>(
-        'SELECT id, floor_id, name, capacity, equipment, x, y, width, height FROM office_rooms ORDER BY sort_order',
+        'SELECT id, floor_id, name, capacity, equipment, calendar_id, x, y, width, height FROM office_rooms ORDER BY sort_order',
       ),
       this.pool.query<ZoneRow>(
         'SELECT id, floor_id, kind, label, x, y, width, height FROM office_zones ORDER BY sort_order',
@@ -164,7 +171,12 @@ export class PostgresOfficePlans implements OfficePlanRepository {
       floors: floors.rows.map(
         (floor): PlanFloor => ({
           ...floor,
-          rooms: (roomsByFloor.get(floor.id) ?? []).map(({ floor_id: _, ...room }) => room),
+          rooms: (roomsByFloor.get(floor.id) ?? []).map(
+            ({ floor_id: _, calendar_id: calendarId, ...room }) => ({
+              ...room,
+              calendarId,
+            }),
+          ),
           zones: (zonesByFloor.get(floor.id) ?? []).map(({ floor_id: _, ...zone }) => zone),
           islands: (islandsByFloor.get(floor.id) ?? []).map(
             (island): PlanIsland => ({
@@ -268,8 +280,8 @@ export class PostgresOfficePlans implements OfficePlanRepository {
       plan.floors.flatMap((floor) => pick(floor).map((item, index) => ({ floor, item, index })))
     for (const { floor, item: room, index } of floorRows((floor) => floor.rooms)) {
       await client.query(
-        `INSERT INTO office_rooms (id, floor_id, sort_order, name, capacity, equipment, x, y, width, height)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+        `INSERT INTO office_rooms (id, floor_id, sort_order, name, capacity, equipment, calendar_id, x, y, width, height)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
         [
           room.id,
           floor.id,
@@ -277,6 +289,7 @@ export class PostgresOfficePlans implements OfficePlanRepository {
           room.name,
           room.capacity,
           room.equipment,
+          room.calendarId,
           room.x,
           room.y,
           room.width,

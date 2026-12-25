@@ -6,6 +6,7 @@ import { messages } from './messages.js'
 import { arrowDirections, deskStatus, nearestDesk } from './my-desk.js'
 import type { OfficeSelection } from './office-search.js'
 import { floorStats } from './office-search.js'
+import type { RoomStates } from './room-agenda.js'
 import { shortName } from './search.js'
 
 const text = messages.office
@@ -36,25 +37,45 @@ function Windows({ floor }: { floor: MapFloor }) {
   )
 }
 
-function RoomShape({ room, selected }: { room: Room; selected: boolean }) {
+const tableHeight = 34
+const stateRoom = 78
+
+function RoomShape({
+  room,
+  selected,
+  status,
+}: {
+  room: Room
+  selected: boolean
+  status: { busy: boolean; label: string } | undefined
+}) {
   const tableWidth = Math.min(room.width - 80, 140)
+  const tableTop = status ? Math.max(room.height * 0.55, stateRoom) : room.height * 0.55
+  const hasTable = !status || tableTop + tableHeight + 8 <= room.height
   return (
-    <g className={selected ? 'plan-room is-selected' : 'plan-room'}>
+    <g className={`plan-room${status?.busy ? ' is-busy' : ''}${selected ? ' is-selected' : ''}`}>
       <rect className="plan-room-box" x={room.x} y={room.y} width={room.width} height={room.height} />
-      <rect
-        className="plan-furniture"
-        x={room.x + (room.width - tableWidth) / 2}
-        y={room.y + room.height * 0.55}
-        width={tableWidth}
-        height={34}
-        rx={6}
-      />
+      {hasTable ? (
+        <rect
+          className="plan-furniture"
+          x={room.x + (room.width - tableWidth) / 2}
+          y={room.y + tableTop}
+          width={tableWidth}
+          height={tableHeight}
+          rx={6}
+        />
+      ) : null}
       <text className="plan-room-name" x={room.x + 14} y={room.y + 26}>
         {room.name}
       </text>
       <text className="plan-small" x={room.x + 14} y={room.y + 46}>
         {roomDetails(room)}
       </text>
+      {status ? (
+        <text className="plan-small plan-room-state" x={room.x + 14} y={room.y + 64}>
+          {status.label}
+        </text>
+      ) : null}
     </g>
   )
 }
@@ -275,6 +296,13 @@ function SeatPill({ desk, lastRowY }: { desk: MapDesk; lastRowY: number }) {
 export type DeskPicking = {
   viewerId?: string
   onPick: (deskId: string | null) => void
+  onPickRoom?: (roomId: string | null) => void
+  rooms?: RoomStates
+}
+
+export function roomPickName(room: Room, rooms: RoomStates | undefined): string {
+  const details = [roomDetails(room), rooms?.get(room.id)?.label].filter(Boolean).join(', ')
+  return interpolate(text.booking.pick, { room: room.name, details })
 }
 
 type DeskTip = { deskId: string; x: number; y: number }
@@ -286,10 +314,12 @@ function firstDesk(desks: readonly MapDesk[]): MapDesk | undefined {
 function PickLayer({
   floor,
   selectedId,
+  selectedRoomId,
   picking,
 }: {
   floor: MapFloor
   selectedId: string | null
+  selectedRoomId: string | null
   picking: DeskPicking
 }) {
   const desks = floor.islands.flatMap((island) => island.desks)
@@ -335,6 +365,24 @@ function PickLayer({
 
   return (
     <g className="plan-pick">
+      {picking.onPickRoom
+        ? floor.rooms.map((room) => (
+            <foreignObject key={room.id} x={room.x} y={room.y} width={room.width} height={room.height}>
+              <button
+                type="button"
+                className="plan-pick-desk plan-pick-room"
+                aria-label={roomPickName(room, picking.rooms)}
+                aria-pressed={room.id === selectedRoomId}
+                onClick={() => picking.onPickRoom?.(room.id)}
+                onKeyDown={(event) => {
+                  if (event.key !== 'Escape' || !selectedRoomId) return
+                  event.preventDefault()
+                  picking.onPickRoom?.(null)
+                }}
+              />
+            </foreignObject>
+          ))
+        : null}
       {desks.map((desk) => (
         <foreignObject key={desk.id} x={desk.x} y={desk.y} width={desk.width} height={deskHeight}>
           <button
@@ -429,6 +477,10 @@ export function FloorPlan({
   const selectedDesk = selectedIsland?.desks.find((desk) => desk.id === selection?.id)
   const bounds = planBounds(floor)
   const interactive = Boolean(picking || children)
+  const roomStatus = (room: Room) => {
+    const status = picking?.rooms?.get(room.id)
+    return status && { busy: status.state.kind === 'busy', label: status.label }
+  }
   return (
     <svg
       className="plan"
@@ -462,6 +514,7 @@ export function FloorPlan({
             key={room.id}
             room={room}
             selected={selection?.kind === 'room' && selection.id === room.id}
+            status={roomStatus(room)}
           />
         ))}
         {floor.islands.map((island) => {
@@ -491,7 +544,14 @@ export function FloorPlan({
           <SeatPill desk={selectedDesk} lastRowY={Math.max(...selectedIsland.desks.map((desk) => desk.y))} />
         ) : null}
       </g>
-      {picking ? <PickLayer floor={floor} selectedId={selectedDesk?.id ?? null} picking={picking} /> : null}
+      {picking ? (
+        <PickLayer
+          floor={floor}
+          selectedId={selectedDesk?.id ?? null}
+          selectedRoomId={selection?.kind === 'room' ? selection.id : null}
+          picking={picking}
+        />
+      ) : null}
       {children}
     </svg>
   )

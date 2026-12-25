@@ -245,6 +245,7 @@ export function addRoom(
     name,
     capacity: 6,
     equipment: [],
+    calendarId: null,
     x: 40,
     y: 40,
     width: 200,
@@ -256,7 +257,7 @@ export function addRoom(
 export function updateRoom(
   plan: OfficePlan,
   roomId: string,
-  patch: Partial<Pick<PlanRoom, 'name' | 'capacity' | 'equipment' | 'width' | 'height'>>,
+  patch: Partial<Pick<PlanRoom, 'name' | 'capacity' | 'equipment' | 'calendarId' | 'width' | 'height'>>,
 ): OfficePlan {
   return mapFloors(plan, (floor) => ({
     ...floor,

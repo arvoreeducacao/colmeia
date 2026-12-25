@@ -20,11 +20,19 @@ const coordinate = z.number().int().min(0).max(5000)
 const length = z.number().int().min(1).max(5000)
 const box = { x: coordinate, y: coordinate, width: length, height: length }
 
+export const roomCalendarIdSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .max(254)
+  .regex(/^[a-z0-9._-]+@resource\.calendar\.google\.com$/)
+
 export const planRoomSchema = z.object({
   id: entityId,
   name: z.string().trim().min(1).max(60),
   capacity: z.number().int().min(1).max(500),
   equipment: z.array(z.string().trim().min(1).max(40)).max(12),
+  calendarId: roomCalendarIdSchema.nullable().default(null),
   ...box,
 })
 export type PlanRoom = z.infer<typeof planRoomSchema>
@@ -85,12 +93,17 @@ const planShape = z.object({
 export type OfficePlan = z.infer<typeof planShape>
 
 export type PlanProblem =
-  'duplicate_id' | 'desk_outside_island' | 'two_desks_in_one_place' | 'person_at_two_desks'
+  | 'duplicate_id'
+  | 'desk_outside_island'
+  | 'two_desks_in_one_place'
+  | 'person_at_two_desks'
+  | 'calendar_at_two_rooms'
 
 export function findPlanProblems(plan: OfficePlan): { problem: PlanProblem; path: (string | number)[] }[] {
   const problems: { problem: PlanProblem; path: (string | number)[] }[] = []
   const ids = new Set<string>()
   const seated = new Set<string>()
+  const calendars = new Set<string>()
   const claim = (id: string, path: (string | number)[]) => {
     if (ids.has(id)) problems.push({ problem: 'duplicate_id', path })
     ids.add(id)
@@ -100,6 +113,10 @@ export function findPlanProblems(plan: OfficePlan): { problem: PlanProblem; path
     claim(floor.id, [...at, 'id'])
     floor.rooms.forEach((room, index) => {
       claim(room.id, [...at, 'rooms', index, 'id'])
+      if (!room.calendarId) return
+      if (calendars.has(room.calendarId))
+        problems.push({ problem: 'calendar_at_two_rooms', path: [...at, 'rooms', index, 'calendarId'] })
+      calendars.add(room.calendarId)
     })
     floor.zones.forEach((zone, index) => {
       claim(zone.id, [...at, 'zones', index, 'id'])

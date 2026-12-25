@@ -811,6 +811,240 @@
   margin: 0;
 }
 
+.plan-room.is-busy .plan-room-box {
+  fill: var(--sel);
+}
+
+.plan-room.is-busy .plan-room-state {
+  font-weight: 550;
+  fill: var(--ink-2);
+}
+
+.plan-pick-room {
+  border-radius: 0;
+}
+
+.room-card.is-free .desk-card-dot,
+.room-card.is-busy .desk-card-dot,
+.room-card.is-mine .desk-card-dot {
+  width: 9px;
+  border-radius: 50%;
+}
+
+.room-card.is-free .desk-card-dot {
+  border-color: var(--st-ok);
+  background: var(--st-ok);
+}
+
+.room-card.is-busy .desk-card-dot {
+  border-color: var(--st-risk);
+  background: var(--st-risk);
+}
+
+.room-card-actions,
+.room-quick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.room-card-actions {
+  column-gap: 14px;
+}
+
+.room-quick {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.room-out {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.room-booking {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px 12px;
+}
+
+.room-booking-main {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.room-booking-main b {
+  font-weight: 550;
+}
+
+.room-booking-main:hover b {
+  text-decoration: underline;
+}
+
+.room-booking-main:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+  border-radius: 3px;
+}
+
+.room-booking-main small {
+  overflow: hidden;
+  max-width: 100%;
+  font-size: 12px;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.room-booking-note {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.room-booking-note.is-declined {
+  color: var(--st-risk-ink);
+}
+
+.room-booking-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.room-booking-actions .desk-card-link {
+  margin-left: 6px;
+}
+
+.e-dialog-center.room-dialog {
+  --dialog-width: 480px;
+}
+
+.room-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.room-times {
+  display: flex;
+  gap: 16px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.room-form-status {
+  margin-top: -10px;
+}
+
+.room-form-status p {
+  margin: 0;
+}
+
+.room-next {
+  align-self: flex-start;
+  margin-top: -8px;
+}
+
+.room-agenda {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line-2);
+}
+
+.room-agenda h3 {
+  margin: 0;
+}
+
+.room-day-line {
+  position: relative;
+  height: 32px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--canvas);
+}
+
+.room-day-line i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--line);
+}
+
+.room-day-busy {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: var(--cera-empty);
+}
+
+.room-day-chosen {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  min-width: 4px;
+  border-radius: 5px;
+  background: var(--mark);
+}
+
+.room-day-chosen.is-conflict {
+  background: var(--st-risk);
+}
+
+.room-day-hours {
+  position: relative;
+  height: 16px;
+  margin: 4px 1px 0;
+}
+
+.room-day-hours small {
+  position: absolute;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  transform: translateX(-50%);
+}
+
+.room-day-text {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.room-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.room-form [aria-disabled="true"] {
+  opacity: 0.7;
+  cursor: progress;
+}
+
 .office-3d-frame {
   flex: 1 1 auto;
 }

@@ -6,6 +6,8 @@ const uuid = (group: string, n: number) => `00000000-0000-4000-8000-${group}${St
 export const exampleFloorId = (floor: number) => uuid('f000', floor)
 export const exampleDeskId = (floor: number, desk: number) => uuid(`d${floor}00`, desk)
 export const exampleRoomId = (floor: number, room: number) => uuid(`c${floor}00`, room)
+export const exampleRoomCalendarId = (floor: number, room: number) =>
+  `example-room-${floor}-${room}@resource.calendar.google.com`
 const zoneId = (floor: number, zone: number) => uuid(`e${floor}00`, zone)
 const islandId = (floor: number, first: number) => uuid(`b${floor}00`, first)
 
@@ -89,7 +91,17 @@ const room = (
   box: number[],
 ) => {
   const [x = 0, y = 0, width = 1, height = 1] = box
-  return { id: exampleRoomId(floor, n), name, capacity, equipment, x, y, width, height }
+  return {
+    id: exampleRoomId(floor, n),
+    name,
+    capacity,
+    equipment,
+    calendarId: exampleRoomCalendarId(floor, n),
+    x,
+    y,
+    width,
+    height,
+  }
 }
 
 const zone = (floor: number, n: number, kind: PlanFloor['zones'][number]['kind'], box: number[]) => {
@@ -127,7 +139,7 @@ export const exampleOfficePlan: OfficePlan = {
       height: 780,
       rooms: [
         room(4, 1, 'Favo', 7, [], [20, 20, 220, 150]),
-        room(4, 2, 'Alvéolo', 4, [], [240, 20, 140, 150]),
+        { ...room(4, 2, 'Alvéolo', 4, [], [240, 20, 140, 150]), calendarId: null },
         room(4, 3, 'Néctar', 5, [], [380, 20, 150, 150]),
         room(4, 4, 'Jardim', 7, ['TV'], [790, 20, 230, 170]),
       ],

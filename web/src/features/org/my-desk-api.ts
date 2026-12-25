@@ -1,16 +1,12 @@
 import { myDeskAnswerSchema, myDeskRefusalSchema } from '../../../../src/org/my-desk.js'
 import type { MyDeskOutcome } from './my-desk.js'
+import { type OfficeFetcher, officeFetcher } from './office-fetcher.js'
 
 export const myDeskPath = '/api/org/office/my-desk'
 
-async function defaultFetcher(input: string, init?: RequestInit): Promise<Response> {
-  if (!import.meta.env.DEV) return fetch(input, init)
-  return (await import('./dev-office.js')).devAwareFetch(input, init)
-}
-
 export async function saveMyDesk(
   deskId: string | null,
-  fetcher: (input: string, init?: RequestInit) => Promise<Response> = defaultFetcher,
+  fetcher: OfficeFetcher = officeFetcher,
 ): Promise<MyDeskOutcome> {
   try {
     const response = await fetcher(myDeskPath, {
