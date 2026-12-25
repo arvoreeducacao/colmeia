@@ -3,10 +3,32 @@
   --plan-line: color-mix(in srgb, var(--faint) 45%, var(--card));
   --plan-line-strong: color-mix(in srgb, var(--faint) 70%, var(--card));
   --plan-glass: color-mix(in srgb, var(--mark) 45%, var(--card));
+  --o3-ground: var(--card);
+  --o3-slab: color-mix(in srgb, var(--line) 55%, var(--canvas));
+  --o3-wall: color-mix(in srgb, var(--faint) 20%, var(--card));
+  --o3-line: var(--plan-line);
+  --o3-solid: var(--card);
+  --o3-chair: var(--cera-empty);
+  --o3-free: var(--card);
+  --o3-taken: var(--sel);
+  --o3-reserved: var(--cera-empty);
+  --o3-screen: color-mix(in srgb, var(--ink) 66%, var(--card));
+  --o3-person: color-mix(in srgb, var(--mark) 42%, var(--card));
 }
 
 :root[data-theme="dark"] {
   --plan-wall: color-mix(in srgb, var(--ink) 45%, var(--card));
+  --o3-ground: color-mix(in srgb, var(--ink) 17%, var(--card));
+  --o3-slab: color-mix(in srgb, var(--ink) 11%, var(--card));
+  --o3-wall: color-mix(in srgb, var(--ink) 24%, var(--card));
+  --o3-line: color-mix(in srgb, var(--ink) 48%, var(--card));
+  --o3-solid: color-mix(in srgb, var(--ink) 30%, var(--card));
+  --o3-chair: color-mix(in srgb, var(--ink) 40%, var(--card));
+  --o3-free: color-mix(in srgb, var(--ink) 36%, var(--card));
+  --o3-taken: color-mix(in srgb, var(--mark) 44%, var(--card));
+  --o3-reserved: color-mix(in srgb, var(--ink) 20%, var(--card));
+  --o3-screen: color-mix(in srgb, var(--ink) 72%, var(--card));
+  --o3-person: color-mix(in srgb, var(--mark) 66%, var(--card));
 }
 
 .office {
@@ -157,6 +179,27 @@
 .office-key.is-mine {
   border-color: var(--mark);
   background: var(--mark);
+}
+
+.office-legend.is-scene .office-key {
+  background: var(--o3-free);
+}
+
+.office-legend.is-scene .office-key.is-taken {
+  background: var(--o3-taken);
+}
+
+.office-legend.is-scene .office-key.is-reserved {
+  border-style: solid;
+  background: var(--o3-reserved);
+}
+
+.office-legend.is-scene .office-key.is-mine {
+  background: var(--mark);
+}
+
+.office-legend.is-scene .office-key.is-selected {
+  background: none;
 }
 
 .office-side {
@@ -768,6 +811,181 @@
   margin: 0;
 }
 
+.office-3d-frame {
+  flex: 1 1 auto;
+}
+
+.office-3d {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0;
+  overflow: hidden;
+  isolation: isolate;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  cursor: grab;
+  user-select: none;
+}
+
+.office-3d:active {
+  cursor: grabbing;
+}
+
+.office-3d:focus-visible {
+  outline: 2px solid var(--mark);
+  outline-offset: 2px;
+}
+
+.office-3d-canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+
+.o3-labels {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.o3-label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  visibility: hidden;
+  will-change: transform;
+}
+
+.o3-label > span {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+.o3-room {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--card);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.o3-room small {
+  display: none;
+  font-size: 11px;
+  font-weight: 450;
+  color: var(--muted);
+}
+
+.o3-room.is-selected {
+  border-color: var(--mark);
+  background: var(--sel);
+}
+
+.o3-island,
+.o3-zone {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--card) 78%, transparent);
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.o3-island {
+  font-weight: 600;
+  color: var(--ink-2);
+}
+
+.o3-desk {
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--mark);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--mark-ink);
+}
+
+.o3-person {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.o3-person .e-ini {
+  background: var(--sel);
+  border-color: var(--card);
+  color: var(--mark);
+}
+
+.o3-person.is-mine .e-ini {
+  background: var(--mark);
+  color: var(--mark-ink);
+}
+
+.o3-person.is-mine .e-ini,
+.o3-person.is-selected .e-ini {
+  box-shadow: 0 0 0 2px var(--mark);
+}
+
+.o3-name {
+  display: none;
+  order: -1;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--card) 88%, transparent);
+  font-size: 11px;
+  font-weight: 550;
+  color: var(--ink);
+}
+
+.is-far .o3-person:not(.is-mine, .is-selected) {
+  display: none;
+}
+
+.is-near .o3-room small {
+  display: inline;
+}
+
+.is-near .o3-name,
+.o3-person.is-selected .o3-name {
+  display: block;
+}
+
+.is-crowded .o3-person:not(.is-selected) .o3-name {
+  display: none;
+}
+
+.office-hint {
+  margin-left: auto;
+}
+
+.office-hint span + span {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  .office-hint span {
+    display: none;
+  }
+
+  .office-hint span + span {
+    display: inline;
+  }
+}
+
 @media (max-width: 640px) {
   .desk-card {
     left: 8px;
@@ -855,7 +1073,7 @@
 
   .office-side {
     border-left: none;
-    border-bottom: 1px solid var(--line);
+    border-top: 1px solid var(--line);
     overflow: visible;
   }
 
@@ -870,5 +1088,14 @@
 
   .office-plan {
     max-height: 70vh;
+  }
+
+  .office-3d {
+    flex: none;
+    height: min(62vh, 400px);
+  }
+
+  .office-hint {
+    margin-left: 0;
   }
 }
