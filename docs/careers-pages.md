@@ -3,7 +3,7 @@
 The careers pages are built outside Colmeia, by a person or an assistant, and sent in. Colmeia does not edit them as code. Two doors take a page, and both follow this format:
 
 - the MCP tool `save_careers_page_version` (see `docs/mcp.md`), with the two files as `html` and `css`;
-- a zip upload on the pages screen (planned), with the two files at the root of the zip.
+- a zip upload on the pages screen, with the two files at the root of the zip (the reasons a zip is refused are in `src/careers/pages/README.md`).
 
 Every page sent is saved as a new version. Publishing chooses the version people see, and any older version can be published again. The page versions live in `src/careers/pages`; the MCP tool `get_careers_page_format` answers with the same fields and rules as this file, from `src/mcp/careers-format.ts`.
 
