@@ -44,6 +44,14 @@ describe('who acts on a flow step', () => {
     const followed = { ...subject, requestedBy: people.analyst }
     expect(canFollow(viewer(people.analyst), followed)).toBe(true)
     expect(canFollow(viewer(people.peer), followed)).toBe(false)
+    expect(canFollow(viewer(people.analyst), { ...subject, requestedBy: null })).toBe(false)
+  })
+
+  it('gives nothing to a leader the subject no longer has', () => {
+    const left = { leaderId: null, isLeaderAbove: false, requestedBy: null }
+    expect(canFollow(viewer(people.manager), left)).toBe(false)
+    expect(canAct(viewer(people.manager), 'leader', left)).toBe(false)
+    expect(canFollow(viewer(people.peopleTeam, ['people_team']), left)).toBe(true)
   })
 })
 

@@ -2,7 +2,7 @@ import type { Viewer } from '../core/types.js'
 import type { StepOwner } from './types.js'
 
 export type FlowSubject = {
-  leaderId: string
+  leaderId: string | null
   isLeaderAbove: boolean
 }
 
@@ -16,6 +16,6 @@ export function canAct(viewer: Viewer, owner: StepOwner, subject: FlowSubject): 
   return false
 }
 
-export function canFollow(viewer: Viewer, subject: FlowSubject & { requestedBy: string }): boolean {
+export function canFollow(viewer: Viewer, subject: FlowSubject & { requestedBy: string | null }): boolean {
   return isPeopleTeam(viewer) || viewer.personId === subject.requestedBy || canAct(viewer, 'leader', subject)
 }

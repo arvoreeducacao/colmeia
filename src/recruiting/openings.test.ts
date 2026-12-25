@@ -1,11 +1,13 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { ModelGatewayError } from '../agents/gateway.js'
 import { people } from '../core/fixtures.js'
+import { CoreStore } from '../core/store.js'
+import type { Person } from '../core/types.js'
 import { testDatabaseUrl } from '../db/test-database.js'
 import { FlowStore } from '../flows/store.js'
 import { slugify, titleSimilarity } from './openings.js'
 import { diversityContext } from './prompts.js'
-import { createHarness, type Harness, NOW } from './test-harness.js'
+import { candidate, createHarness, type Harness, NOW } from './test-harness.js'
 
 describe('opening helpers', () => {
   it('builds slugs without accents and compares titles by shared words', () => {
@@ -287,6 +289,80 @@ describe.skipIf(!testDatabaseUrl)('openings from a request', () => {
       "SELECT error FROM agent_actions WHERE action = 'opening_intake' AND error IS NOT NULL",
     )
     expect(rows.map((r) => r.error)).toEqual(['gateway down'])
+  })
+})
+
+describe.skipIf(!testDatabaseUrl)('access to an opening follows who leads today', () => {
+  let h: Harness
+  let core: CoreStore
+
+  beforeAll(async () => {
+    h = await createHarness()
+    core = new CoreStore(h.pool, h.vault)
+  }, 30_000)
+
+  afterAll(async () => {
+    await h.close()
+  })
+
+  const reportsTo = async (id: string, leaderId: string | null) => {
+    const person = (await core.getPerson(id)) as Person
+    await core.upsertPerson({ ...person, leaderId })
+  }
+
+  const applicationStatus = async (as: string, applicationId: string) =>
+    (await h.call(as, 'GET', `/applications/${applicationId}`)).status
+
+  it('ends the access of who leads the opening when somebody else leads the team', async () => {
+    const opening = await h.openOpening()
+    const body = candidate('Rosa Lima', 'rosa@example.com')
+    await h.apply(opening.slug, body)
+    const applicationId = await h.applicationIdOf(body.email)
+    expect(await applicationStatus(people.manager, applicationId)).toBe(200)
+
+    await reportsTo(people.analyst, people.peer)
+    expect(await applicationStatus(people.manager, applicationId)).toBe(200)
+
+    const team = { id: '00000000-0000-4000-8000-0000000000a1', name: 'Novos Negócios', parentId: null }
+    await core.upsertTeam({ ...team, leadId: people.manager })
+    await h.pool.query('UPDATE recruiting_openings SET team_id = $1 WHERE id = $2', [team.id, opening.id])
+    expect(await applicationStatus(people.manager, applicationId)).toBe(200)
+
+    await core.upsertTeam({ ...team, leadId: people.peer })
+    expect(await applicationStatus(people.manager, applicationId)).toBe(404)
+    expect((await h.call(people.manager, 'GET', `/openings/${opening.id}/draft`)).status).toBe(404)
+    expect(await applicationStatus(people.peopleTeam, applicationId)).toBe(200)
+    expect(await applicationStatus(people.director, applicationId)).toBe(200)
+
+    await reportsTo(people.analyst, people.manager)
+    expect(await applicationStatus(people.manager, applicationId)).toBe(200)
+  })
+
+  it('ends the access to a closed opening when the person leads nobody', async () => {
+    const opening = await h.openOpening()
+    await h.call(people.peopleTeam, 'POST', `/openings/${opening.id}/close`)
+    expect((await h.call(people.manager, 'GET', `/openings/${opening.id}/draft`)).status).toBe(200)
+    await reportsTo(people.analyst, people.peer)
+    expect((await h.call(people.manager, 'GET', `/openings/${opening.id}/draft`)).status).toBe(404)
+    await reportsTo(people.analyst, people.manager)
+  })
+
+  it('lets who asked follow the request, and the candidates only while leading the opening', async () => {
+    const asked = await h.call(people.director, 'POST', '/requests', {
+      text: 'Preciso de um SDR júnior no time do Otavio.',
+      hiringManagerId: people.manager,
+    })
+    const id = asked.body.opening.id as string
+    await reportsTo(people.manager, people.ceo)
+    expect((await h.call(people.director, 'GET', `/openings/${id}/request`)).status).toBe(200)
+    await h.call(people.director, 'POST', `/openings/${id}/answers`, {
+      answers: [{ questionId: 'onsite', answer: '3' }],
+    })
+    expect((await h.call(people.director, 'GET', `/openings/${id}/draft`)).status).toBe(200)
+    await h.call(people.peopleTeam, 'POST', `/openings/${id}/decision`, { decision: 'approve' })
+    expect((await h.call(people.director, 'GET', `/openings/${id}/draft`)).status).toBe(404)
+    await reportsTo(people.manager, people.director)
+    expect((await h.call(people.director, 'GET', `/openings/${id}/draft`)).status).toBe(200)
   })
 })
 
