@@ -1,17 +1,13 @@
 import { CaretDown, CaretRight, Check } from '@phosphor-icons/react'
-import { type CSSProperties, type ReactNode, useEffect, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { interpolate, plural } from '../i18n/format.js'
 import { messages } from './messages.js'
 
-export type AiMarkState = 'idle' | 'working' | 'done'
+export type AiMarkState = 'idle' | 'working' | 'asking'
 
-const bees = [
-  { cx: 4.4, cy: 11.3, r: 0.9, opacity: 0.55, gx: 4.4, gy: -3.5 },
-  { cx: 6.4, cy: 9.5, r: 1.1, opacity: 0.75, gx: 2.4, gy: -1.7 },
-  { cx: 8.8, cy: 7.8, r: 1.35, opacity: 1, gx: 0, gy: 0 },
-  { cx: 11.6, cy: 5.6, r: 1.5, opacity: 1, gx: -2.8, gy: 2.2 },
-  { cx: 10.8, cy: 9.9, r: 0.95, opacity: 0.85, gx: -2, gy: -2.1 },
-] as const
+const written = 'M1.8 17C6.6 17 9.6 6 6.6 6C3.8 6 5.4 17 10.2 17C15 17 17.2 6 14.4 6C11.6 6 12.8 17 18 17'
+const loops = 6
+const writing = `M-12.8 17${'c4.8 0 7.6 -11 4.8 -11c-2.8 0 -1.4 11 3 11'.repeat(loops)}`
 
 export function AiMark({
   state = 'idle',
@@ -29,17 +25,18 @@ export function AiMark({
     className ?? '',
   ]
   return (
-    <svg className={names.filter(Boolean).join(' ')} viewBox="0 0 16 16" aria-hidden="true" focusable="false">
-      {bees.map((bee) => (
-        <circle
-          key={`${bee.cx}-${bee.cy}`}
-          cx={bee.cx}
-          cy={bee.cy}
-          r={bee.r}
-          opacity={bee.opacity}
-          style={{ '--gx': `${bee.gx}px`, '--gy': `${bee.gy}px` } as CSSProperties}
-        />
-      ))}
+    <svg className={names.filter(Boolean).join(' ')} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      {state === 'working' ? (
+        <g className="e-ai-writing">
+          <path className="e-ai-ink" d={writing} pathLength={loops} />
+          <path className="e-ai-pen" d={writing} pathLength={loops} />
+        </g>
+      ) : (
+        <>
+          <path d={written} />
+          <circle className="e-ai-tip" cx="21.2" cy="16.8" r="2.3" />
+        </>
+      )}
     </svg>
   )
 }

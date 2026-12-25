@@ -159,7 +159,7 @@ export function RoomCard({
 function Unavailable({ rooms }: { rooms: Rooms }) {
   if (rooms.status === 'loading')
     return (
-      <p className="desk-card-hint is-working">
+      <p className="desk-card-hint has-working-line">
         <WorkingLine />
         {text.card.loading}
       </p>

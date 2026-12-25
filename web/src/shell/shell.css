@@ -63,7 +63,7 @@
   fill: currentColor;
 }
 
-.is-working {
+.has-working-line {
   display: flex;
   align-items: center;
   gap: 8px;

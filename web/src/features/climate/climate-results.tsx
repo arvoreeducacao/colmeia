@@ -2,12 +2,12 @@ import { LockSimple } from '@phosphor-icons/react'
 import { type ReactNode, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { formatCalendarDate, interpolate, plural } from '../../i18n/format.js'
+import { AiMark } from '../../ui/ai.js'
 import { Button } from '../../ui/button.js'
 import { TableEmpty } from '../../ui/data-table.js'
 import { HelpTip } from '../../ui/help-tip.js'
 import { Select } from '../../ui/select.js'
 import { type Status, StatusDot } from '../../ui/status-dot.js'
-import { AiMark } from './ai-mark.js'
 import type {
   GroupQuestion,
   IdentifiedAnswer,

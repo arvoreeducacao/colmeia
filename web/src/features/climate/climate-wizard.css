@@ -264,50 +264,10 @@
   color: var(--muted);
 }
 
-.cw-mark {
-  flex: none;
-  width: 16px;
-  height: 16px;
-  fill: var(--mark);
-}
-
-.cw-mark-lg {
-  width: 24px;
-  height: 24px;
-}
-
-.cw-mark-working circle {
-  animation: cw-hum 1.6s var(--ease) infinite alternate;
-  transform-box: fill-box;
-  transform-origin: center;
-}
-
-.cw-mark-working circle:nth-child(2) {
-  animation-delay: 0.12s;
-}
-
-.cw-mark-working circle:nth-child(3) {
-  animation-delay: 0.24s;
-}
-
-.cw-mark-working circle:nth-child(4) {
-  animation-delay: 0.36s;
-}
-
-.cw-mark-working circle:nth-child(5) {
-  animation-delay: 0.48s;
-}
-
 @keyframes cw-enter {
   from {
     opacity: 0;
     transform: translateY(6px);
-  }
-}
-
-@keyframes cw-hum {
-  to {
-    transform: translate(var(--gx), var(--gy));
   }
 }
 
@@ -867,7 +827,6 @@
   .cw-view,
   .cw-theme,
   .cw-q,
-  .cw-mark-working circle,
   .cw-shimmer,
   .cw-bone,
   .cw-toast {

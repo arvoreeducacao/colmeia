@@ -227,7 +227,7 @@ export function RoomBookingForm({
         {date && busy ? (
           <DayAgenda busy={busy} chosen={slot} conflict={conflict !== null} date={date} timeZone={timeZone} />
         ) : (
-          <p className={reading ? 'room-day-text is-working' : 'room-day-text'}>
+          <p className={reading ? 'room-day-text has-working-line' : 'room-day-text'}>
             {reading ? <WorkingLine /> : null}
             {reading ? text.loading : text.unread}
           </p>
