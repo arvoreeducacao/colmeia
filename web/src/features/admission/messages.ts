@@ -248,6 +248,19 @@ export const messages = {
     },
     messagesTitle: 'O que você recebeu',
     sentOn: 'enviada em {date}',
+    history: {
+      title: 'A sua história',
+      joined: 'Você entrou na Árvore',
+      pending: 'Com você agora',
+      lessons: '{done} de {total} lições feitas',
+      resume: 'Continuar',
+      facts: {
+        since: 'de casa, desde {date}',
+        position: 'Cargo',
+        team: 'Time',
+        leader: 'Liderança',
+      },
+    },
   },
   emails: {
     title: 'E-mails para {name}',

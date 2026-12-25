@@ -15,6 +15,7 @@ import { HelpTip } from '../../ui/help-tip.js'
 import { ModelHead } from '../../ui/model-head.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { type Status, StatusDot } from '../../ui/status-dot.js'
+import { type Contact, loadLeader } from '../leadership/api.js'
 import { localToday, tenure } from './format.js'
 import { loadMyTeam } from './load.js'
 import { messages } from './messages.js'
@@ -24,20 +25,45 @@ import { MAX_OFFBOARDINGS, OffboardingBar, type Outcome, outcomeLines } from './
 const text = messages.myTeam
 const status = messages.person.status
 
-export function memberDetails(member: TeamMember, today: string): string[] {
-  const parts: string[] = []
-  if (member.group === 'arriving') {
-    parts.push(
-      member.startDate
-        ? interpolate(status.arriving, { date: formatCalendarDate(member.startDate) })
-        : status.arrivingSoon,
-    )
-  } else if (member.group === 'on_leave') parts.push(status.on_leave)
-  else if (member.status === 'onboarding') parts.push(status.onboarding)
-  else if (member.startDate) parts.push(interpolate(text.tenure, { tenure: tenure(member.startDate, today) }))
-  const leads = plural(member.reportsCount, text.leads)
-  if (leads) parts.push(leads)
-  return parts
+export function memberState(member: TeamMember, today: string): string {
+  if (member.group === 'arriving')
+    return member.startDate
+      ? interpolate(status.arriving, { date: formatCalendarDate(member.startDate) })
+      : status.arrivingSoon
+  if (member.group === 'on_leave') return status.on_leave
+  if (member.status === 'onboarding') return status.onboarding
+  return member.startDate ? interpolate(text.tenure, { tenure: tenure(member.startDate, today) }) : ''
+}
+
+export type Talk = { text: string; late: boolean }
+export type TeamTalks = Record<string, Talk>
+
+export function teamTalks(contacts: readonly Contact[]): TeamTalks {
+  return Object.fromEntries(
+    contacts.map(({ person, daysWithout, late }) => [
+      person.id,
+      { text: daysWithout === null ? text.noTalk : plural(daysWithout, text.lastTalk), late },
+    ]),
+  )
+}
+
+type Columns = { leads: boolean; talks: boolean; actions: boolean }
+
+export function teamColumns(
+  sections: readonly TeamSection[],
+  actions: TeamActions | undefined,
+  talks: TeamTalks | undefined,
+): Columns {
+  const members = sections.flatMap((section) => section.people)
+  return {
+    leads: members.some((member) => member.reportsCount > 0),
+    talks: members.some((member) => talkOf(member, talks) !== undefined),
+    actions: members.some((member) => hasActions(actions?.[member.id])),
+  }
+}
+
+export function talkOf(member: TeamMember, talks: TeamTalks | undefined): Talk | undefined {
+  return member.group === 'arriving' ? undefined : talks?.[member.id]
 }
 
 export type Picking = { chosen: readonly string[]; toggle: (personId: string) => void }
@@ -85,30 +111,45 @@ function MemberCard({
   member,
   today,
   actions,
+  talk,
+  columns,
   picking,
 }: {
   member: TeamMember
   today: string
   actions?: MemberActions
+  talk?: Talk
+  columns: Columns
   picking?: Picking
 }) {
   const lines = memberActionLines(member, actions)
   const away = useOpensInPeopleOps(`/people/${member.id}`)
   const pickable = picking !== undefined && member.group !== 'arriving'
   const picked = pickable && picking.chosen.includes(member.id)
-  const body = (
+  const who = (
     <>
       <Avatar name={member.name} personId={member.id} />
       <span className="mt-card-text">
         <b className="mt-card-name">{member.name}</b>
         {member.positionTitle ? <small>{member.positionTitle}</small> : null}
-        {memberDetails(member, today).map((detail) => (
-          <small key={detail} className="mt-card-meta">
-            {detail}
-          </small>
-        ))}
-        {away && !picking ? <small className="mt-away">{shellMessages.seeInPeopleOps}</small> : null}
       </span>
+    </>
+  )
+  const cells = (
+    <>
+      <span className="mt-cell">{memberState(member, today)}</span>
+      {columns.leads ? <span className="mt-cell">{plural(member.reportsCount, text.leads)}</span> : null}
+      {columns.talks ? (
+        <span className="mt-cell">
+          {talk?.late ? <StatusDot status="risk" /> : null}
+          {talk?.text}
+        </span>
+      ) : null}
+      {away && !picking ? (
+        <span className="mt-cell mt-cell-away">
+          <small className="mt-away">{shellMessages.seeInPeopleOps}</small>
+        </span>
+      ) : null}
     </>
   )
   const lineContent = (line: ActionLine) => (
@@ -124,10 +165,18 @@ function MemberCard({
     const content = (
       <>
         <span className="mt-card-main">
-          <span className={picked ? 'e-check is-on mt-card-pick' : 'e-check mt-card-pick'} aria-hidden="true">
-            {pickable ? <span className="e-check-box">{picked ? <Check weight="bold" /> : null}</span> : null}
+          <span className="mt-who">
+            <span
+              className={picked ? 'e-check is-on mt-card-pick' : 'e-check mt-card-pick'}
+              aria-hidden="true"
+            >
+              {pickable ? (
+                <span className="e-check-box">{picked ? <Check weight="bold" /> : null}</span>
+              ) : null}
+            </span>
+            {who}
           </span>
-          {body}
+          {cells}
         </span>
         {lines.length > 0 ? (
           <span className="mt-actions">
@@ -158,7 +207,8 @@ function MemberCard({
   return (
     <div className="mt-card">
       <Link className="mt-card-main" to={`/people/${member.id}`}>
-        {body}
+        <span className="mt-who">{who}</span>
+        {cells}
       </Link>
       {lines.length > 0 ? (
         <ul className="mt-actions" aria-label={text.actions.label}>
@@ -180,11 +230,17 @@ function Section({
   section,
   today,
   actions,
+  talks,
+  columns,
+  explained,
   picking,
 }: {
   section: TeamSection
   today: string
   actions?: TeamActions
+  talks?: TeamTalks
+  columns: Columns
+  explained: boolean
   picking?: Picking
 }) {
   const headingId = `mt-${section.leader.id}`
@@ -193,11 +249,21 @@ function Section({
       <h2 className="pp-h" id={headingId}>
         {section.direct ? text.direct : interpolate(text.under, { name: section.leader.name })}
         <span className="pp-h-meta e-num">{plural(section.people.length, text.size)}</span>
+        {columns.talks && explained ? (
+          <HelpTip label={text.lastTalkHelp.label} text={text.lastTalkHelp.text} />
+        ) : null}
       </h2>
-      <ul className="mt-grid">
+      <ul className={columns.actions ? 'mt-grid has-actions' : 'mt-grid'}>
         {section.people.map((member) => (
           <li key={member.id}>
-            <MemberCard member={member} today={today} actions={actions?.[member.id]} picking={picking} />
+            <MemberCard
+              member={member}
+              today={today}
+              actions={actions?.[member.id]}
+              talk={talkOf(member, talks)}
+              columns={columns}
+              picking={picking}
+            />
           </li>
         ))}
       </ul>
@@ -209,11 +275,13 @@ export function MyTeamContent({
   team,
   today,
   actions,
+  talks,
   picking,
 }: {
   team: MyTeam
   today: string
   actions?: TeamActions
+  talks?: TeamTalks
   picking?: Picking
 }) {
   if (team.sections.length === 0) {
@@ -226,14 +294,18 @@ export function MyTeamContent({
       />
     )
   }
+  const columns = teamColumns(team.sections, actions, talks)
   return (
     <div className="mt-body">
-      {team.sections.map((section) => (
+      {team.sections.map((section, index) => (
         <Section
           key={section.leader.id}
           section={section}
           today={today}
           actions={actions}
+          talks={talks}
+          columns={columns}
+          explained={index === 0}
           picking={picking}
         />
       ))}
@@ -246,6 +318,14 @@ export function MyTeamPage() {
   const load = useCallback((signal: AbortSignal) => loadMyTeam(session, signal), [session])
   const team = useResource(load)
   const actions = useResource(loadTeamActions)
+  const loadTalks = useCallback(
+    (signal: AbortSignal) =>
+      loadLeader(session.person.id, '15d', session.person.id, signal).then((leader) =>
+        teamTalks(leader.summary.contacts),
+      ),
+    [session],
+  )
+  const talks = useResource(loadTalks)
   const [chosen, setChosen] = useState<string[] | null>(null)
   const [outcome, setOutcome] = useState<Outcome | null>(null)
   const names = useMemo(() => {
@@ -305,6 +385,7 @@ export function MyTeamPage() {
               team={data}
               today={localToday()}
               actions={actions.status === 'ready' ? actions.data : undefined}
+              talks={talks.status === 'ready' ? talks.data : undefined}
               picking={picking}
             />
           )}

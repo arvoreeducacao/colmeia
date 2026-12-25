@@ -6,10 +6,19 @@ import { buildMyTeam, type MyTeam, type TeamMember } from '../../../../src/profi
 import { renderSignedIn } from '../../app/test-render.js'
 import { fixtureSession } from '../../session/fixture-session.js'
 import { leadsSomeone } from '../../session/session.js'
+import type { Contact } from '../leadership/api.js'
 import { exampleReviewsToSign } from '../reviews/performance-example.js'
 import { boardExample } from '../time/example-data.js'
 import { feature } from './feature.js'
-import { MyTeamContent, memberActionLines, memberDetails } from './my-team-page.js'
+import {
+  MyTeamContent,
+  memberActionLines,
+  memberState,
+  type TeamTalks,
+  talkOf,
+  teamColumns,
+  teamTalks,
+} from './my-team-page.js'
 import { buildTeamActions, type MemberActions, type TeamActions } from './team-actions.js'
 import { examplePeriods } from './team-actions-example.js'
 
@@ -17,10 +26,10 @@ const today = '2026-12-15'
 const id = (key: string) => examplePeopleIds[key] as string
 const teamOf = (key: string) => buildMyTeam({ ...exampleOrg, viewerId: id(key), today })
 
-const render = (team: MyTeam, actions?: TeamActions) =>
+const render = (team: MyTeam, actions?: TeamActions, talks?: TeamTalks) =>
   renderToStaticMarkup(
     <MemoryRouter>
-      <MyTeamContent team={team} today={today} actions={actions} />
+      <MyTeamContent team={team} today={today} actions={actions} talks={talks} />
     </MemoryRouter>,
   )
 
@@ -35,6 +44,17 @@ const member = (overrides: Partial<TeamMember>): TeamMember => ({
   group: 'active',
   reportsCount: 0,
   ...overrides,
+})
+
+const contact = (key: string, daysWithout: number | null, late = false): Contact => ({
+  person: { id: id(key), name: key, preferredName: null },
+  lastAt: null,
+  channel: null,
+  kind: null,
+  daysWithout,
+  late,
+  inPeriod: false,
+  weeks: [],
 })
 
 describe('my team page', () => {
@@ -58,20 +78,35 @@ describe('my team page', () => {
   })
 
   it('says how long each person has been here, how many they lead, and who is away or arriving', () => {
-    expect(memberDetails(member({}), today)).toEqual(['2 anos e 3 meses de casa'])
-    expect(memberDetails(member({ reportsCount: 4 }), today)).toEqual([
-      '2 anos e 3 meses de casa',
-      'lidera 4 pessoas',
-    ])
-    expect(memberDetails(member({ group: 'on_leave', status: 'on_leave' }), today)).toEqual([
-      'Em afastamento',
-    ])
+    expect(memberState(member({}), today)).toBe('2 anos e 3 meses de casa')
+    expect(memberState(member({ group: 'on_leave', status: 'on_leave' }), today)).toBe('Em afastamento')
     expect(
-      memberDetails(member({ group: 'arriving', status: 'candidate_hired', startDate: '2027-01-05' }), today),
-    ).toEqual(['Chega 5 de jan'])
-    expect(memberDetails(member({ status: 'onboarding', startDate: '2026-12-01' }), today)).toEqual([
-      'Em admissão',
-    ])
+      memberState(member({ group: 'arriving', status: 'candidate_hired', startDate: '2027-01-05' }), today),
+    ).toBe('Chega 5 de jan')
+    expect(memberState(member({ status: 'onboarding', startDate: '2026-12-01' }), today)).toBe('Em admissão')
+    expect(render(teamOf('jorge'))).toMatch(/lidera \d pessoas?/)
+  })
+
+  it('says when the leader last talked with each person and marks who is late', () => {
+    const talks = teamTalks([contact('livia', 23, true), contact('sofia', 1)])
+    expect(talks).toEqual({
+      [id('livia')]: { text: 'Última conversa há 23 dias', late: true },
+      [id('sofia')]: { text: 'Última conversa ontem', late: false },
+    })
+    expect(teamTalks([contact('livia', null)])[id('livia')]?.text).toBe('Nenhuma conversa registrada')
+    const html = render(teamOf('jorge'), undefined, talks)
+    expect(html).toContain('Última conversa há 23 dias')
+    expect(html.match(/O que conta como conversa/g)).toHaveLength(1)
+    expect(render(teamOf('jorge'))).not.toContain('O que conta como conversa')
+  })
+
+  it('keeps the same columns in every section and expects no talk with who has not arrived', () => {
+    const { sections } = teamOf('jorge')
+    const talks = teamTalks([contact('livia', 3)])
+    expect(teamColumns(sections, undefined, talks)).toEqual({ leads: true, talks: true, actions: false })
+    expect(teamColumns(sections, undefined, undefined).talks).toBe(false)
+    expect(talkOf(member({ id: id('livia') }), talks)?.text).toBe('Última conversa há 3 dias')
+    expect(talkOf(member({ id: id('livia'), group: 'arriving' }), talks)).toBeUndefined()
   })
 
   it('offers the viewer their own page when nobody reports to them', () => {

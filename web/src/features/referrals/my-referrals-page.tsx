@@ -208,7 +208,7 @@ export function MyReferralsView({
             <b>{summary.active}</b>
             {summary.total}
           </p>
-          {ask}
+          {data.referrals.length > 0 ? ask : null}
         </div>
         {notice ? (
           <p className="ref-notice" role="status">

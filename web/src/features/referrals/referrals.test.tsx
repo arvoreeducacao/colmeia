@@ -58,6 +58,7 @@ describe('my referrals', () => {
       </MemoryRouter>,
     )
     expect(html).toContain('Você ainda não indicou ninguém')
+    expect(html.match(/href="\/me\/referrals\/new"/g)).toHaveLength(1)
   })
 
   it('checks the form and explains each refusal', () => {
