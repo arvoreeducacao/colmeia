@@ -12,13 +12,16 @@ import {
   SunHorizon,
   Target,
   Thermometer,
+  TrendUp,
 } from '@phosphor-icons/react'
 import { interpolate, plural } from '../../i18n/format.js'
 import { emailRoute, isEmail } from '../admission/emails.js'
+import { nameInTitle } from '../admission/view.js'
 import { findingTitle, findingWhy } from '../indicators/view.js'
 import { exitStepRoute } from '../offboarding/exit-journey.js'
 import { policiesMessages } from '../policies/messages.js'
 import { noticeWhy, suggestionTitle } from '../policies/view.js'
+import { promotionRoute } from '../promotions/api.js'
 import type { VerdictRow } from '../recruiting/api/schemas.js'
 import { stageInSentence } from '../recruiting/format.js'
 import { adjustmentDetail } from '../time/adjustments-page.js'
@@ -37,6 +40,7 @@ export type DecisionView = {
 export const areaIcons: Record<DecisionArea, Icon> = {
   openings: Briefcase,
   enter_and_leave: DoorOpen,
+  promotions: TrendUp,
   probation: HourglassMedium,
   performance: Target,
   leadership: ChatsCircle,
@@ -144,6 +148,34 @@ export function present(decision: Decision): DecisionView {
         facts: deciding ? [{ text: t.admission.waitingApproval, tone: 'ai' }, ...facts] : facts,
         to,
         action: deciding ? t.admission.decide : t.admission.act,
+      }
+    }
+    case 'promotions': {
+      const { request, step } = decision
+      const p = t.promotion
+      const name = nameInTitle(request.title)
+      const kind =
+        step === null
+          ? ({ title: p.plan, detail: p.planDetail, action: p.open } as const)
+          : step.definition.action === 'draft_change'
+            ? ({ title: p.proposal, detail: p.proposalDetail, action: p.review } as const)
+            : step.definition.action === 'ask_pay'
+              ? ({ title: p.pay, detail: p.payDetail, action: p.record } as const)
+              : null
+      return {
+        icon,
+        title: kind
+          ? interpolate(kind.title, { name })
+          : interpolate(t.admission.step, { step: step?.definition.name ?? '', title: request.title }),
+        detail: null,
+        facts: [
+          ...(kind ? [{ text: kind.detail, tone: 'ai' as const }] : []),
+          ...(request.anchorDate
+            ? [{ text: interpolate(p.startsOn, { date: dayMonth(request.anchorDate) }) }]
+            : []),
+        ],
+        to: promotionRoute(request.id),
+        action: kind?.action ?? t.admission.act,
       }
     }
     case 'probation': {

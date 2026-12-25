@@ -1104,3 +1104,9 @@
     padding-left: 68px;
   }
 }
+
+.pp-h-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--cera-space-2);
+}

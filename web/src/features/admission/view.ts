@@ -106,7 +106,8 @@ export function dayLabel(date: string): string {
   return label.charAt(0).toUpperCase() + label.slice(1)
 }
 
-export const nameInTitle = (title: string) => title.replace(/^(Admissão|Desligamento)\s*·\s*/i, '')
+export const nameInTitle = (title: string) =>
+  title.replace(/^(Admissão|Desligamento|Cargo e salário)\s*·\s*/i, '')
 
 export function personName(request: AdmissionRequest, record: RecordView | null): string {
   if (record) return record.record.preferredName ?? record.record.name

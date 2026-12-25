@@ -23,6 +23,7 @@ const payrollAddresses = [
   '/office',
   '/access',
   '/access/systems',
+  '/promotions',
 ]
 
 const peopleTeamAddresses = [
@@ -65,7 +66,7 @@ describe('the Gente e DP menu', () => {
   it('shows payroll only what it could open before', () => {
     expect(menu(payroll)).toEqual([
       [null, ['Para decidir']],
-      ['Jornada', ['Contratação', 'Entradas e saídas', 'Ponto e férias']],
+      ['Jornada', ['Contratação', 'Entradas e saídas', 'Ponto e férias', 'Cargos e salários']],
       ['Base', ['Pessoas', 'Acessos e sistemas']],
     ])
     expect(tabsAt(payroll, '/admissions')).toEqual([
@@ -120,6 +121,7 @@ describe('the Gente e DP menu', () => {
       ['Avaliações', '/reviews/cycles'],
       ['PDIs', '/development'],
       ['Trilhas', '/tracks'],
+      ['Cargos e salários', '/promotions'],
     ])
     expect(tabsAt(peopleTeam, '/leadership')).toEqual([
       ['Clima', '/climate'],

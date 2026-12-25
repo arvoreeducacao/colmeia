@@ -34,6 +34,7 @@ export const decideMessages = {
   areas: {
     openings: 'Vagas',
     enter_and_leave: 'Entradas e saídas',
+    promotions: 'Cargos e salários',
     probation: 'Experiência',
     performance: 'Avaliações',
     leadership: 'Lideranças',
@@ -239,6 +240,18 @@ export const decideMessages = {
     decide: 'Revisar e aprovar',
     act: 'Fazer este passo',
     waitingApproval: 'A IA terminou, falta aprovar',
+  },
+  promotion: {
+    plan: 'Mudança de {name}',
+    planDetail: 'Pedido novo, falta autorizar a proposta',
+    proposal: 'Proposta de mudança de {name}',
+    proposalDetail: 'A IA montou a proposta, falta aprovar',
+    pay: 'Novo salário de {name}',
+    payDetail: 'A mudança já entrou, falta o salário',
+    startsOn: 'Começa em {date}',
+    open: 'Ver o pedido',
+    review: 'Revisar e aprovar',
+    record: 'Lançar o salário',
   },
   probation: {
     title: '{name} termina a experiência em {date}',

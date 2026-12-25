@@ -17,7 +17,7 @@ import { matches } from '../../ui/listbox.js'
 import { ModelHead } from '../../ui/model-head.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { SearchField } from '../../ui/search-field.js'
-import { StatusDot } from '../../ui/status-dot.js'
+import { type Status as DotStatus, StatusDot } from '../../ui/status-dot.js'
 import { canRunAdmissions } from './access.js'
 import type { AdmissionRequest } from './api.js'
 import { emailRoute, emailTitle } from './emails.js'
@@ -37,7 +37,7 @@ export type ListCopy = Omit<typeof messages.list, 'create' | 'eyebrow' | 'summar
 
 const isOpen = (request: AdmissionRequest) => request.closedAt === null
 
-const dotOf = (request: AdmissionRequest) =>
+const dotOf = (request: AdmissionRequest): DotStatus =>
   request.status === 'failed'
     ? 'risk'
     : request.status === 'awaiting_plan_approval'
@@ -84,9 +84,16 @@ export function filterAdmissions(
 export const payrollStepOf = (request: AdmissionRequest) =>
   request.waitingSteps.find((step) => step.owner === 'payroll') ?? null
 
-function PayrollStatus({ request }: { request: AdmissionRequest }) {
+export type StateOf = (request: AdmissionRequest) => { status: DotStatus; text: string }
+
+const plainState: StateOf = (request) => ({
+  status: dotOf(request),
+  text: messages.requestStatus[request.status],
+})
+
+function PayrollStatus({ request, stateOf }: { request: AdmissionRequest; stateOf: StateOf }) {
   const step = payrollStepOf(request)
-  if (!step) return <Status request={request} />
+  if (!step) return <Status request={request} stateOf={stateOf} />
   return (
     <span className="adm-list-status">
       <StatusDot status="warn" />
@@ -97,11 +104,12 @@ function PayrollStatus({ request }: { request: AdmissionRequest }) {
   )
 }
 
-function Status({ request }: { request: AdmissionRequest }) {
+function Status({ request, stateOf }: { request: AdmissionRequest; stateOf: StateOf }) {
+  const state = stateOf(request)
   return (
     <span className="adm-list-status">
-      <StatusDot status={dotOf(request)} />
-      {messages.requestStatus[request.status]}
+      <StatusDot status={state.status} />
+      {state.text}
     </span>
   )
 }
@@ -131,6 +139,7 @@ export const admissionColumns = (
   copy: ListCopy,
   basePath: string,
   expectedDay?: ExpectedDay,
+  stateOf: StateOf = plainState,
 ) =>
   column.columns([
     column.accessor((request) => nameInTitle(request.title), {
@@ -158,7 +167,11 @@ export const admissionColumns = (
       sortFn: byNumber,
       meta: { label: copy.columns.status },
       cell: ({ row }) =>
-        payroll ? <PayrollStatus request={row.original} /> : <Status request={row.original} />,
+        payroll ? (
+          <PayrollStatus request={row.original} stateOf={stateOf} />
+        ) : (
+          <Status request={row.original} stateOf={stateOf} />
+        ),
     }),
   ])
 
@@ -170,6 +183,7 @@ export function AdmissionsTable({
   basePath = '/admissions',
   icon = DoorOpen,
   expectedDay,
+  stateOf,
 }: {
   requests: readonly AdmissionRequest[]
   payroll?: boolean
@@ -178,13 +192,14 @@ export function AdmissionsTable({
   basePath?: string
   icon?: Icon
   expectedDay?: ExpectedDay
+  stateOf?: StateOf
 }) {
   const base = payroll ? payrollFilter : noAdmissionFilter
   const [filter, setFilter] = useState(initialFilter ?? base)
   const shown = useMemo(() => filterAdmissions(requests, filter), [requests, filter])
   const columns = useMemo(
-    () => admissionColumns(filter.state === 'payroll', copy, basePath, expectedDay),
-    [filter.state, copy, basePath, expectedDay],
+    () => admissionColumns(filter.state === 'payroll', copy, basePath, expectedDay, stateOf),
+    [filter.state, copy, basePath, expectedDay, stateOf],
   )
   if (requests.length === 0) {
     return <EmptyState icon={icon} title={copy.empty.title} text={copy.empty.text} />

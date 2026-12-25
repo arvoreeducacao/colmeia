@@ -39,6 +39,7 @@ import { loadWork, type Work } from './work-api.js'
 export const decisionAreas = [
   'openings',
   'enter_and_leave',
+  'promotions',
   'probation',
   'performance',
   'leadership',
@@ -58,6 +59,7 @@ export type Decision =
   | { area: 'openings'; id: string; opening: OpeningRow; summary: string; applicationId?: string }
   | { area: 'openings'; id: string; opening: OpeningRow; verdict: VerdictRow }
   | { area: 'enter_and_leave'; id: string; request: AdmissionRequest; step: StepView | null }
+  | { area: 'promotions'; id: string; request: AdmissionRequest; step: StepView | null }
   | { area: 'probation'; id: string; period: ProbationSummary }
   | { area: 'performance'; id: string; proposal: Proposal }
   | { area: 'performance'; id: string; cycle: Cycle; suggestions: number }
@@ -133,6 +135,25 @@ export function admissionDecision(
   const leaving = request.kind === 'offboarding'
   const step = steps ? pendingStep(leaving ? steps.filter((item) => !isEmail(item)) : steps) : null
   return step ? { area: 'enter_and_leave', id: `admission:${request.id}`, request, step } : null
+}
+
+export function promotionDecision(
+  request: AdmissionRequest,
+  steps: readonly StepView[],
+  viewer: { canDecidePlan: boolean; payroll: boolean },
+): Decision | null {
+  if (request.kind !== 'position_change') return null
+  const id = `promotion:${request.id}`
+  if (request.status === 'awaiting_plan_approval')
+    return viewer.canDecidePlan ? { area: 'promotions', id, request, step: null } : null
+  const mine = steps.filter(
+    (step) =>
+      step.owner !== 'leader' &&
+      step.approval !== 'leader' &&
+      (step.approval !== 'payroll' || viewer.payroll),
+  )
+  const step = pendingStep(mine)
+  return step ? { area: 'promotions', id, request, step } : null
 }
 
 const readableEmail = (step: StepView, peopleTeam: boolean) =>
@@ -241,6 +262,11 @@ export function countByArea(decisions: readonly Decision[]): Record<DecisionArea
 
 type Loaded = { decisions: Decision[]; caring?: number; live?: LiveRun[] }
 
+const requestPages: Record<string, string> = {
+  offboarding: '/offboardings',
+  position_change: '/promotions',
+}
+
 const doneSteps: readonly StepView['status'][] = ['done', 'skipped']
 
 export function liveRun(request: OpenRequest): LiveRun | null {
@@ -248,11 +274,10 @@ export function liveRun(request: OpenRequest): LiveRun | null {
   const steps = [...request.steps].sort((left, right) => left.position - right.position)
   const current = steps.findIndex((step) => step.status === 'running' && step.owner === 'agent')
   if (current < 0) return null
-  const leaving = request.kind === 'offboarding'
   return {
     id: request.id,
     title: request.title,
-    to: `${leaving ? '/offboardings' : '/admissions'}/${request.id}`,
+    to: `${requestPages[request.kind] ?? '/admissions'}/${request.id}`,
     steps: steps.map((step, index) => ({
       key: step.key,
       name: step.definition.name,
@@ -267,14 +292,28 @@ type Source = {
   load: (signal: AbortSignal) => Promise<Loaded>
 }
 
-async function admissionsDecisions(signal: AbortSignal, peopleTeam: boolean): Promise<Loaded> {
+async function requestDecisions(
+  signal: AbortSignal,
+  viewer: { peopleTeam: boolean; payroll: boolean },
+): Promise<Loaded> {
   const { requests } = await loadOpenRequests(signal)
   const open = requests.filter((request) => openRequestStatuses.includes(request.status))
-  const caring = open.filter((request) => request.status !== 'awaiting_plan_approval').length
-  const decisions = open.flatMap((request) => [
-    admissionDecision(request, request.steps, request.canDecidePlan),
-    ...exitEmailDecisions(request, request.steps, peopleTeam),
-  ])
+  const caring = open.filter(
+    (request) => request.kind !== 'position_change' && request.status !== 'awaiting_plan_approval',
+  ).length
+  const decisions = open.flatMap((request) =>
+    request.kind === 'position_change'
+      ? [
+          promotionDecision(request, request.steps, {
+            canDecidePlan: request.canDecidePlan,
+            payroll: viewer.payroll,
+          }),
+        ]
+      : [
+          admissionDecision(request, request.steps, request.canDecidePlan),
+          ...exitEmailDecisions(request, request.steps, viewer.peopleTeam),
+        ],
+  )
   const live = open.flatMap((request) => {
     const run = liveRun(request)
     return run ? [run] : []
@@ -301,7 +340,11 @@ export function decisionSources(session: Session, recruiting: RecruitingClient):
     {
       area: 'enter_and_leave',
       visible: canFollowAdmissions,
-      load: (signal) => admissionsDecisions(signal, session.roles.includes('people_team')),
+      load: (signal) =>
+        requestDecisions(signal, {
+          peopleTeam: session.roles.includes('people_team'),
+          payroll: session.roles.includes('payroll'),
+        }),
     },
     {
       area: 'probation',

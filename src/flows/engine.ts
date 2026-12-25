@@ -87,6 +87,7 @@ export type FlowAction = {
   run(ctx: ActionContext): Promise<ActionResult>
   approved?(ctx: ActionContext & { approverId: string }): Promise<Partial<ActionResult> | undefined>
   needsConfirmation?: boolean
+  returnsTo?: string
   completed?(ctx: ActionContext & { completedBy: string }): Promise<StepNotePatch | undefined>
 }
 
@@ -95,6 +96,7 @@ export type KindAgent = {
   actions: readonly FlowAction[]
   starters?: readonly { name: string; definition: FlowDefinition }[]
   confidential?: boolean
+  leaderAboveRequester?: boolean
   hiddenFromLeaders?(request: FlowRequest, steps: readonly FlowStep[]): boolean
   planApprover?(request: FlowRequest, chosen: FlowApprover | null): FlowApprover | null
   requesterCancels?(request: FlowRequest): boolean
@@ -913,11 +915,14 @@ export class FlowEngine {
     leaderChain: readonly string[],
     steps: readonly FlowStep[],
   ): RequestSubject {
+    const agent = this.agents.get(request.kind)
+    const above = request.requestedBy ? leaderChain.slice(leaderChain.indexOf(request.requestedBy) + 1) : []
     return {
       personId: request.personId,
       requestedBy: request.requestedBy,
       leaderChain,
-      confidential: this.agents.get(request.kind)?.confidential ?? false,
+      ...(agent?.leaderAboveRequester && above.length > 0 ? { approverChain: above } : {}),
+      confidential: agent?.confidential ?? false,
       hiddenFromLeaders: this.hiddenFromLeaders(request, steps),
     }
   }
@@ -1157,12 +1162,26 @@ export class FlowEngine {
         lesson: text,
         authorId: viewer.personId,
       })
-      await this.deps.requests.updateStep(step.id, {
+      const action = this.agents.get(request.kind)?.actions.find((a) => a.key === step.definition.action)
+      const redone =
+        steps.find(
+          (candidate) =>
+            action?.returnsTo !== undefined &&
+            candidate.position < step.position &&
+            candidate.definition.action === action.returnsTo,
+        ) ?? step
+      await this.deps.requests.updateStep(redone.id, {
         status: 'pending',
         feedback: text,
         note: 'Refazendo com a correção.',
         finished: false,
       })
+      if (redone !== step)
+        await this.deps.requests.updateStep(step.id, {
+          status: 'pending',
+          note: `Espera ${redone.definition.name} de novo.`,
+          finished: false,
+        })
       await this.noteCard(id, `${step.definition.name}: devolvido para a IA refazer.`)
     })
     await this.advance(id)
