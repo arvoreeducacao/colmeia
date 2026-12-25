@@ -1018,6 +1018,40 @@
   color: var(--ink);
 }
 
+.tf-sent {
+  display: grid;
+  gap: var(--cera-space-6);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tf-sent > li {
+  display: grid;
+  gap: var(--cera-space-3);
+}
+
+.tf-sent > li + li {
+  padding-top: var(--cera-space-6);
+  border-top: 1px solid var(--line-2);
+}
+
+.tf-sent .tf-payroll-list {
+  gap: var(--cera-space-2);
+}
+
+.tf-sent .tf-payroll-list li {
+  gap: 0 var(--cera-space-2);
+}
+
+.tf-sent-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--cera-space-2) var(--cera-space-4);
+}
+
 .tf-payroll-done {
   margin: 0 0 16px;
   font-size: 13px;

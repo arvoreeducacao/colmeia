@@ -54,6 +54,21 @@ export const messages = {
       },
       failed: 'Não conseguimos marcar. Tente de novo.',
       label: 'Para a folha',
+      history: {
+        open: 'Já enviados',
+        title: 'Enviados à folha',
+        description: 'O que Gente e DP marcaram como enviado nos últimos 12 meses.',
+        when: '{date}, {time}',
+        count: { zero: 'Nenhum pedido', one: '1 pedido', other: '{count} pedidos' },
+        by: ', por {name}',
+        downloadOf: 'Baixar a planilha de {when}',
+        loading: 'Carregando os envios',
+        failed: 'Não conseguimos carregar os envios.',
+        none: {
+          title: 'Nada enviado ainda',
+          text: 'Quando alguém marcar os pedidos aprovados como enviados, o envio aparece aqui.',
+        },
+      },
     },
     loadError: 'Não conseguimos carregar as férias.',
     companyOnly: {

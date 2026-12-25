@@ -1,5 +1,7 @@
 import type { AccrualPeriod, TimeOff } from './rules.js'
 
+export type SentTimeOff = { timeOff: TimeOff; sentAt: string; sentBy: string | null }
+
 export type TimeOffRepository = {
   save(timeOff: TimeOff): Promise<void>
   get(id: string): Promise<TimeOff | undefined>
@@ -12,6 +14,7 @@ export type TimeOffRepository = {
   listContractTypes(personIds: readonly string[]): Promise<Map<string, string | null>>
   listUnsentToPayroll(): Promise<TimeOff[]>
   markSentToPayroll(ids: readonly string[], by: string, at: string): Promise<number>
+  listSentToPayroll(since: string): Promise<SentTimeOff[]>
 }
 
 export class InMemoryTimeOffRepository implements TimeOffRepository {
@@ -90,5 +93,16 @@ export class InMemoryTimeOffRepository implements TimeOffRepository {
       count += 1
     }
     return count
+  }
+
+  async listSentToPayroll(since: string): Promise<SentTimeOff[]> {
+    return [...this.sent]
+      .flatMap(([id, { at, by }]) => {
+        const timeOff = this.items.get(id)
+        return timeOff && at >= since ? [{ timeOff: { ...timeOff }, sentAt: at, sentBy: by }] : []
+      })
+      .sort(
+        (a, b) => b.sentAt.localeCompare(a.sentAt) || a.timeOff.startDate.localeCompare(b.timeOff.startDate),
+      )
   }
 }

@@ -15,7 +15,21 @@ const answers = (item: PayrollList['items'][number]) => {
   return item.thirteenthAdvance ? ` · ${sell} · ${t.advance}` : ` · ${sell}`
 }
 
-const clock = (date: Date) => date.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+export const sentClock = (date: Date) =>
+  date.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+
+export function PayrollLine({ item }: { item: PayrollList['items'][number] }) {
+  return (
+    <li>
+      <span className="tf-payroll-name">{item.person.name}</span>
+      <span className="e-muted">
+        {kinds[item.kind]} · {formatCalendarDate(item.startDate)} a {formatCalendarDate(item.endDate)} ·{' '}
+        {plural(item.days, messages.timeOff.payrollDays)}
+        {answers(item)}
+      </span>
+    </li>
+  )
+}
 
 export function PayrollPanel({
   list,
@@ -36,7 +50,7 @@ export function PayrollPanel({
   if (items.length === 0) {
     return marked ? (
       <p className="tf-payroll-done e-fresh" role="status">
-        {interpolate(plural(marked.count, t.marked), { time: clock(marked.at) })}
+        {interpolate(plural(marked.count, t.marked), { time: sentClock(marked.at) })}
       </p>
     ) : null
   }
@@ -63,14 +77,7 @@ export function PayrollPanel({
       <p className="tf-payroll-hint">{plural(items.length, t.hint)}</p>
       <ul className="tf-payroll-list">
         {items.map((item) => (
-          <li key={item.id}>
-            <span className="tf-payroll-name">{item.person.name}</span>
-            <span className="e-muted">
-              {kinds[item.kind]} · {formatCalendarDate(item.startDate)} a {formatCalendarDate(item.endDate)} ·{' '}
-              {plural(item.days, messages.timeOff.payrollDays)}
-              {answers(item)}
-            </span>
-          </li>
+          <PayrollLine key={item.id} item={item} />
         ))}
       </ul>
       <div className="tf-payroll-actions">

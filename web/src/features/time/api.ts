@@ -242,10 +242,26 @@ export const payrollSchema = z.object({
 })
 export type PayrollList = z.infer<typeof payrollSchema>
 
+export const payrollSentSchema = z.object({
+  batches: z.array(
+    payrollSchema.extend({
+      sentAt: z.string(),
+      sentBy: z.object({ id: z.string(), name: z.string() }).nullable(),
+    }),
+  ),
+})
+export type PayrollBatch = z.infer<typeof payrollSentSchema>['batches'][number]
+
 export const loadPayroll = (signal?: AbortSignal) =>
   fetchJsonOr(`${timeApi}/time-off/payroll`, payrollSchema, { signal })
 
 export const payrollCsvHref = `${timeApi}/time-off/payroll.csv`
+
+export const loadPayrollSent = (signal?: AbortSignal) =>
+  fetchJsonOr(`${timeApi}/time-off/payroll/sent`, payrollSentSchema, { signal })
+
+export const payrollSentCsvHref = (sentAt: string) =>
+  `${timeApi}/time-off/payroll/sent.csv?at=${encodeURIComponent(sentAt)}`
 
 export const markSentToPayroll = async (ids: readonly string[]) =>
   z.object({ sent: z.number() }).parse(await send('/time-off/payroll/sent', 'POST', { ids }))

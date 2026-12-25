@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { describe, expect, it } from 'vitest'
+import { PayrollHistoryList } from './payroll-history.js'
 import { PayrollPanel } from './payroll-panel.js'
 
 const items = [
@@ -63,5 +64,30 @@ describe('payroll panel', () => {
 
   it('shows nothing when nothing waits for the payroll', () => {
     expect(renderToStaticMarkup(<PayrollPanel list={{ items: [] }} onMarked={() => {}} />)).toBe('')
+  })
+})
+
+describe('payroll history', () => {
+  const batch = {
+    sentAt: '2026-12-18T17:20:00.000Z',
+    sentBy: { id: 'p9', name: 'Joana Prates' },
+    items,
+  }
+
+  it('says when each batch was sent, by whom and with whom, and gives the sheet again', () => {
+    const html = renderToStaticMarkup(<PayrollHistoryList batches={[batch]} />)
+    expect(html).toContain('de dezembro de 2026')
+    expect(html).toContain('2 pedidos, por Joana Prates')
+    expect(html).toContain('Davi Teste')
+    expect(html).toContain('/api/time/time-off/payroll/sent.csv?at=2026-12-18T17%3A20%3A00.000Z')
+  })
+
+  it('still lists a batch whose sender left', () => {
+    const html = renderToStaticMarkup(<PayrollHistoryList batches={[{ ...batch, sentBy: null }]} />)
+    expect(html).toContain('2 pedidos</p>')
+  })
+
+  it('explains the empty history', () => {
+    expect(renderToStaticMarkup(<PayrollHistoryList batches={[]} />)).toContain('Nada enviado ainda')
   })
 })
