@@ -239,15 +239,15 @@ describe('who booked a room', () => {
     const calendar = inMemoryRoomCalendar()
     const holds = inMemoryRoomHolds()
     const { as } = setup({ calendar, holds })
-    const { id } = await booked(await book(as('diego'), at('14:00'), at('15:00')))
-    await holds.keep({
-      eventId: id,
-      roomId: room,
-      personId: 'someone-who-left',
-      startsAt: at('14:00'),
-      endsAt: at('15:00'),
+    const slot = { roomId: room, startsAt: at('14:00'), endsAt: at('15:00') }
+    const { id } = await calendar.create('left@example.com', {
+      ...slot,
+      roomName: 'Favo',
+      calendarId: roomCalendarId,
+      title: 'Planejamento',
     })
-    expect((await agendaOf(as('nina')))?.holders).toEqual([])
+    await holds.keep({ ...slot, eventId: id, personId: 'someone-who-left' })
+    expect(await agendaOf(as('nina'))).toMatchObject({ busy: [{}], holders: [] })
   })
 
   it('still books and shows the agenda when it cannot tell who booked', async () => {
