@@ -1,6 +1,6 @@
 import { CaretRight, Check, Users } from '@phosphor-icons/react'
 import { useCallback, useMemo, useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import type { MyTeam, TeamMember, TeamSection } from '../../../../src/profile/team.js'
 import { useResource } from '../../api/use-resource.js'
 import { formatCalendarDate, interpolate, plural } from '../../i18n/format.js'
@@ -16,6 +16,10 @@ import { ModelHead } from '../../ui/model-head.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import { type Status, StatusDot } from '../../ui/status-dot.js'
 import { type Contact, loadLeader } from '../leadership/api.js'
+import { promotionRoute } from '../promotions/api.js'
+import { messages as promotionMessages } from '../promotions/messages.js'
+import { type PersonOption, ProposeDialog } from '../promotions/propose-dialog.js'
+import { TeamPromotions } from '../promotions/team-promotions.js'
 import { localToday, tenure } from './format.js'
 import { loadMyTeam } from './load.js'
 import { messages } from './messages.js'
@@ -315,6 +319,8 @@ export function MyTeamContent({
 
 export function MyTeamPage() {
   const session = useSession()
+  const navigate = useNavigate()
+  const [proposing, setProposing] = useState(false)
   const load = useCallback((signal: AbortSignal) => loadMyTeam(session, signal), [session])
   const team = useResource(load)
   const actions = useResource(loadTeamActions)
@@ -336,6 +342,16 @@ export function MyTeamPage() {
     }
     return byId
   }, [team])
+  const settled = useCallback(
+    async (): Promise<PersonOption[]> =>
+      team.status === 'ready'
+        ? team.data.sections
+            .flatMap((section) => section.people)
+            .filter((member) => member.group !== 'arriving')
+            .map(({ id, name }) => ({ id, name }))
+        : [],
+    [team],
+  )
   const picking: Picking | undefined = chosen
     ? { chosen, toggle: (personId) => setChosen((current) => togglePick(current ?? [], personId)) }
     : undefined
@@ -353,15 +369,20 @@ export function MyTeamPage() {
         title={text.title}
         actions={
           canPick && !chosen ? (
-            <Button
-              size="sm"
-              onClick={() => {
-                setOutcome(null)
-                setChosen([])
-              }}
-            >
-              {text.offboard.start}
-            </Button>
+            <>
+              <Button size="sm" onClick={() => setProposing(true)}>
+                {promotionMessages.propose.title}
+              </Button>
+              <Button
+                size="sm"
+                onClick={() => {
+                  setOutcome(null)
+                  setChosen([])
+                }}
+              >
+                {text.offboard.start}
+              </Button>
+            </>
           ) : undefined
         }
       />
@@ -379,6 +400,7 @@ export function MyTeamPage() {
               </p>
             ))
           : null}
+        {chosen ? null : <TeamPromotions viewerId={session.person.id} names={names} />}
         <ResourceView resource={team} loading={text.loading} shape="rows" avatar rows={3} error={text.error}>
           {(data) => (
             <MyTeamContent
@@ -391,6 +413,12 @@ export function MyTeamPage() {
           )}
         </ResourceView>
       </div>
+      <ProposeDialog
+        open={proposing}
+        loadPeople={settled}
+        onClose={() => setProposing(false)}
+        onOpened={(requestId) => navigate(promotionRoute(requestId))}
+      />
       {chosen ? (
         <OffboardingBar
           chosen={chosen}

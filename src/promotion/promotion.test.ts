@@ -237,7 +237,29 @@ describe.skipIf(!testDatabaseUrl)('promotion flow', () => {
     expect(prompt).not.toContain('7.000')
     expect(prompt).not.toContain('7000')
 
-    expect((await call(people.manager, 'GET', `/api/promotion/${id}`)).status).toBe(403)
+    expect((await call(people.analyst, 'GET', `/api/promotion/${id}`)).status).toBe(404)
+    expect((await call(people.peer, 'GET', `/api/promotion/${id}`)).status).toBe(404)
+    expect((await call(people.manager, 'GET', `/api/promotion/${id}`)).body).toMatchObject({
+      ask: { by: { id: people.manager, name: 'Marcos' }, source: 'web', text },
+      fromNames: { position: 'Analista', seniority: 'Pleno', team: 'Produto', leader: 'Marcos' },
+      toNames: { position: 'Analista', seniority: 'Sênior', team: 'Produto', leader: 'Marcos' },
+      history: [{ date: '2024-03-01', text: 'Contratada como Analista Pleno' }],
+      approvedBy: null,
+      leadership: { id: people.director, name: 'Diana' },
+      leadershipDecision: 'none',
+      canCorrect: false,
+    })
+    expect((await call(people.director, 'GET', `/api/promotion/${id}`)).body).toMatchObject({
+      leadershipDecision: 'own',
+      canCorrect: false,
+    })
+    expect((await call(people.peopleTeam, 'GET', `/api/promotion/${id}`)).body).toMatchObject({
+      leadershipDecision: 'instead',
+      canCorrect: true,
+    })
+    expect(
+      (await call(people.manager, 'PUT', `/api/promotion/${id}/proposal`, { teamId: teams.data })).status,
+    ).toBe(403)
     expect(
       (await call(people.payroll, 'PUT', `/api/promotion/${id}/proposal`, { teamId: teams.data })).status,
     ).toBe(403)
@@ -333,6 +355,8 @@ describe.skipIf(!testDatabaseUrl)('promotion flow', () => {
     const asLeaders = JSON.stringify([
       await call(people.manager, 'GET', `/api/flows/requests/${id}`),
       await call(people.director, 'GET', `/api/flows/requests/${id}`),
+      await call(people.manager, 'GET', `/api/promotion/${id}`),
+      await call(people.director, 'GET', `/api/promotion/${id}`),
       await core.listEvents(viewer(people.manager), people.analyst),
       await actions.list(requestRef(id)),
     ])
@@ -496,6 +520,36 @@ describe.skipIf(!testDatabaseUrl)('promotion flow', () => {
       summary: 'Carla passa para Dados; hoje ganha [valor] e segue com [valor].',
     })
     await flows.engine.approveStep(viewer(people.peopleTeam, 'people_team'), request.id, 'proposal')
+    gateway.answer('promotion_proposal', {
+      positionId: null,
+      seniorityId: null,
+      teamId: null,
+      leaderId: null,
+      effectiveDate: null,
+      payChange: false,
+      summary: 'Carla passa para Dados porque os relatórios mudaram de time.',
+    })
+    await flows.engine.rejectStep(viewer(people.ceo), request.id, 'leadership', 'Falta explicar o motivo.')
+    steps = await stepsOf(request.id)
+    expect(steps.proposal).toMatchObject({
+      status: 'awaiting_approval',
+      feedback: 'Falta explicar o motivo.',
+      output: {
+        to: { teamId: teams.data },
+        effectiveDate: '2027-04-12',
+        summary: 'Carla passa para Dados porque os relatórios mudaram de time.',
+        approvedBy: null,
+      },
+    })
+    expect(steps.leadership?.status).toBe('pending')
+    const redraft = gateway.calls.filter((item) => item.feature === 'promotion_proposal').at(-1)?.prompt ?? ''
+    expect(redraft).toContain('Proposal so far: Cargo: Analista (Pleno); Time: Dados; Liderança: Marcos')
+    expect(redraft).toContain('Correction: Falta explicar o motivo.')
+    const luana = viewer(people.peopleTeam, 'people_team')
+    expect((await promotion.service.details(luana, request.id)).adjustment).toBe('Falta explicar o motivo.')
+    expect((await promotion.service.details(manager, request.id)).adjustment).toBeNull()
+    await flows.engine.approveStep(luana, request.id, 'proposal')
+    expect((await stepsOf(request.id)).leadership?.status).toBe('awaiting_approval')
     await expect(flows.engine.approveStep(manager, request.id, 'leadership')).rejects.toMatchObject({
       code: 'forbidden',
     })

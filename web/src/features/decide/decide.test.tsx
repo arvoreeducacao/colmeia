@@ -8,6 +8,7 @@ import { exampleSurveys } from '../climate/climate-example.js'
 import { exampleSignals } from '../climate/signals-example.js'
 import { leadersExample } from '../leadership/example-data.js'
 import { exampleReports } from '../listening/example-data.js'
+import { examplePromotionIds, openPromotionsExample } from '../promotions/example-data.js'
 import { createMockRecruitingClient } from '../recruiting/api/mock.js'
 import { exampleList } from '../reviews/probation-example.js'
 import { boardExample } from '../time/example-data.js'
@@ -35,6 +36,7 @@ import {
   loadDecisions,
   openingDecisions,
   probationDecisions,
+  promotionDecision,
   timeOffDecisions,
 } from './decisions.js'
 import { exampleWork } from './example-work.js'
@@ -209,6 +211,23 @@ describe('decisions', () => {
     expect(workPath({ ...item, agent: 'offboarding', subjectRef: 'flow_request:abc' })).toBe(
       '/offboardings/abc',
     )
+  })
+
+  it('sends a position change to its own page and leaves the leader step to the leader', () => {
+    const decide = (id: string, payroll = false) => {
+      const request = openPromotionsExample().requests.find((item) => item.id === id)
+      if (!request) throw new Error('no position change in the example')
+      return promotionDecision(request, request.steps, { canDecidePlan: true, payroll })
+    }
+    const proposal = decide(examplePromotionIds.proposal)
+    if (!proposal) throw new Error('missing promotion decision')
+    expect(present(proposal).to).toBe(`/promotions/${examplePromotionIds.proposal}`)
+    expect(box([proposal])).toContain('Diego Farias')
+    expect(decide(examplePromotionIds.asked)).toMatchObject({ area: 'promotions', step: null })
+    expect(decide(examplePromotionIds.leadership)).toBeNull()
+    expect(decide(examplePromotionIds.told)).toBeNull()
+    expect(decide(examplePromotionIds.pay)).toBeNull()
+    expect(decide(examplePromotionIds.pay, true)).toMatchObject({ step: { key: 'pay' } })
   })
 
   it('shows each late e-mail of an exit on its own row, even behind another step', () => {

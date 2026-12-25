@@ -6,6 +6,7 @@ export type RequestSubject = {
   personId: string | null
   requestedBy: string | null
   leaderChain: readonly string[]
+  approverChain?: readonly string[]
   confidential?: boolean
   hiddenFromLeaders?: boolean
 }
@@ -16,7 +17,7 @@ export function canManageTemplates(viewer: Viewer): boolean {
 
 export function canDecide(viewer: Viewer, approver: FlowApprover, subject: RequestSubject): boolean {
   if (isPeopleTeam(viewer)) return true
-  if (approver === 'leader') return subject.leaderChain.includes(viewer.personId)
+  if (approver === 'leader') return (subject.approverChain ?? subject.leaderChain).includes(viewer.personId)
   if (approver === 'payroll') return viewer.roles.includes('payroll')
   return false
 }

@@ -20,6 +20,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../ui/tabs.js'
 import { PersonMemorySection } from '../memory/memory-page.js'
 import { editsPositions } from '../positions/api.js'
 import { CorrectPlacement } from '../positions/correct-dialog.js'
+import { ProposeButton } from '../promotions/propose-dialog.js'
 import { loadProbationOf } from '../reviews/probation-api.js'
 import { ProbationSection } from '../reviews/probation-panel.js'
 import { readsStandout } from '../standout/api.js'
@@ -370,6 +371,9 @@ export function PersonContent({
 export const readsProbation = (profile: Profile, session: Session) =>
   profile.relation === 'leader' || (profile.relation === 'other' && session.roles.includes('people_team'))
 
+export const proposesFor = (profile: Profile, session: Session) =>
+  !profile.person.arriving && profile.person.status !== 'offboarded' && readsProbation(profile, session)
+
 export function MyDataPage() {
   const session = useSession()
   return <PersonView personId={session.person.id} mine />
@@ -407,9 +411,19 @@ function PersonView({ personId, mine = false }: { personId: string; mine?: boole
         tab={tab}
         onTab={(next) => setParams({ tab: next }, { replace: true })}
         panels={{
-          correct: editsPositions(session) ? (
-            <CorrectPlacement personId={person.id} onSaved={announceChange} />
-          ) : null,
+          correct: (
+            <span className="pp-h-actions">
+              {proposesFor(profile.data, session) ? (
+                <ProposeButton
+                  person={{ id: person.id, name: person.name }}
+                  byPeopleTeam={relation !== 'leader'}
+                />
+              ) : null}
+              {editsPositions(session) ? (
+                <CorrectPlacement personId={person.id} onSaved={announceChange} />
+              ) : null}
+            </span>
+          ),
           standout:
             readsStandout(session) && relation !== 'self' ? (
               <StandoutSection personId={person.id} session={session} />

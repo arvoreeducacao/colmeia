@@ -14,6 +14,7 @@ import {
   requestRef,
 } from '../flows/engine.js'
 import type { FlowRequest, FlowStep } from '../flows/model.js'
+import { isPeopleTeam } from '../flows/policy.js'
 import { recordSalary } from '../profile/pay.js'
 import type { SlackDirect } from '../slack/web-api.js'
 import {
@@ -22,12 +23,16 @@ import {
   describePlace,
   firstOfNextMonth,
   type Names,
+  type PayView,
+  type PersonRef,
   type Place,
   PROMOTION_PREFIX,
+  type PromotionDetails,
   type ProposalOutput,
   type ProposalPatch,
   parseSalary,
   placeAfter,
+  placeNames,
   placeOf,
   proposalNote,
   proposalOutputSchema,
@@ -58,20 +63,6 @@ export class PromotionError extends Error {
   }
 }
 
-export type PromotionDetails = {
-  requestId: string
-  person: { id: string; name: string }
-  from: Place
-  to: Place | null
-  changes: string[]
-  effectiveDate: string | null
-  payChange: boolean
-  summary: string | null
-  status: 'proposal' | 'leadership' | 'approved' | 'applied' | 'done' | 'cancelled' | 'failed'
-}
-
-export type PayView = { current: string | null; band: { low: string; high: string; people: number } | null }
-
 const AGENT = 'promotion'
 const PURPOSE = 'promotion'
 const NOBODY: Viewer = { personId: '00000000-0000-0000-0000-000000000000', roles: ['employee'] }
@@ -87,6 +78,8 @@ const HISTORY_LINES = 8
 const byAction = (steps: readonly FlowStep[], action: string) =>
   steps.find((step) => step.definition.action === action)
 const displayName = (person: Pick<Person, 'name' | 'preferredName'>) => person.preferredName ?? person.name
+const refOf = (person: Person | undefined): PersonRef | null =>
+  person ? { id: person.id, name: displayName(person) } : null
 
 function eventId(seed: string): string {
   const hex = createHash('sha256').update(seed).digest('hex')
@@ -101,6 +94,7 @@ export class PromotionService {
       kind: 'position_change',
       starters: promotionStarters,
       confidential: true,
+      leaderAboveRequester: true,
       subject: (request) => this.describe(request),
       subjectFor: (viewer, personId) => this.subjectFor(viewer, personId),
       actions: [
@@ -113,6 +107,7 @@ export class PromotionService {
         {
           key: 'ask_leadership',
           name: 'Pedir a aprovação da liderança',
+          returnsTo: 'draft_change',
           run: (ctx) => this.askLeadership(ctx),
           approved: (ctx) => this.leadershipApproved(ctx),
         },
@@ -200,6 +195,7 @@ export class PromotionService {
     person: Person,
     names: Names,
     history: readonly { date: string; text: string }[],
+    before: ProposalOutput | null,
   ): Promise<{ reading: ProposalReading | null }> {
     const leaders = names.people.filter((item) => item.status !== 'offboarded' && item.id !== person.id)
     try {
@@ -234,6 +230,9 @@ export class PromotionService {
               .map((item) => `- ${item.id}: ${item.name}`),
             teams: names.teams.map((item) => `- ${item.id}: ${item.name}`),
             people: leaders.map((item) => `- ${item.id}: ${item.name}`),
+            before: before
+              ? `${describePlace(placeAfter(before.from, before), names)}; date ${before.effectiveDate}; pay ${before.payChange ? 'changes' : 'does not change'}`
+              : null,
             feedback: ctx.step.feedback,
             lessons: ctx.lessons,
           }),
@@ -266,8 +265,11 @@ export class PromotionService {
     const person = await this.requirePerson(ctx.request)
     const names = await this.names()
     const history = await this.history(person.id)
-    const { reading } = await this.readProposal(ctx, person, names, history)
+    const earlier = proposalOutputSchema.safeParse(ctx.step.output)
+    const before = earlier.success ? earlier.data : null
+    const { reading } = await this.readProposal(ctx, person, names, history, before)
     const from = placeOf(person)
+    const base = before ? placeAfter(from, before) : from
     const warnings: string[] = []
     const positionId = reading?.positionId ?? null
     const seniorityId = reading?.seniorityId ?? null
@@ -275,32 +277,33 @@ export class PromotionService {
     const leaderId = reading?.leaderId ?? null
     const to: Place = {
       positionId:
-        positionId && this.canUsePosition(names, positionId, from.positionId) ? positionId : from.positionId,
+        positionId && this.canUsePosition(names, positionId, from.positionId) ? positionId : base.positionId,
       seniorityId:
         seniorityId && this.canUseSeniority(names, seniorityId, from.seniorityId)
           ? seniorityId
-          : from.seniorityId,
-      teamId: teamId && names.teams.some((item) => item.id === teamId) ? teamId : from.teamId,
-      leaderId: (await this.validLeader(person, leaderId, names)) ? leaderId : from.leaderId,
+          : base.seniorityId,
+      teamId: teamId && names.teams.some((item) => item.id === teamId) ? teamId : base.teamId,
+      leaderId: (await this.validLeader(person, leaderId, names)) ? leaderId : base.leaderId,
     }
     if (!reading)
       warnings.push(
         'A IA não conseguiu ler o pedido: confira cargo, time, liderança e data antes de aprovar.',
       )
     if (reading && leaderId && to.leaderId !== leaderId)
-      warnings.push('A liderança pedida criaria um ciclo ou não está ativa: ficou a atual.')
+      warnings.push('A liderança pedida criaria um ciclo ou não está ativa: ficou a que estava.')
+    const stillAhead = (date: string | null | undefined) => (date && date >= ctx.today ? date : null)
     const effectiveDate =
-      reading?.effectiveDate && reading.effectiveDate >= ctx.today
-        ? reading.effectiveDate
-        : firstOfNextMonth(ctx.today)
-    if (reading && !reading.effectiveDate)
+      stillAhead(reading?.effectiveDate) ?? stillAhead(before?.effectiveDate) ?? firstOfNextMonth(ctx.today)
+    if (reading && !reading.effectiveDate && !before)
       warnings.push('O pedido não diz a data: proposta para o dia 1º do mês que vem.')
     const output: ProposalOutput = {
       from,
       to,
       effectiveDate,
-      payChange: reading?.payChange ?? false,
-      summary: reading ? withoutPay(reading.summary) : 'Sem resumo: a IA não leu o pedido.',
+      payChange: reading?.payChange ?? before?.payChange ?? false,
+      summary: reading
+        ? withoutPay(reading.summary)
+        : (before?.summary ?? 'Sem resumo: a IA não leu o pedido.'),
       history,
       approvedBy: null,
     }
@@ -333,14 +336,23 @@ export class PromotionService {
     ctx: ActionContext & { approverId: string },
   ): Promise<Partial<ActionResult>> {
     if (ctx.request.personId) {
-      const chain = (await this.deps.core.chainAbove(ctx.request.personId)).map((leader) => leader.id)
-      const asked = ctx.request.requestedBy ? chain.indexOf(ctx.request.requestedBy) : -1
-      const above = asked >= 0 ? chain.slice(asked + 1) : chain
-      if (above.length > 0 && chain.includes(ctx.approverId) && !above.includes(ctx.approverId)) {
+      const { chain, approvers } = await this.leadershipOf(ctx.request.personId, ctx.request.requestedBy)
+      const isIn = (people: readonly Person[]) => people.some((person) => person.id === ctx.approverId)
+      if (isIn(chain) && !isIn(approvers)) {
         throw new FlowError('forbidden', 'the leadership above the requester approves')
       }
     }
     return { note: 'A liderança aprovou.' }
+  }
+
+  private async leadershipOf(
+    personId: string,
+    requestedBy: string | null,
+  ): Promise<{ chain: Person[]; approvers: Person[]; next: Person | undefined }> {
+    const chain = await this.deps.core.chainAbove(personId)
+    const asked = chain.findIndex((leader) => leader.id === requestedBy)
+    const above = chain.slice(asked + 1)
+    return { chain, approvers: above.length > 0 ? above : chain, next: above[0] ?? chain[asked] }
   }
 
   private async applyChange(ctx: ActionContext): Promise<ActionResult> {
@@ -580,14 +592,28 @@ export class PromotionService {
     return { salary: salaryText(salary) }
   }
 
-  async details(viewer: Viewer, requestId: string): Promise<PromotionDetails> {
-    if (!viewer.roles.includes('people_team') && !viewer.roles.includes('payroll')) {
-      throw new PromotionError('forbidden', 'only the people team and payroll read a position change')
+  private async readable(viewer: Viewer, requestId: string): Promise<void> {
+    if (viewer.roles.includes('people_team') || viewer.roles.includes('payroll')) return
+    try {
+      await this.deps.engine.view(viewer, requestId)
+    } catch (error) {
+      if (error instanceof FlowError) throw new PromotionError('not_found', 'position change not found')
+      throw error
     }
+  }
+
+  async details(viewer: Viewer, requestId: string): Promise<PromotionDetails> {
+    await this.readable(viewer, requestId)
     const { request, person } = await this.managedRequest(viewer, requestId)
-    const steps = await this.deps.engine.stepsOf(requestId)
-    const proposal = await this.proposalOf(requestId)
-    const names = await this.names()
+    const [steps, proposal, names, { chain, approvers, next }] = await Promise.all([
+      this.deps.engine.stepsOf(requestId),
+      this.proposalOf(requestId),
+      this.names(),
+      this.leadershipOf(person.id, request.requestedBy),
+    ])
+    const read = (id: string | null | undefined) =>
+      id ? this.deps.core.getPerson(id).then(refOf) : Promise.resolve(null)
+    const isIn = (people: readonly Person[]) => people.some((leader) => leader.id === viewer.personId)
     const leadership = byAction(steps, 'ask_leadership')
     const applied = byAction(steps, 'apply_change')
     const status: PromotionDetails['status'] =
@@ -600,17 +626,33 @@ export class PromotionService {
             : proposal?.step.status === 'done'
               ? 'leadership'
               : 'proposal'
+    const from = proposal?.output.from ?? placeOf(person)
     return {
       requestId: request.id,
-      person: { id: person.id, name: person.name },
-      from: proposal?.output.from ?? placeOf(person),
+      person: { id: person.id, name: person.name, startDate: person.startDate },
+      ask: {
+        by: await read(request.requestedBy),
+        at: request.createdAt,
+        source: request.source,
+        text: request.requestText,
+      },
+      from,
       to: proposal?.output.to ?? null,
+      fromNames: placeNames(from, names),
+      toNames: proposal ? placeNames(placeAfter(from, proposal.output), names) : null,
       changes: proposal
         ? changes(proposal.output.from, proposal.output.to, names).map((line) => line.text)
         : [],
       effectiveDate: proposal?.output.effectiveDate ?? null,
       payChange: proposal?.output.payChange ?? false,
       summary: proposal?.output.summary ?? null,
+      history: proposal?.output.history ?? [],
+      adjustment:
+        isPeopleTeam(viewer) || viewer.roles.includes('payroll') ? (proposal?.step.feedback ?? null) : null,
+      approvedBy: await read(proposal?.output.approvedBy),
+      leadership: refOf(next),
+      leadershipDecision: isIn(approvers) ? 'own' : isPeopleTeam(viewer) && !isIn(chain) ? 'instead' : 'none',
+      canCorrect: viewer.roles.includes('people_team') && proposal?.step.status === 'awaiting_approval',
       status,
     }
   }

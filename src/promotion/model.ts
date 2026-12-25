@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { Person, Position, Seniority, Team } from '../core/types.js'
+import type { RequestSource } from '../flows/model.js'
 
 const calendarDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
 
@@ -89,6 +90,50 @@ const teamName = (names: Names, id: string | null) =>
 const personName = (names: Names, id: string | null) => {
   const person = names.people.find((item) => item.id === id)
   return person ? (person.preferredName ?? person.name) : 'sem liderança'
+}
+
+export type PlaceNames = {
+  position: string | null
+  seniority: string | null
+  team: string | null
+  leader: string | null
+}
+
+export type PersonRef = { id: string; name: string }
+
+export type PromotionDetails = {
+  requestId: string
+  person: PersonRef & { startDate: string | null }
+  ask: { by: PersonRef | null; at: string; source: RequestSource; text: string }
+  from: Place
+  to: Place | null
+  fromNames: PlaceNames
+  toNames: PlaceNames | null
+  changes: string[]
+  effectiveDate: string | null
+  payChange: boolean
+  summary: string | null
+  history: { date: string; text: string }[]
+  adjustment: string | null
+  approvedBy: PersonRef | null
+  leadership: PersonRef | null
+  leadershipDecision: 'own' | 'instead' | 'none'
+  canCorrect: boolean
+  status: 'proposal' | 'leadership' | 'approved' | 'applied' | 'done' | 'cancelled' | 'failed'
+}
+
+export type PayView = { current: string | null; band: { low: string; high: string; people: number } | null }
+
+export function placeNames(place: Place, names: Names): PlaceNames {
+  const position = names.positions.find((item) => item.id === place.positionId)
+  const leader = names.people.find((item) => item.id === place.leaderId)
+  return {
+    position: position?.title ?? null,
+    seniority:
+      names.seniorities.find((item) => item.id === place.seniorityId)?.name ?? position?.level ?? null,
+    team: names.teams.find((item) => item.id === place.teamId)?.name ?? null,
+    leader: leader ? (leader.preferredName ?? leader.name) : null,
+  }
 }
 
 export function changes(from: Place, to: Place, names: Names): { key: keyof Place; text: string }[] {

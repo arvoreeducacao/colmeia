@@ -40,6 +40,7 @@ function monthEnd(value: string): string {
 export function dueOf(decision: Decision): string | null {
   switch (decision.area) {
     case 'enter_and_leave':
+    case 'promotions':
       return decision.step?.dueDate ? day(decision.step.dueDate) : decision.request.anchorDate
     case 'probation':
       return decision.period.endsOn
