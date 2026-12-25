@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { exampleOrg } from '../../../../src/org/fixtures.js'
 import { buildOfficeMap } from '../../../../src/org/office.js'
 import { exampleAssignments, exampleFloors, exampleRoomId } from '../../../../src/org/office-fixtures.js'
-import type { RoomBooking, RoomSlot } from '../../../../src/org/room-booking.js'
+import type { RoomBooking, RoomHolder, RoomSlot } from '../../../../src/org/room-booking.js'
 import { FloorPlan } from './floor-plan.js'
 import { MyBookings } from './my-bookings.js'
 import { roomAt } from './office-3d.js'
@@ -37,12 +37,20 @@ const mine: RoomBooking = {
   url: 'https://www.google.com/calendar/event?eid=abc',
 }
 
-function roomsWith(busy: RoomSlot[] | null, extra: Partial<Rooms> = {}): Rooms {
+const nina = { id: 'nina', name: 'Nina Duarte' }
+const later: RoomSlot = { startsAt: '2026-12-15T17:00:00.000Z', endsAt: '2026-12-15T18:00:00.000Z' }
+
+function roomsWith(busy: RoomSlot[] | null, extra: Partial<Rooms> = {}, holders: RoomHolder[] = []): Rooms {
   const agendas = {
     date: '2026-12-15',
     timeZone: 'America/Sao_Paulo',
     rooms: [
-      { roomId: room?.id ?? '', busy, calendarUrl: 'https://calendar.google.com/calendar/embed?src=a' },
+      {
+        roomId: room?.id ?? '',
+        busy,
+        holders,
+        calendarUrl: 'https://calendar.google.com/calendar/embed?src=a',
+      },
     ],
   }
   const failed = async () => ({ status: 'failed' as const })
@@ -68,7 +76,9 @@ function roomsWith(busy: RoomSlot[] | null, extra: Partial<Rooms> = {}): Rooms {
 
 const card = (rooms: Rooms) =>
   renderToStaticMarkup(
-    <RoomCard floor={floor} room={room} rooms={rooms} onBook={() => {}} onClose={() => {}} />,
+    <MemoryRouter>
+      <RoomCard floor={floor} room={room} rooms={rooms} onBook={() => {}} onClose={() => {}} />
+    </MemoryRouter>,
   )
 
 describe('room card', () => {
@@ -86,6 +96,24 @@ describe('room card', () => {
     expect(html).toContain('Reservar outro horário')
     expect(html).toContain('Ver quem reservou')
     expect(html).not.toContain('Usar agora')
+  })
+
+  it('shows who booked the room, now and later, instead of the way to the agenda', () => {
+    const html = card(
+      roomsWith([running, later], {}, [
+        { ...later, person: { id: 'hugo', name: 'Hugo Sampaio' } },
+        { ...running, person: nina },
+      ]),
+    )
+    expect(html).toMatch(/Nina Duarte<\/a><small>agora, até 10:30<[\s\S]*Hugo Sampaio<\/a><small>das 14:00/)
+    expect(html).toContain('src="/api/people/nina/photo"')
+    expect(html).toContain('href="/people/nina"')
+    expect(html).not.toContain('Ver quem reservou')
+  })
+
+  it('does not repeat the booking of the viewer among the others', () => {
+    const html = card(roomsWith([running], { mine: [mine] }, [{ ...running, person: nina }]))
+    expect(html).not.toContain('Nina Duarte')
   })
 
   it('lets the person who is in the room stay longer or leave', () => {
@@ -114,13 +142,7 @@ describe('my bookings', () => {
     renderToStaticMarkup(<MyBookings rooms={rooms} onShow={() => {}} onChange={() => {}} />)
 
   it('names the room and the time in every action', () => {
-    const later = {
-      ...mine,
-      id: 'later',
-      startsAt: '2026-12-15T17:00:00.000Z',
-      endsAt: '2026-12-15T18:00:00.000Z',
-    }
-    const html = list(roomsWith([], { mine: [mine, later] }))
+    const html = list(roomsWith([], { mine: [mine, { ...mine, ...later, id: 'later' }] }))
     expect(html).toContain('agora, até 10:30')
     expect(html).toContain('aria-label="Liberar a sala Favo agora"')
     expect(html).toContain('aria-label="Cancelar a reserva da sala Favo, hoje, das 14:00 às 15:00"')
@@ -170,6 +192,20 @@ describe('rooms on the plan', () => {
     )
     expect(html).toContain('>ocupada até 10:30</text>')
     expect(html).toContain('aria-label="Sala Favo, 7 lugares, ocupada até 10:30"')
+  })
+
+  it('sits who booked at the table of the room', () => {
+    const { states } = roomsWith([running], {}, [{ ...running, person: nina }])
+    const html = renderToStaticMarkup(
+      <FloorPlan
+        floor={floor}
+        selection={null}
+        picking={{ onPick: () => {}, onPickRoom: () => {}, rooms: states }}
+      />,
+    )
+    expect(html).toContain('href="/api/people/nina/photo"')
+    expect(html).toContain('>Nina</text>')
+    expect(html).toContain('aria-label="Sala Favo, 7 lugares, ocupada até 10:30, Nina Duarte"')
   })
 
   it('finds the room under a point of the floor', () => {

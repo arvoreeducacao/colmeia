@@ -49,6 +49,76 @@
   flex: none;
 }
 
+.brand-dot {
+  fill: var(--seal-dot);
+}
+
+.working-line {
+  width: 1.35em;
+  height: 1.35em;
+  flex: none;
+}
+
+.working-line .brand-dot {
+  fill: currentColor;
+}
+
+.is-working {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.app-opening {
+  position: fixed;
+  top: 16px;
+  left: 18px;
+  z-index: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .is-drawing .brand-line-rest {
+    opacity: 0.22;
+  }
+
+  .is-drawing .brand-line-drawn {
+    stroke-dasharray: 1 2;
+    animation: brand-draw 2.4s ease-in-out infinite;
+  }
+
+  .is-drawing .brand-dot {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: brand-breathe 2.4s ease-in-out infinite;
+  }
+}
+
+@keyframes brand-draw {
+  0% {
+    stroke-dashoffset: 1.1;
+  }
+
+  45%,
+  65% {
+    stroke-dashoffset: 0;
+  }
+
+  100% {
+    stroke-dashoffset: -1.1;
+  }
+}
+
+@keyframes brand-breathe {
+  0%,
+  100% {
+    transform: scale(0.8);
+  }
+
+  50% {
+    transform: scale(1.15);
+  }
+}
+
 .sb-mode {
   display: flex;
   margin: 0 0 var(--cera-space-3);

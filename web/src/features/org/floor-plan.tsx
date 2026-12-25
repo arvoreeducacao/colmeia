@@ -1,12 +1,13 @@
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { ChairSide, MapDesk, MapFloor, Room, Zone } from '../../../../src/org/office.js'
-import { initials, interpolate, plural } from '../../i18n/format.js'
+import { interpolate, plural } from '../../i18n/format.js'
 import { messages } from './messages.js'
 import { arrowDirections, deskStatus, nearestDesk } from './my-desk.js'
 import type { OfficeSelection } from './office-search.js'
 import { floorStats } from './office-search.js'
-import type { RoomStates } from './room-agenda.js'
+import { PlanFace } from './plan-face.js'
+import { type RoomStates, type RoomStatus, roomStatusText } from './room-agenda.js'
 import { shortName } from './search.js'
 
 const text = messages.office
@@ -44,21 +45,30 @@ function RoomShape({
   room,
   selected,
   status,
+  faceClip,
 }: {
   room: Room
   selected: boolean
-  status: { busy: boolean; label: string } | undefined
+  status: RoomStatus | undefined
+  faceClip: string
 }) {
   const tableWidth = Math.min(room.width - 80, 140)
   const tableTop = status ? Math.max(room.height * 0.55, stateRoom) : room.height * 0.55
   const hasTable = !status || tableTop + tableHeight + 8 <= room.height
+  const tableX = room.x + (room.width - tableWidth) / 2
+  const holder = status?.holder?.person
+  const face = hasTable
+    ? { cx: tableX + 18, cy: room.y + tableTop + tableHeight / 2 }
+    : { cx: room.x + room.width - 24, cy: room.y + 24 }
   return (
-    <g className={`plan-room${status?.busy ? ' is-busy' : ''}${selected ? ' is-selected' : ''}`}>
+    <g
+      className={`plan-room${status?.state.kind === 'busy' ? ' is-busy' : ''}${selected ? ' is-selected' : ''}`}
+    >
       <rect className="plan-room-box" x={room.x} y={room.y} width={room.width} height={room.height} />
       {hasTable ? (
         <rect
           className="plan-furniture"
-          x={room.x + (room.width - tableWidth) / 2}
+          x={tableX}
           y={room.y + tableTop}
           width={tableWidth}
           height={tableHeight}
@@ -74,6 +84,12 @@ function RoomShape({
       {status ? (
         <text className="plan-small plan-room-state" x={room.x + 14} y={room.y + 64}>
           {status.label}
+        </text>
+      ) : null}
+      {holder ? <PlanFace person={holder} {...face} r={13} clip={faceClip} /> : null}
+      {holder && hasTable ? (
+        <text className="plan-small plan-holder" x={face.cx + 20} y={face.cy + 4}>
+          {shortName({ name: holder.name, preferredName: null })}
         </text>
       ) : null}
     </g>
@@ -241,11 +257,13 @@ function DeskShape({
   selected,
   viewerId,
   titled,
+  faceClip,
 }: {
   desk: MapDesk
   selected: boolean
   viewerId?: string
   titled: boolean
+  faceClip: string
 }) {
   const centerX = desk.x + desk.width / 2
   const centerY = desk.y + deskHeight / 2
@@ -259,12 +277,7 @@ function DeskShape({
       <circle className="plan-chair" {...chairAt(desk, desk.chair)} r={8} />
       <rect className="plan-desk-box" x={desk.x} y={desk.y} width={desk.width} height={deskHeight} rx={3} />
       {desk.person ? (
-        <>
-          <circle className="plan-face" cx={centerX} cy={centerY} r={12} />
-          <text className="plan-initials" x={centerX} y={centerY + 3.5} textAnchor="middle">
-            {initials(desk.person.name)}
-          </text>
-        </>
+        <PlanFace person={desk.person} cx={centerX} cy={centerY} r={12} clip={faceClip} />
       ) : (
         <text className="plan-desk-label" x={centerX} y={centerY + 4} textAnchor="middle">
           {desk.label}
@@ -301,7 +314,8 @@ export type DeskPicking = {
 }
 
 export function roomPickName(room: Room, rooms: RoomStates | undefined): string {
-  const details = [roomDetails(room), rooms?.get(room.id)?.label].filter(Boolean).join(', ')
+  const status = rooms?.get(room.id)
+  const details = [roomDetails(room), status?.label, status?.holder?.person.name].filter(Boolean).join(', ')
   return interpolate(text.booking.pick, { room: room.name, details })
 }
 
@@ -468,6 +482,7 @@ export function FloorPlan({
 }) {
   const id = useId().replace(/[^\w-]/g, '')
   const hatch = `${id}-hatch`
+  const faceClip = `${id}-face`
   const titleId = `${id}-title`
   const descriptionId = `${id}-description`
   const selectedIsland =
@@ -477,10 +492,6 @@ export function FloorPlan({
   const selectedDesk = selectedIsland?.desks.find((desk) => desk.id === selection?.id)
   const bounds = planBounds(floor)
   const interactive = Boolean(picking || children)
-  const roomStatus = (room: Room) => {
-    const status = picking?.rooms?.get(room.id)
-    return status && { busy: status.state.kind === 'busy', label: status.label }
-  }
   return (
     <svg
       className="plan"
@@ -495,6 +506,9 @@ export function FloorPlan({
         <pattern id={hatch} width={8} height={8} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
           <line className="plan-hatch" x1={0} y1={0} x2={0} y2={8} />
         </pattern>
+        <clipPath id={faceClip} clipPathUnits="objectBoundingBox">
+          <circle cx={0.5} cy={0.5} r={0.5} />
+        </clipPath>
       </defs>
       <g className="plan-drawing" aria-hidden={interactive || undefined}>
         <rect
@@ -514,7 +528,8 @@ export function FloorPlan({
             key={room.id}
             room={room}
             selected={selection?.kind === 'room' && selection.id === room.id}
-            status={roomStatus(room)}
+            status={picking?.rooms?.get(room.id)}
+            faceClip={faceClip}
           />
         ))}
         {floor.islands.map((island) => {
@@ -535,6 +550,7 @@ export function FloorPlan({
                   selected={selectedDesk?.id === desk.id}
                   viewerId={picking?.viewerId}
                   titled={!picking}
+                  faceClip={faceClip}
                 />
               ))}
             </g>

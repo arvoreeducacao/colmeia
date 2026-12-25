@@ -541,6 +541,13 @@
   padding: 16px 18px;
 }
 
+.sk-bones .sk-shell-brand {
+  display: flex;
+  align-items: center;
+  height: 28px;
+  padding-left: 36px;
+}
+
 .sk-bones .sk-shell-main {
   margin: 8px 8px 8px 0;
   border: 1px solid var(--line);

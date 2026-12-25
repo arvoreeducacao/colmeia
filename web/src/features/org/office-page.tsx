@@ -5,12 +5,13 @@ import type { MapFloor, OfficeMap, Room } from '../../../../src/org/office.js'
 import { useResource } from '../../api/use-resource.js'
 import { interpolate, plural } from '../../i18n/format.js'
 import { useSession } from '../../session/session-context.js'
+import { WorkingLine } from '../../shell/brand-mark.js'
 import { PageHeader } from '../../shell/page-header.js'
 import { Avatar } from '../../ui/avatar.js'
 import { ButtonLink } from '../../ui/button.js'
 import { ChoiceGroup } from '../../ui/choice-group.js'
 import { EmptyState } from '../../ui/empty-state.js'
-import { BusyBar, ResourceView } from '../../ui/resource-view.js'
+import { ResourceView } from '../../ui/resource-view.js'
 import { DeskCard, FreeDesks, MyDeskSummary, MyDeskToast } from './desk-card.js'
 import { type DeskPicking, FloorPlan, roomDetails } from './floor-plan.js'
 import { loadOfficeMap } from './load-office-map.js'
@@ -28,6 +29,7 @@ import {
 import { type OfficeView, readOfficeView, rememberOfficeView } from './office-view.js'
 import { canEditPlan, planEditorPath } from './plan-access.js'
 import { PlanViewport } from './plan-viewport.js'
+import { type RoomStatus, roomStatusText } from './room-agenda.js'
 import { type BookingTarget, RoomBookingDialog } from './room-booking-dialog.js'
 import { RoomCard } from './room-card.js'
 import { type MyDeskDeps, useMyDesk, useOfficeViewer } from './use-my-desk.js'
@@ -52,14 +54,16 @@ export function ResultItem({
   pressed,
   onPick,
   onThisFloor = false,
-  state,
+  status,
 }: {
   result: OfficeResult
   pressed: boolean
   onPick: (result: OfficeResult) => void
   onThisFloor?: boolean
-  state?: string
+  status?: RoomStatus
 }) {
+  const state = status && roomStatusText(status)
+  const holder = status?.holder?.person
   const [name, details] =
     result.kind === 'person'
       ? [
@@ -71,7 +75,7 @@ export function ResultItem({
       : [
           result.room.name,
           (onThisFloor
-            ? [state, roomDetails(result.room)]
+            ? [state, holder ? null : roomDetails(result.room)]
             : [text.room, state, roomDetails(result.room), result.floor.name]
           )
             .filter(Boolean)
@@ -82,6 +86,8 @@ export function ResultItem({
       <button type="button" className="office-item" aria-pressed={pressed} onClick={() => onPick(result)}>
         {result.kind === 'person' ? (
           <Avatar name={result.person.name} personId={result.person.id} size="sm" />
+        ) : holder ? (
+          <Avatar name={holder.name} personId={holder.id} size="sm" />
         ) : (
           <span className="office-room-icon" aria-hidden="true">
             <Door />
@@ -202,8 +208,8 @@ export function OfficeContent({
     const target = resultSelection(result)
     return selection?.kind === target.kind && selection.id === target.id
   }
-  const stateOf = (result: OfficeResult) =>
-    result.kind === 'room' ? rooms.states.get(result.room.id)?.label : undefined
+  const statusOf = (result: OfficeResult) =>
+    result.kind === 'room' ? rooms.states.get(result.room.id) : undefined
   const roomResults: OfficeResult[] = floor.rooms.map((room) => ({ kind: 'room', floor, room }))
   const { desks, taken } = floorStats(floor)
   const floorDesks = floor.islands.flatMap((island) => island.desks)
@@ -292,7 +298,10 @@ export function OfficeContent({
               fallback={
                 <>
                   {plan}
-                  <BusyBar />
+                  <p className="office-opening" role="status">
+                    <WorkingLine />
+                    {text.scene.opening}
+                  </p>
                 </>
               }
             >
@@ -386,7 +395,7 @@ export function OfficeContent({
                     result={result}
                     pressed={isPressed(result)}
                     onPick={pick}
-                    state={stateOf(result)}
+                    status={statusOf(result)}
                   />
                 ))}
               </ul>
@@ -408,7 +417,7 @@ export function OfficeContent({
                       pressed={isPressed(result)}
                       onPick={pick}
                       onThisFloor
-                      state={stateOf(result)}
+                      status={statusOf(result)}
                     />
                   ))}
                 </ul>

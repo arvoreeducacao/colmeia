@@ -24,6 +24,7 @@ import { officeModel, type SceneLabel, sceneLabel } from './office-scene.js'
 import type { OfficeSelection } from './office-search.js'
 import { type FaceSpot, type Highlight, OfficeStage, type Projected } from './office-stage.js'
 import { zoomStep } from './plan-viewport.js'
+import { roomStatusText } from './room-agenda.js'
 
 const text = messages.office.scene
 const zoomText = messages.office.zoom
@@ -101,7 +102,15 @@ function selectedArea(
   return seat ? { x: seat.x, y: seat.y, width: seat.width + 6, depth: seat.depth + 12, height: 1.4 } : null
 }
 
-function Label({ label, selected }: { label: SceneLabel; selected: boolean }) {
+function Label({
+  label,
+  selected,
+  holder,
+}: {
+  label: SceneLabel
+  selected: boolean
+  holder?: { id: string; name: string }
+}) {
   if (label.kind === 'person')
     return (
       <span className={`o3-person${label.mine ? ' is-mine' : ''}${selected ? ' is-selected' : ''}`}>
@@ -110,7 +119,8 @@ function Label({ label, selected }: { label: SceneLabel; selected: boolean }) {
       </span>
     )
   return (
-    <span className={`o3-${label.kind}${selected ? ' is-selected' : ''}`}>
+    <span className={`o3-${label.kind}${holder ? ' is-held' : ''}${selected ? ' is-selected' : ''}`}>
+      {holder ? <Avatar name={holder.name} personId={holder.id} size="sm" /> : null}
       {label.text}
       {label.kind === 'room' ? <small>{label.detail}</small> : null}
     </span>
@@ -139,7 +149,8 @@ export default function Office3D({
   const chosenHere = useRef<string | null>(null)
   const lost = useRef(onUnavailable)
   const [tip, setTip] = useState<Tip | null>(null)
-  const { viewerId } = picking
+  const { viewerId, rooms } = picking
+  const holderOf = (roomId: string) => rooms?.get(roomId)?.holder?.person
   const model = useMemo(() => officeModel(floor, viewerId), [floor, viewerId])
   const free =
     selection?.kind === 'desk' ? model.seats.find((seat) => seat.deskId === selection.id) : undefined
@@ -254,6 +265,7 @@ export default function Office3D({
   }, [model])
 
   useEffect(() => {
+    void rooms
     labels.current = shown
     sizes.current.clear()
     for (const label of shown) {
@@ -262,7 +274,7 @@ export default function Office3D({
         sizes.current.set(label.key, { width: inner.offsetWidth, height: inner.offsetHeight })
     }
     stage.current?.invalidate()
-  }, [shown])
+  }, [shown, rooms])
 
   useEffect(() => {
     const active = stage.current
@@ -296,7 +308,8 @@ export default function Office3D({
     const desk = deskId ? desks.get(deskId) : undefined
     if (desk) return deskTitle(desk, viewerId)
     if (!room) return null
-    return [room.name, picking.rooms?.get(room.id)?.label ?? roomDetails(room)].join(' · ')
+    const status = picking.rooms?.get(room.id)
+    return [room.name, status ? roomStatusText(status) : roomDetails(room)].join(' · ')
   }
 
   const onPointerMove = (event: PointerEvent<HTMLElement>) => {
@@ -371,6 +384,7 @@ export default function Office3D({
             >
               <Label
                 label={label}
+                holder={label.roomId ? holderOf(label.roomId) : undefined}
                 selected={
                   selection !== null && (label.deskId === selection.id || label.roomId === selection.id)
                 }

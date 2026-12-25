@@ -8,7 +8,9 @@ import {
   type RoomAgenda,
   type RoomAgendas,
   type RoomBooking,
+  type RoomHolder,
   type RoomSlot,
+  withoutSlot,
 } from '../../../../src/org/room-booking.js'
 import { interpolate } from '../../i18n/format.js'
 import { messages } from './messages.js'
@@ -49,15 +51,65 @@ export function roomStateLabel(state: RoomState, timeZone: string): string {
   return interpolate(text.state.freeUntil, { time: localClock(new Date(state.until), timeZone) })
 }
 
-export type RoomStates = ReadonlyMap<string, { state: RoomState; label: string }>
+export type RoomStatus = { state: RoomState; label: string; holder: RoomHolder | null }
+export type RoomStates = ReadonlyMap<string, RoomStatus>
+
+export function holdersFrom(agenda: Pick<RoomAgenda, 'holders'>, now: Date): RoomHolder[] {
+  return agenda.holders
+    .filter((holder) => Date.parse(holder.endsAt) > now.getTime())
+    .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt))
+}
 
 export function roomStates(agendas: RoomAgendas | null, now: Date): RoomStates {
   return new Map(
     (agendas?.rooms ?? []).map((agenda) => {
       const state = roomState(agenda, now)
-      return [agenda.roomId, { state, label: roomStateLabel(state, agendas?.timeZone ?? 'UTC') }]
+      const holder = holdersFrom(agenda, now).find((candidate) => isRunning(candidate, now)) ?? null
+      return [agenda.roomId, { state, label: roomStateLabel(state, agendas?.timeZone ?? 'UTC'), holder }]
     }),
   )
+}
+
+export function roomStatusText(status: RoomStatus): string {
+  return [status.label, status.holder?.person.name].filter(Boolean).join(' · ')
+}
+
+export type RecentMove = {
+  roomId: string
+  freed: RoomSlot | null
+  taken: RoomSlot | null
+  until: number
+}
+
+function moveAgenda(agenda: RoomAgenda, { freed, taken }: RecentMove, isOnDay: (slot: RoomSlot) => boolean) {
+  const left = freed && agenda.busy ? withoutSlot(agenda.busy, freed) : agenda.busy
+  return {
+    ...agenda,
+    busy: left && taken && isOnDay(taken) ? mergeSlots([...left, taken]) : left,
+    holders: agenda.holders.filter(
+      (holder) => !freed || !overlaps(holder, freed) || holder.startsAt === taken?.startsAt,
+    ),
+  }
+}
+
+export function withRecentMoves(agendas: RoomAgendas, moves: readonly RecentMove[], now: Date): RoomAgendas {
+  const live = moves.filter((move) => move.until > now.getTime())
+  const isOnDay = (slot: RoomSlot) => localDate(new Date(slot.startsAt), agendas.timeZone) === agendas.date
+  return {
+    ...agendas,
+    rooms: agendas.rooms.map((agenda) =>
+      live
+        .filter((move) => move.roomId === agenda.roomId)
+        .reduce((current, move) => moveAgenda(current, move, isOnDay), agenda),
+    ),
+  }
+}
+
+export function keepMove(moves: readonly RecentMove[], move: RecentMove, now: Date): RecentMove[] {
+  const { taken } = move
+  const bookedAgain = (other: RecentMove) =>
+    taken && other.freed && other.roomId === move.roomId && overlaps(other.freed, taken)
+  return [...moves.filter((other) => other.until > now.getTime() && !bookedAgain(other)), move]
 }
 
 const plusMinutes = (iso: string, minutes: number) =>
@@ -118,6 +170,11 @@ export function clockRange(slot: RoomSlot, timeZone: string): string {
   })
 }
 
+export function whenShort(slot: RoomSlot, now: Date, timeZone: string): string {
+  if (!isRunning(slot, now)) return clockRange(slot, timeZone)
+  return interpolate(text.when.now, { time: localClock(new Date(slot.endsAt), timeZone) })
+}
+
 export function whenLabel(slot: RoomSlot, now: Date, timeZone: string): string {
   const range = clockRange(slot, timeZone)
   const date = localDate(new Date(slot.startsAt), timeZone)
@@ -166,11 +223,16 @@ const minutesOf = (clock: string) => {
 const clockOf = (minutes: number) =>
   `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`
 
-export function moveStart(form: BookingForm, from: string | null): BookingForm {
-  if (!form.from || !form.to || !from) return { ...form, from }
-  const length = minutesOf(form.to) - minutesOf(form.from)
+export function formLength({ from, to }: Pick<BookingForm, 'from' | 'to'>): number | null {
+  if (!from || !to) return null
+  const length = minutesOf(to) - minutesOf(from)
+  return length > 0 ? length : null
+}
+
+export function moveStart(form: BookingForm, from: string | null, length: number | null): BookingForm {
+  if (!from || !length) return { ...form, from }
   const end = minutesOf(from) + length
-  return length > 0 && end < 24 * 60 ? { ...form, from, to: clockOf(end) } : { ...form, from }
+  return end < 24 * 60 ? { ...form, from, to: clockOf(end) } : { ...form, from }
 }
 
 export function lastBookableDate(now: Date, timeZone: string): string {

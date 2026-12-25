@@ -19,6 +19,7 @@ import { useResource } from '../../api/use-resource.js'
 import { interpolate, plural } from '../../i18n/format.js'
 import { pageTitle } from '../../shell/page-header.js'
 import { Button, ButtonLink } from '../../ui/button.js'
+import { DrawnCheck } from '../../ui/drawn-check.js'
 import { EmptyState } from '../../ui/empty-state.js'
 import { ResourceView } from '../../ui/resource-view.js'
 import {
@@ -159,11 +160,7 @@ function Finished({ view, done, flow }: { view: LessonView; done: LessonDone; fl
   return (
     <div className="lr-finished">
       <span className={trophy ? 'lr-finished-mark lr-finished-trophy' : 'lr-finished-mark'}>
-        {trophy ? (
-          <Trophy weight="fill" aria-hidden="true" />
-        ) : (
-          <CheckCircle weight="fill" aria-hidden="true" />
-        )}
+        {trophy ? <Trophy weight="fill" aria-hidden="true" /> : <DrawnCheck />}
       </span>
       <h1 className="lr-finished-title">
         {view.lesson.survey

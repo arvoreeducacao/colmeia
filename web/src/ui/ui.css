@@ -206,7 +206,13 @@
 }
 
 [data-more="both"] {
-  mask-image: linear-gradient(to right, transparent, var(--ink) 40px, var(--ink) calc(100% - 40px), transparent);
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    var(--ink) 40px,
+    var(--ink) calc(100% - 40px),
+    transparent
+  );
 }
 
 .e-tabs button {
@@ -985,6 +991,48 @@
 
 .e-search input::placeholder {
   color: var(--muted);
+}
+
+.e-drawn-check {
+  width: 1em;
+  height: 1em;
+  flex: none;
+}
+
+.e-drawn-check path {
+  fill: none;
+  stroke: var(--card);
+  stroke-width: 20;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .e-drawn-check circle {
+    transform-origin: center;
+    animation: e-check-land var(--cera-dur-base) var(--cera-ease-out);
+  }
+
+  .e-drawn-check path {
+    stroke-dasharray: 1 2;
+    animation: e-check-draw var(--cera-dur-slow) var(--cera-ease-out) var(--cera-dur-fast) both;
+  }
+}
+
+@keyframes e-check-land {
+  from {
+    transform: scale(0.6);
+  }
+}
+
+@keyframes e-check-draw {
+  from {
+    stroke-dashoffset: 1.1;
+  }
+
+  to {
+    stroke-dashoffset: 0;
+  }
 }
 
 .e-all-saved {

@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import type { RoomBooking, RoomSlot } from '../../../../src/org/room-booking.js'
+import type { RoomAgendas, RoomBooking, RoomSlot } from '../../../../src/org/room-booking.js'
 import {
   type BookingForm,
   busyText,
   canExtend,
   dayStrip,
   firstConflict,
+  formLength,
   formSlot,
+  keepMove,
   moveStart,
   nextFreeStart,
   quickChoices,
@@ -15,6 +17,7 @@ import {
   suggestedForm,
   timeProblem,
   whenLabel,
+  withRecentMoves,
 } from './room-agenda.js'
 
 const zone = 'America/Sao_Paulo'
@@ -91,9 +94,17 @@ describe('choosing a time', () => {
   })
 
   it('moves the end together with the start', () => {
-    expect(moveStart(form(), '16:30')).toMatchObject({ from: '16:30', to: '17:30' })
-    expect(moveStart(form(), '23:30')).toMatchObject({ from: '23:30', to: '15:00' })
-    expect(moveStart(form(), null)).toMatchObject({ from: null, to: '15:00' })
+    const length = formLength(form())
+    expect(moveStart(form(), '16:30', length)).toMatchObject({ from: '16:30', to: '17:30' })
+    expect(moveStart(form(), '23:30', length)).toMatchObject({ from: '23:30', to: '15:00' })
+  })
+
+  it('keeps the length while the start is being typed', () => {
+    const length = formLength(form())
+    const typing = moveStart(form(), null, length)
+    expect(typing).toMatchObject({ from: null, to: '15:00' })
+    expect(moveStart(typing, '16:30', length)).toMatchObject({ from: '16:30', to: '17:30' })
+    expect(formLength(form({ to: '13:00' }))).toBeNull()
   })
 
   it.each([
@@ -119,6 +130,62 @@ describe('choosing a time', () => {
     expect(firstConflict(busy, wanted)).toEqual(slot('14:30', '15:00'))
     expect(nextFreeStart(busy, wanted)).toBe(at('16:00').toISOString())
     expect(firstConflict([slot('15:00', '16:00')], wanted)).toBeNull()
+  })
+})
+
+describe('what the viewer just did, while the calendar catches up', () => {
+  const nina = { id: 'nina', name: 'Nina Duarte' }
+  const agendas = (busy: RoomSlot[] | null, held: RoomSlot[] = []): RoomAgendas => ({
+    date: '2026-12-15',
+    timeZone: zone,
+    rooms: [
+      {
+        roomId: 'room',
+        busy,
+        holders: held.map((own) => ({ ...own, person: nina })),
+        calendarUrl: 'https://calendar.google.com/calendar/embed?src=a',
+      },
+    ],
+  })
+  const move = (freed: RoomSlot | null, taken: RoomSlot | null) => ({
+    roomId: 'room',
+    freed,
+    taken,
+    until: at('10:01').getTime(),
+  })
+  const now = at('10:00')
+
+  it('shows a cancelled time as free, and only for a moment', () => {
+    const late = agendas([slot('11:00', '12:00'), slot('15:00', '16:00')], [slot('11:00', '12:00')])
+    const moves = [move(slot('11:00', '12:00'), null)]
+    expect(withRecentMoves(late, moves, now).rooms).toMatchObject([
+      { busy: [slot('15:00', '16:00')], holders: [] },
+    ])
+    expect(withRecentMoves(late, moves, at('10:02'))).toEqual(late)
+  })
+
+  it('shows a moved booking at its new time only', () => {
+    const moves = [move(slot('11:00', '12:00'), slot('11:30', '12:30'))]
+    const moved = [{ busy: [slot('11:30', '12:30')] }]
+    expect(withRecentMoves(agendas([slot('11:00', '12:00')]), moves, now).rooms).toMatchObject(moved)
+    const caughtUp = agendas([slot('11:30', '12:30')], [slot('11:30', '12:30')])
+    expect(withRecentMoves(caughtUp, moves, now)).toEqual(caughtUp)
+  })
+
+  it('leaves other days, other rooms and an agenda without an answer alone', () => {
+    const other = { ...move(slot('11:00', '12:00'), null), roomId: 'other' }
+    const tomorrow = move(null, slot('11:00', '12:00', '2026-12-16'))
+    const day = agendas([slot('11:00', '12:00')])
+    expect(withRecentMoves(day, [other, tomorrow], now)).toEqual(day)
+    const silent = agendas(null)
+    expect(withRecentMoves(silent, [move(null, slot('11:00', '12:00'))], now)).toEqual(silent)
+  })
+
+  it('keeps who booked when a cancelled time is booked again', () => {
+    const cancelled = keepMove([], move(slot('11:00', '12:00'), null), now)
+    const again = keepMove(cancelled, move(null, slot('11:00', '12:00')), now)
+    const day = agendas([slot('11:00', '12:00')], [slot('11:00', '12:00')])
+    expect(withRecentMoves(day, again, now)).toEqual(day)
   })
 })
 

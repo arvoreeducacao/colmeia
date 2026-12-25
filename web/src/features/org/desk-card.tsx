@@ -1,10 +1,11 @@
-import { ArrowCounterClockwise, CheckCircle, MapPin, WarningCircle, X } from '@phosphor-icons/react'
+import { ArrowCounterClockwise, MapPin, WarningCircle, X } from '@phosphor-icons/react'
 import { useEffect, useId, useRef } from 'react'
 import { Link } from 'react-router'
 import { isFreeDesk, type MapFloor, type OfficeMap } from '../../../../src/org/office.js'
 import { interpolate } from '../../i18n/format.js'
 import { Avatar } from '../../ui/avatar.js'
 import { Button } from '../../ui/button.js'
+import { DrawnCheck } from '../../ui/drawn-check.js'
 import { messages } from './messages.js'
 import { deskStatus, findDeskPlace, myDeskPlace, type OfficeViewer } from './my-desk.js'
 import type { MyDesk } from './use-my-desk.js'
@@ -226,7 +227,7 @@ export function MyDeskToast({ desk }: { desk: MyDesk }) {
       {notice ? (
         <div className={`desk-toast is-${notice.tone}`}>
           {notice.tone === 'success' ? (
-            <CheckCircle aria-hidden="true" weight="fill" />
+            <DrawnCheck key={notice.message} />
           ) : (
             <WarningCircle aria-hidden="true" weight="fill" />
           )}
