@@ -24,6 +24,8 @@ const withYesOf = (approvers: readonly string[]) =>
 export const listeningText = {
   intro: (names: readonly string[], pageUrl: string) =>
     `Este é o canal de escuta. O que você escrever nesta conversa, até enviar, vira um relato que só ${joinNames(names)} ${names.length > 1 ? 'leem' : 'lê'}. A liderança e quem administra a Colmeia não leem. Você escolhe se envia com o seu nome ou anônimo. Anônimo: a Colmeia não guarda quem enviou, mas esta conversa fica no seu Slack; para não deixar rastro, use a <${pageUrl}|página do canal de escuta>.`,
+  onlyDirect:
+    'Eu só recebo relatos por mensagem direta, por isso continuo por aqui. O que você escreveu no canal ainda aparece lá. Se quiser, apague.',
   ask: 'Conte o que aconteceu, quando, onde e quem estava envolvido. Pode escrever em mais de uma mensagem.',
   exclude: 'Se o relato envolve alguém que recebe, escolha quem não deve ler:',
   hide: (name: string) => `Não mostrar para ${name}`,
@@ -175,5 +177,6 @@ export function createListeningSlackHandler(service: ListeningService): SlackReq
     },
     awaitingReply: (subjectRef) => service.awaitingReply(intakeOf(subjectRef)),
     failure: () => null,
+    openPrivate: (slackUser) => service.openPrivate(slackUser),
   }
 }
