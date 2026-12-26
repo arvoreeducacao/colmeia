@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { MemoryRouter } from 'react-router'
-import { describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { fixtureSession } from '../../session/fixture-session.js'
 import { SessionProvider } from '../../session/session-context.js'
 import { AdmissionView } from './admission-page.js'
@@ -62,6 +62,14 @@ const conversation = (extra: Partial<JourneyConversation> = {}): JourneyConversa
   personAnswered: false,
   leaderAnswered: false,
   ...extra,
+})
+
+beforeAll(() => {
+  vi.useFakeTimers({ now: new Date('2026-12-23T15:00:00Z'), toFake: ['Date'] })
+})
+
+afterAll(() => {
+  vi.useRealTimers()
 })
 
 describe('admissions by phase', () => {
