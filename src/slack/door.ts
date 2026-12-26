@@ -3,7 +3,7 @@ import type { AgentActionLog } from '../agents/actions.js'
 import type { ModelGateway } from '../agents/gateway.js'
 import type { Viewer } from '../core/types.js'
 import type { SocketEnvelope } from './socket.js'
-import type { SlackThreads } from './threads.js'
+import type { SlackThread, SlackThreads } from './threads.js'
 import type { SlackMessage, SlackWebApi } from './web-api.js'
 
 export const requestKinds = [
@@ -38,7 +38,10 @@ export type SlackRequestHandler = {
   update(subjectRef: string, notifiedStatus: string | null): Promise<HandlerResult | null>
   awaitingReply(subjectRef: string): Promise<boolean>
   failure(error: unknown): SlackMessage | null
+  openPrivate?(slackUser: string): Promise<{ channel: string; ts: string }>
 }
+
+type Place = { channel: string; root: string | null }
 
 export type SlackDoorDeps = {
   api: SlackWebApi
@@ -107,6 +110,9 @@ const interactionSchema = z
 export const choiceValueSchema = z.object({ ref: z.string().min(1), choice: z.string().min(1) })
 
 const isDirectChannel = (channel: string) => channel.startsWith('D')
+
+const mayAnswer = (handler: SlackRequestHandler, thread: SlackThread, slackUser: string) =>
+  !handler.openPrivate || thread.slackUser === slackUser
 
 const cleanText = (text: string) => text.replace(/<@[A-Z0-9]+>/g, '').trim()
 
@@ -184,12 +190,12 @@ export class SlackDoor {
     const text = cleanText(event.text)
     if (!text) return
     const known = inThread ? await this.deps.threads.byThread(event.channel, root) : undefined
-    if (known) return this.continueThread(event.channel, root, event.user, known.subjectRef, text)
+    if (known) return this.continueThread(event.channel, root, event.user, known, text)
     if (!direct && event.type !== 'app_mention') return
     const here = inThread ? root : null
     if (direct) {
       const waiting = await this.waitingThread(event.channel, event.user)
-      if (waiting) return this.continueThread(event.channel, here, event.user, waiting.subjectRef, text)
+      if (waiting) return this.continueThread(event.channel, here, event.user, waiting, text)
     }
     if (event.type === 'message' && inThread) return
     await this.startRequest(event.channel, direct ? null : root, event.user, text, root)
@@ -222,24 +228,35 @@ export class SlackDoor {
       })
       return
     }
+    let place: Place = { channel, root }
+    let linkedTs = threadTs
     try {
+      const opened = await this.openPrivate(handler, channel, slackUser)
+      if (opened) {
+        place = { channel: opened.channel, root: null }
+        linkedTs = opened.ts
+      }
       const started = await handler.start(viewer, text)
       if (started.forget) {
-        await this.postAll(channel, root, started.messages)
+        await this.postAll(place.channel, place.root, started.messages)
         return
       }
       await this.deps.threads.link({
         subjectRef: started.subjectRef,
-        channel,
-        threadTs,
+        channel: place.channel,
+        threadTs: linkedTs,
         slackUser,
         personId: viewer.personId,
         notifiedStatus: started.status,
       })
-      await this.postAll(channel, root, started.messages)
+      await this.postAll(place.channel, place.root, started.messages)
     } catch (error) {
-      await this.fail(handler, channel, root, error)
+      await this.fail(handler, place.channel, place.root, error)
     }
+  }
+
+  private async openPrivate(handler: SlackRequestHandler, channel: string, slackUser: string) {
+    return isDirectChannel(channel) ? undefined : handler.openPrivate?.(slackUser)
   }
 
   private async fail(handler: SlackRequestHandler, channel: string, root: string | null, error: unknown) {
@@ -248,21 +265,30 @@ export class SlackDoor {
     await this.deps.api.post(channel, root, known ?? { text: doorText.failed })
   }
 
-  private async settle(channel: string, root: string | null, subjectRef: string, result: HandlerResult) {
+  private async settle(
+    handler: SlackRequestHandler,
+    slackUser: string,
+    place: Place,
+    subjectRef: string,
+    result: HandlerResult,
+  ) {
     if (result.forget) await this.deps.threads.unlink(subjectRef)
     else await this.deps.threads.markNotified(subjectRef, result.status)
-    await this.postAll(channel, root, result.messages)
+    if (result.messages.length === 0) return
+    const opened = await this.openPrivate(handler, place.channel, slackUser)
+    await this.postAll(opened?.channel ?? place.channel, opened ? null : place.root, result.messages)
   }
 
   private async continueThread(
     channel: string,
     root: string | null,
     slackUser: string,
-    subjectRef: string,
+    thread: SlackThread,
     text: string,
   ) {
+    const { subjectRef } = thread
     const handler = this.handlerOf(subjectRef)
-    if (!handler) return
+    if (!handler || !mayAnswer(handler, thread, slackUser)) return
     const viewer = await this.viewerOf(slackUser)
     if (!viewer) {
       await this.deps.api.post(channel, root, { text: doorText.unknownPerson(this.deps.signInUrl) })
@@ -271,7 +297,7 @@ export class SlackDoor {
     try {
       const result = await handler.reply(viewer, subjectRef, text)
       if (result.replace && root) await this.deps.api.update(channel, root, result.replace)
-      await this.settle(channel, root, subjectRef, result)
+      await this.settle(handler, slackUser, { channel, root }, subjectRef, result)
     } catch (error) {
       await this.fail(handler, channel, root, error)
     }
@@ -293,6 +319,7 @@ export class SlackDoor {
       value.data.ref,
     )
     if (!handler || thread?.subjectRef !== value.data.ref) return
+    if (!mayAnswer(handler, thread, user.id)) return
     const viewer = await this.viewerOf(user.id)
     if (!viewer) {
       await this.deps.api.post(channel.id, root, { text: doorText.unknownPerson(this.deps.signInUrl) })
@@ -301,7 +328,7 @@ export class SlackDoor {
     try {
       const result = await handler.choose(viewer, value.data.ref, value.data.choice)
       if (result.replace) await this.deps.api.update(channel.id, message.ts, result.replace)
-      await this.settle(channel.id, root, value.data.ref, result)
+      await this.settle(handler, user.id, { channel: channel.id, root }, value.data.ref, result)
     } catch (error) {
       await this.fail(handler, channel.id, root, error)
     }

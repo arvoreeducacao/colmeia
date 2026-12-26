@@ -482,6 +482,67 @@ describe.skipIf(!testDatabaseUrl)('the listening channel', () => {
     expect(lastPosted()).toBe('Não achei um relato com esse protocolo e essa chave.')
   })
 
+  it('moves a report started in a channel to the direct message and says nothing in the channel', async () => {
+    const mention = (ts: string, text: string) =>
+      door.handleEvent({ type: 'app_mention', channel: 'C-TEAM', user: 'U_BRUNA', ts, text })
+    const inChannel = () => posted.filter((message) => message.channel === 'C-TEAM')
+    await mention('43.000', '<@UAPP> Quero fazer uma denúncia sobre o plantão.')
+    expect(notices.at(-1)).toEqual({
+      userId: 'U_BRUNA',
+      text: 'Eu só recebo relatos por mensagem direta, por isso continuo por aqui. O que você escreveu no canal ainda aparece lá. Se quiser, apague.',
+    })
+    expect(posted.at(-1)).toMatchObject({ channel: 'D-U_BRUNA', threadTs: null })
+    expect(lastPosted()).toContain('Este é o canal de escuta.')
+    const { rows } = await pool.query('SELECT subject_ref, channel FROM flow_slack_threads')
+    expect(rows).toEqual([{ subject_ref: expect.any(String), channel: 'D-U_BRUNA' }])
+    await dm('U_BRUNA', '44.000', 'Foi no sábado.')
+    expect(lastPosted()).toBe('Anotei. Pode escrever mais ou escolher como enviar.')
+    await click('U_BRUNA', '96.000', '96.000', { ref: rows[0]?.subject_ref, choice: 'anonymous' })
+    expect(posted.at(-1)?.channel).toBe('D-U_BRUNA')
+    const { protocol, key } = codesOf(lastPosted())
+    await mention('45.000', `<@UAPP> ${protocol} ${key}`)
+    expect(posted.at(-1)?.channel).toBe('D-U_BRUNA')
+    expect(lastPosted()).toContain(`Relato *${protocol}*`)
+    expect(inChannel()).toEqual([])
+    expect((await pool.query('SELECT * FROM flow_slack_threads')).rows).toEqual([])
+  })
+
+  it('lets only the person who started a draft answer it, and keeps the key out of a channel', async () => {
+    await dm('U_BRUNA', '46.000', 'Quero fazer uma denúncia')
+    const { rows } = await pool.query(
+      "UPDATE flow_slack_threads SET channel = 'C-TEAM', thread_ts = '47.000' RETURNING subject_ref",
+    )
+    const ref = rows[0]?.subject_ref as string
+    const reports = async () => (await pool.query('SELECT 1 FROM listening_reports')).rowCount
+    const before = await reports()
+    const clickInChannel = (user: string) =>
+      door.handleInteraction({
+        type: 'block_actions',
+        user: { id: user },
+        channel: { id: 'C-TEAM' },
+        message: { ts: '98.000', thread_ts: '47.000' },
+        actions: [{ value: JSON.stringify({ ref, choice: 'anonymous' }) }],
+      })
+    const messages = posted.length
+    await door.handleEvent({
+      type: 'message',
+      channel: 'C-TEAM',
+      user: 'U_MARCOS',
+      ts: '48.000',
+      thread_ts: '47.000',
+      text: 'Eu estava lá',
+    })
+    await clickInChannel('U_MARCOS')
+    expect(posted).toHaveLength(messages)
+    expect(await reports()).toBe(before)
+    await clickInChannel('U_BRUNA')
+    expect(await reports()).toBe((before ?? 0) + 1)
+    expect(posted.at(-1)?.channel).toBe('D-U_BRUNA')
+    expect(lastPosted()).toContain('Relato enviado sem o seu nome.')
+    expect(posted.filter((message) => message.channel === 'C-TEAM')).toEqual([])
+    expect((await pool.query('SELECT * FROM flow_slack_threads')).rows).toEqual([])
+  })
+
   it('logs a report the AI recognized without the person who wrote it', async () => {
     gateway.answer('slack.request_kind', { kind: 'report' })
     await dm('U_MARCOS', '50.000', 'Preciso contar uma situação que me incomodou com um colega')

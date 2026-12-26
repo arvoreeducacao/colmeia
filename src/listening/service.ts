@@ -858,6 +858,11 @@ export class ListeningService {
     else await this.deps.store.updateIntake(intakeId, sealed)
   }
 
+  async openPrivate(slackUser: string): Promise<{ channel: string; ts: string }> {
+    if (!this.deps.slack) throw new Error('listening has no Slack connection')
+    return this.deps.slack.direct.direct(slackUser, { text: listeningText.onlyDirect })
+  }
+
   async slackStart(_viewer: Viewer, text: string): Promise<HandlerResult & { subjectRef: string }> {
     const subjectRef = `${LISTENING_PREFIX}follow`
     const codes = findCodes(text)
